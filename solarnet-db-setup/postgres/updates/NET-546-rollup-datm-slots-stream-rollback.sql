@@ -1,10 +1,14 @@
 /* ============================================================================
  * NET-546 rollback: restore `solardatm.rollup_datm_for_time_span_slots()` as
  * NET-540-rollup-datm-slots-hour-rule.sql installed it, copied unchanged, and drop
- * `solardatm.rollup_datm_for_time_span_slots_stream()`.
+ * `solardatm.rollup_datm_for_time_span_slots_stream()` and
+ * `solardatm.rollup_datm_for_time_span_slots_impl()`.
  *
  * Deploy a SolarQuery that does not call `solardatm.rollup_datm_for_time_span_slots_stream()`
  * before running this, or its minute-level queries of one stream fail.
+ *
+ * Run it in one transaction (`psql -1`). `solardatm.rollup_datm_for_time_span_slots_impl()` is
+ * dropped last, once the restored function no longer calls it.
  *
  * The signature of `solardatm.rollup_datm_for_time_span_slots()` is unchanged, so `CREATE OR
  * REPLACE` keeps its owner and ACLs. Minute-level aggregates are computed when queried, so
@@ -345,3 +349,6 @@ $$
 	LEFT OUTER JOIN dt_ary ON dt_ary.slot = r.slot
 	WHERE r.data_i IS NOT NULL OR r.data_a IS NOT NULL OR ds_ary.data_s IS NOT NULL OR dt_ary.data_t IS NOT NULL
 $$;
+
+DROP FUNCTION IF EXISTS solardatm.rollup_datm_for_time_span_slots_impl(
+	UUID, TIMESTAMP WITH TIME ZONE, TIMESTAMP WITH TIME ZONE, INTEGER, INTERVAL, BOOLEAN);
