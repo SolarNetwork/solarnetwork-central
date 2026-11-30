@@ -31,6 +31,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.decimalArrayMatching
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
 import static net.solarnetwork.domain.datum.DatumPropertiesStatistics.statisticsOf;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
 import static org.hamcrest.Matchers.equalTo;
@@ -58,8 +59,15 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 /**
  * Tests for the database slot rollup stored procedures.
  *
+ * <p>
+ * Each rollup is computed by both
+ * {@code solardatm.rollup_datm_for_time_span_slots()} and
+ * {@code solardatm.rollup_datm_for_time_span_slots_stream()}, which must return
+ * the same slots.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDatumRollupSlotsTests extends BaseDatumJdbcTestSupport {
 
@@ -68,6 +76,32 @@ public class DbDatumRollupSlotsTests extends BaseDatumJdbcTestSupport {
 		public void doWithStream(List<GeneralNodeDatum> datums,
 				Map<NodeSourcePK, ObjectDatumStreamMetadata> meta, UUID streamId,
 				List<AggregateDatum> results);
+	}
+
+	private List<AggregateDatum> querySlots(String function, UUID streamId, ZonedDateTime aggStart,
+			ZonedDateTime aggEnd, Aggregation agg) {
+		return jdbcTemplate.query(
+				"SELECT *, NULL AS read_a FROM " + function
+						+ "(?::uuid,?,?,?) ORDER BY stream_id, ts_start",
+				new AggregateDatumEntityRowMapper(agg), streamId.toString(),
+				Timestamp.from(aggStart.toInstant()), Timestamp.from(aggEnd.toInstant()),
+				agg.getLevel());
+	}
+
+	private List<AggregateDatum> querySlots(UUID streamId, ZonedDateTime aggStart, ZonedDateTime aggEnd,
+			Aggregation agg) {
+		final List<AggregateDatum> results = querySlots("solardatm.rollup_datm_for_time_span_slots",
+				streamId, aggStart, aggEnd, agg);
+		final List<AggregateDatum> streamResults = querySlots(
+				"solardatm.rollup_datm_for_time_span_slots_stream", streamId, aggStart, aggEnd, agg);
+		// @formatter:off
+		then(streamResults)
+			.as("Stream slot function returns the same slots")
+			.usingRecursiveFieldByFieldElementComparator()
+			.containsExactlyElementsOf(results)
+			;
+		// @formatter:on
+		return results;
 	}
 
 	private void loadStreamAndRollup(String resource, ZonedDateTime aggStart, ZonedDateTime aggEnd,
@@ -80,12 +114,7 @@ public class DbDatumRollupSlotsTests extends BaseDatumJdbcTestSupport {
 		List<AggregateDatum> results = List.of();
 		if ( !meta.isEmpty() ) {
 			streamId = meta.values().iterator().next().getStreamId();
-			results = jdbcTemplate.query(
-					"SELECT *, NULL AS read_a FROM solardatm.rollup_datm_for_time_span_slots(?::uuid,?,?,?) "
-							+ "ORDER BY stream_id, ts_start",
-					new AggregateDatumEntityRowMapper(agg), streamId.toString(),
-					Timestamp.from(aggStart.toInstant()), Timestamp.from(aggEnd.toInstant()),
-					agg.getLevel());
+			results = querySlots(streamId, aggStart, aggEnd, agg);
 			log.debug("Got {} rollup data:\n{}", agg.getKey(),
 					results.stream().map(Object::toString).collect(Collectors.joining("\n")));
 		}
@@ -107,12 +136,7 @@ public class DbDatumRollupSlotsTests extends BaseDatumJdbcTestSupport {
 			if ( !auxDatums.isEmpty() ) {
 				insertDatumAuxiliary(log, jdbcTemplate, streamId, auxDatums);
 			}
-			results = jdbcTemplate.query(
-					"SELECT *, NULL AS read_a FROM solardatm.rollup_datm_for_time_span_slots(?::uuid,?,?,?) "
-							+ "ORDER BY stream_id, ts_start",
-					new AggregateDatumEntityRowMapper(agg), streamId.toString(),
-					Timestamp.from(aggStart.toInstant()), Timestamp.from(aggEnd.toInstant()),
-					agg.getLevel());
+			results = querySlots(streamId, aggStart, aggEnd, agg);
 			log.debug("Got {} rollup data:\n{}", agg.getKey(),
 					results.stream().map(Object::toString).collect(Collectors.joining("\n")));
 		}

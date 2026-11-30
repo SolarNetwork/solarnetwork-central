@@ -75,8 +75,18 @@ import net.solarnetwork.domain.datum.Aggregation;
  * kept.
  * </p>
  *
+ * <p>
+ * Minute-level aggregates are computed by one of two database functions that
+ * return the same rows. {@link #SLOTS_STREAM_FUNCTION_NAME} is used when the
+ * criteria can match only one stream, or when the date range is given as local
+ * dates, and {@link #SLOTS_FUNCTION_NAME} otherwise. The first is plpgsql, so a
+ * session plans its query once for later calls; the second is SQL inlined into
+ * the statement, which plans its reads of the date range once for all streams,
+ * and can stop once a page is full, but is planned again with every execution.
+ * </p>
+ *
  * @author matt
- * @version 1.10
+ * @version 1.11
  * @since 3.8
  */
 public final class SelectDatum
@@ -88,6 +98,22 @@ public final class SelectDatum
 	 * @since 1.2
 	 */
 	public static final int DEFAULT_FETCH_SIZE = 1000;
+
+	/**
+	 * The database function that computes minute-level aggregates for many
+	 * streams.
+	 *
+	 * @since 1.11
+	 */
+	public static final String SLOTS_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span_slots";
+
+	/**
+	 * The database function that computes minute-level aggregates for one
+	 * stream, or for a local date range.
+	 *
+	 * @since 1.11
+	 */
+	public static final String SLOTS_STREAM_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span_slots_stream";
 
 	private final DatumCriteria filter;
 	private final Aggregation aggregation;
@@ -456,11 +482,10 @@ public final class SelectDatum
 
 	private String sqlTableName() {
 		return switch (aggregation) {
-			case FiveMinute, TenMinute, FifteenMinute, ThirtyMinute -> String.format(
-					filter.hasLocalDateRange()
-							? "solardatm.rollup_datm_for_time_span_slots(%s, ? AT TIME ZONE s.time_zone, ? AT TIME ZONE s.time_zone, ?)"
-							: "solardatm.rollup_datm_for_time_span_slots(%s, ?, ?, ?)",
-					metaStreamIdColumnName);
+			case FiveMinute, TenMinute, FifteenMinute, ThirtyMinute -> String
+					.format(filter.hasLocalDateRange()
+							? "%s(%s, ? AT TIME ZONE s.time_zone, ? AT TIME ZONE s.time_zone, ?)"
+							: "%s(%s, ?, ?, ?)", slotsFunctionName(), metaStreamIdColumnName);
 
 			case Hour -> "solardatm.agg_datm_hourly";
 
@@ -500,6 +525,24 @@ public final class SelectDatum
 
 			default -> "solardatm.da_datm";
 		};
+	}
+
+	/**
+	 * Get the database function that computes minute-level aggregates.
+	 *
+	 * <p>
+	 * For one stream, the plpgsql function is faster, as the inlined SQL
+	 * function's body is planned with every execution of the statement, which
+	 * costs more than it saves for one stream. With a local date range, the
+	 * inlined function's plan holds every chunk, as its range is computed for
+	 * each stream.
+	 * </p>
+	 *
+	 * @return the function name
+	 */
+	private String slotsFunctionName() {
+		return (filter.hasLocalDateRange() || isSingleStream(filter) ? SLOTS_STREAM_FUNCTION_NAME
+				: SLOTS_FUNCTION_NAME);
 	}
 
 	private void sqlFrom(StringBuilder buf, boolean withStreamLimit) {
