@@ -63,6 +63,7 @@ import net.solarnetwork.central.domain.CommonUserEvents;
 import net.solarnetwork.central.domain.CompositeKey;
 import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
+import net.solarnetwork.central.support.NetUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.Entity;
 import net.solarnetwork.domain.Result;
@@ -77,7 +78,7 @@ import net.solarnetwork.service.RemoteServiceException;
  * </p>
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class BasicHttpOperations implements HttpOperations, CommonUserEvents, HttpUserEvents {
 
@@ -514,9 +515,11 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 		}
 		String host = req.getUrl().getHost();
 		try {
-			InetAddress addr = InetAddress.getByName(host);
-			if ( addr.isLoopbackAddress() || addr.isLinkLocalAddress() || addr.isSiteLocalAddress() ) {
-				throw new IllegalArgumentException("Host [" + host + "] is not allowed");
+			// check every address, as the HTTP client may connect to any of them
+			for ( InetAddress addr : InetAddress.getAllByName(host) ) {
+				if ( NetUtils.isInternalAddress(addr) ) {
+					throw new IllegalArgumentException("Host [" + host + "] is not allowed");
+				}
 			}
 		} catch ( UnknownHostException e ) {
 			throw new IllegalArgumentException("Unknown host [" + host + "]");
@@ -622,6 +625,15 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 
 	/**
 	 * Set the "allow local hosts" mode.
+	 *
+	 * <p>
+	 * When {@code false}, a request is rejected if any address of its host is
+	 * an internal address, as defined by {@link NetUtils}. This only
+	 * checks the request URL: the HTTP client must also refuse to connect to
+	 * internal addresses, for example with an
+	 * {@link InternalAddressFilteringDnsResolver}, to cover redirects and
+	 * addresses that change between this check and the connection.
+	 * </p>
 	 *
 	 * @param allowLocalHosts
 	 *        {@code true} to allow HTTP requests to local hosts
