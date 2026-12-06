@@ -89,6 +89,7 @@ dependencies {
 	
 	// Not pushed to extending projects by default
 	compileOnly "net.sf.saxon:Saxon-HE:${saxonVersion}"
+	compileOnly 'org.apache.httpcomponents.client5:httpclient5'
 	
 	// OSGi Compatibility
 	implementation 'org.osgi:org.osgi.enterprise:5.0.0'
@@ -111,6 +112,7 @@ dependencies {
 	testImplementation project(':solarnet-common-test')
     testImplementation "io.moquette:moquette-broker:${moquetteVersion}"
     testImplementation "net.sf.saxon:Saxon-HE:${saxonVersion}"
+	testImplementation 'org.apache.httpcomponents.client5:httpclient5'
 	testImplementation "net.solarnetwork.common:net.solarnetwork.common.mqtt.netty:${snCommonMqttNettyVersion}"
 	testImplementation "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${myBatisStarterVersion}"
 }

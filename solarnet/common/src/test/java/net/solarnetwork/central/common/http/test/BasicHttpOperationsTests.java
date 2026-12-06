@@ -41,6 +41,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -242,6 +244,66 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		and.then(cacheStore)
 			.as("Response was cached")
 			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+	// @formatter:off
+			"127.0.0.1",
+			"localhost",
+			"[::1]",
+			"169.254.169.254",
+			"10.0.0.1",
+			"192.168.1.1",
+			"0.0.0.0",          // any-local
+			"0",                // any-local
+			"[::]",             // any-local
+			"[fd00:ec2::254]",  // IPv6 unique local
+			"[fc00::1]",        // IPv6 unique local
+			"100.64.0.1",       // shared address space
+			"198.18.0.1",       // benchmarking
+			"[::7f00:1]",       // IPv4-compatible IPv6 of 127.0.0.1
+			"[64:ff9b::a00:1]", // NAT64 of 10.0.0.1
+			// @formatter:on
+	})
+	public void httpGet_internalHost_notAllowed(String host) {
+		// GIVEN
+		final Long userId = randomLong();
+		final String url = "http://%s/foo".formatted(host);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> ops.httpGet(url, null, null, String.class, userId, null))
+			.as("Request to internal host rejected")
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("is not allowed")
+			;
+		// @formatter:on
+
+		// THEN
+		then(restOps).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "203.0.113.10", "100.128.0.1", "[2606:4700:4700::1111]" })
+	public void httpGet_publicHost_allowed(String host) {
+		// GIVEN
+		final Long userId = randomLong();
+		final String url = "http://%s/foo".formatted(host);
+
+		final var res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
+		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+
+		// WHEN
+		Result<String> result = ops.httpGet(url, null, null, String.class, userId, null);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Result data from HTTP response body")
+			.returns(res.getBody(), from(Result::getData))
 			;
 		// @formatter:on
 	}
