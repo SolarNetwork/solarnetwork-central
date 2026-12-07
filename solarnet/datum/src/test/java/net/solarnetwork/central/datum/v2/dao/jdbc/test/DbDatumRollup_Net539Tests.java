@@ -121,7 +121,7 @@ public class DbDatumRollup_Net539Tests extends BaseDatumJdbcTestSupport {
 	private List<AggregateDatum> rollupHour(ObjectDatumStreamMetadata meta, ZonedDateTime hour) {
 		final List<AggregateDatum> hourResults = new ArrayList<>();
 		rollup(jdbcTemplate, meta.getStreamId(), hour, hour.plusHours(1),
-				(datums, metas, sid, results) -> hourResults.addAll(results));
+				(_, _, _, results) -> hourResults.addAll(results));
 		log.debug("Rolled up hour {}:\n{}", hour,
 				hourResults.stream().map(Object::toString).collect(joining("\n")));
 		return hourResults;
@@ -145,7 +145,7 @@ public class DbDatumRollup_Net539Tests extends BaseDatumJdbcTestSupport {
 				SELECT ts, rtype
 				FROM solardatm.find_datm_for_time_slot(?::uuid, ?, ?, ?::interval)
 				ORDER BY ts, rtype
-				""", (rs, rowNum) -> new SlotRow(rs.getTimestamp(1).toInstant(), rs.getInt(2)),
+				""", (rs, _) -> new SlotRow(rs.getTimestamp(1).toInstant(), rs.getInt(2)),
 				meta.getStreamId().toString(), Timestamp.from(start.toInstant()),
 				Timestamp.from(end.toInstant()), TOLERANCE_READ);
 		log.debug("Found datum for time slot {} - {}:\n{}", start, end,

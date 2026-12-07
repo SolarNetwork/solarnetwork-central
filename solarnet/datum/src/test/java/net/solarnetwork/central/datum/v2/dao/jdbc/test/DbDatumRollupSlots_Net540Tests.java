@@ -117,7 +117,7 @@ public class DbDatumRollupSlots_Net540Tests extends BaseDatumJdbcTestSupport {
 		final List<AggregateDatum> hourResults = new ArrayList<>();
 		for ( ZonedDateTime hour = start; hour.isBefore(end); hour = hour.plusHours(1) ) {
 			rollup(jdbcTemplate, meta.getStreamId(), hour, hour.plusHours(1),
-					(datums, metas, sid, results) -> hourResults.addAll(results));
+					(_, _, _, results) -> hourResults.addAll(results));
 		}
 		log.debug("Rolled up hours {} - {}:\n{}", start, end,
 				hourResults.stream().map(Object::toString).collect(joining("\n")));
