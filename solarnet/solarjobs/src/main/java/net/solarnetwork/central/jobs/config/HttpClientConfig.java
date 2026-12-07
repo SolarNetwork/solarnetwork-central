@@ -22,8 +22,6 @@
 
 package net.solarnetwork.central.jobs.config;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -43,9 +41,7 @@ import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
-import net.solarnetwork.central.common.http.ContentLengthTrackingClientHttpRequestInterceptor;
 import net.solarnetwork.central.common.http.HttpClientSettings;
 import net.solarnetwork.central.common.http.InternalAddressFilteringDnsResolver;
 import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
@@ -132,43 +128,9 @@ public class HttpClientConfig {
 	/**
 	 * Get a REST client for production.
 	 *
-	 * @param reqFactory
-	 *        the request factory
-	 * @return the service
-	 */
-	@Profile(SolarNetCommonConfiguration.NOT_HTTP_TRACE)
-	@Bean
-	public RestTemplate restTemplate(ClientHttpRequestFactory reqFactory) {
-		ThreadLocal<AtomicLong> tl = ThreadLocal.withInitial(AtomicLong::new);
-		RestTemplate ops = new RestTemplate(reqFactory);
-		ops.setInterceptors(List.of(new ContentLengthTrackingClientHttpRequestInterceptor(tl)));
-		return ops;
-	}
-
-	/**
-	 * Get a REST client for non-production use, with logging enabled.
-	 *
-	 * @param reqFactory
-	 *        the request factory
-	 * @return the non-production service
-	 */
-	@Profile(SolarNetCommonConfiguration.HTTP_TRACE)
-	@Bean
-	public RestTemplate testingRestTemplate(ClientHttpRequestFactory reqFactory) {
-		ThreadLocal<AtomicLong> tl = ThreadLocal.withInitial(AtomicLong::new);
-		RestTemplate debugTemplate = new RestTemplate(new BufferingClientHttpRequestFactory(reqFactory));
-		debugTemplate.setInterceptors(List.of(new ContentLengthTrackingClientHttpRequestInterceptor(tl),
-				new LoggingHttpRequestInterceptor(true)));
-		return debugTemplate;
-	}
-
-	/**
-	 * Get a REST client for production.
-	 *
 	 * <p>
-	 * Unlike {@link #restTemplate(ClientHttpRequestFactory)}, this client does
-	 * not track response lengths: clients that need that, such as
-	 * {@link net.solarnetwork.central.common.http.BasicHttpOperations}, add
+	 * This client does not track response lengths: clients that need that, such
+	 * as {@link net.solarnetwork.central.common.http.BasicHttpOperations}, add
 	 * their own tracker.
 	 * </p>
 	 *

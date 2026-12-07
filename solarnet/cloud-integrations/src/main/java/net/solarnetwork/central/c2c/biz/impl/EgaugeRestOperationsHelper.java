@@ -241,7 +241,7 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 		// get nonce data... we expect a 401 response here
 		try {
 			// @formatter:off
-			realm = restClient().get()
+			realm = restClient.get()
 				.uri(fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 						.path(AUTH_UNAUTHORIZED_PATH).buildAndExpand(deviceId).toUri())
 				.headers(h -> h.setAccept(acceptMediaTypes(JsonNode.class)))
@@ -294,7 +294,7 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 		var authBody = Map.of(REALM_PROPERTY, rlm, NONCE_PROPERTY, nnc, CLIENT_NONCE_PROPERTY, cnnc,
 				USERNAME_PROPERTY, username, HASH_PROPERTY, hash);
 		// @formatter:off
-		final JsonNode tokenRes = restClient().post()
+		final JsonNode tokenRes = restClient.post()
 			.uri(fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 					.path(AUTH_LOGIN_PATH).buildAndExpand(deviceId).toUri())
 			.headers(h -> h.setAccept(acceptMediaTypes(JsonNode.class)))
@@ -312,15 +312,6 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 			clientAccessTokenDao.save(registration);
 			headers.setBearerAuth(accessTokenValue);
 		}
-	}
-
-	private RestClient restClient() {
-		final RestClient result = getRestClient();
-		if ( result == null ) {
-			// only possible with the deprecated RestOperations constructors, which are not used here
-			throw new IllegalStateException("REST client not available.");
-		}
-		return result;
 	}
 
 }

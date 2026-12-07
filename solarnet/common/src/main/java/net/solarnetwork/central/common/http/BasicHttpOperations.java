@@ -67,8 +67,6 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestOperations;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.UnknownContentTypeException;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -92,12 +90,12 @@ import net.solarnetwork.service.RemoteServiceException;
  * </p>
  *
  * <p>
- * When created with a {@link RestClient}, requests are sent as a
- * {@code RestTemplate} would send them: a request without an {@code Accept}
- * header gets one listing the media types Spring's default client message
- * converters can read the response type from. The length of each response body
- * is tracked, for the user events and the
- * {@link #setUserServiceAuditor(UserServiceAuditor) user service auditor}.
+ * Requests are sent with a {@link RestClient} as a {@code RestTemplate} would
+ * send them: a request without an {@code Accept} header gets one listing the
+ * media types Spring's default client message converters can read the response
+ * type from. The length of each response body is tracked, for the user events
+ * and the {@link #setUserServiceAuditor(UserServiceAuditor) user service
+ * auditor}.
  * </p>
  * 
  * @author matt
@@ -147,22 +145,13 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			8);
 
 	/**
-	 * The REST operations.
-	 *
-	 * @deprecated since 2.3 for removal, for {@link #restClient}; {@code null}
-	 *             when created with a {@link RestClient}
-	 */
-	@Deprecated(since = "2.3", forRemoval = true)
-	protected final @Nullable RestOperations restOps;
-
-	/**
 	 * The REST client, with the response length tracker added.
 	 *
 	 * @since 2.3
 	 */
-	protected final @Nullable RestClient restClient;
+	protected final RestClient restClient;
 
-	private final @Nullable ThreadLocal<AtomicLong> responseLengthTracker;
+	private final ThreadLocal<AtomicLong> responseLengthTracker;
 	private final List<String> errorEventTags;
 	private final List<String> eventTags;
 
@@ -199,32 +188,6 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
-	 * @param errorEventTags
-	 *        the error event tags
-	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
-	 * @deprecated since 2.3 for removal, for
-	 *             {@link #BasicHttpOperations(Logger, UserEventAppenderBiz, RestClient, List)}
-	 */
-	@Deprecated(since = "2.3", forRemoval = true)
-	public BasicHttpOperations(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags) {
-		this(Clock.systemUTC(), log, userEventAppenderBiz, restOps, errorEventTags);
-	}
-
-	/**
-	 * Constructor.
-	 *
-	 * <p>
-	 * The system clock will be used.
-	 * </p>
-	 *
-	 * @param log
-	 *        the logger
-	 * @param userEventAppenderBiz
-	 *        the user event appender service
 	 * @param restClient
 	 *        the REST client
 	 * @param errorEventTags
@@ -236,52 +199,6 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	public BasicHttpOperations(Logger log, UserEventAppenderBiz userEventAppenderBiz,
 			RestClient restClient, List<String> errorEventTags) {
 		this(Clock.systemUTC(), log, userEventAppenderBiz, restClient, errorEventTags);
-	}
-
-	/**
-	 * Constructor.
-	 *
-	 * @param clock
-	 *        the clock to use
-	 * @param log
-	 *        the logger
-	 * @param userEventAppenderBiz
-	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
-	 * @param errorEventTags
-	 *        the error event tags
-	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
-	 * @since 1.2
-	 * @deprecated since 2.3 for removal, for
-	 *             {@link #BasicHttpOperations(InstantSource, Logger, UserEventAppenderBiz, RestClient, List)}
-	 */
-	@Deprecated(since = "2.3", forRemoval = true)
-	public BasicHttpOperations(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
-			List<String> errorEventTags) {
-		super();
-		this.clock = requireNonNullArgument(clock, "clock");
-		this.log = requireNonNullArgument(log, "log");
-		this.userEventAppenderBiz = requireNonNullArgument(userEventAppenderBiz, "userEventAppenderBiz");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
-		this.restClient = null;
-		this.errorEventTags = requireNonNullArgument(errorEventTags, "errorEventTags");
-
-		this.eventTags = this.errorEventTags.stream().filter(t -> !ERROR_TAG.equals(t)).toList();
-
-		// look for a ContentLengthTrackingClientHttpRequestInterceptor to track response body length
-		ThreadLocal<AtomicLong> tracker = null;
-		if ( restOps instanceof RestTemplate rt ) {
-			var interceptors = rt.getInterceptors();
-			for ( var interceptor : interceptors ) {
-				if ( interceptor instanceof ContentLengthTrackingClientHttpRequestInterceptor t ) {
-					tracker = t.countThreadLocal();
-				}
-			}
-		}
-		this.responseLengthTracker = tracker;
 	}
 
 	/**
@@ -316,7 +233,6 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 		this.log = requireNonNullArgument(log, "log");
 		this.userEventAppenderBiz = requireNonNullArgument(userEventAppenderBiz, "userEventAppenderBiz");
 		requireNonNullArgument(restClient, "restClient");
-		this.restOps = null;
 		this.errorEventTags = requireNonNullArgument(errorEventTags, "errorEventTags");
 
 		this.eventTags = this.errorEventTags.stream().filter(t -> !ERROR_TAG.equals(t)).toList();
@@ -559,7 +475,7 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			eventMsg = errorEventMessageProvider.apply(e);
 			throw e;
 		} finally {
-			if ( responseLengthTracker != null && userId != null ) {
+			if ( userId != null ) {
 				long len = responseLengthTracker.get().get();
 				log.debug("Tracked [{}] response body length for service [{}]: {}",
 						req != null ? req.getUrl() : null, userServiceKey, len);
@@ -577,13 +493,9 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	@SuppressWarnings("unchecked")
 	private <I extends @Nullable Object, O extends @Nullable Object> ResponseEntity<O> send(
 			RequestEntity<I> req, Class<O> responseType) {
-		final RestClient client = this.restClient;
-		if ( client == null ) {
-			return nonnull(restOps, "restOps").exchange(req, responseType);
-		}
 		final HttpHeaders reqHeaders = req.getHeaders();
 		// @formatter:off
-		final RestClient.RequestBodySpec spec = client
+		final RestClient.RequestBodySpec spec = restClient
 				.method(requireNonNullArgument(req.getMethod(), "method"))
 				.uri(req.getUrl())
 				.headers(h -> h.addAll(reqHeaders));
@@ -735,7 +647,7 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			case UserIdRelated u -> u.getUserId();
 			default -> null;
 		};
-		if ( responseLengthTracker != null && userId != null ) {
+		if ( userId != null ) {
 			responseLengthTracker.get().set(0);
 		}
 		return userId;
@@ -777,23 +689,6 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	}
 
 	/**
-	 * Get the REST operations.
-	 *
-	 * @return the REST operations
-	 * @throws IllegalStateException
-	 *         if created with a {@link RestClient}
-	 * @deprecated since 2.3 for removal, for {@link #getRestClient()}
-	 */
-	@Deprecated(since = "2.3", forRemoval = true)
-	public final RestOperations getRestOps() {
-		final RestOperations ops = restOps;
-		if ( ops == null ) {
-			throw new IllegalStateException("Created with a RestClient, not a RestOperations");
-		}
-		return ops;
-	}
-
-	/**
 	 * Get the REST client.
 	 *
 	 * <p>
@@ -801,11 +696,10 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 * length tracking interceptor added.
 	 * </p>
 	 *
-	 * @return the REST client, or {@code null} if created with a
-	 *         {@link RestOperations}
+	 * @return the REST client
 	 * @since 2.3
 	 */
-	public final @Nullable RestClient getRestClient() {
+	public final RestClient getRestClient() {
 		return restClient;
 	}
 
