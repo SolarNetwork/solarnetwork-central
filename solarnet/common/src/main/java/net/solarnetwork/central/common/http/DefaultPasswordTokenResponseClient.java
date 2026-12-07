@@ -19,29 +19,25 @@ package net.solarnetwork.central.common.http;
 import java.util.function.Consumer;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.endpoint.AbstractOAuth2AuthorizationGrantRequest;
 import org.springframework.security.oauth2.client.endpoint.DefaultOAuth2TokenRequestHeadersConverter;
 import org.springframework.security.oauth2.client.endpoint.DefaultOAuth2TokenRequestParametersConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
-import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
-import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.util.Assert;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClient.RequestHeadersSpec;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestOperations;
 
 /**
  * The default implementation of an {@link OAuth2AccessTokenResponseClient} for
- * the {@code password} grant. This implementation uses a {@link RestOperations}
+ * the {@code password} grant. This implementation uses a {@link RestClient}
  * when requesting an access token credential at the Authorization Server's
  * Token Endpoint.
  *
@@ -62,17 +58,7 @@ public final class DefaultPasswordTokenResponseClient
 
 	private static final String INVALID_TOKEN_RESPONSE_ERROR_CODE = "invalid_token_response";
 
-	// @formatter:off
-	@SuppressWarnings("removal")
-	private RestClient restClient = RestClient.builder()
-			.messageConverters((messageConverters) -> {
-				messageConverters.clear();
-				messageConverters.add(new FormHttpMessageConverter());
-				messageConverters.add(new OAuth2AccessTokenResponseHttpMessageConverter());
-			})
-			.defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
-			.build();
-	// @formatter:on
+	private RestClient restClient = OAuth2Utils.tokenRestClient(RestClient.builder());
 
 	private Converter<OAuth2PasswordGrantRequest, RequestHeadersSpec<?>> requestEntityConverter = this::validatingPopulateRequest;
 
