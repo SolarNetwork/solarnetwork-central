@@ -75,6 +75,8 @@ subprojects {
 			error("NullAway")
 			option("NullAway:OnlyNullMarked", "true")
 			option("NullAway:JSpecifyMode", "true")
+			error("RemoveUnusedImports")
+			error("UnnamedVariable")
 		}
 	}
 
@@ -89,6 +91,8 @@ subprojects {
 		it.options.errorprone {
 			option("NullAway:OnlyNullMarked", "true")
 			option("NullAway:JSpecifyMode", "true")
+			error("RemoveUnusedImports")
+			error("UnnamedVariable")
 		}
 	}
 
@@ -120,6 +124,8 @@ subprojects {
 			options.errorprone {
 				option("NullAway:OnlyNullMarked", "true")
 				option("NullAway:JSpecifyMode", "true")
+				error("RemoveUnusedImports")
+				error("UnnamedVariable")
 			}
 		}
 		components.java.withVariantsFromConfiguration(configurations.testFixturesApiElements) { skip() }
