@@ -74,7 +74,7 @@ import tools.jackson.databind.JsonNode;
  * eGauge REST operations helper.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 
@@ -241,7 +241,7 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 		JsonNode realm;
 		// get nonce data... we expect a 401 response here
 		try {
-			realm = restOps.getForObject(
+			realm = getRestOps().getForObject(
 					fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 							.path(AUTH_UNAUTHORIZED_PATH).buildAndExpand(deviceId).toUri(),
 					JsonNode.class);
@@ -293,7 +293,7 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 		var authBody = new HttpEntity<>(Map.of(REALM_PROPERTY, rlm, NONCE_PROPERTY, nnc,
 				CLIENT_NONCE_PROPERTY, cnnc, USERNAME_PROPERTY, username, HASH_PROPERTY, hash),
 				authHeaders);
-		final JsonNode tokenRes = restOps
+		final JsonNode tokenRes = getRestOps()
 				.postForObject(
 						fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 								.path(AUTH_LOGIN_PATH).buildAndExpand(deviceId).toUri(),

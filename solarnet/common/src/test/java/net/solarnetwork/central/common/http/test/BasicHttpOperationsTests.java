@@ -22,17 +22,23 @@
 
 package net.solarnetwork.central.common.http.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.common.http.HttpOperations.uri;
 import static net.solarnetwork.central.domain.CommonUserEvents.DURATION_DATA_KEY;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.codec.jackson.JsonUtils.JSON_OBJECT_MAPPER;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.times;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,26 +55,35 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestOperations;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.UnknownContentTypeException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.common.http.BasicHttpOperations;
 import net.solarnetwork.central.common.http.CachableRequestEntity;
+import net.solarnetwork.central.common.http.HttpExchange;
 import net.solarnetwork.central.common.http.HttpUserEvents;
 import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.support.SimpleCache;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.Result;
+import net.solarnetwork.service.RemoteServiceException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Test cases for the {@link BasicHttpOperations} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -80,31 +95,47 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 	private static final List<String> OK_TAGS = List.of("test", "http");
 	private static final String SERVICE_KEY = "test";
 
-	@Mock
-	private UserEventAppenderBiz userEventAppenderBiz;
+	/**
+	 * The {@code Accept} header {@code RestTemplate} sent for a
+	 * {@code JsonNode} response, with this module's message converters.
+	 */
+	private static final String JSON_NODE_ACCEPT = "application/json, application/cbor, application/yaml, application/*+json";
+
+	/**
+	 * The {@code Accept} header {@code RestTemplate} sent for a {@code String}
+	 * response, with this module's message converters.
+	 */
+	private static final String STRING_ACCEPT = "text/plain, application/json, application/cbor, application/yaml, application/*+json, */*";
 
 	@Mock
-	private RestOperations restOps;
+	private UserEventAppenderBiz userEventAppenderBiz;
 
 	@Mock
 	private UserServiceAuditor userServiceAuditor;
 
 	@Captor
-	private ArgumentCaptor<RequestEntity<?>> requestEntityCaptor;
-
-	@Captor
 	private ArgumentCaptor<LogEventInfo> logEventInfoCaptor;
 
+	private MockRestClient http;
 	private ConcurrentMap<CachableRequestEntity, SimpleCache<CachableRequestEntity, Result<?>>.CachedValue> cacheStore;
 	private BasicHttpOperations ops;
 
 	@BeforeEach
 	public void setup() {
-		ops = new BasicHttpOperations(log, userEventAppenderBiz, restOps, ERROR_TAGS);
+		http = MockRestClient.create();
+		ops = new BasicHttpOperations(log, userEventAppenderBiz, http.client(), ERROR_TAGS);
 		ops.setUserServiceAuditor(userServiceAuditor);
 		ops.setUserServiceKey(SERVICE_KEY);
 
 		cacheStore = new ConcurrentHashMap<>(8);
+	}
+
+	private static int length(String s) {
+		return s.getBytes(UTF_8).length;
+	}
+
+	private static Map<String, Object> eventData(LogEventInfo event) {
+		return JsonUtils.getStringMap(event.getData());
 	}
 
 	@Test
@@ -113,36 +144,41 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		final Long userId = randomLong();
 		final String url = "http://example.com/foo";
 
-		final var res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String resBody = randomString();
+		http.respond(withSuccess(resBody, MediaType.TEXT_PLAIN));
 
 		// WHEN
 		Result<String> result = ops.httpGet(url, null, null, String.class, userId, null);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(requestEntityCaptor.capture(), eq(String.class));
-		and.then(requestEntityCaptor.getValue())
+		and.then(http.request())
+			.as("Request method is GET")
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URL as provided")
-			.returns(uri(url, null), from(RequestEntity::getUrl))
+			.returns(uri(url, null), from(HttpRequest::getURI))
+			.extracting(r -> r.getHeaders().getFirst(HttpHeaders.ACCEPT))
+			.as("Accept header from the response type, as RestTemplate sent")
+			.isEqualTo(STRING_ACCEPT)
 			;
-		
-		then(userServiceAuditor).shouldHaveNoInteractions();
-		
+
+		then(userServiceAuditor).should().auditUserService(userId, SERVICE_KEY, length(resBody));
+
 		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
 		and.then(logEventInfoCaptor.getValue())
 			.as("Event tags from ERROR_TAGS minus 'error'")
 			.returns(OK_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
 			.as("Event data is JSON object")
-			.extracting(event -> JsonUtils.getStringMap(event.getData()), map(String.class, Object.class))
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
 			.as("Has expected number of properties")
-			.hasSize(5)
+			.hasSize(6)
 			.as("Event data values")
 			.containsAllEntriesOf(Map.of(
 						HTTP_METHOD_DATA_KEY, HttpMethod.GET.toString(),
 						HTTP_URI_DATA_KEY, url,
 						HTTP_STATUS_CODE_DATA_KEY, 200,
-						HTTP_RESPONSE_BODY_DATA_KEY, res.getBody()
+						HTTP_RESPONSE_BODY_DATA_KEY, resBody,
+						HTTP_RESPONSE_BODY_LENGTH_DATA_KEY, length(resBody)
 					))
 			.as("Duration populated")
 			.hasEntrySatisfying(DURATION_DATA_KEY, o -> {
@@ -163,7 +199,69 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 			.as("Result provided")
 			.isNotNull()
 			.as("Result data from HTTP response body")
-			.returns(res.getBody(), from(Result::getData))
+			.returns(resBody, from(Result::getData))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void httpGet_noUser() {
+		// GIVEN
+		final String url = "http://example.com/foo";
+
+		final String resBody = randomString();
+		http.respond(withSuccess(resBody, MediaType.TEXT_PLAIN));
+
+		// WHEN
+		Result<String> result = ops.httpGet(url, null, null, String.class, null, null);
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.as("Request made")
+			.hasSize(1)
+			;
+
+		then(userServiceAuditor).shouldHaveNoInteractions();
+		then(userEventAppenderBiz).shouldHaveNoInteractions();
+
+		and.then(result)
+			.as("Result data from HTTP response body")
+			.returns(resBody, from(Result::getData))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void httpGet_lengthTrackedPerRequest() {
+		// GIVEN
+		final Long userId = randomLong();
+		final String url = "http://example.com/foo";
+
+		final String resBody1 = randomString();
+		final String resBody2 = randomString() + randomString();
+		// @formatter:off
+		http.respond(withSuccess(resBody1, MediaType.TEXT_PLAIN))
+			.respond(withSuccess(resBody2, MediaType.TEXT_PLAIN))
+			;
+		// @formatter:on
+
+		// WHEN
+		ops.httpGet(url, null, null, String.class, userId, null);
+		ops.httpGet(url, null, null, String.class, userId, null);
+
+		// THEN
+		// @formatter:off
+		then(userServiceAuditor).should().auditUserService(userId, SERVICE_KEY, length(resBody1));
+		then(userServiceAuditor).should().auditUserService(userId, SERVICE_KEY, length(resBody2));
+		then(userServiceAuditor).shouldHaveNoMoreInteractions();
+
+		then(userEventAppenderBiz).should(times(2)).addEvent(eq(userId),
+				logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getAllValues())
+			.as("Each event has the length of its own response")
+			.extracting(e -> eventData(e).get(HTTP_RESPONSE_BODY_LENGTH_DATA_KEY))
+			.containsExactly(length(resBody1), length(resBody2))
 			;
 		// @formatter:on
 	}
@@ -176,25 +274,24 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		final Long userId = randomLong();
 		final String url = "http://example.com/foo";
 
-		final var res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String resBody = randomString();
+		http.respond(withSuccess(resBody, MediaType.TEXT_PLAIN));
 
 		// WHEN
 		Result<String> result = ops.httpGet(url, null, null, String.class, userId, null);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(requestEntityCaptor.capture(), eq(String.class));
-		and.then(requestEntityCaptor.getValue())
+		and.then(http.request())
 			.as("Request URL as provided")
-			.returns(uri(url, null), from(RequestEntity::getUrl))
+			.returns(uri(url, null), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
 			.as("Result provided")
 			.isNotNull()
 			.as("Result data from HTTP response body")
-			.returns(res.getBody(), from(Result::getData))
+			.returns(resBody, from(Result::getData))
 			;
 		
 		and.then(cacheStore)
@@ -212,8 +309,8 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		final Long userId = randomLong();
 		final String url = "http://example.com/foo";
 
-		final var res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String resBody = randomString();
+		http.respond(withSuccess(resBody, MediaType.TEXT_PLAIN));
 
 		// WHEN
 		Result<String> result = ops.httpGet(url, null, null, String.class, userId, null); // cache miss
@@ -221,19 +318,16 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(requestEntityCaptor.capture(), eq(String.class));
-		and.then(requestEntityCaptor.getValue())
-			.as("Request URL as provided")
-			.returns(uri(url, null), from(RequestEntity::getUrl))
+		and.then(http.request())
+			.as("Only one request made, because of cache hit")
+			.returns(uri(url, null), from(HttpRequest::getURI))
 			;
-		
-		then(restOps).shouldHaveNoMoreInteractions(); // because of cache hit
 
 		and.then(result)
 			.as("Result provided")
 			.isNotNull()
 			.as("Result data from HTTP response body")
-			.returns(res.getBody(), from(Result::getData))
+			.returns(resBody, from(Result::getData))
 			;
 		
 		and.then(result2)
@@ -244,6 +338,244 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		and.then(cacheStore)
 			.as("Response was cached")
 			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_jsonResponse() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		final JsonNode resBody = JSON_OBJECT_MAPPER.createObjectNode().put("name", randomString());
+		http.respondJson(resBody);
+
+		// WHEN
+		HttpExchange<Object, JsonNode> result = ops.http(HttpMethod.GET, uri, null, null, JsonNode.class,
+				userId, null);
+
+		// THEN
+		// @formatter:off
+		and.then(http.request())
+			.as("Request URL as provided")
+			.returns(uri, from(HttpRequest::getURI))
+			.extracting(r -> r.getHeaders().getFirst(HttpHeaders.ACCEPT))
+			.as("Accept header from the response type, as RestTemplate sent")
+			.isEqualTo(JSON_NODE_ACCEPT)
+			;
+
+		and.then(result.response())
+			.as("Response status")
+			.returns(HttpStatus.OK, from(ResponseEntity::getStatusCode))
+			.as("Response body decoded from JSON")
+			.returns(resBody, from(ResponseEntity::getBody))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_acceptProvided() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		final HttpHeaders headers = new HttpHeaders();
+		headers.setAccept(List.of(MediaType.parseMediaType("text/csv")));
+
+		http.respond(withSuccess(randomString(), MediaType.parseMediaType("text/csv")));
+
+		// WHEN
+		ops.http(HttpMethod.GET, uri, headers, null, String.class, userId, null);
+
+		// THEN
+		// @formatter:off
+		and.then(http.request().getHeaders().get(HttpHeaders.ACCEPT))
+			.as("Accept header as provided")
+			.containsExactly("text/csv")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_postJson_noResponseBody() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		final String headerValue = randomString();
+		final HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.add("X-Test", headerValue);
+
+		final Map<String, Object> body = Map.of("name", randomString());
+
+		http.respondJson(null);
+
+		// WHEN
+		HttpExchange<Map<String, Object>, Void> result = ops.http(HttpMethod.POST, uri, headers, body,
+				Void.class, userId, null);
+
+		// THEN
+		final MockClientHttpRequest req = http.request();
+		// @formatter:off
+		and.then(req)
+			.as("Request method is POST")
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
+			.as("Request URL as provided")
+			.returns(uri, from(HttpRequest::getURI))
+			;
+		and.then(req.getHeaders())
+			.as("Content type as provided")
+			.returns(MediaType.APPLICATION_JSON, from(HttpHeaders::getContentType))
+			.as("Header as provided")
+			.returns(headerValue, from(h -> h.getFirst("X-Test")))
+			;
+		and.then(JsonUtils.getStringMap(req.getBodyAsString()))
+			.as("Request body encoded as JSON")
+			.isEqualTo(body)
+			;
+
+		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getValue())
+			.as("Event tags from ERROR_TAGS minus 'error'")
+			.returns(OK_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
+			.as("Event data values")
+			.containsAllEntriesOf(Map.of(
+						HTTP_METHOD_DATA_KEY, HttpMethod.POST.toString(),
+						HTTP_URI_DATA_KEY, uri.toString(),
+						HTTP_BODY_DATA_KEY, body,
+						HTTP_STATUS_CODE_DATA_KEY, 200,
+						HTTP_RESPONSE_BODY_LENGTH_DATA_KEY, 0
+					))
+			.as("No response body")
+			.doesNotContainKey(HTTP_RESPONSE_BODY_DATA_KEY)
+			;
+
+		and.then(result.response())
+			.as("Response status")
+			.returns(HttpStatus.OK, from(ResponseEntity::getStatusCode))
+			.as("No response body")
+			.returns(false, from(ResponseEntity::hasBody))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_errorStatus() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		final String resBody = """
+				{"error":"%s"}""".formatted(randomString());
+		http.respond(
+				withStatus(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(resBody));
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> ops.http(HttpMethod.GET, uri, null, null, JsonNode.class, userId, null))
+			.as("Error status thrown as remote service exception")
+			.isInstanceOf(RemoteServiceException.class)
+			.hasMessageContaining("403")
+			.cause()
+			.as("Cause is the client's status exception")
+			.isInstanceOf(HttpClientErrorException.Forbidden.class)
+			;
+
+		// THEN
+		then(userServiceAuditor).should().auditUserService(userId, SERVICE_KEY, length(resBody));
+
+		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getValue())
+			.as("Error event tags")
+			.returns(ERROR_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
+			.as("Error event message")
+			.returns("Invalid HTTP status returned: 403 FORBIDDEN", from(LogEventInfo::getMessage))
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
+			.as("Event data values")
+			.containsAllEntriesOf(Map.of(
+						HTTP_STATUS_CODE_DATA_KEY, 403,
+						HTTP_RESPONSE_BODY_DATA_KEY, resBody,
+						HTTP_RESPONSE_BODY_LENGTH_DATA_KEY, length(resBody)
+					))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_ioException() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		http.respond(withException(new IOException("Test connection failure")));
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> ops.http(HttpMethod.GET, uri, null, null, JsonNode.class, userId, null))
+			.as("Communication error thrown as remote service exception")
+			.isInstanceOf(RemoteServiceException.class)
+			.hasMessageContaining("communication error")
+			.cause()
+			.as("Cause is the client's communication exception")
+			.isInstanceOf(ResourceAccessException.class)
+			;
+
+		// THEN
+		then(userServiceAuditor).should().auditUserService(userId, SERVICE_KEY, 0);
+
+		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getValue())
+			.as("Error event tags")
+			.returns(ERROR_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
+			.as("Error event message")
+			.satisfies(e -> {
+				and.then(e.getMessage())
+					.startsWith("Communication error:")
+					.contains("Test connection failure")
+					;
+			})
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
+			.as("No status code")
+			.doesNotContainKey(HTTP_STATUS_CODE_DATA_KEY)
+			.as("No response body")
+			.containsEntry(HTTP_RESPONSE_BODY_LENGTH_DATA_KEY, 0)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void http_unknownContentType() {
+		// GIVEN
+		final Long userId = randomLong();
+		final URI uri = URI.create("http://example.com/foo");
+
+		final String resBody = "<html><body>%s</body></html>".formatted(randomString());
+		http.respond(withSuccess(resBody, MediaType.TEXT_HTML));
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> ops.http(HttpMethod.GET, uri, null, null, JsonNode.class, userId, null))
+			.as("Unsupported content type thrown as remote service exception")
+			.isInstanceOf(RemoteServiceException.class)
+			.hasMessageContaining("text/html")
+			.cause()
+			.as("Cause is the client's content type exception")
+			.isInstanceOf(UnknownContentTypeException.class)
+			;
+
+		// THEN
+		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getValue())
+			.as("Error event tags")
+			.returns(ERROR_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
+			.as("Error event message")
+			.returns("Invalid HTTP Content-Type returned: text/html", from(LogEventInfo::getMessage))
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
+			.as("Status code")
+			.containsEntry(HTTP_STATUS_CODE_DATA_KEY, 200)
 			;
 		// @formatter:on
 	}
@@ -280,10 +612,13 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("is not allowed")
 			;
-		// @formatter:on
 
 		// THEN
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests())
+			.as("No request made")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 	@ParameterizedTest
@@ -293,8 +628,8 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		final Long userId = randomLong();
 		final String url = "http://%s/foo".formatted(host);
 
-		final var res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String resBody = randomString();
+		http.respond(withSuccess(resBody, MediaType.TEXT_PLAIN));
 
 		// WHEN
 		Result<String> result = ops.httpGet(url, null, null, String.class, userId, null);
@@ -303,7 +638,7 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		// @formatter:off
 		and.then(result)
 			.as("Result data from HTTP response body")
-			.returns(res.getBody(), from(Result::getData))
+			.returns(resBody, from(Result::getData))
 			;
 		// @formatter:on
 	}
