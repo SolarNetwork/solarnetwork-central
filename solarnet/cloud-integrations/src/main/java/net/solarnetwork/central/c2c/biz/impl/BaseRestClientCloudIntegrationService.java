@@ -1,5 +1,5 @@
 /* ==================================================================
- * BaseRestOperationsCloudIntegrationService.java - 7/10/2024 7:27:11 am
+ * BaseRestClientCloudIntegrationService.java - 7/10/2024 7:27:11 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -36,7 +36,7 @@ import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudControlService;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.service.RemoteServiceException;
 import net.solarnetwork.settings.SettingSpecifier;
@@ -47,12 +47,12 @@ import net.solarnetwork.settings.SettingSpecifier;
  * {@link RestClient} support.
  *
  * @author matt
- * @version 1.4
+ * @version 1.0
  */
-public abstract class BaseRestOperationsCloudIntegrationService extends BaseCloudIntegrationService {
+public abstract class BaseRestClientCloudIntegrationService extends BaseCloudIntegrationService {
 
-	/** The REST operations helper. */
-	protected final RestOperationsHelper restOpsHelper;
+	/** The REST client helper. */
+	protected final RestClientHelper restClientHelper;
 
 	/**
 	 * Constructor.
@@ -73,24 +73,24 @@ public abstract class BaseRestOperationsCloudIntegrationService extends BaseClou
 	 *        the service settings
 	 * @param wellKnownUrls
 	 *        the well known URLs
-	 * @param restOpsHelper
-	 *        the REST operations helper
+	 * @param restClientHelper
+	 *        the REST client helper
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public BaseRestOperationsCloudIntegrationService(String serviceIdentifier, String displayName,
+	public BaseRestClientCloudIntegrationService(String serviceIdentifier, String displayName,
 			Collection<CloudDatumStreamService> datumStreamServices,
 			Collection<CloudControlService> controlServices, UserEventAppenderBiz userEventAppenderBiz,
 			TextEncryptor encryptor, List<SettingSpecifier> settings, Map<String, URI> wellKnownUrls,
-			RestOperationsHelper restOpsHelper) {
+			RestClientHelper restClientHelper) {
 		super(serviceIdentifier, displayName, datumStreamServices, controlServices, userEventAppenderBiz,
 				encryptor, settings, wellKnownUrls);
-		this.restOpsHelper = requireNonNullArgument(restOpsHelper, "restOpsHelper");
+		this.restClientHelper = requireNonNullArgument(restClientHelper, "restClientHelper");
 	}
 
 	@Override
 	public void didSetUserServiceAuditor(@Nullable UserServiceAuditor userServiceAuditor) {
-		restOpsHelper.setUserServiceAuditor(userServiceAuditor);
+		restClientHelper.setUserServiceAuditor(userServiceAuditor);
 	}
 
 	/**
@@ -104,7 +104,6 @@ public abstract class BaseRestOperationsCloudIntegrationService extends BaseClou
 	 * @param body
 	 *        the body
 	 * @return the result
-	 * @since 1.2
 	 */
 	public static <T> Result<T> validationResult(RemoteServiceException e, @Nullable T body) {
 		if ( e.getCause() instanceof HttpClientErrorException h ) {

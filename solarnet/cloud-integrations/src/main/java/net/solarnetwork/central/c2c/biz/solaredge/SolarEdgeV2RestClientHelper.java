@@ -1,7 +1,7 @@
 /* ==================================================================
- * SolarEdgeV1RestOperationsHelper.java - 7/10/2024 10:49:34 am
+ * SolarEdgeV2RestClientHelper.java - 12 Aug 2026 8:24:15 am
  *
- * Copyright 2024 SolarNetwork.net Dev Team
+ * Copyright 2026 SolarNetwork.net Dev Team
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License as
@@ -20,11 +20,9 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.c2c.biz.impl;
+package net.solarnetwork.central.c2c.biz.solaredge;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.API_KEY_SETTING;
-import static net.solarnetwork.central.c2c.biz.impl.SolarEdgeV1CloudIntegrationService.API_KEY_PARAM;
 import java.net.URI;
 import java.time.InstantSource;
 import java.util.List;
@@ -34,26 +32,32 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.UriUtils;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.service.IdentifiableConfiguration;
 
 /**
- * Extension of {@link RestOperationsHelper} with support for SolarEdge style
- * authentication.
+ * Extension of {@link RestClientHelper} with support for SolarEdge V2 style
+ * fleet (API key) authentication.
  *
  * @author matt
- * @version 1.5
+ * @version 1.0
  */
-public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
+public class SolarEdgeV2RestClientHelper extends RestClientHelper {
+
+	/**
+	 * A JSON and {@code application/problem+json} media type list, suitable for
+	 * an HTTP Accept header.
+	 */
+	public static final List<MediaType> ACCEPT_JSON_AND_PROBLEM_JSON = List
+			.of(MediaType.APPLICATION_JSON, MediaType.valueOf("application/problem+json"));
 
 	/**
 	 * Constructor.
@@ -75,13 +79,12 @@ public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public SolarEdgeV1RestOperationsHelper(InstantSource clock, Logger log,
+	public SolarEdgeV2RestClientHelper(InstantSource clock, Logger log,
 			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
 		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
-		setSensitiveQueryParameterNames(Set.of(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM));
 	}
 
 	@Override
@@ -97,13 +100,11 @@ public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
 				apiKey = ((IdentifiableConfiguration) decrypted).serviceProperty(API_KEY_SETTING,
 						String.class);
 			}
-			URI uri = setup.apply(headers);
 			if ( apiKey != null ) {
-				var uriBuilder = UriComponentsBuilder.fromUri(uri);
-				uriBuilder.replaceQueryParam(API_KEY_PARAM, UriUtils.encodeQueryParam(apiKey, UTF_8));
-				uri = uriBuilder.build(true).toUri();
+				headers.set(SolarEdgeV2CloudIntegrationService.API_KEY_HEADER, apiKey);
 			}
-			return uri;
+			headers.setAccept(ACCEPT_JSON_AND_PROBLEM_JSON);
+			return setup.apply(headers);
 		}, handler);
 	}
 

@@ -96,7 +96,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -144,7 +144,7 @@ import tools.jackson.databind.node.ObjectNode;
  * @author matt
  * @version 2.2
  */
-public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class LocusEnergyCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.locus";
@@ -239,7 +239,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 		super(SERVICE_IDENTIFIER, "Locus Energy Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new OAuth2RestOperationsHelper(
+				new OAuth2RestClientHelper(
 						LoggerFactory.getLogger(LocusEnergyCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> LocusEnergyCloudIntegrationService.SECURE_SETTINGS, oauthClientManager,
@@ -298,7 +298,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> sitesForPartner(CloudIntegrationConfiguration integration) {
 		final Map<String, ?> sprops = integration.getServiceProperties();
-		return restOpsHelper.httpGet("List sites", integration, ObjectNode.class,
+		return restClientHelper.httpGet("List sites", integration, ObjectNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(LocusEnergyCloudIntegrationService.V3_SITES_FOR_PARTNER_ID_URL_TEMPLATE)
 						.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
@@ -360,7 +360,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> componentsForSite(CloudIntegrationConfiguration integration,
 			Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List components for site", integration, ObjectNode.class,
+		return restClientHelper.httpGet("List components for site", integration, ObjectNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(LocusEnergyCloudIntegrationService.V3_COMPONENTS_FOR_SITE_ID_URL_TEMPLATE)
 						.buildAndExpand(filters).toUri(),
@@ -424,7 +424,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> nodesForComponent(CloudIntegrationConfiguration integration,
 			String siteId, String compId, Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List fields for component", integration, ObjectNode.class,
+		return restClientHelper.httpGet("List fields for component", integration, ObjectNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(LocusEnergyCloudIntegrationService.V3_NODES_FOR_COMPOENNT_ID_URL_TEMPLATE)
 						.buildAndExpand(filters).toUri(),
@@ -651,7 +651,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 					final Set<String> fieldNames = reqEntry.getValue();
 					final String componentRef = "/%s".formatted(reqEntry.getKey());
 					futures.add(executor.submit(() -> {
-						restOpsHelper.httpGet("Fetch data", integration, ObjectNode.class, _ -> {
+						restClientHelper.httpGet("Fetch data", integration, ObjectNode.class, _ -> {
 							// @formatter:off
 									UriComponentsBuilder b = fromUri(resolveBaseUrl(integration, BASE_URI))
 											.path(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE)

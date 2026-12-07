@@ -120,7 +120,7 @@ import net.solarnetwork.central.oscp.domain.SystemSettings;
 import net.solarnetwork.central.oscp.domain.TimeBlockAmount;
 import net.solarnetwork.central.oscp.domain.UserSettings;
 import net.solarnetwork.central.oscp.fp.biz.dao.DaoFlexibilityProviderBiz;
-import net.solarnetwork.central.oscp.http.RestOpsExternalSystemClient;
+import net.solarnetwork.central.oscp.http.RestClientExternalSystemClient;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
@@ -204,7 +204,7 @@ public class DaoFlexibilityProviderBizTests {
 
 		mockExternalSystem = MockRestServiceServer.bindTo(restClient).build();
 		biz = new DaoFlexibilityProviderBiz(executor,
-				new RestOpsExternalSystemClient(restClient.build(), userEventAppenderBiz),
+				new RestClientExternalSystemClient(restClient.build(), userEventAppenderBiz),
 				userEventAppenderBiz, flexibilityProviderDao, capacityProviderDao, capacityOptimizerDao,
 				capacityGroupDao, capacitySettingsDao, nodeOwnershipDao);
 		biz.setTaskStartDelay(0);

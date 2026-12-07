@@ -1,5 +1,5 @@
 /* ==================================================================
- * RestOpsExternalSystemClient.java - 22/08/2022 10:24:08 am
+ * RestClientExternalSystemClient.java - 22/08/2022 10:24:08 am
  *
  * Copyright 2022 SolarNetwork.net Dev Team
  *
@@ -70,9 +70,9 @@ import net.solarnetwork.central.oscp.web.OscpWebUtils;
  * Implementation of {@link ExternalSystemClient} using {@link RestClient}.
  *
  * @author matt
- * @version 1.4
+ * @version 1.0
  */
-public class RestOpsExternalSystemClient implements ExternalSystemClient {
+public class RestClientExternalSystemClient implements ExternalSystemClient {
 
 	/**
 	 * A thread local map of extra HTTP headers for adding to OAuth token
@@ -85,7 +85,7 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 	 */
 	private static final ThreadLocal<Map<String, ?>> OAUTH_EXTRA_HTTP_HEADERS = new ThreadLocal<>();
 
-	private static final Logger log = LoggerFactory.getLogger(RestOpsExternalSystemClient.class);
+	private static final Logger log = LoggerFactory.getLogger(RestClientExternalSystemClient.class);
 
 	private static final String[] SUPPORTED_REQUEST_PARAMETERS = new String[] {
 			OscpWebUtils.REQUEST_ID_HEADER, OscpWebUtils.CORRELATION_ID_HEADER,
@@ -129,7 +129,7 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 	 * @param userEventAppenderBiz
 	 *        the user event appender
 	 */
-	public RestOpsExternalSystemClient(RestClient restClient,
+	public RestClientExternalSystemClient(RestClient restClient,
 			UserEventAppenderBiz userEventAppenderBiz) {
 		super();
 		this.restClient = requireNonNullArgument(restClient, "restClient");

@@ -350,7 +350,7 @@ public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDa
 			uriBuilder.queryParam(SolcastCloudIntegrationService.ARRAY_TYPE_PARAM, arrayType);
 		}
 
-		return restOpsHelper.httpGet("List irradiance data", integration, JsonNode.class,
+		return restClientHelper.httpGet("List irradiance data", integration, JsonNode.class,
 				_ -> uriBuilder.buildAndExpand().toUri(), (_, res) -> parseDatum(res.getBody(),
 						datumStream, refsByFieldName, resolution, startDate, endDate));
 	}

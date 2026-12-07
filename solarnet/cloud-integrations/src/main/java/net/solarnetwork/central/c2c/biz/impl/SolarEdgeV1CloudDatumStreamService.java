@@ -121,7 +121,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 2.4
  */
-public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.solaredge.v1";
@@ -292,7 +292,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 		super(SERVICE_IDENTIFIER, "SolarEdge V1 Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new SolarEdgeV1RestOperationsHelper(clock,
+				new SolarEdgeV1RestClientHelper(clock,
 						LoggerFactory.getLogger(SolarEdgeV1CloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolarEdgeV1CloudIntegrationService.SECURE_SETTINGS));
@@ -364,7 +364,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> sites(CloudIntegrationConfiguration integration) {
 		var sprops = integration.getServiceProperties();
-		return restOpsHelper.httpGet("List sites", integration, JsonNode.class,
+		return restClientHelper.httpGet("List sites", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(SolarEdgeV1CloudIntegrationService.SITES_LIST_URL)
 						.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
@@ -373,7 +373,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> siteInventory(CloudIntegrationConfiguration integration, Long siteId,
 			Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List site inventory", integration, JsonNode.class,
+		return restClientHelper.httpGet("List site inventory", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI)).path(SITE_INVENTORY_URL_TEMPLATE)
 						.buildAndExpand(filters).toUri(),
 				(_, res) -> parseSiteInventory(siteId, res.getBody()));
@@ -869,7 +869,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 				// inverter data
 				if ( queryPlan.inverterIds != null && !queryPlan.inverterIds.isEmpty() ) {
 					for ( String inverterId : queryPlan.inverterIds ) {
-						restOpsHelper.httpGet("List inverter data", integration, JsonNode.class,
+						restClientHelper.httpGet("List inverter data", integration, JsonNode.class,
 								_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 										.path(EQUIPMENT_DATA_URL_TEMPLATE)
 										.queryParam("startTime", startDateParam)
@@ -885,7 +885,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 				if ( queryPlan.includeMeters ) {
 					// have to request two URLs for this
 					// @formatter:off
-					JsonNode meterPower = restOpsHelper.httpGet("List meter power data", integration,
+					JsonNode meterPower = restClientHelper.httpGet("List meter power data", integration,
 							JsonNode.class,
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(POWER_DETAILS_URL_TEMPLATE)
@@ -895,7 +895,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 									.buildAndExpand(queryPlan.siteId)
 									.toUri(),
 							(_, res) -> nonnull(res.getBody(), "Response body"));
-					restOpsHelper.httpGet("List meter energy data", integration,
+					restClientHelper.httpGet("List meter energy data", integration,
 							JsonNode.class,
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(METERS_URL_TEMPLATE)
@@ -915,7 +915,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 
 				// battery data
 				if ( queryPlan.includeBatteries ) {
-					restOpsHelper.httpGet("List battery data", integration, JsonNode.class,
+					restClientHelper.httpGet("List battery data", integration, JsonNode.class,
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(STORAGE_DATA_URL_TEMPLATE)
 									.queryParam("startTime", startDateParam)
@@ -1435,7 +1435,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestOperationsCloudD
 		}
 		 */
 
-		result = restOpsHelper.httpGet("Query for site details", integration, JsonNode.class, _ -> {
+		result = restClientHelper.httpGet("Query for site details", integration, JsonNode.class, _ -> {
 			// @formatter:off
 					return fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(SITE_DETAILS_URL_TEMPLATE)

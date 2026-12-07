@@ -125,7 +125,7 @@ public class OpenWeatherMapWeatherCloudDatumStreamService
 			final UriComponentsBuilder uriBuilder = locationBasedUrl(ms, ds, integration,
 					WEATHER_URL_PATH);
 
-			final GeneralDatum datum = restOpsHelper.httpGet("Get weather conditions", integration,
+			final GeneralDatum datum = restClientHelper.httpGet("Get weather conditions", integration,
 					JsonNode.class, _ -> uriBuilder.buildAndExpand().toUri(),
 					(_, res) -> parseDatum(res.getBody(), ds));
 

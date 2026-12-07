@@ -1,5 +1,5 @@
 /* ==================================================================
- * SolcastRestOperationsHelper.java - 30/10/2024 6:00:12 am
+ * SolarEdgeV1RestClientHelper.java - 7/10/2024 10:49:34 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -22,7 +22,9 @@
 
 package net.solarnetwork.central.c2c.biz.impl;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.API_KEY_SETTING;
+import static net.solarnetwork.central.c2c.biz.impl.SolarEdgeV1CloudIntegrationService.API_KEY_PARAM;
 import java.net.URI;
 import java.time.InstantSource;
 import java.util.List;
@@ -36,20 +38,22 @@ import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.service.IdentifiableConfiguration;
 
 /**
- * Extension of {@link RestOperationsHelper} with support for Solcast style
+ * Extension of {@link RestClientHelper} with support for SolarEdge style
  * authentication.
  *
  * @author matt
- * @version 1.4
+ * @version 1.0
  */
-public class SolcastRestOperationsHelper extends RestOperationsHelper {
+public class SolarEdgeV1RestClientHelper extends RestClientHelper {
 
 	/**
 	 * Constructor.
@@ -71,12 +75,13 @@ public class SolcastRestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public SolcastRestOperationsHelper(InstantSource clock, Logger log,
+	public SolarEdgeV1RestClientHelper(InstantSource clock, Logger log,
 			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
 		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
+		setSensitiveQueryParameterNames(Set.of(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM));
 	}
 
 	@Override
@@ -84,18 +89,21 @@ public class SolcastRestOperationsHelper extends RestOperationsHelper {
 			String description, C configuration, Class<R> responseType, Function<HttpHeaders, URI> setup,
 			BiFunction<RequestEntity<Void>, ResponseEntity<R>, T> handler) {
 		return super.httpGet(description, configuration, responseType, (headers) -> {
+			String apiKey = null;
 			if ( configuration instanceof IdentifiableConfiguration c
 					&& c.hasServiceProperty(API_KEY_SETTING) ) {
 				final var decrypted = configuration.copyWithId(configuration.getId());
 				decrypted.unmaskSensitiveInformation(sensitiveKeyProvider, encryptor);
-				final String apiKey = ((IdentifiableConfiguration) decrypted)
-						.serviceProperty(API_KEY_SETTING, String.class);
-				if ( apiKey != null ) {
-					headers.setBearerAuth(apiKey);
-				}
+				apiKey = ((IdentifiableConfiguration) decrypted).serviceProperty(API_KEY_SETTING,
+						String.class);
 			}
-			headers.setAccept(ACCEPT_JSON);
-			return setup.apply(headers);
+			URI uri = setup.apply(headers);
+			if ( apiKey != null ) {
+				var uriBuilder = UriComponentsBuilder.fromUri(uri);
+				uriBuilder.replaceQueryParam(API_KEY_PARAM, UriUtils.encodeQueryParam(apiKey, UTF_8));
+				uri = uriBuilder.build(true).toUri();
+			}
+			return uri;
 		}, handler);
 	}
 

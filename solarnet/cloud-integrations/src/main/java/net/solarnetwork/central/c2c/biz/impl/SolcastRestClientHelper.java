@@ -1,5 +1,5 @@
 /* ==================================================================
- * OpenWeatherMapRestOperationsHelper.java - 31/10/2024 2:55:12 pm
+ * SolcastRestClientHelper.java - 30/10/2024 6:00:12 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -23,7 +23,6 @@
 package net.solarnetwork.central.c2c.biz.impl;
 
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.API_KEY_SETTING;
-import static net.solarnetwork.central.c2c.biz.impl.OpenWeatherMapCloudIntegrationService.APPID_PARAM;
 import java.net.URI;
 import java.time.InstantSource;
 import java.util.List;
@@ -33,28 +32,24 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.service.IdentifiableConfiguration;
 
 /**
- * Extension of {@link RestOperationsHelper} with support for OpenWeatherMap
- * style authentication.
+ * Extension of {@link RestClientHelper} with support for Solcast style
+ * authentication.
  *
  * @author matt
- * @version 1.3
+ * @version 1.0
  */
-public class OpenWeatherMapRestOperationsHelper extends RestOperationsHelper {
-
-	private static final List<MediaType> ACCEPT_JSON = List.of(MediaType.APPLICATION_JSON);
+public class SolcastRestClientHelper extends RestClientHelper {
 
 	/**
 	 * Constructor.
@@ -76,7 +71,7 @@ public class OpenWeatherMapRestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public OpenWeatherMapRestOperationsHelper(InstantSource clock, Logger log,
+	public SolcastRestClientHelper(InstantSource clock, Logger log,
 			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
@@ -89,21 +84,18 @@ public class OpenWeatherMapRestOperationsHelper extends RestOperationsHelper {
 			String description, C configuration, Class<R> responseType, Function<HttpHeaders, URI> setup,
 			BiFunction<RequestEntity<Void>, ResponseEntity<R>, T> handler) {
 		return super.httpGet(description, configuration, responseType, (headers) -> {
-			headers.setAccept(ACCEPT_JSON);
-			URI result = setup.apply(headers);
-			if ( !result.getRawQuery().contains(APPID_PARAM)
-					&& configuration instanceof IdentifiableConfiguration c
+			if ( configuration instanceof IdentifiableConfiguration c
 					&& c.hasServiceProperty(API_KEY_SETTING) ) {
 				final var decrypted = configuration.copyWithId(configuration.getId());
 				decrypted.unmaskSensitiveInformation(sensitiveKeyProvider, encryptor);
 				final String apiKey = ((IdentifiableConfiguration) decrypted)
 						.serviceProperty(API_KEY_SETTING, String.class);
 				if ( apiKey != null ) {
-					result = UriComponentsBuilder.fromUri(result).queryParam(APPID_PARAM, apiKey).build()
-							.toUri();
+					headers.setBearerAuth(apiKey);
 				}
 			}
-			return result;
+			headers.setAccept(ACCEPT_JSON);
+			return setup.apply(headers);
 		}, handler);
 	}
 

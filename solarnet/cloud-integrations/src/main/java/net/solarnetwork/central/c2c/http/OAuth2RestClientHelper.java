@@ -1,5 +1,5 @@
 /* ==================================================================
- * OAuth2RestOperationsHelper.java - 7/10/2024 8:57:02 am
+ * OAuth2RestClientHelper.java - 7/10/2024 8:57:02 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -55,14 +55,12 @@ import net.solarnetwork.central.domain.UserRelatedCompositeKey;
  * {@link OAuth2AuthorizedClientManager} support.
  *
  * @author matt
- * @version 2.1
+ * @version 1.0
  */
-public class OAuth2RestOperationsHelper extends RestOperationsHelper {
+public class OAuth2RestClientHelper extends RestClientHelper {
 
 	/**
 	 * The {@code lockExpiration} property default value.
-	 *
-	 * @since 1.1
 	 */
 	public static final long DEFAULT_LOCK_EXPIRATION = TimeUnit.HOURS.toMillis(1);
 
@@ -77,16 +75,12 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 * This cache is assumed to have read-through semantics, in that any request
 	 * for a key not already present in the map will return a new lock instance.
 	 * </p>
-	 *
-	 * @since 1.1
 	 */
 	protected final @Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache;
 
 	/**
 	 * A mapping of service property keys to associated HTTP header names to
 	 * include in HTTP requests.
-	 *
-	 * @since 1.1
 	 */
 	protected final @Nullable Map<String, String> extraServicePropertyHeaders;
 
@@ -112,7 +106,7 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
+	public OAuth2RestClientHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
 			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock) {
@@ -148,9 +142,8 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *        keys
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
-	 * @since 1.1
 	 */
-	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
+	public OAuth2RestClientHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
 			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock,
@@ -190,9 +183,8 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *        names to include with HTTP requests
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
-	 * @since 1.1
 	 */
-	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
+	public OAuth2RestClientHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
 			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock,

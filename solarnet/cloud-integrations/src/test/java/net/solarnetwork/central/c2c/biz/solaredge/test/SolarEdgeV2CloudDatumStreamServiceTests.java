@@ -1676,7 +1676,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 			.satisfies(records -> {
 				final Instant timeGapStartTs = prevDatumTs;
 				final Instant timeGapEndTs = firstDatumTs;
-				final URI expectedUri = service.getRestOpsHelper().maskedUri(expectedInverterUri);
+				final URI expectedUri = service.getRestClientHelper().maskedUri(expectedInverterUri);
 
 				and.then(records).element(0, type(DatumAuxiliaryRecord.class))
 					.as("Timestamp for time-gap start validation event datum")

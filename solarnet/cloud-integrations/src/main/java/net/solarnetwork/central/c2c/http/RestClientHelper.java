@@ -1,5 +1,5 @@
 /* ==================================================================
- * RestOperationsHelper.java - 7/10/2024 8:18:33 am
+ * RestClientHelper.java - 7/10/2024 8:18:33 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -56,9 +56,9 @@ import net.solarnetwork.service.RemoteServiceException;
  * Helper for HTTP interactions using {@link RestClient}.
  *
  * @author matt
- * @version 2.2
+ * @version 1.0
  */
-public class RestOperationsHelper extends BasicHttpOperations {
+public class RestClientHelper extends BasicHttpOperations {
 
 	/** A JSON media type list, suitable for an HTTP Accept header. */
 	public static final List<MediaType> ACCEPT_JSON = List.of(MediaType.APPLICATION_JSON);
@@ -93,8 +93,8 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
+	public RestClientHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
+			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
 		this(Clock.systemUTC(), log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
@@ -121,9 +121,8 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public RestOperationsHelper(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
-			List<String> errorEventTags, TextEncryptor encryptor,
+	public RestClientHelper(InstantSource clock, Logger log, UserEventAppenderBiz userEventAppenderBiz,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
 		super(clock, log, userEventAppenderBiz, jsonObjectMapperClient(restClient), errorEventTags);
 		this.encryptor = requireNonNullArgument(encryptor, "encryptor");
@@ -222,7 +221,6 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 * @return the parsed response object
 	 * @throws IllegalArgumentException
 	 *         if {@code integration} is {@code null}
-	 * @since 1.2
 	 */
 	public <B extends @Nullable Object, R, C extends CloudIntegrationsConfigurationEntity<C, K>, K extends UserRelatedCompositeKey<K>, T extends @Nullable Object> T http(
 			String description, HttpMethod method, @Nullable B body, C configuration,
@@ -282,7 +280,6 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 * Get a retry API.
 	 *
 	 * @return the retry API
-	 * @since 2.1
 	 */
 	public @Nullable RetryOperations getRetryOps() {
 		return retryOps;
@@ -293,7 +290,6 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 *
 	 * @param retryOps
 	 *        the retry API to set
-	 * @since 2.1
 	 */
 	public void setRetryOps(@Nullable RetryOperations retryOps) {
 		this.retryOps = retryOps;

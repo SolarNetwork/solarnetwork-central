@@ -46,7 +46,7 @@ import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
@@ -61,7 +61,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * @author matt
  * @version 1.4
  */
-public class LocusEnergyCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class LocusEnergyCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.locus";
@@ -151,7 +151,7 @@ public class LocusEnergyCloudIntegrationService extends BaseRestOperationsCloudI
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "Locus Energy", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new OAuth2RestOperationsHelper(
+				new OAuth2RestClientHelper(
 						LoggerFactory.getLogger(LocusEnergyCloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, oauthClientManager, clock, integrationLocksCache));
@@ -206,7 +206,7 @@ public class LocusEnergyCloudIntegrationService extends BaseRestOperationsCloudI
 
 		// validate by requesting the available sites for the partner ID
 		try {
-			final String response = restOpsHelper.httpGet("List sites", integration, String.class,
+			final String response = restClientHelper.httpGet("List sites", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI)).path(
 							LocusEnergyCloudIntegrationService.V3_SITES_FOR_PARTNER_ID_URL_TEMPLATE)
 							.buildAndExpand(integration.getServiceProperties() != null

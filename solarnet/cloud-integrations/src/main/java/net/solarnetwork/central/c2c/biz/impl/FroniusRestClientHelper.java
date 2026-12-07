@@ -1,7 +1,7 @@
 /* ==================================================================
- * SolarEdgeV2RestOperationsHelper.java - 12 Aug 2026 8:24:15 am
+ * FroniusRestClientHelper.java - 3/12/2024 11:47:25 am
  *
- * Copyright 2026 SolarNetwork.net Dev Team
+ * Copyright 2024 SolarNetwork.net Dev Team
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License as
@@ -20,9 +20,13 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.c2c.biz.solaredge;
+package net.solarnetwork.central.c2c.biz.impl;
 
-import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.API_KEY_SETTING;
+import static net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService.ACCESS_KEY_ID_HEADER;
+import static net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService.ACCESS_KEY_ID_SETTING;
+import static net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService.ACCESS_KEY_SECRET_SETTING;
+import static net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService.ACCES_KEY_SECRET_HEADER;
+import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import java.net.URI;
 import java.time.InstantSource;
 import java.util.List;
@@ -32,32 +36,25 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.service.IdentifiableConfiguration;
 
 /**
- * Extension of {@link RestOperationsHelper} with support for SolarEdge V2 style
- * fleet (API key) authentication.
+ * Extension of {@link RestClientHelper} with support for Fronius style
+ * authentication.
  *
  * @author matt
- * @version 1.1
+ * @version 1.0
  */
-public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
-
-	/**
-	 * A JSON and {@code application/problem+json} media type list, suitable for
-	 * an HTTP Accept header.
-	 */
-	public static final List<MediaType> ACCEPT_JSON_AND_PROBLEM_JSON = List
-			.of(MediaType.APPLICATION_JSON, MediaType.valueOf("application/problem+json"));
+public class FroniusRestClientHelper extends RestClientHelper {
 
 	/**
 	 * Constructor.
@@ -79,7 +76,7 @@ public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public SolarEdgeV2RestOperationsHelper(InstantSource clock, Logger log,
+	public FroniusRestClientHelper(InstantSource clock, Logger log,
 			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
@@ -88,22 +85,24 @@ public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
 	}
 
 	@Override
-	public <R, C extends CloudIntegrationsConfigurationEntity<C, K>, K extends UserRelatedCompositeKey<K>, T> T httpGet(
-			String description, C configuration, Class<R> responseType, Function<HttpHeaders, URI> setup,
-			BiFunction<RequestEntity<Void>, ResponseEntity<R>, T> handler) {
-		return super.httpGet(description, configuration, responseType, (headers) -> {
-			String apiKey = null;
+	public <B extends @Nullable Object, R, C extends CloudIntegrationsConfigurationEntity<C, K>, K extends UserRelatedCompositeKey<K>, T> T http(
+			String description, HttpMethod method, @Nullable B body, C configuration,
+			Class<R> responseType, Function<HttpHeaders, URI> setup,
+			BiFunction<RequestEntity<B>, ResponseEntity<R>, T> handler) {
+		return super.http(description, method, body, configuration, responseType, (headers) -> {
 			if ( configuration instanceof IdentifiableConfiguration c
-					&& c.hasServiceProperty(API_KEY_SETTING) ) {
+					&& c.hasServiceProperty(ACCESS_KEY_ID_SETTING) ) {
 				final var decrypted = configuration.copyWithId(configuration.getId());
 				decrypted.unmaskSensitiveInformation(sensitiveKeyProvider, encryptor);
-				apiKey = ((IdentifiableConfiguration) decrypted).serviceProperty(API_KEY_SETTING,
-						String.class);
+				final String accessKeyId = nonEmptyString(((IdentifiableConfiguration) decrypted)
+						.serviceProperty(ACCESS_KEY_ID_SETTING, String.class));
+				final String accessKeySecret = nonEmptyString(((IdentifiableConfiguration) decrypted)
+						.serviceProperty(ACCESS_KEY_SECRET_SETTING, String.class));
+				if ( accessKeyId != null && accessKeySecret != null ) {
+					headers.add(ACCESS_KEY_ID_HEADER, accessKeyId);
+					headers.add(ACCES_KEY_SECRET_HEADER, accessKeySecret);
+				}
 			}
-			if ( apiKey != null ) {
-				headers.set(SolarEdgeV2CloudIntegrationService.API_KEY_HEADER, apiKey);
-			}
-			headers.setAccept(ACCEPT_JSON_AND_PROBLEM_JSON);
 			return setup.apply(headers);
 		}, handler);
 	}

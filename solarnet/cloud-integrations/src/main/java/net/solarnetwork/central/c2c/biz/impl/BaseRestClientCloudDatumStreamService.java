@@ -1,5 +1,5 @@
 /* ==================================================================
- * BaseRestOperationsCloudDatumStreamService.java - 7/10/2024 7:41:43 am
+ * BaseRestClientCloudDatumStreamService.java - 7/10/2024 7:41:43 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -49,7 +49,7 @@ import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamPropertyConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.common.http.CachableRequestEntity;
 import net.solarnetwork.central.common.http.HttpExchange;
 import net.solarnetwork.central.common.http.HttpOperations;
@@ -67,13 +67,13 @@ import net.solarnetwork.util.StringUtils;
  * {@link RestClient} support.
  *
  * @author matt
- * @version 2.2
+ * @version 1.0
  */
-public abstract class BaseRestOperationsCloudDatumStreamService extends BaseCloudDatumStreamService
+public abstract class BaseRestClientCloudDatumStreamService extends BaseCloudDatumStreamService
 		implements HttpOperations {
 
-	/** The REST operations helper. */
-	protected final RestOperationsHelper restOpsHelper;
+	/** The REST client helper. */
+	protected final RestClientHelper restClientHelper;
 
 	/**
 	 * Constructor.
@@ -100,46 +100,46 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 *        the datum stream property DAO
 	 * @param settings
 	 *        the service settings
-	 * @param restOpsHelper
-	 *        the REST operations helper
+	 * @param restClientHelper
+	 *        the REST client helper
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public BaseRestOperationsCloudDatumStreamService(String serviceIdentifier, String displayName,
+	public BaseRestClientCloudDatumStreamService(String serviceIdentifier, String displayName,
 			Clock clock, UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor,
 			CloudIntegrationsExpressionService expressionService,
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
 			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao,
-			List<SettingSpecifier> settings, RestOperationsHelper restOpsHelper) {
+			List<SettingSpecifier> settings, RestClientHelper restClientHelper) {
 		super(serviceIdentifier, displayName, clock, userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, settings);
-		this.restOpsHelper = requireNonNullArgument(restOpsHelper, "restOpsHelper");
+		this.restClientHelper = requireNonNullArgument(restClientHelper, "restClientHelper");
 	}
 
 	@Override
 	public void didSetUserServiceAuditor(@Nullable UserServiceAuditor userServiceAuditor) {
-		restOpsHelper.setUserServiceAuditor(userServiceAuditor);
+		restClientHelper.setUserServiceAuditor(userServiceAuditor);
 	}
 
 	@Override
 	protected void didSetRetryOps(@Nullable RetryOperations retryOps) {
-		restOpsHelper.setRetryOps(retryOps);
+		restClientHelper.setRetryOps(retryOps);
 	}
 
 	@Override
 	public <I, O> HttpExchange<I, O> http(HttpMethod method, URI uri, @Nullable HttpHeaders headers,
 			@Nullable I body, Class<O> responseType, @Nullable Object context,
 			@Nullable Map<String, ?> runtimeData) {
-		return restOpsHelper.http(method, uri, headers, body, responseType, context, runtimeData);
+		return restClientHelper.http(method, uri, headers, body, responseType, context, runtimeData);
 	}
 
 	@Override
 	public <O> Result<O> httpGet(String uri, @Nullable Map<String, ?> parameters,
 			@Nullable Map<String, ?> headers, Class<O> responseType, @Nullable Object context,
 			@Nullable Map<String, ?> runtimeData) {
-		return restOpsHelper.httpGet(uri, parameters, headers, responseType, context, runtimeData);
+		return restClientHelper.httpGet(uri, parameters, headers, responseType, context, runtimeData);
 	}
 
 	/**
@@ -164,7 +164,6 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 * @param datumIdent
 	 *        the current datum ID with the energy value being validated
 	 * @return list of validation records, or empty list if no issues found
-	 * @since 2.1
 	 */
 	protected List<DatumAuxiliaryRecord> validateEnergyDataValue(
 			CloudDatumStreamConfiguration datumStream, RequestEntity<?> request, String valueReference,
@@ -186,7 +185,7 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 						expectedMaxEnergy / energyValidationThreshold, ratedPower);
 		log.warn(errMsg);
 
-		final URI reqUri = restOpsHelper.maskedUri(request.getUrl());
+		final URI reqUri = restClientHelper.maskedUri(request.getUrl());
 
 		final var eventParams = new LinkedHashMap<String, Object>(8);
 		eventParams.put(SOURCE_DATA_KEY, sourceRef);
@@ -235,7 +234,6 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 * @param datumIdent
 	 *        the current datum ID with the energy value being validated
 	 * @return list of validation records, or empty list if no issues found
-	 * @since 2.1
 	 */
 	@SuppressWarnings("JavaDurationGetSecondsToToSeconds")
 	protected List<DatumAuxiliaryRecord> validateTimeGap(CloudDatumStreamConfiguration datumStream,
@@ -254,7 +252,7 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 				timeGapThreshold.toString());
 		log.warn(errMsg);
 
-		final URI reqUri = restOpsHelper.maskedUri(request.getUrl());
+		final URI reqUri = restClientHelper.maskedUri(request.getUrl());
 
 		final var eventParams = new LinkedHashMap<String, Object>(8);
 		eventParams.put(SOURCE_DATA_KEY, sourceRef);
@@ -284,18 +282,17 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 *
 	 * @return the REST helper
 	 */
-	public final RestOperationsHelper getRestOpsHelper() {
-		return restOpsHelper;
+	public final RestClientHelper getRestClientHelper() {
+		return restClientHelper;
 	}
 
 	/**
 	 * Get the HTTP cache.
 	 *
 	 * @return the cache
-	 * @since 1.4
 	 */
 	public final @Nullable Cache<CachableRequestEntity, Result<?>> getHttpCache() {
-		return restOpsHelper.getHttpCache();
+		return restClientHelper.getHttpCache();
 	}
 
 	/**
@@ -303,10 +300,9 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 *
 	 * @param httpCache
 	 *        the cache to set
-	 * @since 1.4
 	 */
 	public final void setHttpCache(@Nullable Cache<CachableRequestEntity, Result<?>> httpCache) {
-		restOpsHelper.setHttpCache(httpCache);
+		restClientHelper.setHttpCache(httpCache);
 	}
 
 	/**
@@ -314,10 +310,9 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 *
 	 * @return {@code true} to allow HTTP requests to local hosts; defaults to
 	 *         {@code false}
-	 * @since 1.4
 	 */
 	public final boolean isAllowLocalHosts() {
-		return restOpsHelper.isAllowLocalHosts();
+		return restClientHelper.isAllowLocalHosts();
 	}
 
 	/**
@@ -325,10 +320,9 @@ public abstract class BaseRestOperationsCloudDatumStreamService extends BaseClou
 	 *
 	 * @param allowLocalHosts
 	 *        {@code true} to allow HTTP requests to local hosts
-	 * @since 1.4
 	 */
 	public final void setAllowLocalHosts(boolean allowLocalHosts) {
-		restOpsHelper.setAllowLocalHosts(allowLocalHosts);
+		restClientHelper.setAllowLocalHosts(allowLocalHosts);
 	}
 
 }

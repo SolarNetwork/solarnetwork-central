@@ -91,7 +91,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -117,7 +117,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 2.3
  */
-public class AlsoEnergyCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.also";
@@ -332,7 +332,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestOperationsCloudDa
 		super(SERVICE_IDENTIFIER, "AlsoEnergy Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new OAuth2RestOperationsHelper(
+				new OAuth2RestClientHelper(
 						LoggerFactory.getLogger(AlsoEnergyCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> AlsoEnergyCloudIntegrationService.SECURE_SETTINGS, oauthClientManager,
@@ -509,7 +509,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestOperationsCloudDa
 				String endDateParam = ISO_DATE_OPT_TIME_OPT_MILLIS_UTC
 						.format(siteEndDate.toLocalDateTime());
 
-				restOpsHelper.http("List data for hardware", HttpMethod.POST, reqBody, integration,
+				restClientHelper.http("List data for hardware", HttpMethod.POST, reqBody, integration,
 						JsonNode.class, req -> {
 							req.setContentType(MediaType.APPLICATION_JSON);
 						// @formatter:off
@@ -540,7 +540,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestOperationsCloudDa
 
 	private List<CloudDataValue> sites(CloudIntegrationConfiguration integration) {
 		var sprops = integration.getServiceProperties();
-		return restOpsHelper.httpGet("List sites", integration, JsonNode.class,
+		return restClientHelper.httpGet("List sites", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, AlsoEnergyCloudIntegrationService.BASE_URI))
 						.path(AlsoEnergyCloudIntegrationService.LIST_SITES_URL)
 						.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
@@ -549,7 +549,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestOperationsCloudDa
 
 	private List<CloudDataValue> siteHardware(CloudIntegrationConfiguration integration,
 			final Long siteId, final Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List site hardware", integration, JsonNode.class,
+		return restClientHelper.httpGet("List site hardware", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, AlsoEnergyCloudIntegrationService.BASE_URI))
 						.path(SITE_HARDWARE_URL_TEMPLATE)

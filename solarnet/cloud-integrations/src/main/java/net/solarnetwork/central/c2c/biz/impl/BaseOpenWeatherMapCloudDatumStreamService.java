@@ -86,7 +86,7 @@ import tools.jackson.databind.JsonNode;
  * @version 2.4
  */
 public abstract class BaseOpenWeatherMapCloudDatumStreamService
-		extends BaseRestOperationsCloudDatumStreamService {
+		extends BaseRestClientCloudDatumStreamService {
 
 	/** The setting for latitude. */
 	public static final String LATITUDE_SETTING = "lat";
@@ -166,7 +166,7 @@ public abstract class BaseOpenWeatherMapCloudDatumStreamService
 	 *        the datum stream property DAO
 	 * @param restClient
 	 *        the REST client
-	 * @param restOpsLogger
+	 * @param restClientLogger
 	 *        the logger to use with the REST client
 	 * @param clock
 	 *        the clock to use
@@ -180,10 +180,11 @@ public abstract class BaseOpenWeatherMapCloudDatumStreamService
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
 			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao,
-			List<SettingSpecifier> settings, RestClient restClient, Logger restOpsLogger, Clock clock) {
+			List<SettingSpecifier> settings, RestClient restClient, Logger restClientLogger,
+			Clock clock) {
 		super(serviceIdentifier, displayName, clock, userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, settings,
-				new OpenWeatherMapRestOperationsHelper(clock, restOpsLogger, userEventAppenderBiz,
+				new OpenWeatherMapRestClientHelper(clock, restClientLogger, userEventAppenderBiz,
 						restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> OpenWeatherMapCloudIntegrationService.SECURE_SETTINGS));
 	}

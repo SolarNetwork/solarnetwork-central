@@ -54,7 +54,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * @author matt
  * @version 1.2
  */
-public class FroniusCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class FroniusCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.fronius";
@@ -127,7 +127,7 @@ public class FroniusCloudIntegrationService extends BaseRestOperationsCloudInteg
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "Fronius", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new FroniusRestOperationsHelper(clock,
+				new FroniusRestClientHelper(clock,
 						LoggerFactory.getLogger(FroniusCloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
@@ -160,7 +160,7 @@ public class FroniusCloudIntegrationService extends BaseRestOperationsCloudInteg
 
 		// validate by requesting the V1 available sites
 		try {
-			final String response = restOpsHelper.httpGet("List systems", integration, String.class,
+			final String response = restClientHelper.httpGet("List systems", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(FroniusCloudIntegrationService.LIST_SYSTEMS_URL).buildAndExpand()
 							.toUri(),

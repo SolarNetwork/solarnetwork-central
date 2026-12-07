@@ -1,5 +1,5 @@
 /* ==================================================================
- * EgaugeRestOperationsHelper.java - 25/10/2024 1:06:18 pm
+ * EgaugeRestClientHelper.java - 25/10/2024 1:06:18 pm
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -61,7 +61,7 @@ import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.central.domain.UserStringStringCompositePK;
@@ -70,12 +70,12 @@ import net.solarnetwork.service.RemoteServiceException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * eGauge REST operations helper.
+ * eGauge REST client helper.
  *
  * @author matt
- * @version 2.2
+ * @version 1.0
  */
-public class EgaugeRestOperationsHelper extends RestOperationsHelper {
+public class EgaugeRestClientHelper extends RestClientHelper {
 
 	/**
 	 * A system identifier component to use for access token registration IDs.
@@ -84,15 +84,11 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 
 	/**
 	 * The API URL path to get an authorization nonce.
-	 *
-	 * @since 1.1
 	 */
 	public static final String AUTH_UNAUTHORIZED_PATH = "/api/auth/unauthorized";
 
 	/**
 	 * The API URL path to login.
-	 *
-	 * @since 1.1
 	 */
 	public static final String AUTH_LOGIN_PATH = "/api/auth/login";
 
@@ -136,7 +132,7 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public EgaugeRestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
+	public EgaugeRestClientHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
 			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider, InstantSource clock,
 			RandomGenerator rng, ClientAccessTokenDao clientAccessTokenDao,

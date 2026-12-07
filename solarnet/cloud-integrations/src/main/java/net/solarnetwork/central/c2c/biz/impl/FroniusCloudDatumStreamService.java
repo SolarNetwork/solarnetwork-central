@@ -106,7 +106,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 2.3
  */
-public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.fronius";
@@ -237,7 +237,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		super(SERVICE_IDENTIFIER, "Fronius Datum Stream Service", clock, userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new FroniusRestOperationsHelper(clock,
+				new FroniusRestClientHelper(clock,
 						LoggerFactory.getLogger(FroniusCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> FroniusCloudIntegrationService.SECURE_SETTINGS));
@@ -302,7 +302,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 
 	private List<CloudDataValue> systems(CloudIntegrationConfiguration integration) {
 		var sprops = integration.getServiceProperties();
-		return restOpsHelper.httpGet("List systems", integration, JsonNode.class,
+		return restClientHelper.httpGet("List systems", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(FroniusCloudIntegrationService.LIST_SYSTEMS_URL)
 						.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
@@ -311,7 +311,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 
 	private List<CloudDataValue> systemDevices(final CloudIntegrationConfiguration integration,
 			final String systemId, Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List system devices", integration, JsonNode.class,
+		return restClientHelper.httpGet("List system devices", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(SYSTEM_DEVICES_URL_TEMPLATE)
@@ -325,7 +325,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		// query history for previous 24 hours, limiting to just 1
 		Instant endDate = clock.instant().truncatedTo(ChronoUnit.HOURS);
 		Instant startDate = endDate.minus(1, ChronoUnit.DAYS);
-		return restOpsHelper.httpGet("List devices channels", integration, JsonNode.class,
+		return restClientHelper.httpGet("List devices channels", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(DEVICE_HISTORY_URL_TEMPLATE)
@@ -743,7 +743,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 			long offset = 0L;
 			long count = 0;
 			while ( links.hasMore(offset) ) {
-				count += restOpsHelper.httpGet("List device data", integration, JsonNode.class, _ -> {
+				count += restClientHelper.httpGet("List device data", integration, JsonNode.class, _ -> {
 					var b = fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(DEVICE_HISTORY_URL_TEMPLATE)
 							.queryParam(START_AT_PARAM, pageFilter.getStartDate())
@@ -970,7 +970,7 @@ public class FroniusCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		}
 		if ( result == null ) {
 			var integration = integrationProvider.get();
-			result = restOpsHelper.httpGet("View system information", integration, JsonNode.class,
+			result = restClientHelper.httpGet("View system information", integration, JsonNode.class,
 			// @formatter:off
 					_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(SYSTEM_URL_TEMPLATE)

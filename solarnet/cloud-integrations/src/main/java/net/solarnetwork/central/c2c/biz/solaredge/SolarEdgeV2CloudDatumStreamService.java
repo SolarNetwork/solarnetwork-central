@@ -71,7 +71,7 @@ import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
-import net.solarnetwork.central.c2c.biz.impl.BaseRestOperationsCloudDatumStreamService;
+import net.solarnetwork.central.c2c.biz.impl.BaseRestClientCloudDatumStreamService;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamPropertyConfigurationDao;
@@ -108,7 +108,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 1.1
  */
-public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class SolarEdgeV2CloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.solaredge.v2";
@@ -263,7 +263,7 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 		super(SERVICE_IDENTIFIER, "SolarEdge V2 Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new SolarEdgeV2RestOperationsHelper(clock,
+				new SolarEdgeV2RestClientHelper(clock,
 						LoggerFactory.getLogger(SolarEdgeV2CloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolarEdgeV2CloudIntegrationService.SECURE_SETTINGS));
@@ -357,7 +357,7 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> siteInventory(final CloudIntegrationConfiguration integration,
 			final Long siteId, final Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List site inventory", integration, JsonNode.class,
+		return restClientHelper.httpGet("List site inventory", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI)).path(SITE_INVENTORY_URL_TEMPLATE)
 						.queryParam(TYPES_PARAM, SolarEdgeDeviceType.ALL_API_TYPES)
 						.buildAndExpand(filters).toUri(),
@@ -366,7 +366,7 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 
 	private List<CloudDataValue> sites(CloudIntegrationConfiguration integration) {
 		var sprops = integration.getServiceProperties();
-		return restOpsHelper.httpGet("List sites", integration, JsonNode.class,
+		return restClientHelper.httpGet("List sites", integration, JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(SolarEdgeV2CloudIntegrationService.SITES_LIST_URL)
 						.queryParam(SITES_MAX_RESULTS_PARAM, 1000)
@@ -674,7 +674,7 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 					if ( componentIds.isEmpty() ) {
 						continue;
 					}
-					restOpsHelper.httpGet("List %s data".formatted(deviceType), integration,
+					restClientHelper.httpGet("List %s data".formatted(deviceType), integration,
 							JsonNode.class,
 							// @formatter:off
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
@@ -1067,7 +1067,7 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 			return result;
 		}
 
-		result = restOpsHelper.httpGet("Get site time zone", integration, JsonNode.class, _ -> {
+		result = restClientHelper.httpGet("Get site time zone", integration, JsonNode.class, _ -> {
 			// @formatter:off
 					return fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(SITE_DETAILS_URL_TEMPLATE)

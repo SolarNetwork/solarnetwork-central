@@ -88,7 +88,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -111,7 +111,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 2.2
  */
-public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.enphase";
@@ -286,8 +286,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		super(SERVICE_IDENTIFIER, "Enphase Datum Stream Service", clock, userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new OAuth2RestOperationsHelper(
-						LoggerFactory.getLogger(EnphaseCloudDatumStreamService.class),
+				new OAuth2RestClientHelper(LoggerFactory.getLogger(EnphaseCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> EnphaseCloudIntegrationService.SECURE_SETTINGS, oauthClientManager, clock,
 						integrationLocksCache));
@@ -353,7 +352,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		final Map<String, ?> sprops = integration.getServiceProperties();
 
 		while ( pagination.hasMore() ) {
-			List<CloudDataValue> pageResults = restOpsHelper.httpGet("List systems", integration,
+			List<CloudDataValue> pageResults = restClientHelper.httpGet("List systems", integration,
 					JsonNode.class,
 					_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH)
@@ -384,7 +383,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 		final var decryp = integration.copyWithId(integration.id());
 		decryp.unmaskSensitiveInformation(_ -> SECURE_SETTINGS, encryptor);
 
-		return restOpsHelper.httpGet("List system devices", integration, JsonNode.class,
+		return restClientHelper.httpGet("List system devices", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(SYSTEM_DEVICES_PATH_TEMPLATE)
@@ -856,7 +855,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 				// system inverter data
 				List<ValueRef> systemInvRefs = queryPlan.systemValueRefs(Inverter);
 				if ( systemInvRefs != null && !systemInvRefs.isEmpty() ) {
-					restOpsHelper.httpGet("List system inverter data", integration, JsonNode.class,
+					restClientHelper.httpGet("List system inverter data", integration, JsonNode.class,
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(INVERTER_TELEMETRY_PATH_TEMPLATE)
 									.queryParam(API_KEY_PARAM,
@@ -880,7 +879,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 
 				List<ValueRef> systemMetRefs = queryPlan.systemValueRefs(Meter);
 				if ( systemMetRefs != null && !systemMetRefs.isEmpty() ) {
-					restOpsHelper.httpGet("List system meter data", integration, JsonNode.class,
+					restClientHelper.httpGet("List system meter data", integration, JsonNode.class,
 							_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(RGM_TELEMETRY_PATH_TEMPLATE)
 									.queryParam(API_KEY_PARAM,

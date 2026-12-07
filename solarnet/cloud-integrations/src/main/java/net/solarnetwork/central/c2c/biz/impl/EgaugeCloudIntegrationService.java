@@ -36,7 +36,7 @@ import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
@@ -48,7 +48,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * @author matt
  * @version 1.2
  */
-public class EgaugeCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class EgaugeCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.egauge";
@@ -90,7 +90,7 @@ public class EgaugeCloudIntegrationService extends BaseRestOperationsCloudIntegr
 			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient) {
 		super(SERVICE_IDENTIFIER, "eGauge", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new RestOperationsHelper(LoggerFactory.getLogger(EgaugeCloudIntegrationService.class),
+				new RestClientHelper(LoggerFactory.getLogger(EgaugeCloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
 	}

@@ -54,7 +54,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * @author matt
  * @version 1.4
  */
-public class OpenWeatherMapCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class OpenWeatherMapCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.owm";
@@ -117,7 +117,7 @@ public class OpenWeatherMapCloudIntegrationService extends BaseRestOperationsClo
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "OpenWeatherMap", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new OpenWeatherMapRestOperationsHelper(clock,
+				new OpenWeatherMapRestClientHelper(clock,
 						LoggerFactory.getLogger(OpenWeatherMapCloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
@@ -142,7 +142,7 @@ public class OpenWeatherMapCloudIntegrationService extends BaseRestOperationsClo
 
 		// validate by requesting weather for a fixed GPS coordinate
 		try {
-			final String response = restOpsHelper.httpGet("Validate connection", integration,
+			final String response = restClientHelper.httpGet("Validate connection", integration,
 					String.class,
 					// @formatter:off
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI))

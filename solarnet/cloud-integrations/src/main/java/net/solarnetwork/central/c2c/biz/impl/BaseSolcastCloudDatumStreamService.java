@@ -54,8 +54,7 @@ import net.solarnetwork.settings.support.BasicMultiValueSettingSpecifier;
  * @author matt
  * @version 1.4
  */
-public abstract class BaseSolcastCloudDatumStreamService
-		extends BaseRestOperationsCloudDatumStreamService {
+public abstract class BaseSolcastCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The setting for latitude. */
 	public static final String LATITUDE_SETTING = "lat";
@@ -166,7 +165,7 @@ public abstract class BaseSolcastCloudDatumStreamService
 	 *        the datum stream property DAO
 	 * @param restClient
 	 *        the REST client
-	 * @param restOpsLogger
+	 * @param restClientLogger
 	 *        the logger to use with the REST client
 	 * @param clock
 	 *        the clock to use
@@ -180,10 +179,11 @@ public abstract class BaseSolcastCloudDatumStreamService
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
 			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao,
-			List<SettingSpecifier> settings, RestClient restClient, Logger restOpsLogger, Clock clock) {
+			List<SettingSpecifier> settings, RestClient restClient, Logger restClientLogger,
+			Clock clock) {
 		super(serviceIdentifier, displayName, clock, userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, settings,
-				new SolcastRestOperationsHelper(clock, restOpsLogger, userEventAppenderBiz, restClient,
+				new SolcastRestClientHelper(clock, restClientLogger, userEventAppenderBiz, restClient,
 						INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolcastCloudIntegrationService.SECURE_SETTINGS));
 	}

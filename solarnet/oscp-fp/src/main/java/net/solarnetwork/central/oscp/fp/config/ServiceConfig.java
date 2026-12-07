@@ -44,7 +44,7 @@ import net.solarnetwork.central.oscp.dao.FlexibilityProviderDao;
 import net.solarnetwork.central.oscp.domain.DatumPublishEvent;
 import net.solarnetwork.central.oscp.fp.biz.dao.DaoFlexibilityProviderBiz;
 import net.solarnetwork.central.oscp.http.ExternalSystemClient;
-import net.solarnetwork.central.oscp.http.RestOpsExternalSystemClient;
+import net.solarnetwork.central.oscp.http.RestClientExternalSystemClient;
 
 /**
  * Service configuration.
@@ -99,8 +99,8 @@ public class ServiceConfig {
 	private Consumer<DatumPublishEvent> fluxPublisher;
 
 	@Bean
-	public RestOpsExternalSystemClient externalSystemClient() {
-		var service = new RestOpsExternalSystemClient(restClient, userEventAppenderBiz);
+	public RestClientExternalSystemClient externalSystemClient() {
+		var service = new RestClientExternalSystemClient(restClient, userEventAppenderBiz);
 		service.setOauthClientManager(oauthClientManager);
 		return service;
 	}

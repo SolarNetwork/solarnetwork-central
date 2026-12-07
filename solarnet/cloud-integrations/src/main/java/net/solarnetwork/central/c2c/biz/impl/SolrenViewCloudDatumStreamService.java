@@ -103,7 +103,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -205,7 +205,7 @@ import net.solarnetwork.util.IntRange;
  * @author matt
  * @version 1.15
  */
-public class SolrenViewCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class SolrenViewCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.solrenview";
@@ -315,8 +315,7 @@ public class SolrenViewCloudDatumStreamService extends BaseRestOperationsCloudDa
 		super(SERVICE_IDENTIFIER, "SolrenView Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new RestOperationsHelper(
-						LoggerFactory.getLogger(SolrenViewCloudDatumStreamService.class),
+				new RestClientHelper(LoggerFactory.getLogger(SolrenViewCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolrenViewCloudIntegrationService.SECURE_SETTINGS));
 	}
@@ -488,7 +487,7 @@ public class SolrenViewCloudDatumStreamService extends BaseRestOperationsCloudDa
 				for ( Entry<Long, Map<String, List<ValueRef>>> e : refsBySiteComponent.entrySet() ) {
 					final Long siteId = e.getKey();
 					final Map<String, List<ValueRef>> refsByComponent = e.getValue();
-					restOpsHelper.httpGet("Query for site", integration, String.class, (headers) -> {
+					restClientHelper.httpGet("Query for site", integration, String.class, (headers) -> {
 						headers.setAccept(List.of(MediaType.TEXT_XML));
 						// @formatter:off
 						return  fromUri(resolveBaseUrl(integration,BASE_URI))
@@ -544,7 +543,7 @@ public class SolrenViewCloudDatumStreamService extends BaseRestOperationsCloudDa
 		final Clock queryClock = Clock.tick(clock, granularity.getTickDuration());
 		final Instant endDate = queryEndDate(queryClock, granularity);
 		final Instant startDate = queryStartDate(endDate, granularity);
-		return restOpsHelper.httpGet("Query for site", integration, String.class, (headers) -> {
+		return restClientHelper.httpGet("Query for site", integration, String.class, (headers) -> {
 			headers.setAccept(List.of(MediaType.TEXT_XML));
 			// @formatter:off
 			return  fromUri(resolveBaseUrl(integration,BASE_URI))

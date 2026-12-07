@@ -52,8 +52,8 @@ import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.AuthorizationState;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.HttpRequestInfo;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
@@ -71,7 +71,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 1.3
  */
-public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class EnphaseCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.enphase";
@@ -140,7 +140,7 @@ public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudInteg
 
 	private final CloudIntegrationConfigurationDao integrationDao;
 	private final RandomGenerator rng;
-	private final RestOperationsHelper tokenFetchHelper;
+	private final RestClientHelper tokenFetchHelper;
 
 	/**
 	 * Constructor.
@@ -179,13 +179,12 @@ public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudInteg
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "AlsoEnergy", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new OAuth2RestOperationsHelper(
-						LoggerFactory.getLogger(EnphaseCloudIntegrationService.class),
+				new OAuth2RestClientHelper(LoggerFactory.getLogger(EnphaseCloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, oauthClientManager, clock, integrationLocksCache));
 		this.integrationDao = requireNonNullArgument(integrationDao, "integrationDao");
 		this.rng = requireNonNullArgument(rng, "rng");
-		this.tokenFetchHelper = new RestOperationsHelper(
+		this.tokenFetchHelper = new RestClientHelper(
 				LoggerFactory.getLogger(EnphaseCloudIntegrationService.class), userEventAppenderBiz,
 				restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor, _ -> SECURE_SETTINGS);
 	}
@@ -245,7 +244,7 @@ public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudInteg
 			final var decrypted = integration.copyWithId(integration.id());
 			decrypted.unmaskSensitiveInformation(_ -> SECURE_SETTINGS, encryptor);
 
-			final String response = restOpsHelper.httpGet("List systems", integration, String.class,
+			final String response = restClientHelper.httpGet("List systems", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH)
 							.queryParam(API_KEY_PARAM,

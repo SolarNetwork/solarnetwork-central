@@ -41,7 +41,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
-import net.solarnetwork.central.c2c.biz.impl.BaseRestOperationsCloudIntegrationService;
+import net.solarnetwork.central.c2c.biz.impl.BaseRestClientCloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
@@ -55,7 +55,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * @author matt
  * @version 1.1
  */
-public class SolarEdgeV2CloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class SolarEdgeV2CloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.solaredge.v2";
@@ -112,7 +112,7 @@ public class SolarEdgeV2CloudIntegrationService extends BaseRestOperationsCloudI
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "SolarEdge", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new SolarEdgeV2RestOperationsHelper(clock,
+				new SolarEdgeV2RestClientHelper(clock,
 						LoggerFactory.getLogger(SolarEdgeV2CloudIntegrationService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
@@ -137,7 +137,7 @@ public class SolarEdgeV2CloudIntegrationService extends BaseRestOperationsCloudI
 
 		// validate by requesting the V2 available sites
 		try {
-			final String response = restOpsHelper.httpGet(
+			final String response = restClientHelper.httpGet(
 					"List sites", integration, String.class, _ -> UriComponentsBuilder.fromUri(BASE_URI)
 							.path(SITES_LIST_URL).buildAndExpand().toUri(),
 					(_, res) -> nonnull(res.getBody(), "Response body"));

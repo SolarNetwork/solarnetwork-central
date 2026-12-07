@@ -42,7 +42,7 @@ import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.SecretsBiz;
 import net.solarnetwork.central.oscp.dao.ExternalSystemSupportDao;
 import net.solarnetwork.central.oscp.http.ExternalSystemClientRegistrationRepository;
-import net.solarnetwork.central.oscp.http.RestOpsExternalSystemClient;
+import net.solarnetwork.central.oscp.http.RestClientExternalSystemClient;
 import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 
 /**
@@ -80,7 +80,7 @@ public class OAuthClientConfig {
 		// the token client uses its own HTTP client, not the application one, adding only the
 		// configured system's extra HTTP headers
 		final RestClient authRestClient = tokenRestClient(RestClient.builder().requestInterceptor(
-				new RestOpsExternalSystemClient.ExternalSystemExtraHeadersOAuthInterceptor()));
+				new RestClientExternalSystemClient.ExternalSystemExtraHeadersOAuthInterceptor()));
 
 		OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
 				.clientCredentials(b -> {

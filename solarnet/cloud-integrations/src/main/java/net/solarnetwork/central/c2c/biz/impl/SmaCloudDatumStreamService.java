@@ -88,7 +88,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -111,7 +111,7 @@ import tools.jackson.databind.JsonNode;
  * @author matt
  * @version 2.6
  */
-public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.sma";
@@ -278,7 +278,7 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 		super(SERVICE_IDENTIFIER, "SMA Datum Stream Service", clock, userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new OAuth2RestOperationsHelper(LoggerFactory.getLogger(SmaCloudDatumStreamService.class),
+				new OAuth2RestClientHelper(LoggerFactory.getLogger(SmaCloudDatumStreamService.class),
 						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SmaCloudIntegrationService.SECURE_SETTINGS, oauthClientManager, clock,
 						integrationLocksCache));
@@ -342,7 +342,8 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 
 	private List<CloudDataValue> systems(CloudIntegrationConfiguration integration) {
 		final Map<String, ?> sprops = integration.getServiceProperties();
-		List<CloudDataValue> result = restOpsHelper.httpGet("List systems", integration, JsonNode.class,
+		List<CloudDataValue> result = restClientHelper.httpGet("List systems", integration,
+				JsonNode.class,
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(SmaCloudIntegrationService.LIST_SYSTEMS_PATH)
 						.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
@@ -449,7 +450,7 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 	private List<CloudDataValue> systemDevices(final CloudIntegrationConfiguration integration,
 			final String systemId, Map<String, ?> filters) {
 		final boolean classic = isClassicSystem(systemId);
-		return restOpsHelper.httpGet("List system devices", integration, JsonNode.class,
+		return restClientHelper.httpGet("List system devices", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(classic ? CLASSIC_SYSTEM_DEVICES_PATH_TEMPLATE : SYSTEM_DEVICES_PATH_TEMPLATE)
@@ -527,7 +528,7 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 
 	private List<CloudDataValue> deviceMeasurements(final CloudIntegrationConfiguration integration,
 			final String systemId, final String deviceId, Map<String, ?> filters) {
-		return restOpsHelper.httpGet("List device measurement sets", integration, JsonNode.class,
+		return restClientHelper.httpGet("List device measurement sets", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 						.path(DEVICE_MEASUREMENT_SETS_PATH_TEMPLATE)
@@ -705,7 +706,7 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 							.entrySet() ) {
 						final String taskName = "Get source [%s] system %s device %s day %s measurements"
 								.formatted(sourceId, devPlan.systemId, devPlan.deviceId, queryDay);
-						restOpsHelper.httpGet(taskName, integration, JsonNode.class, _ -> {
+						restClientHelper.httpGet(taskName, integration, JsonNode.class, _ -> {
 							UriComponentsBuilder b = fromUri(resolveBaseUrl(integration, BASE_URI))
 									.path(DEVICE_MEASUREMENT_DATA_PATH_TEMPALTE);
 							if ( queryPeriod != SmaPeriod.Recent ) {
@@ -1111,7 +1112,7 @@ public class SmaCloudDatumStreamService extends BaseRestOperationsCloudDatumStre
 			}
 		 */
 
-		result = restOpsHelper.httpGet("Query for system details", integration, JsonNode.class,
+		result = restClientHelper.httpGet("Query for system details", integration, JsonNode.class,
 		// @formatter:off
 				_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(SYSTEM_VIEW_PATH_TEMPLATE)
