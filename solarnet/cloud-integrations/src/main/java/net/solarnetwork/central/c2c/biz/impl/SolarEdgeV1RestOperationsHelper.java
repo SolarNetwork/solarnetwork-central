@@ -37,7 +37,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -51,7 +51,7 @@ import net.solarnetwork.service.IdentifiableConfiguration;
  * authentication.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
 
@@ -64,8 +64,8 @@ public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -76,10 +76,10 @@ public class SolarEdgeV1RestOperationsHelper extends RestOperationsHelper {
 	 *         if any argument is {@code null}
 	 */
 	public SolarEdgeV1RestOperationsHelper(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 		setSensitiveQueryParameterNames(Set.of(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM));
 	}

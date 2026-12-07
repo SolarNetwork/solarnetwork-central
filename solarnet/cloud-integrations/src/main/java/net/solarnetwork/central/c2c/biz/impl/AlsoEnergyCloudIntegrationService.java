@@ -40,7 +40,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -58,7 +58,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * AlsoEnergy implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class AlsoEnergyCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
 
@@ -106,8 +106,8 @@ public class AlsoEnergyCloudIntegrationService extends BaseRestOperationsCloudIn
 	 *        the user event appender service
 	 * @param encryptor
 	 *        the sensitive key encryptor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param oauthClientManager
 	 *        the OAuth client manager
 	 * @param clock
@@ -124,14 +124,14 @@ public class AlsoEnergyCloudIntegrationService extends BaseRestOperationsCloudIn
 	 *         {@code null}
 	 */
 	public AlsoEnergyCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
-			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "AlsoEnergy", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
 				new OAuth2RestOperationsHelper(
 						LoggerFactory.getLogger(AlsoEnergyCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, oauthClientManager, clock, integrationLocksCache));
 	}
 

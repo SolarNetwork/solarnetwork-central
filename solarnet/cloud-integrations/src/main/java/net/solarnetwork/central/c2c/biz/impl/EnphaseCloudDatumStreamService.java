@@ -71,7 +71,7 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -109,7 +109,7 @@ import tools.jackson.databind.JsonNode;
  * Enphase implementation of {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
 
@@ -258,8 +258,8 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param oauthClientManager
 	 *        the OAuth client manager
 	 * @param clock
@@ -280,7 +280,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
-			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestOperations restOps,
+			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestClient restClient,
 			OAuth2AuthorizedClientManager oauthClientManager, Clock clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "Enphase Datum Stream Service", clock, userEventAppenderBiz, encryptor,
@@ -288,7 +288,7 @@ public class EnphaseCloudDatumStreamService extends BaseRestOperationsCloudDatum
 				datumStreamPropertyDao, SETTINGS,
 				new OAuth2RestOperationsHelper(
 						LoggerFactory.getLogger(EnphaseCloudDatumStreamService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> EnphaseCloudIntegrationService.SECURE_SETTINGS, oauthClientManager, clock,
 						integrationLocksCache));
 	}

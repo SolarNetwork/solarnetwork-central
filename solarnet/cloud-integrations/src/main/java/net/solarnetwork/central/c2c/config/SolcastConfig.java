@@ -35,7 +35,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.retry.RetryOperations;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -62,7 +62,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the Solcast cloud integration services.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -87,7 +87,7 @@ public class SolcastConfig implements SolarNetCloudIntegrationsConfiguration {
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyConfigurationDao;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -128,7 +128,7 @@ public class SolcastConfig implements SolarNetCloudIntegrationsConfiguration {
 	public CloudDatumStreamService solcastIrradiationCloudDatumStreamService() {
 		var service = new SolcastIrradianceCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -154,7 +154,7 @@ public class SolcastConfig implements SolarNetCloudIntegrationsConfiguration {
 	public CloudIntegrationService solcastCloudIntegrationService(
 			@Qualifier(SOLCAST) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new SolcastCloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, restOps, Clock.systemUTC());
+				encryptor, restClient, Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(SolcastCloudIntegrationService.class.getName(),

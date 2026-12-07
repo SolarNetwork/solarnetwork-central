@@ -44,7 +44,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -69,7 +69,7 @@ import tools.jackson.databind.JsonNode;
  * Enphase API v4 implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
 
@@ -155,8 +155,8 @@ public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudInteg
 	 *        the integration DAO
 	 * @param rng
 	 *        the random generator to use
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param oauthClientManager
 	 *        the OAuth client manager
 	 * @param clock
@@ -174,20 +174,20 @@ public class EnphaseCloudIntegrationService extends BaseRestOperationsCloudInteg
 	 */
 	public EnphaseCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
 			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor,
-			CloudIntegrationConfigurationDao integrationDao, RandomGenerator rng, RestOperations restOps,
+			CloudIntegrationConfigurationDao integrationDao, RandomGenerator rng, RestClient restClient,
 			OAuth2AuthorizedClientManager oauthClientManager, Clock clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "AlsoEnergy", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
 				new OAuth2RestOperationsHelper(
 						LoggerFactory.getLogger(EnphaseCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, oauthClientManager, clock, integrationLocksCache));
 		this.integrationDao = requireNonNullArgument(integrationDao, "integrationDao");
 		this.rng = requireNonNullArgument(rng, "rng");
 		this.tokenFetchHelper = new RestOperationsHelper(
 				LoggerFactory.getLogger(EnphaseCloudIntegrationService.class), userEventAppenderBiz,
-				restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor, _ -> SECURE_SETTINGS);
+				restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor, _ -> SECURE_SETTINGS);
 	}
 
 	@Override

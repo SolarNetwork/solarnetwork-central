@@ -40,7 +40,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
 import net.solarnetwork.central.c2c.http.RestOperationsHelper;
@@ -52,7 +52,7 @@ import net.solarnetwork.service.IdentifiableConfiguration;
  * authentication.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class FroniusRestOperationsHelper extends RestOperationsHelper {
 
@@ -65,8 +65,8 @@ public class FroniusRestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -77,10 +77,10 @@ public class FroniusRestOperationsHelper extends RestOperationsHelper {
 	 *         if any argument is {@code null}
 	 */
 	public FroniusRestOperationsHelper(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 	}
 

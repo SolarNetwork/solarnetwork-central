@@ -74,9 +74,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -85,7 +83,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -117,6 +114,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.dao.DateRangeCriteria;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
@@ -132,7 +130,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link EnphaseCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -149,8 +147,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -178,9 +175,6 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
 
 	private CloudIntegrationsExpressionService expressionService;
@@ -189,10 +183,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new EnphaseCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
-				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, restOps,
-				oauthClientManager, clock, null);
+				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
+				http.client(), oauthClientManager, clock, null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(EnphaseCloudIntegrationService.class.getName(),
@@ -242,8 +237,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-systems-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -268,12 +262,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(EnphaseCloudIntegrationService.PAGE_SIZE_PARAM, MAX_PAGE_SIZE)
 				.queryParam(EnphaseCloudIntegrationService.PAGE_PARAM, 1).buildAndExpand().toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystems, from(RequestEntity::getUrl))
+			.returns(listSystems, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -370,8 +363,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-systems-02.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -396,12 +388,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(EnphaseCloudIntegrationService.PAGE_SIZE_PARAM, MAX_PAGE_SIZE)
 				.queryParam(EnphaseCloudIntegrationService.PAGE_PARAM, 1).buildAndExpand().toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystems, from(RequestEntity::getUrl))
+			.returns(listSystems, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -502,8 +493,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-devices-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -528,12 +518,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(EnphaseCloudIntegrationService.API_KEY_PARAM, apiKey)
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for system devices")
-			.returns(listSystemDevices, from(RequestEntity::getUrl))
+			.returns(listSystemDevices, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -790,8 +779,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -810,12 +798,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -970,8 +957,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -990,12 +976,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -1088,8 +1073,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1108,12 +1092,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1210,8 +1193,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1230,12 +1212,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1329,8 +1310,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-02.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1349,12 +1329,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1451,8 +1430,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-03.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1471,12 +1449,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1601,8 +1578,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1621,12 +1597,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(END_AT_PARAM, FifteenMinute.tickStart(filter.getEndDate(), UTC).getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1806,8 +1781,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-02.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1826,12 +1800,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(END_AT_PARAM, FifteenMinute.tickStart(filter.getEndDate(), UTC).getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1944,8 +1917,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-03.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		// set time to 15m after latest datum in data
@@ -1967,12 +1939,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(END_AT_PARAM, clock.instant().getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2115,8 +2086,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-03.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		// set time to 15m after latest datum in data
@@ -2138,12 +2108,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(END_AT_PARAM, clock.instant().getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2244,8 +2213,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-03.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		// set time to 2d after latest datum in data
@@ -2268,12 +2236,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 						FifteenMinute.tickStart(filter.getEndDate(), UTC), UTC).getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2395,7 +2362,6 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode invterResJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-04.json", getClass()),
 				ObjectNode.class);
-		final var inverterRes = new ResponseEntity<JsonNode>(invterResJson, HttpStatus.OK);
 
 		// request meter data
 		final URI listSystemRgmTelemetry = UriComponentsBuilder
@@ -2409,8 +2375,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode meterResJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-03.json", getClass()),
 				ObjectNode.class);
-		final var meterRes = new ResponseEntity<JsonNode>(meterResJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(inverterRes).willReturn(meterRes);
+		http.respondJson(invterResJson).respondJson(meterResJson);
 
 		// WHEN
 
@@ -2418,12 +2383,12 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2432,11 +2397,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 			.satisfies(reqs -> {
 				and.then(reqs).element(0)
 					.as("Request URI for inverter telemetry")
-					.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+					.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(1)
 					.as("Request URI for RGM telemetry")
-					.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+					.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 					;
 			})
 			;
@@ -2619,8 +2584,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = Instant.ofEpochSecond(1738421700L);
@@ -2653,12 +2617,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(GRANULARITY_PARAM, EnphaseGranularity.forQueryDateRange(filter.getStartDate(), filter.getEndDate()).getKey())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemInverterTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemInverterTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2886,8 +2849,7 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-system-telemetry-rgm-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = Instant.ofEpochSecond(1741088700L);
@@ -2920,12 +2882,11 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 				.queryParam(END_AT_PARAM, FifteenMinute.tickStart(filter.getEndDate(), UTC).getEpochSecond())
 				.buildAndExpand(systemId).toUri();
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for RGM telemetry")
-			.returns(listSystemRgmTelemetry, from(RequestEntity::getUrl))
+			.returns(listSystemRgmTelemetry, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))

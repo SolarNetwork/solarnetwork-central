@@ -22,7 +22,6 @@
 
 package net.solarnetwork.central.c2c.biz.impl.test;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static java.time.temporal.ChronoUnit.HOURS;
@@ -53,11 +52,11 @@ import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.web.util.UriComponentsBuilder.fromUri;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -87,16 +86,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.support.ResourceBundleMessageSource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -129,6 +125,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.support.RetrySettings;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
@@ -145,7 +142,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link SolarEdgeV1CloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -162,8 +159,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -195,9 +191,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 	private DatumStreamMetadataDao datumStreamMetadataDao;
 
 	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
-	@Captor
 	private ArgumentCaptor<DatumCriteria> criteriaCaptor;
 
 	private CloudIntegrationsExpressionService expressionService;
@@ -210,12 +203,13 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new SolarEdgeV1CloudDatumStreamService(userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, restOps, clock);
+				datumStreamPropertyDao, http.client(), clock);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SolarEdgeV1CloudDatumStreamService.class.getName(),
@@ -315,7 +309,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-01.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = clock.instant().atZone(siteTimeZone);
@@ -325,44 +318,39 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
 
 		// request meter power data
 		final JsonNode meterPowerDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-power-data-01.json", getClass()));
-		final var meterPowerDataRes = new ResponseEntity<JsonNode>(meterPowerDataJson, HttpStatus.OK);
 
 		// request meter energy data
 		final JsonNode meterEnergyDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-energy-data-01.json", getClass()));
-		final var meterEnergyDataRes = new ResponseEntity<JsonNode>(meterEnergyDataJson, HttpStatus.OK);
 
 		// request battery data
 		final JsonNode batteryDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-storage-data-01.json", getClass()));
-		final var storageDataRes = new ResponseEntity<JsonNode>(batteryDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes).willReturn(meterPowerDataRes).willReturn(meterEnergyDataRes)
-				.willReturn(storageDataRes);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson).respondJson(meterPowerDataJson)
+				.respondJson(meterEnergyDataJson).respondJson(batteryDataJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(5)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(5);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -559,7 +547,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-01.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = clock.instant().atZone(siteTimeZone);
@@ -569,25 +556,20 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter 1 data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
 
 		// request inverter 2 data
 		final JsonNode inverterDataJson2 = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-01a.json", getClass()));
-		final var inverterDataRes2 = new ResponseEntity<JsonNode>(inverterDataJson2, HttpStatus.OK);
 
 		// request meter power data
 		final JsonNode meterPowerDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-power-data-01.json", getClass()));
-		final var meterPowerDataRes = new ResponseEntity<JsonNode>(meterPowerDataJson, HttpStatus.OK);
 
 		// request meter energy data
 		final JsonNode meterEnergyDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-energy-data-01.json", getClass()));
-		final var meterEnergyDataRes = new ResponseEntity<JsonNode>(meterEnergyDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes).willReturn(inverterDataRes2).willReturn(meterPowerDataRes)
-				.willReturn(meterEnergyDataRes);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson).respondJson(inverterDataJson2)
+				.respondJson(meterPowerDataJson).respondJson(meterEnergyDataJson);
 
 		var streamMeta1 = new BasicObjectDatumStreamMetadata(UUID.randomUUID(), "Pacific/Auckland",
 				ObjectDatumKind.Node, nodeId, "INV/1", new String[] { "watts" },
@@ -649,19 +631,19 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(5)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(5);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -845,7 +827,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void simulation_inverterSumExpression() throws IOException {
 		// GIVEN
@@ -941,7 +922,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		// request site time zone info
 		expectedUris
@@ -949,7 +930,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 						.queryParam(API_KEY_PARAM, apiKey).buildAndExpand(siteId).toUri());
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-03.json", getClass()));
-		responses.add(new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK));
+		responses.add(siteDetailsJson);
 
 		// request site inventory to resolve inverter ref wildcards
 		expectedUris.add(
@@ -957,7 +938,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 						.queryParam(API_KEY_PARAM, apiKey).buildAndExpand(siteId).toUri());
 		final JsonNode siteInventoryJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-inventory-03.json", getClass()));
-		responses.add(new ResponseEntity<JsonNode>(siteInventoryJson, HttpStatus.OK));
+		responses.add(siteInventoryJson);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = LocalDateTime.parse("2025-02-27T12:00:00")
@@ -975,7 +956,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 			final String suffix = invComponentId.split("-")[1];
 			final JsonNode inverterDataJson = objectMapper.readTree(utf8StringResource(
 					"solaredge-v1-inverter-data-03-%s.json".formatted(suffix), getClass()));
-			responses.add(new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK));
+			responses.add(inverterDataJson);
 		}
 
 		// request meter power data
@@ -987,7 +968,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 				.queryParam(API_KEY_PARAM, apiKey).buildAndExpand(siteId).toUri());
 		final JsonNode meterPowerDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-power-data-03.json", getClass()));
-		responses.add(new ResponseEntity<JsonNode>(meterPowerDataJson, HttpStatus.OK));
+		responses.add(meterPowerDataJson);
 
 		// request meter energy data
 		expectedUris.add(fromUri(BASE_URI).path(SolarEdgeV1CloudDatumStreamService.METERS_URL_TEMPLATE)
@@ -997,10 +978,9 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 				.queryParam(API_KEY_PARAM, apiKey).buildAndExpand(siteId).toUri());
 		final JsonNode meterEnergyDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-meter-energy-data-03.json", getClass()));
-		responses.add(new ResponseEntity<JsonNode>(meterEnergyDataJson, HttpStatus.OK));
+		responses.add(meterEnergyDataJson);
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// perform datum lookup to satisfy latestMatching('INV/*') expressions
 		var inverterDatumStreamMetadatasByComponentId = new HashMap<UUID, ObjectDatumStreamMetadata>();
@@ -1040,19 +1020,19 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(responses.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(responses.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactlyElementsOf(expectedUris)
 			;
@@ -1153,7 +1133,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-01.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = endAt.atZone(siteTimeZone).truncatedTo(ChronoUnit.HOURS)
@@ -1164,9 +1143,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -1176,19 +1153,19 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -1267,9 +1244,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		// request site time zone info; denied
-		final var forbiddenEx = HttpClientErrorException.create("Access Denied", HttpStatus.FORBIDDEN,
-				"403 FORBIDDEN", new HttpHeaders(), "Access Denied".getBytes(UTF_8), UTF_8);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willThrow(forbiddenEx);
+		http.respond(withStatus(HttpStatus.FORBIDDEN).body("Access Denied"));
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -1278,23 +1253,24 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		thenExceptionOfType(RemoteServiceException.class).isThrownBy(() -> {
 			service.datum(datumStream, filter);
-		}).havingRootCause().as("Cause is HTTP 403").isSameAs(forbiddenEx);
+		}).havingRootCause().as("Cause is HTTP 403")
+				.isInstanceOf(HttpClientErrorException.Forbidden.class);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(1)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(1);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -1365,7 +1341,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-03.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = filter.getEndDate().atZone(siteTimeZone);
@@ -1375,16 +1350,13 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter 1 data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-03-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
 
 		// request inverter 2 data
 		final JsonNode inverterDataJson2 = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-03-01a.json", getClass()));
-		final var inverterDataRes2 = new ResponseEntity<JsonNode>(inverterDataJson2, HttpStatus.OK);
 
 		// note response order based on site details plan
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes).willReturn(inverterDataRes2);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson).respondJson(inverterDataJson2);
 
 		// WHEN
 
@@ -1395,19 +1367,19 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(3)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(3);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -1540,7 +1512,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-03.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = filter.getEndDate().atZone(siteTimeZone);
@@ -1550,15 +1521,12 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter 1 data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-03-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
 
 		// request inverter 2 data
 		final JsonNode inverterDataJson2 = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-03-01a.json", getClass()));
-		final var inverterDataRes2 = new ResponseEntity<JsonNode>(inverterDataJson2, HttpStatus.OK);
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes).willReturn(inverterDataRes2);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson).respondJson(inverterDataJson2);
 
 		// WHEN
 
@@ -1569,19 +1537,19 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(3)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(3);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details
@@ -1711,7 +1679,6 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request site time zone info
 		final JsonNode siteDetailsJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-site-details-03.json", getClass()));
-		final var siteDetailsRes = new ResponseEntity<JsonNode>(siteDetailsJson, HttpStatus.OK);
 
 		// expected date range is clock-aligned
 		final ZonedDateTime expectedEndDate = filter.getEndDate().atZone(siteTimeZone);
@@ -1721,11 +1688,9 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 		// request inverter 1 data
 		final JsonNode inverterDataJson = objectMapper
 				.readTree(utf8StringResource("solaredge-v1-inverter-data-03-01.json", getClass()));
-		final var inverterDataRes = new ResponseEntity<JsonNode>(inverterDataJson, HttpStatus.OK);
 
 		// note response order based on site details plan
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(siteDetailsRes)
-				.willReturn(inverterDataRes);
+		http.respondJson(siteDetailsJson).respondJson(inverterDataJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = timestampFmt.parse("2025-02-27 11:46:04", Instant::from);
@@ -1752,7 +1717,7 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
 		final URI expectedInverterUri = fromUri(BASE_URI)
 				.path(SolarEdgeV1CloudDatumStreamService.EQUIPMENT_DATA_URL_TEMPLATE)
@@ -1762,17 +1727,17 @@ public class SolarEdgeV1CloudDatumStreamServiceTests implements CloudIntegration
 				.buildAndExpand(siteId, inverterComponentId1)
 				.toUri();
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
-					.extracting(r -> fromUri(r.getUrl()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
+					.extracting(r -> fromUri(r.getURI()).build(true).getQueryParams().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes API token query parameter")
 					.containsEntry(SolarEdgeV1CloudIntegrationService.API_KEY_PARAM, apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Expected URLs called")
 			.containsExactly(
 					// site details

@@ -43,7 +43,7 @@ import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
@@ -51,11 +51,11 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 
 /**
- * Helper for HTTP interactions using {@link RestOperations} with
+ * Helper for HTTP interactions using {@link RestClient} with
  * {@link OAuth2AuthorizedClientManager} support.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 
@@ -97,8 +97,8 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -113,10 +113,10 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *         if any argument is {@code null}
 	 */
 	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags, TextEncryptor encryptor,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock) {
-		this(log, userEventAppenderBiz, restOps, errorEventTags, encryptor, sensitiveKeyProvider,
+		this(log, userEventAppenderBiz, restClient, errorEventTags, encryptor, sensitiveKeyProvider,
 				oauthClientManager, clock, null);
 	}
 
@@ -127,8 +127,8 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -151,11 +151,11 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 * @since 1.1
 	 */
 	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags, TextEncryptor encryptor,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
-		this(log, userEventAppenderBiz, restOps, errorEventTags, encryptor, sensitiveKeyProvider,
+		this(log, userEventAppenderBiz, restClient, errorEventTags, encryptor, sensitiveKeyProvider,
 				oauthClientManager, clock, integrationLocksCache, null);
 	}
 
@@ -166,8 +166,8 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -193,12 +193,12 @@ public class OAuth2RestOperationsHelper extends RestOperationsHelper {
 	 * @since 1.1
 	 */
 	public OAuth2RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags, TextEncryptor encryptor,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider,
 			OAuth2AuthorizedClientManager oauthClientManager, InstantSource clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache,
 			@Nullable Map<String, String> extraServicePropertyHeaders) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 		this.oauthClientManager = requireNonNullArgument(oauthClientManager, "oauthClientManager");
 		this.integrationLocksCache = integrationLocksCache;

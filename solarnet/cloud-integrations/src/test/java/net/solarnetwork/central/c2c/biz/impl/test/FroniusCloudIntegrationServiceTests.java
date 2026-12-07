@@ -30,10 +30,6 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import java.net.URI;
 import java.time.Clock;
@@ -43,22 +39,18 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.impl.BaseCloudIntegrationService;
 import net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 
@@ -66,7 +58,7 @@ import net.solarnetwork.domain.Result.ErrorDetail;
  * Test cases for the {@link FroniusCloudIntegrationService} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -80,20 +72,17 @@ public class FroniusCloudIntegrationServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	private TextEncryptor encryptor = noOpText();
-
-	@Captor
-	private ArgumentCaptor<RequestEntity<String>> httpRequestCaptor;
 
 	private FroniusCloudIntegrationService service;
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		service = new FroniusCloudIntegrationService(Set.of(datumStreamService), userEventAppenderBiz,
-				encryptor, restOps, Clock.systemUTC());
+				encryptor, http.client(), Clock.systemUTC());
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(FroniusCloudIntegrationService.class.getName(),
@@ -117,7 +106,7 @@ public class FroniusCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result generated")
@@ -163,8 +152,8 @@ public class FroniusCloudIntegrationServiceTests {
 		));
 		// @formatter:on
 
-		final ResponseEntity<String> res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String res = randomString();
+		http.respondJson(res);
 
 		// WHEN
 
@@ -172,16 +161,14 @@ public class FroniusCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		final URI listSystemsUri = FroniusCloudIntegrationService.BASE_URI
 				.resolve(FroniusCloudIntegrationService.LIST_SYSTEMS_URL);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(listSystemsUri, from(RequestEntity::getUrl))
+			.returns(listSystemsUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(FroniusCloudIntegrationService.ACCESS_KEY_ID_HEADER, apiKey)

@@ -40,7 +40,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.RequestEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
@@ -64,10 +64,10 @@ import net.solarnetwork.util.StringUtils;
 /**
  * Base implementation of
  * {@link net.solarnetwork.central.c2c.biz.CloudDatumStreamService} with
- * {@link RestOperations} support.
+ * {@link RestClient} support.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public abstract class BaseRestOperationsCloudDatumStreamService extends BaseCloudDatumStreamService
 		implements HttpOperations {

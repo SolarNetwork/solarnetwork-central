@@ -620,8 +620,9 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 * @param responseType
 	 *        the response type
 	 * @return the media types, never {@code null}
+	 * @since 2.3
 	 */
-	private static List<MediaType> acceptMediaTypes(Class<?> responseType) {
+	public static List<MediaType> acceptMediaTypes(Class<?> responseType) {
 		return ACCEPT_MEDIA_TYPES.computeIfAbsent(responseType, type -> {
 			List<MediaType> result = new ArrayList<>(4);
 			for ( HttpMessageConverter<?> converter : DEFAULT_MESSAGE_CONVERTERS ) {

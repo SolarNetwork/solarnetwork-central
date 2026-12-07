@@ -65,7 +65,7 @@ import org.springframework.http.RequestEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.threeten.extra.Interval;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -106,7 +106,7 @@ import tools.jackson.databind.JsonNode;
  * SolarEdge implementation of {@link CloudDatumStreamService} using the V2 API.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
 
@@ -246,8 +246,8 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
@@ -258,14 +258,14 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestOperationsCloudD
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
-			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestOperations restOps,
+			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestClient restClient,
 			Clock clock) {
 		super(SERVICE_IDENTIFIER, "SolarEdge V2 Datum Stream Service", clock, userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
 				new SolarEdgeV2RestOperationsHelper(clock,
 						LoggerFactory.getLogger(SolarEdgeV2CloudDatumStreamService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolarEdgeV2CloudIntegrationService.SECURE_SETTINGS));
 	}
 

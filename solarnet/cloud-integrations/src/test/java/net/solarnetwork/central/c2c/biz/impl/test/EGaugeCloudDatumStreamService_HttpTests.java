@@ -67,11 +67,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -106,7 +107,7 @@ import okhttp3.mockwebserver.RecordedRequest;
  * class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -162,7 +163,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new EgaugeCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
-				new RestTemplate(), clock, new SecureRandom(), clientAccessTokenDao);
+				RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build(), clock,
+				new SecureRandom(), clientAccessTokenDao);
 		service.setAllowLocalHosts(true);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();

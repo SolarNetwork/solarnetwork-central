@@ -26,6 +26,7 @@ import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.util.Map.entry;
+import static net.javacrumbs.jsonunit.assertj.JsonAssertions.JSON;
 import static net.solarnetwork.central.c2c.biz.impl.AlsoEnergyCloudDatumStreamService.BIN_DATA_URL;
 import static net.solarnetwork.central.c2c.biz.impl.AlsoEnergyCloudDatumStreamService.SITE_HARDWARE_URL_TEMPLATE;
 import static net.solarnetwork.central.c2c.biz.impl.AlsoEnergyCloudIntegrationService.BASE_URI;
@@ -54,6 +55,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
@@ -79,9 +81,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -89,7 +89,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -121,6 +120,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
@@ -136,7 +136,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link AlsoEnergyCloudDatumStreamService} class.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -153,8 +153,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -177,9 +176,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 	@Mock
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	@Mock
 	private DatumEntityDao datumDao;
 
@@ -197,10 +193,11 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new AlsoEnergyCloudDatumStreamService(userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, restOps, oauthClientManager, clock, null);
+				datumStreamPropertyDao, http.client(), oauthClientManager, clock, null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(AlsoEnergyCloudIntegrationService.class.getName(),
@@ -260,8 +257,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-hardware-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -269,11 +265,9 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(UriComponentsBuilder.fromUri(BASE_URI)
 					.path(SITE_HARDWARE_URL_TEMPLATE)
@@ -281,7 +275,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(AlsoEnergyCloudDatumStreamService.INCLUDE_DEVICE_CONFIG_PARAM, true)
 					.queryParam(AlsoEnergyCloudDatumStreamService.INCLUDE_DISABLED_HARDWARE_PARAM, true)
 					.buildAndExpand(siteId)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -482,8 +476,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// get site devices for data validation
 		given(siteInventoryCache.get(siteId)).willReturn(service
@@ -499,22 +492,20 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(BIN_DATA_URL
 					+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().minus(10, MINUTES).atZone(UTC).toLocalDateTime()),
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().atZone(UTC).toLocalDateTime())
-							)), from(RequestEntity::getUrl))
+							)), from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(List.of(
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name()),
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName2, "function", Last.name())
-				), from(RequestEntity::getBody))
+				)))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -630,8 +621,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		given(oauthClientManager.authorize(any())).willReturn(oauthAuthClient);
 
 		// request data
-		final var res = new ResponseEntity<JsonNode>(HttpStatus.NO_CONTENT);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respond(withNoContent());
 
 		// get site devices for data validation
 		given(siteInventoryCache.get(siteId)).willReturn(service
@@ -647,21 +637,19 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(BIN_DATA_URL
 					+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().minus(10, MINUTES).atZone(UTC).toLocalDateTime()),
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().atZone(UTC).toLocalDateTime())
-							)), from(RequestEntity::getUrl))
+							)), from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(List.of(
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name())
-				), from(RequestEntity::getBody))
+				)))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -751,8 +739,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-02.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// get site devices for data validation
 		given(siteInventoryCache.get(siteId)).willReturn(service
@@ -771,22 +758,20 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(BIN_DATA_URL
 					+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().minus(10, MINUTES).atZone(UTC).toLocalDateTime()),
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().atZone(UTC).toLocalDateTime())
-							)), from(RequestEntity::getUrl))
+							)), from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(List.of(
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name()),
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName2, "function", Last.name())
-				), from(RequestEntity::getBody))
+				)))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -935,8 +920,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-03.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// get site devices for data validation
 		given(siteInventoryCache.get(siteId)).willReturn(service
@@ -958,22 +942,20 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(BIN_DATA_URL
 					+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().minus(10, MINUTES).atZone(UTC).toLocalDateTime()),
 							ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(clock.instant().atZone(UTC).toLocalDateTime())
-							)), from(RequestEntity::getUrl))
+							)), from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(List.of(
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name()),
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName2, "function", Last.name())
-				), from(RequestEntity::getBody))
+				)))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1124,11 +1106,9 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data streams
 		final JsonNode resJson1 = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-03.json", getClass()), ObjectNode.class);
-		final var res1 = new ResponseEntity<JsonNode>(resJson1, HttpStatus.OK);
 		final JsonNode resJson2 = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-04.json", getClass()), ObjectNode.class);
-		final var res2 = new ResponseEntity<JsonNode>(resJson2, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res1).willReturn(res2);
+		http.respondJson(resJson1).respondJson(resJson2);
 
 		// get site devices for data validation
 		given(siteInventoryCache.get(siteId1)).willReturn(service
@@ -1157,13 +1137,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is POST")
-					.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+					.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1172,20 +1152,20 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 			.satisfies(reqs -> {
 				and.then(reqs).element(0)
 					.as("Request 1 body criteria")
-					.returns(List.of(
+					.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 								Map.of("siteId", siteId1, "hardwareId", hardwareId1, "fieldName", fieldName1, "function", Avg.name()),
 								Map.of("siteId", siteId1, "hardwareId", hardwareId1, "fieldName", fieldName2, "function", Last.name())
-							), from(RequestEntity::getBody))
+							)))
 					;
 				and.then(reqs).element(1)
 					.as("Request 2 body criteria")
-					.returns(List.of(
+					.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 								Map.of("siteId", siteId2, "hardwareId", hardwareId2, "fieldName", fieldName1, "function", Avg.name()),
 								Map.of("siteId", siteId2, "hardwareId", hardwareId2, "fieldName", fieldName2, "function", Last.name())
-							), from(RequestEntity::getBody))
+							)))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.allSatisfy(uri -> {
 				and.then(uri)
 					.as("Request URL")
@@ -1357,14 +1337,10 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data streams
 		final JsonNode resJson1 = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-03.json", getClass()), ObjectNode.class);
-		final var res1 = new ResponseEntity<JsonNode>(resJson1, HttpStatus.OK);
 		final JsonNode resJson2 = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-04.json", getClass()), ObjectNode.class);
-		final var res2 = new ResponseEntity<JsonNode>(resJson2, HttpStatus.OK);
 		// @formatter:off
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-			.willReturn(res1)
-			.willReturn(res2);
+		http.respondJson(resJson1).respondJson(resJson2);
 		// @formatter:on
 
 		// get site devices for data validation
@@ -1394,13 +1370,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is POST")
-					.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+					.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1409,20 +1385,20 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 			.satisfies(reqs -> {
 				and.then(reqs).element(0)
 					.as("Request 1 body criteria")
-					.returns(List.of(
+					.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 								Map.of("siteId", siteId1, "hardwareId", hardwareId1, "fieldName", fieldName1, "function", Avg.name()),
 								Map.of("siteId", siteId1, "hardwareId", hardwareId1, "fieldName", fieldName2, "function", Last.name())
-							), from(RequestEntity::getBody))
+							)))
 					;
 				and.then(reqs).element(1)
 					.as("Request 2 body criteria")
-					.returns(List.of(
+					.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(List.of(
 								Map.of("siteId", siteId2, "hardwareId", hardwareId2, "fieldName", fieldName1, "function", Avg.name()),
 								Map.of("siteId", siteId2, "hardwareId", hardwareId2, "fieldName", fieldName2, "function", Last.name())
-							), from(RequestEntity::getBody))
+							)))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.allSatisfy(uri -> {
 				and.then(uri)
 					.as("Request URL")
@@ -1527,8 +1503,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-05.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		final ZonedDateTime startTs = ZonedDateTime.parse("2024-11-21T10:00:00+00:00");
 		final ZonedDateTime endTs = startTs.plusDays(5);
@@ -1553,8 +1528,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(BIN_DATA_URL
 				+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 						ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(filter.getStartDate().atZone(UTC).toLocalDateTime()),
@@ -1566,13 +1539,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName2, "function", Last.name())
 				);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(expectedBody, from(RequestEntity::getBody))
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(expectedBody))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1790,8 +1763,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// lookup previous datum for first datum in result set
 		final String expectedSourceId = datumStream.getSourceId()
@@ -1830,8 +1802,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(BIN_DATA_URL
 				+ "?from=%s&to=%s&binSizes=BinRaw&tz=Z".formatted(
 						ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(filter.getStartDate().atZone(UTC).toLocalDateTime()),
@@ -1843,13 +1813,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName2, "function", Last.name())
 				);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(expectedBody, from(RequestEntity::getBody))
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(expectedBody))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2159,8 +2129,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		final ZonedDateTime startTs = ZonedDateTime.parse("2024-11-21T10:00:00+00:00");
 		final ZonedDateTime endTs = startTs.plusDays(5);
@@ -2182,8 +2151,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(BIN_DATA_URL
 				+ "?from=%s&to=%s&binSizes=%s&tz=Z".formatted(
 						ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(filter.getStartDate().atZone(UTC).toLocalDateTime()),
@@ -2195,13 +2162,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name())
 				);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(expectedBody, from(RequestEntity::getBody))
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(expectedBody))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2286,8 +2253,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		final ZonedDateTime startTs = ZonedDateTime.parse("2024-11-21T10:00:00+00:00");
 		final ZonedDateTime endTs = startTs.plusDays(2);
@@ -2309,8 +2275,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(BIN_DATA_URL
 				+ "?from=%s&to=%s&binSizes=%s&tz=Z".formatted(
 						ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(startTs.toLocalDateTime()),
@@ -2322,13 +2286,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name())
 				);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(expectedBody, from(RequestEntity::getBody))
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(expectedBody))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -2422,8 +2386,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// request data
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("alsoenergy-bindata-01.json", getClass()), ObjectNode.class);
-		final var res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		final ZonedDateTime startTs = ZonedDateTime.parse("2024-11-21T10:00:00+00:00");
 		final ZonedDateTime endTs = startTs.plusDays(10); // larger than max time range
@@ -2445,8 +2408,6 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(BIN_DATA_URL
 				+ "?from=%s&to=%s&binSizes=%s&tz=Z".formatted(
 						ISO_DATE_OPT_TIME_OPT_MILLIS_UTC.format(startTs.toLocalDateTime()),
@@ -2458,13 +2419,13 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 				Map.of("siteId", siteId, "hardwareId", hardwareId, "fieldName", fieldName1, "function", Avg.name())
 				);
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.as("Request body contains criteria")
-			.returns(expectedBody, from(RequestEntity::getBody))
+			.satisfies(r -> and.then(r.getBodyAsString()).asInstanceOf(JSON).isEqualTo(expectedBody))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))

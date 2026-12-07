@@ -77,7 +77,7 @@ import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -142,7 +142,7 @@ import tools.jackson.databind.node.ObjectNode;
  *  }}</pre>
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
 
@@ -210,8 +210,8 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param oauthClientManager
 	 *        the OAuth client manager
 	 * @param clock
@@ -233,7 +233,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
-			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestOperations restOps,
+			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestClient restClient,
 			OAuth2AuthorizedClientManager oauthClientManager, Clock clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "Locus Energy Datum Stream Service", clock, userEventAppenderBiz,
@@ -241,7 +241,7 @@ public class LocusEnergyCloudDatumStreamService extends BaseRestOperationsCloudD
 				datumStreamPropertyDao, SETTINGS,
 				new OAuth2RestOperationsHelper(
 						LoggerFactory.getLogger(LocusEnergyCloudDatumStreamService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> LocusEnergyCloudIntegrationService.SECURE_SETTINGS, oauthClientManager,
 						clock, integrationLocksCache));
 		this.executor = requireNonNullArgument(executor, "executor");

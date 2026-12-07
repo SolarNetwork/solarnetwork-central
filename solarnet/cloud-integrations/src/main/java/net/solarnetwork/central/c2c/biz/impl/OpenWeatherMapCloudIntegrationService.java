@@ -36,7 +36,7 @@ import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -52,7 +52,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * OpenWeatherMap API implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class OpenWeatherMapCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
 
@@ -105,21 +105,21 @@ public class OpenWeatherMapCloudIntegrationService extends BaseRestOperationsClo
 	 *        the user event appender service
 	 * @param encryptor
 	 *        the sensitive key encryptor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public OpenWeatherMapCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
-			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient,
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "OpenWeatherMap", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
 				new OpenWeatherMapRestOperationsHelper(clock,
 						LoggerFactory.getLogger(OpenWeatherMapCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
 	}
 

@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -84,7 +84,7 @@ import tools.jackson.databind.JsonNode;
  * irradiance API.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDatumStreamService {
 
@@ -158,8 +158,8 @@ public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDa
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
@@ -170,11 +170,11 @@ public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDa
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
-			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestOperations restOps,
+			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestClient restClient,
 			Clock clock) {
 		super(SERVICE_IDENTIFIER, "Solcast Irradiance Datum Stream Service", userEventAppenderBiz,
 				encryptor, expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, SETTINGS, restOps,
+				datumStreamPropertyDao, SETTINGS, restClient,
 				LoggerFactory.getLogger(SolcastIrradianceCloudDatumStreamService.class), clock);
 	}
 

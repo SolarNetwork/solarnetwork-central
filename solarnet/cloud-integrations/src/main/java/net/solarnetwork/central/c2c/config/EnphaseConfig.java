@@ -23,7 +23,6 @@
 package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.HTTP_TRACE;
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import java.time.Clock;
@@ -38,10 +37,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.support.ResourceBundleMessageSource;
-import org.springframework.core.env.Environment;
 import org.springframework.core.retry.RetryOperations;
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -56,7 +52,6 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -117,10 +112,7 @@ public class EnphaseConfig implements SolarNetCloudIntegrationsConfiguration {
 	private JdbcOperations jdbcOperations;
 
 	@Autowired
-	private ClientHttpRequestFactory reqFactory;
-
-	@Autowired
-	private RestTemplate restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -141,9 +133,6 @@ public class EnphaseConfig implements SolarNetCloudIntegrationsConfiguration {
 
 	@Autowired(required = false)
 	private QueryAuditor queryAuditor;
-
-	@Autowired
-	private Environment environment;
 
 	@Autowired(required = false)
 	@Qualifier(CLOUD_INTEGRATIONS_INTEGRATION_LOCKS)
@@ -188,14 +177,7 @@ public class EnphaseConfig implements SolarNetCloudIntegrationsConfiguration {
 		tokenResponseConverter.setAccessTokenResponseConverter(new JwtOAuth2AccessTokenResponseConverter(
 				Clock.systemUTC(), new DefaultMapOAuth2AccessTokenResponseConverter()));
 
-		// @formatter:off
-		var authRestClient = tokenRestClient(RestClient.builder()
-				.requestFactory(environment.matchesProfiles(HTTP_TRACE)
-						? new BufferingClientHttpRequestFactory(reqFactory)
-						: reqFactory)
-				.requestInterceptors(l -> l.addAll(restOps.getInterceptors())),
-				tokenResponseConverter);
-		// @formatter:on
+		var authRestClient = tokenRestClient(restClient.mutate(), tokenResponseConverter);
 
 		OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
 				.refreshToken(b -> {
@@ -216,7 +198,7 @@ public class EnphaseConfig implements SolarNetCloudIntegrationsConfiguration {
 			@Qualifier(ENPHASE) OAuth2AuthorizedClientManager oauthClientManager,
 			@Qualifier(ENPHASE) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new EnphaseCloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, integrationConfigurationDao, rng, restOps, oauthClientManager,
+				encryptor, integrationConfigurationDao, rng, restClient, oauthClientManager,
 				Clock.systemUTC(), integrationLocksCache);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -235,7 +217,7 @@ public class EnphaseConfig implements SolarNetCloudIntegrationsConfiguration {
 			@Qualifier(ENPHASE) OAuth2AuthorizedClientManager oauthClientManager) {
 		var service = new EnphaseCloudDatumStreamService(userEventAppender, encryptor, expressionService,
 				integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				oauthClientManager, Clock.systemUTC(), integrationLocksCache);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();

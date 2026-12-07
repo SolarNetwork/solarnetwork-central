@@ -46,7 +46,6 @@ import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -55,7 +54,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
@@ -118,8 +117,8 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -138,11 +137,11 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 	 *         if any argument is {@code null}
 	 */
 	public EgaugeRestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags, TextEncryptor encryptor,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider, InstantSource clock,
 			RandomGenerator rng, ClientAccessTokenDao clientAccessTokenDao,
 			CloudIntegrationConfigurationDao integrationDao) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 		this.rng = requireNonNullArgument(rng, "rng");
 		this.clientAccessTokenDao = requireNonNullArgument(clientAccessTokenDao, "clientAccessTokenDao");
@@ -241,10 +240,14 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 		JsonNode realm;
 		// get nonce data... we expect a 401 response here
 		try {
-			realm = getRestOps().getForObject(
-					fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
-							.path(AUTH_UNAUTHORIZED_PATH).buildAndExpand(deviceId).toUri(),
-					JsonNode.class);
+			// @formatter:off
+			realm = restClient().get()
+				.uri(fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
+						.path(AUTH_UNAUTHORIZED_PATH).buildAndExpand(deviceId).toUri())
+				.headers(h -> h.setAccept(acceptMediaTypes(JsonNode.class)))
+				.retrieve()
+				.body(JsonNode.class);
+			// @formatter:on
 		} catch ( HttpClientErrorException e ) {
 			if ( e.getStatusCode().is4xxClientError() ) {
 				realm = e.getResponseBodyAs(JsonNode.class);
@@ -288,16 +291,18 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 
 		// get access token
 		var authReqTime = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-		var authHeaders = new HttpHeaders();
-		authHeaders.setContentType(MediaType.APPLICATION_JSON);
-		var authBody = new HttpEntity<>(Map.of(REALM_PROPERTY, rlm, NONCE_PROPERTY, nnc,
-				CLIENT_NONCE_PROPERTY, cnnc, USERNAME_PROPERTY, username, HASH_PROPERTY, hash),
-				authHeaders);
-		final JsonNode tokenRes = getRestOps()
-				.postForObject(
-						fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
-								.path(AUTH_LOGIN_PATH).buildAndExpand(deviceId).toUri(),
-						authBody, JsonNode.class);
+		var authBody = Map.of(REALM_PROPERTY, rlm, NONCE_PROPERTY, nnc, CLIENT_NONCE_PROPERTY, cnnc,
+				USERNAME_PROPERTY, username, HASH_PROPERTY, hash);
+		// @formatter:off
+		final JsonNode tokenRes = restClient().post()
+			.uri(fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
+					.path(AUTH_LOGIN_PATH).buildAndExpand(deviceId).toUri())
+			.headers(h -> h.setAccept(acceptMediaTypes(JsonNode.class)))
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(authBody)
+			.retrieve()
+			.body(JsonNode.class);
+		// @formatter:on
 
 		final String accessTokenValue = nonEmptyString(
 				tokenRes != null ? tokenRes.path(JWT_PROPERTY).asString() : null);
@@ -307,6 +312,15 @@ public class EgaugeRestOperationsHelper extends RestOperationsHelper {
 			clientAccessTokenDao.save(registration);
 			headers.setBearerAuth(accessTokenValue);
 		}
+	}
+
+	private RestClient restClient() {
+		final RestClient result = getRestClient();
+		if ( result == null ) {
+			// only possible with the deprecated RestOperations constructors, which are not used here
+			throw new IllegalStateException("REST client not available.");
+		}
+		return result;
 	}
 
 }

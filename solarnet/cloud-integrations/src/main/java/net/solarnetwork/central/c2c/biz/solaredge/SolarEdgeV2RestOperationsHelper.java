@@ -36,7 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
 import net.solarnetwork.central.c2c.http.RestOperationsHelper;
@@ -48,7 +48,7 @@ import net.solarnetwork.service.IdentifiableConfiguration;
  * fleet (API key) authentication.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
 
@@ -68,8 +68,8 @@ public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -80,10 +80,10 @@ public class SolarEdgeV2RestOperationsHelper extends RestOperationsHelper {
 	 *         if any argument is {@code null}
 	 */
 	public SolarEdgeV2RestOperationsHelper(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		super(clock, log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 	}
 

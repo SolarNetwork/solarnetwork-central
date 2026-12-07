@@ -43,10 +43,7 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
@@ -66,9 +63,7 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -76,7 +71,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
@@ -105,6 +99,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
 import net.solarnetwork.domain.datum.DatumAuxiliaryType;
@@ -118,7 +113,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link LocusEnergyCloudDatumStreamService} class.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -135,8 +130,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -165,9 +159,6 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<ObjectNode>> httpRequestCaptor;
-
 	private MutableClock clock = MutableClock.of(Instant.now(), UTC);
 
 	private CloudIntegrationsExpressionService expressionService;
@@ -176,11 +167,13 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		ExecutorService executor = new CallingThreadExecutorService();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new LocusEnergyCloudDatumStreamService(new TaskExecutorAdapter(executor),
 				userEventAppenderBiz, encryptor, expressionService, integrationDao, datumStreamDao,
-				datumStreamMappingDao, datumStreamPropertyDao, restOps, oauthClientManager, clock, null);
+				datumStreamMappingDao, datumStreamPropertyDao, http.client(), oauthClientManager, clock,
+				null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(LocusEnergyCloudIntegrationService.class.getName(),
@@ -277,22 +270,19 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
-					+ "?gran=latest&tz=UTC&fields=W_avg,TotWhExp_max"), from(RequestEntity::getUrl))
+					+ "?gran=latest&tz=UTC&fields=W_avg,TotWhExp_max"), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -399,22 +389,19 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-01.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
-					+ "?gran=latest&tz=UTC&fields=W_avg,TotWhExp_max"), from(RequestEntity::getUrl))
+					+ "?gran=latest&tz=UTC&fields=W_avg,TotWhExp_max"), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -515,32 +502,32 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 				.willReturn(oauthAuthClient);
 
 		// request data
-		final var res1 = new ResponseEntity<ObjectNode>(getObjectFromJSON(
+		final var res1 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-02.json", getClass()),
-				ObjectNode.class), HttpStatus.OK);
-		final var res2 = new ResponseEntity<ObjectNode>(getObjectFromJSON(
+				ObjectNode.class);
+		final var res2 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-03.json", getClass()),
-				ObjectNode.class), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res1).willReturn(res2);
+				ObjectNode.class);
+		http.respondJson(res1).respondJson(res2);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsOnly(
 					BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId1.toString())
 							+ "?gran=latest&tz=UTC&fields=W_avg"),
@@ -644,32 +631,32 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 				.willReturn(oauthAuthClient);
 
 		// request data
-		final var res1 = new ResponseEntity<ObjectNode>(getObjectFromJSON(
+		final var res1 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-02.json", getClass()),
-				ObjectNode.class), HttpStatus.OK);
-		final var res2 = new ResponseEntity<ObjectNode>(getObjectFromJSON(
+				ObjectNode.class);
+		final var res2 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-04.json", getClass()),
-				ObjectNode.class), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res1).willReturn(res2);
+				ObjectNode.class);
+		http.respondJson(res1).respondJson(res2);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsOnly(
 					BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId1.toString())
 							+ "?gran=latest&tz=UTC&fields=W_avg"),
@@ -773,8 +760,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2024-01-01T00:00:00Z");
@@ -786,18 +772,16 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(
 					V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
 					+ "?gran=5min&tz=UTC&fields=W_avg,TotWhExp_max&start=%s&end=%s".formatted(
 							ISO_LOCAL_DATE_TIME.format(startDate.atOffset(UTC)),
 							ISO_LOCAL_DATE_TIME.format(endDate.atOffset(UTC))
-					)), from(RequestEntity::getUrl))
+					)), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -924,8 +908,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2024-01-01T00:00:00Z");
@@ -937,11 +920,9 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(
 					V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
@@ -949,7 +930,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 							ISO_LOCAL_DATE_TIME.format(startDate.atOffset(UTC)),
 							ISO_LOCAL_DATE_TIME.format(startDate.plus(
 									LocusEnergyGranularity.FiveMinute.getConstraint()).atOffset(UTC))
-					)), from(RequestEntity::getUrl))
+					)), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1051,8 +1032,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2024-12-30T00:00:00Z");
@@ -1064,18 +1044,16 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(
 					V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
 					+ "?gran=5min&tz=UTC&fields=W_avg,TotWhExp_max&start=%s&end=%s".formatted(
 							ISO_LOCAL_DATE_TIME.format(startDate.atOffset(UTC)),
 							ISO_LOCAL_DATE_TIME.format(endDate.atOffset(UTC))
-					)), from(RequestEntity::getUrl))
+					)), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1171,8 +1149,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2024-01-01T00:00:00Z");
@@ -1185,18 +1162,16 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(BASE_URI.resolve(
 					V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
 					+ "?gran=monthly&tz=UTC&fields=W_avg,TotWhExp_max&start=%s&end=%s".formatted(
 							ISO_LOCAL_DATE_TIME.format(startDate.atOffset(UTC)),
 							ISO_LOCAL_DATE_TIME.format(endDate.atOffset(UTC))
-					)), from(RequestEntity::getUrl))
+					)), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -1320,12 +1295,10 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson1 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res1 = new ResponseEntity<ObjectNode>(resJson1, HttpStatus.OK);
 		final ObjectNode resJson2 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05a.json", getClass()),
 				ObjectNode.class);
-		final var res2 = new ResponseEntity<ObjectNode>(resJson2, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res1).willReturn(res2);
+		http.respondJson(resJson1).respondJson(resJson2);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2014-04-01T12:00:00Z");
@@ -1341,19 +1314,19 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsOnly(
 					BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId1.toString())
 							+ "?gran=5min&tz=UTC&fields=W_avg&start=%s&end=%s".formatted(
@@ -1494,12 +1467,10 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson1 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res1 = new ResponseEntity<ObjectNode>(resJson1, HttpStatus.OK);
 		final ObjectNode resJson2 = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05a.json", getClass()),
 				ObjectNode.class);
-		final var res2 = new ResponseEntity<ObjectNode>(resJson2, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res1).willReturn(res2);
+		http.respondJson(resJson1).respondJson(resJson2);
 
 		// WHEN
 		final Instant startDate = Instant.parse("2014-04-01T12:00:00Z");
@@ -1515,19 +1486,19 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsOnly(
 					BASE_URI.resolve(V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId1.toString())
 							+ "?gran=5min&tz=UTC&fields=W_avg&start=%s&end=%s".formatted(
@@ -1665,8 +1636,7 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 		final ObjectNode resJson = getObjectFromJSON(
 				utf8StringResource("locus-energy-data-for-component-05.json", getClass()),
 				ObjectNode.class);
-		final var res = new ResponseEntity<ObjectNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(ObjectNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = Instant.parse("2014-04-01T12:00:00Z");
@@ -1689,8 +1659,6 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(ObjectNode.class));
-
 		final URI expectedUri = BASE_URI.resolve(
 				V3_DATA_FOR_COMPOENNT_ID_URL_TEMPLATE.replace("{componentId}", componentId.toString())
 				+ "?gran=5min&tz=UTC&fields=W_avg,TotWhExp_max&start=%s&end=%s".formatted(
@@ -1698,11 +1666,11 @@ public class LocusEnergyCloudDatumStreamServiceTests implements CloudIntegration
 						ISO_LOCAL_DATE_TIME.format(endDate.atOffset(UTC))
 				));
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))

@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -46,7 +46,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * eGauge implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class EgaugeCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
 
@@ -81,17 +81,17 @@ public class EgaugeCloudIntegrationService extends BaseRestOperationsCloudIntegr
 	 *        the user event appender service
 	 * @param encryptor
 	 *        the sensitive key encryptor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public EgaugeCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
-			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestOperations restOps) {
+			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient) {
 		super(SERVICE_IDENTIFIER, "eGauge", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
 				new RestOperationsHelper(LoggerFactory.getLogger(EgaugeCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
 	}
 

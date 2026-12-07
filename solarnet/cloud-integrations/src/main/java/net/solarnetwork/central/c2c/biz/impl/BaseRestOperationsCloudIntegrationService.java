@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudControlService;
@@ -44,10 +44,10 @@ import net.solarnetwork.settings.SettingSpecifier;
 /**
  * Abstract base implementation of
  * {@link net.solarnetwork.central.c2c.biz.CloudIntegrationService} with
- * {@link RestOperations} support.
+ * {@link RestClient} support.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public abstract class BaseRestOperationsCloudIntegrationService extends BaseCloudIntegrationService {
 

@@ -41,20 +41,22 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
 import net.solarnetwork.central.common.http.BasicHttpOperations;
 import net.solarnetwork.central.common.http.HttpExchange;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.service.RemoteServiceException;
 
 /**
- * Helper for HTTP interactions using {@link RestOperations}.
+ * Helper for HTTP interactions using {@link RestClient}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class RestOperationsHelper extends BasicHttpOperations {
 
@@ -80,8 +82,8 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -92,9 +94,9 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 *         if any argument is {@code null}
 	 */
 	public RestOperationsHelper(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags, TextEncryptor encryptor,
+			RestClient restClient, List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
-		this(Clock.systemUTC(), log, userEventAppenderBiz, restOps, errorEventTags, encryptor,
+		this(Clock.systemUTC(), log, userEventAppenderBiz, restClient, errorEventTags, encryptor,
 				sensitiveKeyProvider);
 	}
 
@@ -107,8 +109,9 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client; a copy that reads JSON with
+	 *        {@link JsonUtils#JSON_OBJECT_MAPPER} is used
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @param encryptor
@@ -119,13 +122,36 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 *         if any argument is {@code null}
 	 */
 	public RestOperationsHelper(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags, TextEncryptor encryptor,
 			Function<String, @Nullable Set<String>> sensitiveKeyProvider) {
-		super(clock, log, userEventAppenderBiz, restOps, errorEventTags);
+		super(clock, log, userEventAppenderBiz, jsonObjectMapperClient(restClient), errorEventTags);
 		this.encryptor = requireNonNullArgument(encryptor, "encryptor");
 		this.sensitiveKeyProvider = requireNonNullArgument(sensitiveKeyProvider, "sensitiveKeyProvider");
 		setUserServiceKey(CONTENT_PROCESSED_AUDIT_SERVICE);
+	}
+
+	/**
+	 * Copy a client to read JSON with {@link JsonUtils#JSON_OBJECT_MAPPER}.
+	 *
+	 * <p>
+	 * That mapper reads floating point numbers as {@code BigDecimal}, so
+	 * response values keep their exact decimal form.
+	 * </p>
+	 *
+	 * @param restClient
+	 *        the client to copy
+	 * @return the new client
+	 * @throws IllegalArgumentException
+	 *         if {@code restClient} is {@code null}
+	 */
+	private static RestClient jsonObjectMapperClient(RestClient restClient) {
+		// @formatter:off
+		return requireNonNullArgument(restClient, "restClient").mutate()
+				.configureMessageConverters(c -> c.withJsonConverter(
+						new JacksonJsonHttpMessageConverter(JsonUtils.JSON_OBJECT_MAPPER)))
+				.build();
+		// @formatter:on
 	}
 
 	/**
@@ -164,7 +190,7 @@ public class RestOperationsHelper extends BasicHttpOperations {
 	 * Make an HTTP request.
 	 *
 	 * <p>
-	 * If {@link #getRestOps()} is configured then it will be used to retry the
+	 * If {@link #getRetryOps()} is configured then it will be used to retry the
 	 * HTTP request using its retry policy.
 	 * </p>
 	 *

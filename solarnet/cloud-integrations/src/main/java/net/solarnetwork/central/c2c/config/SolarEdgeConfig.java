@@ -38,7 +38,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.retry.RetryOperations;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -66,7 +66,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the SolarEdge cloud integration services.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -97,7 +97,7 @@ public class SolarEdgeConfig implements SolarNetCloudIntegrationsConfiguration {
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyConfigurationDao;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -173,7 +173,7 @@ public class SolarEdgeConfig implements SolarNetCloudIntegrationsConfiguration {
 			@Qualifier(SOLAREDGE_SITE_INVENTORY) Cache<Long, CloudDataValue[]> solarEdgeSiteInventoryCache) {
 		var service = new SolarEdgeV1CloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -200,7 +200,7 @@ public class SolarEdgeConfig implements SolarNetCloudIntegrationsConfiguration {
 	public CloudIntegrationService solarEdgeV1CloudIntegrationService(
 			@Qualifier(SOLAREDGE) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new SolarEdgeV1CloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, restOps, Clock.systemUTC());
+				encryptor, restClient, Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(SolarEdgeV1CloudIntegrationService.class.getName(),

@@ -70,13 +70,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -109,6 +106,7 @@ import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.support.SimpleCache;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
@@ -123,7 +121,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link EGaugeCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -140,8 +138,7 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -173,9 +170,6 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private CloudIntegrationsExpressionService expressionService;
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
@@ -187,12 +181,13 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new EgaugeCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
-				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, restOps,
-				clock, new SecureRandom(), clientAccessTokenDao);
+				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
+				http.client(), clock, new SecureRandom(), clientAccessTokenDao);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SolarEdgeV1CloudDatumStreamService.class.getName(),
@@ -271,27 +266,24 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// request register data
 		final JsonNode registerDataJson = objectMapper
 				.readTree(utf8StringResource("egauge-register-data-02.json", getClass()));
-		final var registerDataRes = new ResponseEntity<JsonNode>(registerDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(registerDataRes);
+		http.respondJson(registerDataJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI registerDataUri = fromUriString(EgaugeCloudIntegrationService.BASE_URI_TEMPLATE)
 			.path(EgaugeCloudDatumStreamService.REGISTER_URL_PATH).queryParam("raw")
 			.queryParam("virtual", "value").queryParam("reg", "8")
 			.queryParam("time", "%s:60:%s".formatted(startDate.getEpochSecond(), endDate.getEpochSecond()))
 			.buildAndExpand(deviceId).toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(registerDataUri, from(RequestEntity::getUrl))
+			.returns(registerDataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains token")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer TOKEN")
@@ -393,27 +385,24 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// request register data
 		final JsonNode registerDataJson = objectMapper
 				.readTree(utf8StringResource("egauge-register-data-01.json", getClass()));
-		final var registerDataRes = new ResponseEntity<JsonNode>(registerDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(registerDataRes);
+		http.respondJson(registerDataJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI registerDataUri = fromUriString(EgaugeCloudIntegrationService.BASE_URI_TEMPLATE)
 			.path(EgaugeCloudDatumStreamService.REGISTER_URL_PATH).queryParam("raw")
 			.queryParam("virtual", "value").queryParam("reg", "0")
 			.queryParam("time", "%s:60:%s".formatted(startDate.getEpochSecond(), endDate.getEpochSecond()))
 			.buildAndExpand(deviceId).toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(registerDataUri, from(RequestEntity::getUrl))
+			.returns(registerDataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains token")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer TOKEN")
@@ -523,8 +512,7 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// request register data
 		final JsonNode registerDataJson = objectMapper
 				.readTree(utf8StringResource("egauge-register-data-01.json", getClass()));
-		final var registerDataRes = new ResponseEntity<JsonNode>(registerDataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(registerDataRes);
+		http.respondJson(registerDataJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = Instant.ofEpochSecond(1729883700L - 60L);
@@ -547,19 +535,17 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI registerDataUri = fromUriString(EgaugeCloudIntegrationService.BASE_URI_TEMPLATE)
 			.path(EgaugeCloudDatumStreamService.REGISTER_URL_PATH).queryParam("raw")
 			.queryParam("virtual", "value").queryParam("reg", "0")
 			.queryParam("time", "%s:60:%s".formatted(startDate.getEpochSecond(), endDate.getEpochSecond()))
 			.buildAndExpand(deviceId).toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(registerDataUri, from(RequestEntity::getUrl))
+			.returns(registerDataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains token")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer TOKEN")

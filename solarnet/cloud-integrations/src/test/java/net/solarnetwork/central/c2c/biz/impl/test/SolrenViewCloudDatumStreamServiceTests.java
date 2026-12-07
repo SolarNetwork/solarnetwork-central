@@ -50,10 +50,9 @@ import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.web.util.UriComponentsBuilder.fromUri;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -74,13 +73,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -109,6 +106,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumAuxiliaryRecord;
 import net.solarnetwork.domain.datum.DatumAuxiliaryType;
@@ -120,7 +118,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link SolrenViewCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -134,8 +132,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -164,9 +161,6 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<String>> httpRequestCaptor;
-
 	private CloudIntegrationsExpressionService expressionService;
 
 	private static final String COMPONENT_ID_1 = "1013811710134";
@@ -182,10 +176,11 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new SolrenViewCloudDatumStreamService(userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, restOps, clock);
+				datumStreamPropertyDao, http.client(), clock);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SolrenViewCloudDatumStreamService.class.getName(),
@@ -223,8 +218,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource(xmlResource, getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -232,15 +226,13 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(BASE_URI)
 					.path(XML_FEED_PATH)
@@ -250,7 +242,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(results)
@@ -389,23 +381,20 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource(xmlResource, getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(BASE_URI)
 					.path(XML_FEED_PATH)
@@ -415,7 +404,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -512,23 +501,20 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource("solrenview-site-data-01.xml", getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(BASE_URI)
 					.path(XML_FEED_PATH)
@@ -538,7 +524,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -631,23 +617,20 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource("solrenview-site-data-01.xml", getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(BASE_URI)
 					.path(XML_FEED_PATH)
@@ -657,7 +640,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -758,23 +741,20 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource("solrenview-site-data-01.xml", getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(BASE_URI)
 					.path(XML_FEED_PATH)
@@ -784,7 +764,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -893,23 +873,20 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource("solrenview-site-data-01.xml", getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
 		// expected date range is clock-aligned
 		Instant expectedEndDate = clock.instant();
 		Instant expectedStartDate = expectedEndDate.minus(SolrenViewGranularity.FiveMinute.getTickDuration());
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(URI.create(proxyBaseUrl))
 					.path(XML_FEED_PATH)
@@ -919,7 +896,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 					.queryParam(XML_FEED_START_DATE_PARAM, "{startDate}")
 					.queryParam(XML_FEED_END_DATE_PARAM, "{endDate}")
 					.buildAndExpand(siteId, expectedStartDate, expectedEndDate)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			;
 
 		and.then(result)
@@ -997,8 +974,7 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// request data
 		final String resXml = utf8StringResource("solrenview-site-data-01.xml", getClass());
-		final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
@@ -1112,11 +1088,9 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 		// @formatter:on
 
 		// request data
-		var givenExchange = given(restOps.exchange(any(), eq(String.class)));
 		for ( int i = 0; i < xmlResources.length; i++ ) {
 			final String resXml = utf8StringResource(xmlResources[i], getClass());
-			final var res = new ResponseEntity<String>(resXml, HttpStatus.OK);
-			givenExchange = givenExchange.willReturn(res);
+			http.respond(withSuccess(resXml, MediaType.TEXT_XML));
 		}
 
 		service.setMaxTimePeriods(xmlResources.length);
@@ -1138,18 +1112,18 @@ public class SolrenViewCloudDatumStreamServiceTests implements CloudIntegrations
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(xmlResources.length)).exchange(httpRequestCaptor.capture(), eq(String.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(xmlResources.length);
 
 		requestUris = new ArrayList<>(4);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.as("Request for pages made")
 			.hasSize(xmlResources.length)
 			.satisfies(l -> {

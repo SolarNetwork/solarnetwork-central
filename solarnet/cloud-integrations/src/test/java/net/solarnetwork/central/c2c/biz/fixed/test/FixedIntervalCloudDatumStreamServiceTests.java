@@ -58,11 +58,9 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
-import org.springframework.http.RequestEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -89,13 +87,12 @@ import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Test cases for the {@link FixedIntervalCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -111,9 +108,6 @@ public class FixedIntervalCloudDatumStreamServiceTests implements CloudIntegrati
 
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
-
-	@Mock
-	private RestOperations restOps;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -135,9 +129,6 @@ public class FixedIntervalCloudDatumStreamServiceTests implements CloudIntegrati
 
 	@Mock
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao;
-
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
 
 	@Mock
 	private DatumEntityDao datumDao;

@@ -35,11 +35,7 @@ import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -59,13 +55,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -89,6 +82,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
@@ -100,7 +94,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link SolcastIrradianceCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -114,8 +108,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -140,9 +133,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 	@Mock
 	private ClientAccessTokenDao clientAccessTokenDao;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private CloudIntegrationsExpressionService expressionService;
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
@@ -153,12 +143,13 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new SolcastIrradianceCloudDatumStreamService(userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, restOps, clock);
+				datumStreamPropertyDao, http.client(), clock);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SolcastIrradianceCloudDatumStreamServiceTests.class.getName(),
@@ -228,8 +219,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		// request register data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		final Instant endDate = Instant.parse("2024-10-29T20:00:00Z");
@@ -240,8 +230,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
 			.path(SolcastCloudIntegrationService.LIVE_RADIATION_URL_PATH)
@@ -252,11 +240,11 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 					"%s,%s".formatted(GHI.getKey(), Temp.getKey()))
 			.queryParam(SolcastCloudIntegrationService.HOURS_PARAM, 1).buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -347,8 +335,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		// request register data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		final Instant now = Instant.parse("2024-10-29T20:00:00Z");
 
@@ -381,7 +368,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		}
 
 		// @formatter:off
-		then(restOps).should(times(60)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(60);
 
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
@@ -393,13 +380,13 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 					"%s,%s".formatted(GHI.getKey(), Temp.getKey()))
 			.queryParam(SolcastCloudIntegrationService.HOURS_PARAM, 1).buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.as("Request URI for data")
-					.returns(dataUri, from(RequestEntity::getUrl))
+					.returns(dataUri, from(HttpRequest::getURI))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -467,8 +454,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		// request register data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-historic-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -478,8 +464,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
 			.path(SolcastIrradianceCloudDatumStreamService.HISTORIC_RADIATION_URL_PATH)
@@ -492,11 +476,11 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 			.queryParam(SolcastCloudIntegrationService.END_DATE_PARAM, endDate.toString())
 			.buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -609,8 +593,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		// request register data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -620,8 +603,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
 			.path(SolcastCloudIntegrationService.LIVE_RADIATION_URL_PATH)
@@ -632,11 +613,11 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 					"%s,%s".formatted(GHI.getKey(), Temp.getKey()))
 			.queryParam(SolcastCloudIntegrationService.HOURS_PARAM, 1).buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -750,8 +731,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 		// request register data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -761,8 +741,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
 			.path(SolcastCloudIntegrationService.LIVE_RADIATION_URL_PATH)
@@ -775,11 +753,11 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 					SolcastIrradianceCloudDatumStreamService.MAX_LIVE_API_OFFSET_HOURS)
 			.buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
@@ -875,7 +853,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 				.buildAndExpand().toUri();
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-historic-irradiance-data-02.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
 
 		// request LIVE register data
 		final URI dataUriLive = UriComponentsBuilder
@@ -891,8 +868,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 				.buildAndExpand().toUri();
 		final JsonNode dataJsonLive = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-02.json", getClass()));
-		final var dataResLive = new ResponseEntity<JsonNode>(dataJsonLive, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes).willReturn(dataResLive);
+		http.respondJson(dataJson).respondJson(dataJsonLive);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -902,19 +878,19 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactly(dataUri, dataUriLive)
 			;
 
@@ -1047,7 +1023,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result returned")
@@ -1097,7 +1073,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result returned")
@@ -1139,8 +1115,7 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("solcast-irradiance-data-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		final BasicQueryFilter filter = new BasicQueryFilter();
@@ -1150,8 +1125,6 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(null, SolcastCloudIntegrationService.BASE_URI))
 			.path(SolcastCloudIntegrationService.LIVE_RADIATION_URL_PATH)
@@ -1162,9 +1135,9 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 					"%s,%s".formatted(GHI.getKey(), Temp.getKey()))
 			.queryParam(SolcastCloudIntegrationService.HOURS_PARAM, 1).buildAndExpand().toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("Live API requested for the whole hour up to the current date")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			;
 
 		and.then(result.getUsedQueryFilter())
