@@ -28,6 +28,7 @@ dependencies {
 	api 'org.junit.jupiter:junit-jupiter-api'
 	api 'org.springframework.boot:spring-boot-starter-jdbc-test'
 	api 'org.springframework.boot:spring-boot-starter-security-test'
+	api 'org.springframework:spring-web'
     api "org.threeten:threeten-extra:${threetenExtraVersion}"
     api libraries.mockito
 }
