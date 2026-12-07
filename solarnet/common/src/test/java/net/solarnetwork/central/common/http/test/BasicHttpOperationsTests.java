@@ -40,6 +40,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import javax.xml.transform.dom.DOMSource;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -60,6 +61,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.converter.xml.SourceHttpMessageConverter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.web.client.HttpClientErrorException;
@@ -393,6 +396,35 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		and.then(http.request().getHeaders().get(HttpHeaders.ACCEPT))
 			.as("Accept header as provided")
 			.containsExactly("text/csv")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void acceptMediaTypes_converters() {
+		// GIVEN
+		final var converters = List.of(new SourceHttpMessageConverter<>(),
+				new StringHttpMessageConverter());
+
+		// WHEN
+		List<MediaType> xml = BasicHttpOperations.acceptMediaTypes(DOMSource.class, converters);
+		List<MediaType> string = BasicHttpOperations.acceptMediaTypes(String.class, converters);
+		List<MediaType> other = BasicHttpOperations.acceptMediaTypes(Long.class, converters);
+
+		// THEN
+		// @formatter:off
+		and.then(xml)
+			.as("Media types of the converters that read the type, without charset, most specific first")
+			.containsExactly(MediaType.APPLICATION_XML, MediaType.TEXT_XML,
+					MediaType.parseMediaType("application/*+xml"))
+			;
+		and.then(string)
+			.as("Media types of the one converter that reads the type")
+			.containsExactly(MediaType.TEXT_PLAIN, MediaType.ALL)
+			;
+		and.then(other)
+			.as("No media types when no converter reads the type")
+			.isEmpty()
 			;
 		// @formatter:on
 	}

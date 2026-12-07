@@ -623,24 +623,49 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 * @since 2.3
 	 */
 	public static List<MediaType> acceptMediaTypes(Class<?> responseType) {
-		return ACCEPT_MEDIA_TYPES.computeIfAbsent(responseType, type -> {
-			List<MediaType> result = new ArrayList<>(4);
-			for ( HttpMessageConverter<?> converter : DEFAULT_MESSAGE_CONVERTERS ) {
-				if ( !canRead(converter, type) ) {
-					continue;
+		return ACCEPT_MEDIA_TYPES.computeIfAbsent(responseType,
+				type -> acceptMediaTypes(type, DEFAULT_MESSAGE_CONVERTERS));
+	}
+
+	/**
+	 * Get the {@code Accept} media types for a response type, from a list of
+	 * message converters.
+	 *
+	 * <p>
+	 * This lists the media types the given message converters can read the
+	 * response type from, as {@code RestTemplate} does with its own converters.
+	 * Unlike {@link #acceptMediaTypes(Class)} the result is not cached.
+	 * </p>
+	 *
+	 * @param responseType
+	 *        the response type
+	 * @param converters
+	 *        the message converters, in the order the client uses them
+	 * @return the media types, never {@code null}
+	 * @throws IllegalArgumentException
+	 *         if any argument is {@code null}
+	 * @since 2.3
+	 */
+	public static List<MediaType> acceptMediaTypes(Class<?> responseType,
+			Iterable<? extends HttpMessageConverter<?>> converters) {
+		requireNonNullArgument(responseType, "responseType");
+		requireNonNullArgument(converters, "converters");
+		List<MediaType> result = new ArrayList<>(4);
+		for ( HttpMessageConverter<?> converter : converters ) {
+			if ( !canRead(converter, responseType) ) {
+				continue;
+			}
+			for ( MediaType mediaType : converter.getSupportedMediaTypes(responseType) ) {
+				if ( mediaType.getCharset() != null ) {
+					mediaType = new MediaType(mediaType.getType(), mediaType.getSubtype());
 				}
-				for ( MediaType mediaType : converter.getSupportedMediaTypes(type) ) {
-					if ( mediaType.getCharset() != null ) {
-						mediaType = new MediaType(mediaType.getType(), mediaType.getSubtype());
-					}
-					if ( !result.contains(mediaType) ) {
-						result.add(mediaType);
-					}
+				if ( !result.contains(mediaType) ) {
+					result.add(mediaType);
 				}
 			}
-			MimeTypeUtils.sortBySpecificity(result);
-			return List.copyOf(result);
-		});
+		}
+		MimeTypeUtils.sortBySpecificity(result);
+		return List.copyOf(result);
 	}
 
 	private static boolean canRead(HttpMessageConverter<?> converter, Type type) {

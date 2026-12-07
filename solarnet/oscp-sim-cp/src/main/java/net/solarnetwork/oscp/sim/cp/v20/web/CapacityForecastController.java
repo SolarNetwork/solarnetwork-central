@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.WebRequest;
 import net.solarnetwork.central.oscp.domain.CapacityForecast;
 import net.solarnetwork.oscp.sim.cp.dao.CapacityProviderDao;
@@ -57,7 +57,7 @@ import oscp.v20.UpdateGroupCapacityForecast;
  * Web API for capacity forecasts.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @RestController
 public class CapacityForecastController {
@@ -70,14 +70,14 @@ public class CapacityForecastController {
 
 	private final Executor executor;
 	private final CapacityProviderDao capacityProviderDao;
-	private final RestOperations restOps;
+	private final RestClient restClient;
 
 	public CapacityForecastController(Executor executor, CapacityProviderDao capacityProviderDao,
-			RestOperations restOps) {
+			RestClient restClient) {
 		super();
 		this.executor = requireNonNullArgument(executor, "executor");
 		this.capacityProviderDao = requireNonNullArgument(capacityProviderDao, "capacityProviderDao");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 	}
 
 	@PostMapping(path = "/sim/system/{systemId}/group/{groupId}/capacity-forecast",
@@ -98,7 +98,7 @@ public class CapacityForecastController {
 			log.info("Initiating group {} capacity update for {} to [{}]", groupId, systemId, uri);
 
 			executor.execute(
-					new SystemHttpTask<>("GroupCapacityUpdate", restOps, newResponseSentCondition(),
+					new SystemHttpTask<>("GroupCapacityUpdate", restClient, newResponseSentCondition(),
 							HttpMethod.POST, uri, req, tokenAuthorizer(conf.getOutToken())));
 		}
 	}

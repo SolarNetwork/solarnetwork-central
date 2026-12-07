@@ -22,7 +22,6 @@
 
 package net.solarnetwork.central.oscp.fp.config;
 
-import java.util.List;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -37,7 +36,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.common.http.HttpClientSettings;
 import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
@@ -46,7 +45,7 @@ import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
  * HTTP client configuration.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 @Configuration(proxyBeanMethods = false)
 public class HttpClientConfig {
@@ -107,8 +106,8 @@ public class HttpClientConfig {
 	 */
 	@Profile(SolarNetCommonConfiguration.NOT_HTTP_TRACE)
 	@Bean
-	public RestTemplate restTemplate(ClientHttpRequestFactory reqFactory) {
-		return new RestTemplate(reqFactory);
+	public RestClient restClient(ClientHttpRequestFactory reqFactory) {
+		return RestClient.builder().requestFactory(reqFactory).build();
 	}
 
 	/**
@@ -120,10 +119,13 @@ public class HttpClientConfig {
 	 */
 	@Profile(SolarNetCommonConfiguration.HTTP_TRACE)
 	@Bean
-	public RestTemplate testingRestTemplate(ClientHttpRequestFactory reqFactory) {
-		RestTemplate debugTemplate = new RestTemplate(new BufferingClientHttpRequestFactory(reqFactory));
-		debugTemplate.setInterceptors(List.of(new LoggingHttpRequestInterceptor()));
-		return debugTemplate;
+	public RestClient testingRestClient(ClientHttpRequestFactory reqFactory) {
+		// @formatter:off
+		return RestClient.builder()
+				.requestFactory(new BufferingClientHttpRequestFactory(reqFactory))
+				.requestInterceptor(new LoggingHttpRequestInterceptor())
+				.build();
+		// @formatter:on
 	}
 
 }

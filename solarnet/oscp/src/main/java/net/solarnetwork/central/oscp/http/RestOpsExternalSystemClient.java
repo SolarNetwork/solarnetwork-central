@@ -23,6 +23,7 @@
 package net.solarnetwork.central.oscp.http;
 
 import static java.lang.String.format;
+import static net.solarnetwork.central.common.http.BasicHttpOperations.acceptMediaTypes;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.HTTP_TAG;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.eventForConfiguration;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.tokenAuthorizationHeader;
@@ -31,6 +32,7 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.UUID;
@@ -38,7 +40,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
@@ -54,7 +55,7 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.UnknownContentTypeException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.oscp.domain.AuthRoleInfo;
@@ -66,10 +67,10 @@ import net.solarnetwork.central.oscp.util.TaskContext;
 import net.solarnetwork.central.oscp.web.OscpWebUtils;
 
 /**
- * Implementation of {@link ExternalSystemClient} using {@link RestOperations}.
+ * Implementation of {@link ExternalSystemClient} using {@link RestClient}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class RestOpsExternalSystemClient implements ExternalSystemClient {
 
@@ -90,7 +91,7 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 			OscpWebUtils.REQUEST_ID_HEADER, OscpWebUtils.CORRELATION_ID_HEADER,
 			OscpWebUtils.ERROR_MESSAGE_HEADER, };
 
-	private final RestOperations restOps;
+	private final RestClient restClient;
 	private final UserEventAppenderBiz userEventAppenderBiz;
 	private @Nullable OAuth2AuthorizedClientManager oauthClientManager;
 
@@ -123,15 +124,15 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 	/**
 	 * Constructor.
 	 *
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param userEventAppenderBiz
 	 *        the user event appender
 	 */
-	public RestOpsExternalSystemClient(RestOperations restOps,
+	public RestOpsExternalSystemClient(RestClient restClient,
 			UserEventAppenderBiz userEventAppenderBiz) {
 		super();
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 		this.userEventAppenderBiz = requireNonNullArgument(userEventAppenderBiz, "userEventAppenderBiz");
 	}
 
@@ -220,8 +221,7 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 				}
 			}
 
-			HttpEntity<Object> req = new HttpEntity<>(body, headers);
-			restOps.exchange(uri, method, req, Void.class);
+			send(method, uri, headers, body);
 			log.info("[{}] with {} {} successful at: {}", context.name(), context.role(),
 					context.config().id().ident(), uri);
 			if ( userEventAppenderBiz != null && context.successEventTags() != null ) {
@@ -294,6 +294,26 @@ public class RestOpsExternalSystemClient implements ExternalSystemClient {
 			}
 			throw e;
 		}
+	}
+
+	private void send(HttpMethod method, URI uri, HttpHeaders headers, @Nullable Object body) {
+		// @formatter:off
+		final RestClient.RequestBodySpec spec = restClient
+				.method(method)
+				.uri(uri)
+				.headers(h -> h.addAll(headers));
+		// @formatter:on
+		if ( !headers.containsHeader(HttpHeaders.ACCEPT) ) {
+			// RestTemplate set Accept from its message converters, even for a Void response
+			List<MediaType> accept = acceptMediaTypes(Void.class);
+			if ( !accept.isEmpty() ) {
+				spec.accept(accept.toArray(MediaType[]::new));
+			}
+		}
+		if ( body != null ) {
+			spec.body(body);
+		}
+		spec.retrieve().toBodilessEntity();
 	}
 
 	private static Map<String, ?> requestInfoMap(HttpMethod method, URI uri, HttpHeaders headers,

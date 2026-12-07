@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
+import static org.springframework.http.HttpHeaders.ACCEPT;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -85,10 +86,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
@@ -140,7 +139,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link DaoFlexibilityProviderBiz} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -193,7 +192,6 @@ public class DaoFlexibilityProviderBizTests {
 
 	private ObjectMapper objectMapper;
 	private CallingThreadExecutorService executor;
-	private RestTemplate restTemplate;
 	private MockRestServiceServer mockExternalSystem;
 	private DaoFlexibilityProviderBiz biz;
 
@@ -201,13 +199,12 @@ public class DaoFlexibilityProviderBizTests {
 	public void setup() {
 		objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 		executor = new CallingThreadExecutorService();
-		restTemplate = new RestTemplate(
-				new BufferingClientHttpRequestFactory(new SimpleClientHttpRequestFactory()));
-		restTemplate.setInterceptors(Arrays.asList(new LoggingHttpRequestInterceptor()));
+		RestClient.Builder restClient = RestClient.builder()
+				.requestInterceptor(new LoggingHttpRequestInterceptor());
 
-		mockExternalSystem = MockRestServiceServer.bindTo(restTemplate).build();
+		mockExternalSystem = MockRestServiceServer.bindTo(restClient).build();
 		biz = new DaoFlexibilityProviderBiz(executor,
-				new RestOpsExternalSystemClient(restTemplate, userEventAppenderBiz),
+				new RestOpsExternalSystemClient(restClient.build(), userEventAppenderBiz),
 				userEventAppenderBiz, flexibilityProviderDao, capacityProviderDao, capacityOptimizerDao,
 				capacityGroupDao, capacitySettingsDao, nodeOwnershipDao);
 		biz.setTaskStartDelay(0);
@@ -326,6 +323,8 @@ public class DaoFlexibilityProviderBizTests {
 		mockExternalSystem.expect(once(), requestTo(sysVersionUrl.getValue() + REGISTER_URL_PATH))
 				.andExpect(method(HttpMethod.POST))
 				.andExpect(header(AUTHORIZATION, tokenAuthorizationHeader(sysToken)))
+				.andExpect(header(ACCEPT,
+						"application/json, application/cbor, application/yaml, application/*+json"))
 				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 				.andExpect(content().json(expectedPostJson)).andRespond(withNoContent());
 

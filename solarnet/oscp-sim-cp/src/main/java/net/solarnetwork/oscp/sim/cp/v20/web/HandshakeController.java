@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.WebRequest;
 import net.solarnetwork.central.oscp.domain.SystemSettings;
 import net.solarnetwork.oscp.sim.cp.dao.CapacityProviderDao;
@@ -57,7 +57,7 @@ import oscp.v20.HandshakeAcknowledge;
  * Handshake web API.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @RestController
 public class HandshakeController {
@@ -73,14 +73,14 @@ public class HandshakeController {
 
 	private final Executor executor;
 	private final CapacityProviderDao capacityProviderDao;
-	private final RestOperations restOps;
+	private final RestClient restClient;
 
 	public HandshakeController(Executor executor, CapacityProviderDao capacityProviderDao,
-			RestOperations restOps) {
+			RestClient restClient) {
 		super();
 		this.executor = requireNonNullArgument(executor, "executor");
 		this.capacityProviderDao = requireNonNullArgument(capacityProviderDao, "capacityProviderDao");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 	}
 
 	@PostMapping(path = HS_20_URL_PATH, consumes = APPLICATION_JSON_VALUE)
@@ -106,7 +106,7 @@ public class HandshakeController {
 		// echo back behaviour in ack
 		HandshakeAcknowledge ack = new HandshakeAcknowledge();
 		ack.setRequiredBehaviour(input.getRequiredBehaviour());
-		executor.execute(new SystemHttpTask<>("HandshakeAck", restOps, newResponseSentCondition(),
+		executor.execute(new SystemHttpTask<>("HandshakeAck", restClient, newResponseSentCondition(),
 				HttpMethod.POST, uri, ack, tokenAuthorizer(system.getOutToken())));
 
 		return ResponseEntity.noContent().build();
@@ -152,7 +152,7 @@ public class HandshakeController {
 
 			Handshake req = new Handshake();
 			req.setRequiredBehaviour(input.toOscp20Value());
-			executor.execute(new SystemHttpTask<>("Handshake", restOps, newResponseSentCondition(),
+			executor.execute(new SystemHttpTask<>("Handshake", restClient, newResponseSentCondition(),
 					HttpMethod.POST, uri, req, tokenAuthorizer(conf.getOutToken())));
 		}
 	}

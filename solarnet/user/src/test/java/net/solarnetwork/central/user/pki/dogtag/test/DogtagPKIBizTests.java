@@ -42,7 +42,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.security.AuthenticatedUser;
 import net.solarnetwork.central.user.pki.dogtag.DogtagPKIBiz;
 import net.solarnetwork.pki.bc.BCCertificateService;
@@ -51,7 +51,7 @@ import net.solarnetwork.pki.bc.BCCertificateService;
  * Test cases for the {@Link DogtagPKIBiz} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @ContextConfiguration
 @SpringBootTest
@@ -62,7 +62,7 @@ public class DogtagPKIBizTests {
 	private String baseUrl;
 
 	@Autowired
-	private RestOperations restOperations;
+	private RestClient restClient;
 
 	private BCCertificateService certificateService;
 	private DogtagPKIBiz biz;
@@ -73,7 +73,7 @@ public class DogtagPKIBizTests {
 		certificateService.setCertificateExpireDays(365);
 		certificateService.setSignatureAlgorithm("SHA256WithRSA");
 
-		biz = new DogtagPKIBiz(certificateService, restOperations, baseUrl);
+		biz = new DogtagPKIBiz(certificateService, restClient, baseUrl);
 
 		User userDetails = new User("test@localhost", "foobar", AuthorityUtils.NO_AUTHORITIES);
 		AuthenticatedUser user = new AuthenticatedUser(userDetails, -1L, "Test User", false);

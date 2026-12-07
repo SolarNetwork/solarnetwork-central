@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.WebRequest;
 import net.solarnetwork.central.oscp.web.OscpWebUtils;
 import net.solarnetwork.oscp.sim.cp.dao.CapacityProviderDao;
@@ -58,7 +58,7 @@ import oscp.v20.VersionUrl;
  * Registration web API.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @RestController
 public class RegistrationController {
@@ -70,14 +70,14 @@ public class RegistrationController {
 
 	private final Executor executor;
 	private final CapacityProviderDao capacityProviderDao;
-	private final RestOperations restOps;
+	private final RestClient restClient;
 
 	public RegistrationController(Executor executor, CapacityProviderDao capacityProviderDao,
-			RestOperations restOps) {
+			RestClient restClient) {
 		super();
 		this.executor = requireNonNullArgument(executor, "executor");
 		this.capacityProviderDao = requireNonNullArgument(capacityProviderDao, "capacityProviderDao");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 	}
 
 	@PostMapping(path = "/sim/system", consumes = APPLICATION_JSON_VALUE)
@@ -115,7 +115,7 @@ public class RegistrationController {
 			URI loc = fromController(getClass()).path(CAPACITY_PROVIDER_V20_URL_PATH).build().toUri();
 
 			Register req = new Register(newInToken, List.of(new VersionUrl(V20, loc.toString())));
-			executor.execute(new SystemHttpTask<>("Register", restOps, newResponseSentCondition(),
+			executor.execute(new SystemHttpTask<>("Register", restClient, newResponseSentCondition(),
 					HttpMethod.POST, uri, req, tokenAuthorizer(input.getOutToken())));
 		}
 		SystemConfiguration copy = conf.copyWithId(UUID.randomUUID());

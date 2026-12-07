@@ -32,7 +32,7 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
@@ -50,7 +50,7 @@ import net.solarnetwork.central.oscp.http.RestOpsExternalSystemClient;
  * Service configuration.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 public class ServiceConfig {
@@ -86,7 +86,7 @@ public class ServiceConfig {
 	private TaskScheduler taskScheduler;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	private TransactionTemplate transactionTemplate;
@@ -100,7 +100,7 @@ public class ServiceConfig {
 
 	@Bean
 	public RestOpsExternalSystemClient externalSystemClient() {
-		var service = new RestOpsExternalSystemClient(restOps, userEventAppenderBiz);
+		var service = new RestOpsExternalSystemClient(restClient, userEventAppenderBiz);
 		service.setOauthClientManager(oauthClientManager);
 		return service;
 	}

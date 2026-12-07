@@ -40,7 +40,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.UnknownContentTypeException;
 import net.solarnetwork.central.oscp.web.OscpWebUtils;
 
@@ -48,14 +48,14 @@ import net.solarnetwork.central.oscp.web.OscpWebUtils;
  * Task to send an HTTP request.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class SystemHttpTask<T> implements Runnable {
 
 	protected final Logger log = LoggerFactory.getLogger(getClass());
 
 	protected final String name;
-	protected final RestOperations restOps;
+	protected final RestClient restClient;
 	protected final HttpMethod method;
 	protected final URI uri;
 	protected final T body;
@@ -67,8 +67,8 @@ public class SystemHttpTask<T> implements Runnable {
 	 *
 	 * @param name
 	 *        the task name
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param condition
 	 *        an optional future that must be completed before sending the
 	 *        request
@@ -81,11 +81,11 @@ public class SystemHttpTask<T> implements Runnable {
 	 * @param headersCustomizer
 	 *        the optional HTTP headers customizer
 	 */
-	public SystemHttpTask(String name, RestOperations restOps, CompletableFuture<?> condition,
+	public SystemHttpTask(String name, RestClient restClient, CompletableFuture<?> condition,
 			HttpMethod method, URI uri, T body, BiConsumer<T, HttpHeaders> headersCustomizer) {
 		super();
 		this.name = requireNonNullArgument(name, "name");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 		this.method = requireNonNullArgument(method, "method");
 		this.uri = requireNonNullArgument(uri, "uri");
 		this.body = requireNonNullArgument(body, "body");
@@ -144,7 +144,14 @@ public class SystemHttpTask<T> implements Runnable {
 	}
 
 	protected void doExchange(HttpEntity<T> req) {
-		restOps.exchange(uri, method, req, Void.class);
+		// @formatter:off
+		restClient.method(method)
+				.uri(uri)
+				.headers(h -> h.addAll(req.getHeaders()))
+				.body(body)
+				.retrieve()
+				.toBodilessEntity();
+		// @formatter:on
 	}
 
 }

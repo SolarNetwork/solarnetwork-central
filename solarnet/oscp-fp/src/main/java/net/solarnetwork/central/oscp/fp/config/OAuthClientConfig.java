@@ -23,14 +23,12 @@
 package net.solarnetwork.central.oscp.fp.config;
 
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
-import java.util.Arrays;
+import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import javax.cache.Cache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
@@ -38,12 +36,9 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
-import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.biz.SecretsBiz;
 import net.solarnetwork.central.oscp.dao.ExternalSystemSupportDao;
 import net.solarnetwork.central.oscp.http.ExternalSystemClientRegistrationRepository;
@@ -54,7 +49,7 @@ import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistration
  * OAuth client configuration.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @Configuration(proxyBeanMethods = false)
 public class OAuthClientConfig {
@@ -82,19 +77,15 @@ public class OAuthClientConfig {
 	@Bean
 	public OAuth2AuthorizedClientManager oauthAuthorizedClientManager(ClientRegistrationRepository repo,
 			OAuth2AuthorizedClientService clientService) {
+		// the token client uses its own HTTP client, not the application one, adding only the
+		// configured system's extra HTTP headers
+		final RestClient authRestClient = tokenRestClient(RestClient.builder().requestInterceptor(
+				new RestOpsExternalSystemClient.ExternalSystemExtraHeadersOAuthInterceptor()));
+
 		OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
 				.clientCredentials(b -> {
-				// @formatter:off
-					RestTemplate restOps = new RestTemplateBuilder(rt -> rt.getInterceptors().add(
-							new RestOpsExternalSystemClient.ExternalSystemExtraHeadersOAuthInterceptor()))
-									.messageConverters(Arrays.asList(
-											new FormHttpMessageConverter(),
-											new OAuth2AccessTokenResponseHttpMessageConverter()))
-									.errorHandler(new OAuth2ErrorResponseErrorHandler())
-									.build();
-					// @formatter:on
 					var client = new RestClientClientCredentialsTokenResponseClient();
-					client.setRestClient(RestClient.create(restOps));
+					client.setRestClient(authRestClient);
 					b.accessTokenResponseClient(client);
 				}).build();
 

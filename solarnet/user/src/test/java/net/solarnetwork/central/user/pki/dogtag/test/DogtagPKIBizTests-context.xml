@@ -17,6 +17,6 @@
 		<property name="disabledCipherSuites" value="${dogtag.ciphers.disabled}"/>
 	</bean>
 	
-	<bean id="restOperations" factory-bean="restFactory" factory-method="createRestOps"/>
+	<bean id="restClient" factory-bean="restFactory" factory-method="createRestClient"/>
 
 </beans>

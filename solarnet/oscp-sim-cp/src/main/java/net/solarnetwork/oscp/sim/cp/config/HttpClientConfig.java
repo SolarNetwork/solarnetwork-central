@@ -22,20 +22,19 @@
 
 package net.solarnetwork.oscp.sim.cp.config;
 
-import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
 
 /**
  * HTTP client configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 public class HttpClientConfig {
@@ -43,26 +42,34 @@ public class HttpClientConfig {
 	/**
 	 * Get a REST client for production.
 	 *
-	 * @return the service
+	 * <p>
+	 * This uses {@link SimpleClientHttpRequestFactory}, which
+	 * {@code RestTemplate} used by default; {@code RestClient} would otherwise
+	 * pick an HTTP client library from the classpath.
+	 * </p>
+	 *
+	 * @return the client
 	 */
 	@Profile("production")
 	@Bean
-	public RestTemplate restTemplate() {
-		return new RestTemplate();
+	public RestClient restClient() {
+		return RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build();
 	}
 
 	/**
 	 * Get a REST client for non-production use, with logging enabled.
 	 *
-	 * @return the non-production service
+	 * @return the non-production client
 	 */
 	@Profile("!production")
 	@Bean
-	public RestTemplate testingSolarNetworkService() {
-		RestTemplate debugTemplate = new RestTemplate(
-				new BufferingClientHttpRequestFactory(new SimpleClientHttpRequestFactory()));
-		debugTemplate.setInterceptors(List.of(new LoggingHttpRequestInterceptor()));
-		return debugTemplate;
+	public RestClient testingRestClient() {
+		// @formatter:off
+		return RestClient.builder()
+				.requestFactory(new BufferingClientHttpRequestFactory(new SimpleClientHttpRequestFactory()))
+				.requestInterceptor(new LoggingHttpRequestInterceptor())
+				.build();
+		// @formatter:on
 	}
 
 }
