@@ -68,7 +68,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -103,7 +103,7 @@ import net.solarnetwork.domain.Result;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class BasicHttpOperations_LocalHostsTests {
@@ -149,10 +149,9 @@ public class BasicHttpOperations_LocalHostsTests {
 				.setConnectTimeout(Timeout.ofSeconds(5)).setSocketTimeout(Timeout.ofSeconds(5)).build());
 
 		httpClient = config.httpClient(connectionManager, config.httpRequestConfig(settings));
-		final RestTemplate restTemplate = config
-				.restTemplate(config.clientHttpRequestFactory(httpClient));
+		final RestClient restClient = config.restClient(config.clientHttpRequestFactory(httpClient));
 
-		ops = new BasicHttpOperations(log, userEventAppenderBiz, restTemplate, ERROR_TAGS);
+		ops = new BasicHttpOperations(log, userEventAppenderBiz, restClient, ERROR_TAGS);
 		ops.setAllowLocalHosts(false);
 	}
 

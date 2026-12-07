@@ -37,7 +37,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.common.dao.UserServiceConfigurationDao;
@@ -62,7 +62,7 @@ import tools.jackson.databind.ObjectMapper;
  * Configuration for user node instructions support.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @Profile(USER_INSTRUCTIONS)
 @Configuration(proxyBeanMethods = false)
@@ -90,7 +90,7 @@ public class UserNodeInstructionsConfig implements SolarNetUserConfiguration {
 	private ObjectMapper objectMapper;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Qualifier(USER_INSTRUCTIONS)
 	@Autowired
@@ -136,7 +136,7 @@ public class UserNodeInstructionsConfig implements SolarNetUserConfiguration {
 		service.setLocksCache(new StaticOptionalService<>(userInstructionsLockCache));
 
 		var http = new BasicHttpOperations(LoggerFactory.getLogger(DaoUserNodeInstructionService.class),
-				userEventAppenderBiz, restOps, UsersUserEvents.INSTRUCTION_HTTP_ERROR_TAGS);
+				userEventAppenderBiz, restClient, UsersUserEvents.INSTRUCTION_HTTP_ERROR_TAGS);
 		http.setHttpCache(httpCache);
 		http.setAllowLocalHosts(allowHttpLocalHosts);
 		http.setUserServiceAuditor(userServiceAuditor);

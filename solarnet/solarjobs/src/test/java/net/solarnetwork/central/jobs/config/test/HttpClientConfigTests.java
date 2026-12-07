@@ -35,11 +35,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import com.sun.net.httpserver.HttpServer;
 import net.solarnetwork.central.common.http.HttpClientSettings;
 import net.solarnetwork.central.jobs.config.HttpClientConfig;
@@ -48,7 +48,7 @@ import net.solarnetwork.central.jobs.config.HttpClientConfig;
  * Test cases for the {@link HttpClientConfig} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class HttpClientConfigTests {
 
@@ -79,27 +79,30 @@ public class HttpClientConfigTests {
 		}
 	}
 
-	private RestTemplate restTemplate(boolean c2cAllowLocalHosts, boolean userInstrAllowLocalHosts) {
+	private RestClient restClient(boolean c2cAllowLocalHosts, boolean userInstrAllowLocalHosts,
+			boolean httpTrace) {
 		final HttpClientConfig config = new HttpClientConfig();
 		final HttpClientSettings settings = new HttpClientSettings();
 		final var connectionManager = config.poolingConnectionManager(settings, c2cAllowLocalHosts,
 				userInstrAllowLocalHosts);
 		httpClient = config.httpClient(connectionManager, config.httpRequestConfig(settings));
-		return config.restTemplate(config.clientHttpRequestFactory(httpClient));
+		final var reqFactory = config.clientHttpRequestFactory(httpClient);
+		return (httpTrace ? config.testingRestClient(reqFactory) : config.restClient(reqFactory));
 	}
 
 	private String url() {
 		return "http://127.0.0.1:%d/foo".formatted(server.getAddress().getPort());
 	}
 
-	@Test
-	public void localHost_notAllowed() {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	public void localHost_notAllowed(boolean httpTrace) {
 		// GIVEN
-		final RestTemplate restTemplate = restTemplate(false, false);
+		final RestClient restClient = restClient(false, false, httpTrace);
 
 		// THEN
 		// @formatter:off
-		thenThrownBy(() -> restTemplate.getForObject(url(), String.class))
+		thenThrownBy(() -> restClient.get().uri(url()).retrieve().body(String.class))
 			.as("Connection to local host refused")
 			.isInstanceOf(ResourceAccessException.class)
 			.hasRootCauseInstanceOf(UnknownHostException.class)
@@ -113,13 +116,15 @@ public class HttpClientConfigTests {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "true,false", "false,true", "true,true" })
-	public void localHost_allowed(boolean c2cAllowLocalHosts, boolean userInstrAllowLocalHosts) {
+	@CsvSource({ "true,false,false", "false,true,false", "true,true,false", "true,false,true" })
+	public void localHost_allowed(boolean c2cAllowLocalHosts, boolean userInstrAllowLocalHosts,
+			boolean httpTrace) {
 		// GIVEN
-		final RestTemplate restTemplate = restTemplate(c2cAllowLocalHosts, userInstrAllowLocalHosts);
+		final RestClient restClient = restClient(c2cAllowLocalHosts, userInstrAllowLocalHosts,
+				httpTrace);
 
 		// WHEN
-		String result = restTemplate.getForObject(url(), String.class);
+		String result = restClient.get().uri(url()).retrieve().body(String.class);
 
 		// THEN
 		// @formatter:off

@@ -42,6 +42,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.common.http.ContentLengthTrackingClientHttpRequestInterceptor;
@@ -53,7 +54,7 @@ import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
  * HTTP client configuration.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 public class HttpClientConfig {
@@ -159,6 +160,46 @@ public class HttpClientConfig {
 		debugTemplate.setInterceptors(List.of(new ContentLengthTrackingClientHttpRequestInterceptor(tl),
 				new LoggingHttpRequestInterceptor(true)));
 		return debugTemplate;
+	}
+
+	/**
+	 * Get a REST client for production.
+	 *
+	 * <p>
+	 * Unlike {@link #restTemplate(ClientHttpRequestFactory)}, this client does
+	 * not track response lengths: clients that need that, such as
+	 * {@link net.solarnetwork.central.common.http.BasicHttpOperations}, add
+	 * their own tracker.
+	 * </p>
+	 *
+	 * @param reqFactory
+	 *        the request factory
+	 * @return the client
+	 * @since 1.4
+	 */
+	@Profile(SolarNetCommonConfiguration.NOT_HTTP_TRACE)
+	@Bean
+	public RestClient restClient(ClientHttpRequestFactory reqFactory) {
+		return RestClient.builder().requestFactory(reqFactory).build();
+	}
+
+	/**
+	 * Get a REST client for non-production use, with logging enabled.
+	 *
+	 * @param reqFactory
+	 *        the request factory
+	 * @return the non-production client
+	 * @since 1.4
+	 */
+	@Profile(SolarNetCommonConfiguration.HTTP_TRACE)
+	@Bean
+	public RestClient testingRestClient(ClientHttpRequestFactory reqFactory) {
+		// @formatter:off
+		return RestClient.builder()
+				.requestFactory(new BufferingClientHttpRequestFactory(reqFactory))
+				.requestInterceptor(new LoggingHttpRequestInterceptor(true))
+				.build();
+		// @formatter:on
 	}
 
 }

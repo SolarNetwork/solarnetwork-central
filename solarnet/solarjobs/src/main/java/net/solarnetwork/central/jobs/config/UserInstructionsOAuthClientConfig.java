@@ -22,7 +22,6 @@
 
 package net.solarnetwork.central.jobs.config;
 
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.HTTP_TRACE;
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.user.config.SolarNetUserConfiguration.USER_INSTRUCTIONS;
 import static net.solarnetwork.central.user.dao.UserSecretAccessDao.userSecretDecryptorFunction;
@@ -34,9 +33,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.env.Environment;
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
@@ -50,7 +46,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.common.dao.UserServiceConfigurationDao;
 import net.solarnetwork.central.common.http.ClientCredentialsClientRegistrationRepository;
 import net.solarnetwork.central.common.http.OAuth2Utils;
@@ -76,16 +71,10 @@ import net.solarnetwork.central.user.dao.UserSecretAccessDao;
 public class UserInstructionsOAuthClientConfig implements SolarNetUserConfiguration {
 
 	@Autowired
-	private RestTemplate restOps;
-
-	@Autowired
-	private Environment environment;
+	private RestClient restClient;
 
 	@Autowired
 	private JdbcOperations jdbcOperations;
-
-	@Autowired
-	private ClientHttpRequestFactory reqFactory;
 
 	@Autowired
 	private UserNodeInstructionTaskDao instructionTaskDao;
@@ -104,14 +93,7 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 		tokenResponseConverter.setAccessTokenResponseConverter(new JwtOAuth2AccessTokenResponseConverter(
 				Clock.systemUTC(), new DefaultMapOAuth2AccessTokenResponseConverter()));
 
-		// @formatter:off
-		var authRestClient = OAuth2Utils.tokenRestClient(RestClient.builder()
-				.requestFactory(environment.matchesProfiles(HTTP_TRACE)
-						? new BufferingClientHttpRequestFactory(reqFactory)
-						: reqFactory)
-				.requestInterceptors(l -> l.addAll(restOps.getInterceptors())),
-				tokenResponseConverter);
-		// @formatter:on
+		var authRestClient = OAuth2Utils.tokenRestClient(restClient.mutate(), tokenResponseConverter);
 
 		OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
 				.provider(PasswordOAuth2AuthorizedClientProvider.forRestClient(authRestClient))
