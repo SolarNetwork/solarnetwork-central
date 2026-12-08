@@ -244,7 +244,7 @@ spring:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
 
 ---
 spring:
@@ -255,4 +255,4 @@ spring:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"

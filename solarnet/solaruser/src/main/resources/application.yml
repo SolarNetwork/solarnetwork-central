@@ -524,7 +524,7 @@ spring:
   thymeleaf.cache: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
 
 app:
   datasource:
@@ -562,7 +562,7 @@ app:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   servlet:
     session:
       cookie:
@@ -595,7 +595,7 @@ app:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   servlet:
     session:
       cookie:

@@ -198,7 +198,7 @@ spring:
   thymeleaf.cache: true
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   tomcat.redirect-context-root: false
 
 app:

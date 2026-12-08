@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
+import org.springframework.boot.web.server.autoconfigure.ConditionalOnForwardedHeaderStrategy;
+import org.springframework.boot.web.server.autoconfigure.ForwardedHeaderStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -35,7 +37,7 @@ import org.springframework.context.annotation.Configuration;
  * Configuration for Tomcat when running dual HTTP/HTTPS.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @Configuration(proxyBeanMethods = false)
 public class TomcatConfig {
@@ -52,7 +54,7 @@ public class TomcatConfig {
 		};
 	}
 
-	@ConditionalOnProperty(name = "server.forward-headers-strategy", havingValue = "NATIVE")
+	@ConditionalOnForwardedHeaderStrategy(ForwardedHeaderStrategy.WEB_SERVER)
 	@Bean
 	public WebServerFactoryCustomizer<TomcatServletWebServerFactory> connectorCustomizerProxySsl() {
 		return (tomcat) -> {

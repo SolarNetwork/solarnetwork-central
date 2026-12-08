@@ -228,7 +228,7 @@ app:
 debug: true
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   tomcat.redirect-context-root: true
 
 ---
@@ -236,5 +236,5 @@ spring:
   config.activate.on-profile: "production"
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   tomcat.redirect-context-root: true
