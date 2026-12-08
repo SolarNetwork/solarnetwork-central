@@ -76,7 +76,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * </p>
  *
  * @author matt
- * @version 1.10
+ * @version 1.11
  * @since 3.8
  */
 public final class SelectDatum
@@ -159,6 +159,10 @@ public final class SelectDatum
 					format("A date range must be specified for aggregation %s.", aggregation));
 		}
 		this.combine = CombiningConfig.configFromCriteria(filter);
+		if ( this.combine != null && aggregation == Aggregation.None ) {
+			// the combining SQL reads aggregate statistics, which raw datum do not have
+			throw new IllegalArgumentException("Virtual combinations require an aggregation.");
+		}
 
 		// support the All rollup
 		if ( filter.hasDatumRollupCriteria() ) {

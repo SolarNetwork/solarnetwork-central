@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.biz.dao.test;
 
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
@@ -33,6 +35,7 @@ import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.datum.domain.CombiningType;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.query.biz.dao.DatumCriteriaValidator;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -42,7 +45,7 @@ import net.solarnetwork.domain.datum.DatumReadingType;
  * Test cases for the {@link DatumCriteriaValidator} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DatumCriteriaValidatorTests {
 
@@ -210,6 +213,132 @@ public class DatumCriteriaValidatorTests {
 						errors, "readingType", "error.filter.reading.aggregation.readingType");
 			}
 		}
+	}
+
+	@Test
+	public void combining_noAggregation() {
+		for ( Aggregation agg : new Aggregation[] { null, Aggregation.None } ) {
+			// GIVEN
+			BasicDatumCriteria c = new BasicDatumCriteria();
+			c.setStartDate(Instant.now().minusSeconds(600));
+			c.setEndDate(Instant.now());
+			c.setNodeId(1L);
+			c.setSourceId("s");
+			c.setCombiningType(CombiningType.Sum);
+			c.setSourceIdMaps(new String[] { "V:s" });
+			c.setAggregation(agg);
+
+			// WHEN
+			Errors errors = new BindException(c, "filter");
+			new DatumCriteriaValidator().validate(c, errors);
+
+			// THEN
+			// @formatter:off
+			then(errors.getFieldError("aggregation"))
+				.as("Combining without aggregation %s rejected", agg)
+				.isNotNull()
+				.as("Aggregation required error")
+				.returns("error.filter.virtual.aggregation.required", from(FieldError::getCode))
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void combining_nodeMaps_noCombiningType_noAggregation() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setMostRecent(true);
+		c.setNodeIds(new Long[] { 1L, 2L });
+		c.setSourceId("s");
+		c.setObjectIdMaps(new String[] { "-1:1,2" });
+
+		// WHEN
+		Errors errors = new BindException(c, "filter");
+		new DatumCriteriaValidator().validate(c, errors);
+
+		// THEN
+		// @formatter:off
+		then(errors.getFieldError("aggregation"))
+			.as("Mappings combine with the default type, so are rejected without aggregation")
+			.isNotNull()
+			.as("Aggregation required error")
+			.returns("error.filter.virtual.aggregation.required", from(FieldError::getCode))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void combining_aggregation_ok() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setStartDate(Instant.now().minusSeconds(600));
+		c.setEndDate(Instant.now());
+		c.setNodeId(1L);
+		c.setSourceId("s");
+		c.setCombiningType(CombiningType.Sum);
+		c.setSourceIdMaps(new String[] { "V:s" });
+		c.setAggregation(Aggregation.FiveMinute);
+
+		// WHEN
+		Errors errors = new BindException(c, "filter");
+		new DatumCriteriaValidator().validate(c, errors);
+
+		// THEN
+		// @formatter:off
+		then(errors.hasErrors())
+			.as("Combining with aggregation allowed")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void combiningType_noMappings_noAggregation_ok() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setStartDate(Instant.now().minusSeconds(600));
+		c.setEndDate(Instant.now());
+		c.setNodeId(1L);
+		c.setSourceId("s");
+		c.setCombiningType(CombiningType.Sum);
+
+		// WHEN
+		Errors errors = new BindException(c, "filter");
+		new DatumCriteriaValidator().validate(c, errors);
+
+		// THEN
+		// @formatter:off
+		then(errors.hasErrors())
+			.as("A combining type without mappings combines nothing, so is allowed")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void combining_reading_noAggregation_ok() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setReadingType(DatumReadingType.Difference);
+		c.setStartDate(Instant.now().minusSeconds(600));
+		c.setEndDate(Instant.now());
+		c.setNodeId(1L);
+		c.setSourceId("s");
+		c.setCombiningType(CombiningType.Sum);
+		c.setSourceIdMaps(new String[] { "V:s" });
+
+		// WHEN
+		Errors errors = new BindException(c, "filter");
+		new DatumCriteriaValidator().validate(c, errors);
+
+		// THEN
+		// @formatter:off
+		then(errors.hasErrors())
+			.as("Reading queries do not combine, so the mappings are ignored")
+			.isFalse()
+			;
+		// @formatter:on
 	}
 
 }
