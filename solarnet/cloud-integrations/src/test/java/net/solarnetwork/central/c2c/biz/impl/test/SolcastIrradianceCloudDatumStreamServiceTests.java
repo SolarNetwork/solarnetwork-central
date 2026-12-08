@@ -292,6 +292,125 @@ public class SolcastIrradianceCloudDatumStreamServiceTests {
 	}
 
 	@Test
+	public void latestDatum_offsetTimestamps_2027() throws IOException {
+		// GIVEN
+		final String apiKey = randomString();
+		final BigDecimal lat = new BigDecimal(randomLong());
+		final BigDecimal lon = new BigDecimal(randomLong());
+
+		// configure integration
+		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), randomString());
+		// @formatter:off
+		integration.setServiceProps(Map.of(
+				SolcastCloudIntegrationService.API_KEY_SETTING, apiKey
+		));
+		// @formatter:on
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+
+		// configure datum stream mapping
+		final CloudDatumStreamMappingConfiguration mapping = new CloudDatumStreamMappingConfiguration(
+				TEST_USER_ID, randomLong(), now(), randomString(), integration.getConfigId());
+
+		given(datumStreamMappingDao.get(mapping.getId())).willReturn(mapping);
+
+		// configure datum stream properties
+		final CloudDatumStreamPropertyConfiguration c1p1 = new CloudDatumStreamPropertyConfiguration(
+				TEST_USER_ID, mapping.getConfigId(), 1, now(), Instantaneous, "irradiance", Reference,
+				componentValueRef(GHI));
+		c1p1.setEnabled(true);
+
+		final CloudDatumStreamPropertyConfiguration c1p2 = new CloudDatumStreamPropertyConfiguration(
+				TEST_USER_ID, mapping.getConfigId(), 2, now(), Instantaneous, "temp", Reference,
+				componentValueRef(Temp));
+		c1p2.setEnabled(true);
+
+		given(datumStreamPropertyDao.findAll(TEST_USER_ID, mapping.getConfigId(), null))
+				.willReturn(List.of(c1p1, c1p2));
+
+		// configure datum stream
+		final Long nodeId = randomLong();
+		final String sourceId = randomString();
+		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), randomString(), ObjectDatumKind.Node);
+		datumStream.setDatumStreamMappingId(mapping.getConfigId());
+		datumStream.setObjectId(nodeId);
+		datumStream.setSourceId(sourceId);
+		// @formatter:off
+		datumStream.setServiceProps(Map.of(
+				BaseSolcastCloudDatumStreamService.LATITUDE_SETTING, lat.toPlainString(),
+				BaseSolcastCloudDatumStreamService.LONGITUDE_SETTING, lon.toPlainString(),
+				BaseSolcastCloudDatumStreamService.RESOLUTION_SETTING, "1800"
+		));
+		// @formatter:on
+
+		// request register data
+		final JsonNode dataJson = objectMapper
+				.readTree(utf8StringResource("solcast-irradiance-data-03.json", getClass()));
+		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
+		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+
+		// WHEN
+		final Instant endDate = Instant.parse("2022-10-14T01:30:00+01:30");
+		final Instant startDate = Instant.parse("2022-10-14T01:00:00+01:30");
+		clock.setInstant(endDate);
+
+		Iterable<Datum> result = service.latestDatum(datumStream);
+
+		// THEN
+		// @formatter:off
+		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+
+		final URI dataUri = UriComponentsBuilder
+			.fromUri(resolveBaseUrl(integration, SolcastCloudIntegrationService.BASE_URI))
+			.path(SolcastCloudIntegrationService.LIVE_RADIATION_URL_PATH)
+			.queryParam(SolcastCloudIntegrationService.LATITUDE_PARAM, lat.toPlainString())
+			.queryParam(SolcastCloudIntegrationService.LONGITUDE_PARAM, lon.toPlainString())
+			.queryParam(SolcastCloudIntegrationService.PERIOD_PARAM, Duration.ofSeconds(1800))
+			.queryParam(SolcastCloudIntegrationService.OUTPUT_PARAMETERS_PARAM,
+					"%s,%s".formatted(GHI.getKey(), Temp.getKey()))
+			.queryParam(SolcastCloudIntegrationService.HOURS_PARAM, 1).buildAndExpand().toUri();
+
+		and.then(httpRequestCaptor.getValue())
+			.as("HTTP method is GET")
+			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.as("Request URI for data")
+			.returns(dataUri, from(RequestEntity::getUrl))
+			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
+			.as("Request headers contains API key")
+			.containsEntry(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+			;
+
+		and.then(result)
+			.as("Datum parsed from HTTP response (ignoring datum outside date range)")
+			.hasSize(1)
+			.allSatisfy(d -> {
+				and.then(d)
+					.as("Datum kind is from DatumStream configuration")
+					.returns(datumStream.getKind(), Datum::getKind)
+					.as("Datum object ID is from DatumStream configuration")
+					.returns(datumStream.getObjectId(), Datum::getObjectId)
+					.as("Datum source ID is from DatumStream configuration")
+					.returns(datumStream.getSourceId(), Datum::getSourceId)
+					;
+			})
+			.satisfies(list -> {
+				and.then(list).element(0)
+					.as("Timestamp from data delta difference, leading value")
+					.returns(startDate, from(Datum::getTimestamp))
+					.as("Datum samples from register data")
+					.returns(new DatumSamples(Map.of(
+								  "irradiance", 970
+								, "temp", new BigDecimal("10.1")
+							),null , null),
+						Datum::asSampleOperations)
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void latestDatum_acrossHour() throws IOException {
 		// GIVEN
 		final String apiKey = randomString();
