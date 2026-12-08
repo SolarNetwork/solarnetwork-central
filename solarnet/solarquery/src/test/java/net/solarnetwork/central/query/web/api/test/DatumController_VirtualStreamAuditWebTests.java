@@ -86,7 +86,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 // use a separate persistent cache directory, as other test contexts lock the default one;
 // enable the query cache, as in production
@@ -408,6 +408,40 @@ public class DatumController_VirtualStreamAuditWebTests extends AbstractJUnit5Ce
 			.andExpect(jsonPath("$.data.results[*].sourceId", containsInAnyOrder(SOURCE_A, SOURCE_B)))
 			;
 		// @formatter:on
+	}
+
+	private void thenCombiningWithoutAggregationRejected(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(path)
+				.param("nodeIds", nodeId.toString())
+				.param("sourceIds", SOURCE_A + "," + SOURCE_B)
+				.param("sourceIdMaps", VIRTUAL_SOURCE_ID + ":" + SOURCE_A + "," + SOURCE_B)
+				.param("combiningType", "Sum")
+				.param("withoutTotalResultsCount", "true")
+				.param("startDate", "2026-05-31")
+				.param("endDate", "2026-06-03")
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", containsString("aggregation is required")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void list_noAggregation() throws Exception {
+		thenCombiningWithoutAggregationRejected("/api/v1/pub/datum/list");
+	}
+
+	@Test
+	public void mostRecent_noAggregation() throws Exception {
+		thenCombiningWithoutAggregationRejected("/api/v1/pub/datum/mostRecent");
+	}
+
+	@Test
+	public void stream_noAggregation() throws Exception {
+		thenCombiningWithoutAggregationRejected("/api/v1/pub/datum/stream/datum");
 	}
 
 	@Test

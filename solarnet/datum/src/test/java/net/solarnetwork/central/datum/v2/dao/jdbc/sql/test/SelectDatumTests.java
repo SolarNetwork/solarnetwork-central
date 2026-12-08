@@ -82,7 +82,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link SelectDatum} class.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 @ParameterizedClass
 @ValueSource(booleans = { false, true }) // for aliased or not
@@ -139,6 +139,43 @@ public class SelectDatumTests {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setAggregation(Aggregation.Minute);
 		thenIllegalArgumentException().isThrownBy(() -> new SelectDatum(filter).getSql());
+	}
+
+	@Test
+	public void sql_find_vids_noAggregation() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.DAYS));
+		filter.setEndDate(filter.getStartDate().plusSeconds(TimeUnit.HOURS.toSeconds(6)));
+		filter.setCombiningType(CombiningType.Sum);
+		filter.setSourceIdMaps(new String[] { "V1:a" });
+
+		for ( Aggregation agg : new Aggregation[] { null, Aggregation.None } ) {
+			filter.setAggregation(agg);
+			filter.setMostRecent(false);
+
+			// WHEN
+			// @formatter:off
+			thenIllegalArgumentException()
+				.as("Combining raw datum not allowed with aggregation %s", agg)
+				.isThrownBy(() -> new SelectDatum(filter))
+				.withMessageContaining("aggregation")
+				;
+			// @formatter:on
+
+			filter.setMostRecent(true);
+
+			// @formatter:off
+			thenIllegalArgumentException()
+				.as("Combining most recent raw datum not allowed with aggregation %s", agg)
+				.isThrownBy(() -> new SelectDatum(filter))
+				.withMessageContaining("aggregation")
+				;
+			// @formatter:on
+		}
 	}
 
 	@Test

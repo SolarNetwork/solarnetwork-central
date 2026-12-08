@@ -34,7 +34,7 @@ import net.solarnetwork.util.ArrayUtils;
  * Validator for criteria used for reading queries.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 3.1
  */
 public class DatumCriteriaValidator implements Validator {
@@ -70,6 +70,14 @@ public class DatumCriteriaValidator implements Validator {
 
 		Aggregation agg = c.getAggregation();
 		DatumReadingType readingType = c.getReadingType();
+
+		// virtual nodes/sources are combined from aggregate results only; reading queries do not
+		// combine, so they are left to ignore the mappings as before
+		if ( c.hasIdMappings() && readingType == null && (agg == null || agg == Aggregation.None) ) {
+			errors.rejectValue("aggregation", "error.filter.virtual.aggregation.required",
+					"An aggregation is required to combine virtual node or source IDs.");
+		}
+
 		if ( readingType != null ) {
 			if ( agg != null && agg != Aggregation.None ) {
 				validateAggregateCriteria(c, errors, readingType, agg);
