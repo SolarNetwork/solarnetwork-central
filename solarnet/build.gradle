@@ -275,6 +275,13 @@ subprojects {
 			}
 		}
 	}
+
+	// Spring Cloud Bindings is not used, so keep the buildpack from adding it to app images
+	pluginManager.withPlugin('org.springframework.boot') {
+		tasks.named('bootBuildImage') {
+			environment.put('BP_SPRING_CLOUD_BINDINGS_DISABLED', 'true')
+		}
+	}
 }
 
 task testReport(type: TestReport) {
