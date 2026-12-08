@@ -247,7 +247,7 @@ debug: true
 
 server:
   request.header.forwarded.strategy: "web-server"
-  tomcat.redirect-context-root: true
+  tomcat.servlet.redirect-context-root: true
 
 ---
 spring:
@@ -255,4 +255,4 @@ spring:
 
 server:
   request.header.forwarded.strategy: "web-server"
-  tomcat.redirect-context-root: true
+  tomcat.servlet.redirect-context-root: true

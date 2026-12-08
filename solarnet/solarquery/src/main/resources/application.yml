@@ -199,7 +199,7 @@ spring:
 
 server:
   request.header.forwarded.strategy: "web-server"
-  tomcat.redirect-context-root: false
+  tomcat.servlet.redirect-context-root: false
 
 app:
   query-cache:
