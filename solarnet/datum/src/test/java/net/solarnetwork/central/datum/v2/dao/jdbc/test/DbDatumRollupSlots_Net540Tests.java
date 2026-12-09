@@ -65,6 +65,13 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * slots are 10 minutes long.
  * </p>
  *
+ * <p>
+ * Each rollup is computed by both
+ * {@code solardatm.rollup_datm_for_time_span_slots()} and
+ * {@code solardatm.rollup_datm_for_time_span_slots_stream()} (NET-546), which
+ * must return the same slots.
+ * </p>
+ *
  * @author matt
  * @version 1.0
  */
@@ -102,14 +109,29 @@ public class DbDatumRollupSlots_Net540Tests extends BaseDatumJdbcTestSupport {
 	private List<AggregateDatum> rollupSlots(ObjectDatumStreamMetadata meta, ZonedDateTime start,
 			ZonedDateTime end) {
 		final Aggregation agg = Aggregation.TenMinute;
-		final List<AggregateDatum> results = jdbcTemplate.query(
-				"SELECT *, NULL AS read_a FROM solardatm.rollup_datm_for_time_span_slots(?::uuid,?,?,?) "
-						+ "ORDER BY stream_id, ts_start",
-				new AggregateDatumEntityRowMapper(agg), meta.getStreamId().toString(),
-				Timestamp.from(start.toInstant()), Timestamp.from(end.toInstant()), agg.getLevel());
+		final List<AggregateDatum> results = querySlots("solardatm.rollup_datm_for_time_span_slots",
+				meta, start, end, agg);
+		final List<AggregateDatum> streamResults = querySlots(
+				"solardatm.rollup_datm_for_time_span_slots_stream", meta, start, end, agg);
+		// @formatter:off
+		then(streamResults)
+			.as("Stream slot function returns the same slots")
+			.usingRecursiveFieldByFieldElementComparator()
+			.containsExactlyElementsOf(results)
+			;
+		// @formatter:on
 		log.debug("Rolled up {} slots {} - {}:\n{}", agg.getKey(), start, end,
 				results.stream().map(Object::toString).collect(joining("\n")));
 		return results;
+	}
+
+	private List<AggregateDatum> querySlots(String function, ObjectDatumStreamMetadata meta,
+			ZonedDateTime start, ZonedDateTime end, Aggregation agg) {
+		return jdbcTemplate.query(
+				"SELECT *, NULL AS read_a FROM " + function
+						+ "(?::uuid,?,?,?) ORDER BY stream_id, ts_start",
+				new AggregateDatumEntityRowMapper(agg), meta.getStreamId().toString(),
+				Timestamp.from(start.toInstant()), Timestamp.from(end.toInstant()), agg.getLevel());
 	}
 
 	private List<AggregateDatum> rollupHours(ObjectDatumStreamMetadata meta, ZonedDateTime start,

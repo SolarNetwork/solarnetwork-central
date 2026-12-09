@@ -92,6 +92,12 @@ public class SelectDatumTests {
 
 	private static final int TEST_FETCH_SIZE = 567;
 
+	private static final String SLOTS_SQL_PATTERN = "solardatm\\.rollup_datm_for_time_span_slots\\(s\\.(orig_)?stream_id, \\?, \\?, \\?\\)";
+
+	private static final String SLOTS_STREAM_SQL_PATTERN = "solardatm\\.rollup_datm_for_time_span_slots_stream\\(s\\.(orig_)?stream_id, \\?, \\?, \\?\\)";
+
+	private static final String SLOTS_STREAM_LOCAL_SQL_PATTERN = "solardatm\\.rollup_datm_for_time_span_slots_stream\\(s\\.(orig_)?stream_id, \\? AT TIME ZONE s\\.time_zone, \\? AT TIME ZONE s\\.time_zone, \\?\\)";
+
 	@Parameter
 	private boolean aliased;
 
@@ -636,6 +642,167 @@ public class SelectDatumTests {
 		then(stmt).should().setObject(eq(5), eq(filter.getAggregation().getLevel()));
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	private BasicDatumCriteria minuteCriteria(Aggregation agg) {
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(agg);
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		filter.setEndDate(filter.getStartDate().plusSeconds(3600));
+		return filter;
+	}
+
+	@Test
+	public void sql_find_15min_nodeAndSource_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Stream slot function used for one node and source")
+			.containsPattern(SLOTS_STREAM_SQL_PATTERN)
+			.as("Many-stream slot function not used")
+			.doesNotContainPattern(SLOTS_SQL_PATTERN)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_5min_streamId_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.FiveMinute);
+		filter.setStreamId(UUID.randomUUID());
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Stream slot function used for one stream ID")
+			.containsPattern(SLOTS_STREAM_SQL_PATTERN)
+			.as("Many-stream slot function not used")
+			.doesNotContainPattern(SLOTS_SQL_PATTERN)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_30min_locationAndSource_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.ThirtyMinute);
+		filter.setObjectKind(ObjectDatumKind.Location);
+		filter.setLocationId(1L);
+		filter.setSourceId("a");
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Stream slot function used for one location and source")
+			.containsPattern(SLOTS_STREAM_SQL_PATTERN)
+			.as("Many-stream slot function not used")
+			.doesNotContainPattern(SLOTS_SQL_PATTERN)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_15min_nodeAndSourcePattern_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setNodeId(1L);
+		filter.setSourceId("a/*");
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Many-stream slot function used for a source pattern")
+			.containsPattern(SLOTS_SQL_PATTERN)
+			.as("Stream slot function not used")
+			.doesNotContainPattern(SLOTS_STREAM_SQL_PATTERN)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_10min_nodeAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.TenMinute);
+		filter.setNodeId(1L);
+		filter.setSourceIds(new String[] { "a", "b" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Many-stream slot function used for many sources")
+			.containsPattern(SLOTS_SQL_PATTERN)
+			.as("Stream slot function not used")
+			.doesNotContainPattern(SLOTS_STREAM_SQL_PATTERN)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_15min_nodesAndSources_localDates() {
+		// GIVEN
+		LocalDateTime start = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setLocalStartDate(start);
+		filter.setLocalEndDate(start.plusHours(1));
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Stream slot function used for local dates, with each stream's zone")
+			.containsPattern(SLOTS_STREAM_LOCAL_SQL_PATTERN)
+			.as("Many-stream slot function not used")
+			.doesNotContain("rollup_datm_for_time_span_slots(")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_15min_nodeAndSource_absoluteDates_count() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Count function used for one node and source")
+			.containsPattern("count_datm_time_span_slots\\(s\\.(orig_)?stream_id, \\?, \\?, \\?\\)")
+			.as("No slot rows function used in count")
+			.doesNotContain("rollup_datm_for_time_span_slots")
+			;
+		// @formatter:on
 	}
 
 	@Test

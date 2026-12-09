@@ -1289,45 +1289,22 @@ $$;
 
 
 /**
- * Compute rollup datm records for a time range into sub-hour "slots", including "reset" auxiliary
- * records.
+ * The query of `solardatm.rollup_datm_for_time_span_slots()` and
+ * `solardatm.rollup_datm_for_time_span_slots_stream()`, which are the functions to call.
  *
- * The slots are `secs` long and line up with UTC hours, as `time_bucket()` gives them. A slot is
- * returned when it starts within the range, and is computed from all its datum, so a range that
- * ends part way through a slot gets all of that slot, and one that starts part way through a slot
- * does not get that slot. A slot's result therefore does not depend on the range it is part of.
+ * `solardatm.rollup_datm_for_time_span_slots()` describes the rows. The two functions differ only
+ * in how this query reads its records, which `by_call` chooses:
  *
- * The `data_i` output column contains the average values for the raw `data_i` properties within
- * the slot.
+ *  - when `FALSE` or `NULL`, from `solardatm.da_datm` in the query itself, as
+ *    `solardatm.find_time_before_ts()`, `solardatm.find_time_after_ts()` and
+ *    `solardatm.find_datm_between()` find them, but bounded by expressions of the arguments,
+ *    which the planner evaluates;
+ *  - when `TRUE`, through those three functions.
  *
- * The `stat_i` output column contains a tuple of [count, min, max] values for the raw `data_i`
- * properties within the slot.
- *
- * The `data_a` output column contains the clock accumulation of the raw `data_a` properties
- * allocated to the slot. The accumulation of each UTC hour is what
- * `solardatm.rollup_datm_for_time_span()` computes for the hour, and it is allocated to the slots
- * of the hour as `solardatm.rollup_datm_15m_for_hour()` allocates it to 15 minute slots, for any
- * slot length, so the slots of an hour add up to the hour:
- *
- *  - the difference between two datum or reset readings in the same slot goes to that slot;
- *  - the difference between two readings of the hour in different slots is split at the start of
- *    the later reading's slot, so that slot gets the part after its start and the earlier
- *    reading's slot the rest; slots between them get nothing;
- *  - the hour's part of a difference that crosses the start of the hour goes to the slot of the
- *    first reading in the hour, and the hour's part of one that crosses the end of the hour goes
- *    to the slot of the last reading in the hour;
- *  - no accumulation is counted across a gap longer than `tolerance_clock`, nor between readings
- *    at the same time, nor from a reset record's final reading to its start reading;
- *  - the last slot of an hour without datum or reset records, but with a datum with accumulating
- *    properties or a reset record exactly at its end, is returned with no accumulation, as the
- *    hour has an hourly rollup.
- *
- * A datum that lacks some of the stream's accumulating properties is differenced against the
- * nearest readings with any accumulating property, and a property one of the two lacks adds
- * nothing. The hourly rollup instead differences each property against the nearest readings that
- * have it, so for such a property the slots of an hour can add up to less than the hour.
- *
- * The `read_a` output column is always NULL.
+ * Each of the two functions passes `by_call` as a constant, and this function is inlined into
+ * the query that calls it, so the planner removes the reads that were not chosen and each plan
+ * holds only its own. Passed a value that is not a constant, the rows are the same and the plan
+ * holds both kinds of read.
  *
  * @param sid 				the stream ID to find datm for
  * @param start_ts			the minimum date (inclusive)
@@ -1336,18 +1313,19 @@ $$;
  *                          divide into 1800, or else 600 is used
  * @param tolerance_clock 	the maximum time to look forward/backward for adjacent datm within
  *                          the "clock" period
+ * @param by_call			`TRUE` to read the records through the lookup functions, otherwise in
+ *                          this query
  *
- * @see solardatm.count_datm_time_span_slots()
- * @see solardatm.rollup_datm_for_time_span()
- * @see solardatm.rollup_datm_15m_for_hour()
- * @see solardatm.slot_seconds()
+ * @see solardatm.rollup_datm_for_time_span_slots()
+ * @see solardatm.rollup_datm_for_time_span_slots_stream()
  */
-CREATE OR REPLACE FUNCTION solardatm.rollup_datm_for_time_span_slots(
+CREATE OR REPLACE FUNCTION solardatm.rollup_datm_for_time_span_slots_impl(
 		sid 			UUID,
 		start_ts 		TIMESTAMP WITH TIME ZONE,
 		end_ts 			TIMESTAMP WITH TIME ZONE,
-		secs			INTEGER DEFAULT 600,
-		tolerance_clock INTERVAL DEFAULT interval '1 hour'
+		secs			INTEGER,
+		tolerance_clock INTERVAL,
+		by_call			BOOLEAN
 	) RETURNS SETOF solardatm.agg_datm LANGUAGE SQL STABLE ROWS 500 AS
 $$
 	-- the stream's array lengths, the slot length, and the whole UTC hours holding the range
@@ -1364,10 +1342,41 @@ $$
 	-- tolerance
 	, b AS (
 		SELECT m.*
-			, COALESCE((SELECT t FROM solardatm.find_time_before_ts(sid, m.hs, m.hs - tolerance_clock
-				, TRUE, m.has_no_a) AS t), m.hs) AS lo
-			, COALESCE((SELECT t FROM solardatm.find_time_after_ts(sid, m.he, m.he + tolerance_clock
-				, TRUE, m.has_no_a) AS t), m.he) AS hi
+			-- when by_call, through solardatm.find_time_before_ts() and
+			-- solardatm.find_time_after_ts(); otherwise as those find them, but read here and
+			-- bounded by expressions of the arguments, which the planner evaluates, so that the
+			-- chunks that cannot match are left out once, when the query is planned
+			, COALESCE(CASE WHEN by_call THEN (
+					SELECT t
+					FROM solardatm.find_time_before_ts(sid, m.hs, m.hs - tolerance_clock
+						, TRUE, m.has_no_a) AS t
+				) ELSE (
+					SELECT d.ts
+					FROM solardatm.da_datm d
+					WHERE d.stream_id = sid
+						AND d.ts < time_bucket(INTERVAL 'PT1H', start_ts)
+						AND d.ts >= time_bucket(INTERVAL 'PT1H', start_ts) - tolerance_clock
+						AND NOT (m.has_no_a OR d.data_a IS NULL)
+					ORDER BY d.ts DESC
+					LIMIT 1
+				) END, m.hs) AS lo
+			, COALESCE(CASE WHEN by_call THEN (
+					SELECT t
+					FROM solardatm.find_time_after_ts(sid, m.he, m.he + tolerance_clock
+						, TRUE, m.has_no_a) AS t
+				) ELSE (
+					SELECT d.ts
+					FROM solardatm.da_datm d
+					WHERE d.stream_id = sid
+						AND d.ts > m.he
+						AND d.ts <= m.he + tolerance_clock
+						-- m.he is at or after end_ts, and before end_ts + 1 hour
+						AND d.ts > end_ts
+						AND d.ts <= end_ts + INTERVAL 'PT1H' + tolerance_clock
+						AND NOT (m.has_no_a OR d.data_a IS NULL)
+					ORDER BY d.ts
+					LIMIT 1
+				) END, m.he) AS hi
 		FROM m
 	)
 	-- datum and reset records
@@ -1378,7 +1387,27 @@ $$
 			, d.data_s
 			, d.data_t
 			, 0::SMALLINT AS rtype
+		FROM b, solardatm.da_datm d
+		-- unless by_call: as solardatm.find_datm_between() finds them, but read here and also
+		-- bounded by expressions of the arguments that hold lo and hi, which the planner
+		-- evaluates, so that the chunks that cannot match are left out once, when the query is
+		-- planned
+		WHERE by_call IS NOT TRUE
+			AND d.stream_id = sid
+			AND d.ts >= b.lo
+			AND d.ts <= b.hi
+			AND d.ts >= time_bucket(INTERVAL 'PT1H', start_ts) - GREATEST(tolerance_clock, INTERVAL 'PT0S')
+			AND d.ts <= end_ts + INTERVAL 'PT1H' + GREATEST(tolerance_clock, INTERVAL 'PT0S')
+		UNION ALL
+		-- when by_call: the same datum, through solardatm.find_datm_between()
+		SELECT d.ts
+			, pad_vec(d.data_i, b.len_i)
+			, pad_vec(d.data_a, b.len_a)
+			, d.data_s
+			, d.data_t
+			, 0::SMALLINT
 		FROM b, solardatm.find_datm_between(sid, b.lo, b.hi) d
+		WHERE by_call IS TRUE
 		UNION ALL
 		SELECT aux.ts
 			, NULL::NUMERIC[]
@@ -1617,6 +1646,131 @@ $$
 	LEFT OUTER JOIN ds_ary ON ds_ary.slot = r.slot
 	LEFT OUTER JOIN dt_ary ON dt_ary.slot = r.slot
 	WHERE r.data_i IS NOT NULL OR r.data_a IS NOT NULL OR ds_ary.data_s IS NOT NULL OR dt_ary.data_t IS NOT NULL
+$$;
+
+
+/**
+ * Compute rollup datm records for a time range into sub-hour "slots", including "reset" auxiliary
+ * records.
+ *
+ * The slots are `secs` long and line up with UTC hours, as `time_bucket()` gives them. A slot is
+ * returned when it starts within the range, and is computed from all its datum, so a range that
+ * ends part way through a slot gets all of that slot, and one that starts part way through a slot
+ * does not get that slot. A slot's result therefore does not depend on the range it is part of.
+ *
+ * The `data_i` output column contains the average values for the raw `data_i` properties within
+ * the slot.
+ *
+ * The `stat_i` output column contains a tuple of [count, min, max] values for the raw `data_i`
+ * properties within the slot.
+ *
+ * The `data_a` output column contains the clock accumulation of the raw `data_a` properties
+ * allocated to the slot. The accumulation of each UTC hour is what
+ * `solardatm.rollup_datm_for_time_span()` computes for the hour, and it is allocated to the slots
+ * of the hour as `solardatm.rollup_datm_15m_for_hour()` allocates it to 15 minute slots, for any
+ * slot length, so the slots of an hour add up to the hour:
+ *
+ *  - the difference between two datum or reset readings in the same slot goes to that slot;
+ *  - the difference between two readings of the hour in different slots is split at the start of
+ *    the later reading's slot, so that slot gets the part after its start and the earlier
+ *    reading's slot the rest; slots between them get nothing;
+ *  - the hour's part of a difference that crosses the start of the hour goes to the slot of the
+ *    first reading in the hour, and the hour's part of one that crosses the end of the hour goes
+ *    to the slot of the last reading in the hour;
+ *  - no accumulation is counted across a gap longer than `tolerance_clock`, nor between readings
+ *    at the same time, nor from a reset record's final reading to its start reading;
+ *  - the last slot of an hour without datum or reset records, but with a datum with accumulating
+ *    properties or a reset record exactly at its end, is returned with no accumulation, as the
+ *    hour has an hourly rollup.
+ *
+ * A datum that lacks some of the stream's accumulating properties is differenced against the
+ * nearest readings with any accumulating property, and a property one of the two lacks adds
+ * nothing. The hourly rollup instead differences each property against the nearest readings that
+ * have it, so for such a property the slots of an hour can add up to less than the hour.
+ *
+ * The `read_a` output column is always NULL.
+ *
+ * The query is `solardatm.rollup_datm_for_time_span_slots_impl()`, called here so that it reads
+ * the records from `solardatm.da_datm` itself, as `solardatm.find_time_before_ts()`,
+ * `solardatm.find_time_after_ts()` and `solardatm.find_datm_between()` find them, but bounded by
+ * expressions of the arguments, which the planner evaluates. When the function is inlined into a
+ * query over many streams, the chunks that cannot match are then left out once, when that query
+ * is planned, and a query ordered by stream and limited can stop once it has its rows.
+ * `solardatm.rollup_datm_for_time_span_slots_stream()` returns the same rows, and is faster for a
+ * query of one stream, which plans this function's query at every execution, and for a range
+ * computed for each stream, such as local dates in each stream's time zone, for which this
+ * function's plan holds every chunk.
+ *
+ * @param sid 				the stream ID to find datm for
+ * @param start_ts			the minimum date (inclusive)
+ * @param end_ts 			the maximum date (exclusive)
+ * @param secs				the slot period, in seconds; must be between 60 and 1800 and evenly
+ *                          divide into 1800, or else 600 is used
+ * @param tolerance_clock 	the maximum time to look forward/backward for adjacent datm within
+ *                          the "clock" period
+ *
+ * @see solardatm.count_datm_time_span_slots()
+ * @see solardatm.rollup_datm_for_time_span()
+ * @see solardatm.rollup_datm_15m_for_hour()
+ * @see solardatm.slot_seconds()
+ * @see solardatm.rollup_datm_for_time_span_slots_stream()
+ * @see solardatm.rollup_datm_for_time_span_slots_impl()
+ */
+CREATE OR REPLACE FUNCTION solardatm.rollup_datm_for_time_span_slots(
+		sid 			UUID,
+		start_ts 		TIMESTAMP WITH TIME ZONE,
+		end_ts 			TIMESTAMP WITH TIME ZONE,
+		secs			INTEGER DEFAULT 600,
+		tolerance_clock INTERVAL DEFAULT interval '1 hour'
+	) RETURNS SETOF solardatm.agg_datm LANGUAGE SQL STABLE ROWS 500 AS
+$$
+	SELECT *
+	FROM solardatm.rollup_datm_for_time_span_slots_impl(sid, start_ts, end_ts, secs, tolerance_clock
+		, FALSE)
+$$;
+
+
+/**
+ * Compute rollup datm records for a time range into sub-hour "slots", including "reset" auxiliary
+ * records, for a query of one stream.
+ *
+ * This returns the same rows as `solardatm.rollup_datm_for_time_span_slots()`, which describes
+ * them. It is the same query, `solardatm.rollup_datm_for_time_span_slots_impl()`, called here so
+ * that it reads the records through `solardatm.find_time_before_ts()`,
+ * `solardatm.find_time_after_ts()` and `solardatm.find_datm_between()`. This function is
+ * plpgsql, so it is not inlined into the query that calls it: a session plans it once for its
+ * later calls, rather than with every execution of the calling query.
+ *
+ * That makes it the faster of the two for a query of one stream, and for a range computed for
+ * each stream, such as local dates in each stream's time zone. For a query of many streams it is
+ * the slower: each call costs more, and a query ordered by stream and limited computes the rows
+ * of every stream before it returns any.
+ *
+ * @param sid 				the stream ID to find datm for
+ * @param start_ts			the minimum date (inclusive)
+ * @param end_ts 			the maximum date (exclusive)
+ * @param secs				the slot period, in seconds; must be between 60 and 1800 and evenly
+ *                          divide into 1800, or else 600 is used
+ * @param tolerance_clock 	the maximum time to look forward/backward for adjacent datm within
+ *                          the "clock" period
+ *
+ * @see solardatm.rollup_datm_for_time_span_slots()
+ * @see solardatm.rollup_datm_for_time_span_slots_impl()
+ */
+CREATE OR REPLACE FUNCTION solardatm.rollup_datm_for_time_span_slots_stream(
+		sid 			UUID,
+		start_ts 		TIMESTAMP WITH TIME ZONE,
+		end_ts 			TIMESTAMP WITH TIME ZONE,
+		secs			INTEGER DEFAULT 600,
+		tolerance_clock INTERVAL DEFAULT interval '1 hour'
+	) RETURNS SETOF solardatm.agg_datm LANGUAGE plpgsql STABLE ROWS 500 AS
+$$
+BEGIN
+	RETURN QUERY
+	SELECT *
+	FROM solardatm.rollup_datm_for_time_span_slots_impl(sid, start_ts, end_ts, secs, tolerance_clock
+		, TRUE);
+END
 $$;
 
 
