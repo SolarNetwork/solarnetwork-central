@@ -416,7 +416,7 @@ public class DaoQueryBiz implements QueryBiz {
 			log.info("Restricting aggregate to Day for filter duration {} days (> {}): {}", diffDays,
 					maxDaysForHourAggregation, filter);
 			forced = Aggregation.Day;
-		} else if ( diffDays > maxDaysForMinuteAggregation
+		} else if ( maxDaysForMinuteAggregation > 0 && diffDays > maxDaysForMinuteAggregation
 				&& (agg == null || agg.compareTo(Aggregation.FifteenMinute) < 0) ) {
 			// the FifteenMinute and ThirtyMinute aggregates are read from stored 15 minute
 			// aggregates, so are limited like Hour; the finer levels are computed from the datum

@@ -39,6 +39,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -516,20 +517,153 @@ public class JdbcDatumEntityDao_FifteenMinuteTests extends BaseDatumJdbcTestSupp
 		// @formatter:on
 	}
 
-	@Test
-	public void find_30min_mostRecent() {
-		// GIVEN
+	/**
+	 * A 15 minute row with an average of {@code w} from a count of 1, and an
+	 * accumulation of {@code wh}.
+	 */
+	private static AggregateDatum quarter(ObjectDatumStreamMetadata meta, ZonedDateTime ts, String w,
+			String wh) {
+		return slot(meta, ts, new String[] { w }, new String[] { "1", w, w }, wh, null, null, null);
+	}
+
+	private static BasicDatumCriteria mostRecentHalfHourCriteria() {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setNodeId(TEST_NODE_ID);
 		filter.setAggregation(Aggregation.ThirtyMinute);
 		filter.setMostRecent(true);
+		return filter;
+	}
+
+	@Test
+	public void find_30min_mostRecent() {
+		// GIVEN
+		setupTestNode();
+		final ObjectDatumStreamMetadata meta1 = givenStream(TEST_NODE_ID, "s/1");
+		final ObjectDatumStreamMetadata meta2 = givenStream(TEST_NODE_ID, "s/2");
+		final ObjectDatumStreamMetadata meta3 = givenStream(TEST_NODE_ID, "s/3");
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+
+		// @formatter:off
+		insertAggregateDatum(log, jdbcTemplate, List.of(
+				// both rows of the newest half hour
+				quarter(meta1, start, "1", "10"),
+				quarter(meta1, start.plusMinutes(15), "2", "20"),
+				quarter(meta1, start.plusMinutes(30), "3", "30"),
+				quarter(meta1, start.plusMinutes(45), "5", "50"),
+				// only the first row of the newest half hour
+				quarter(meta2, start, "1", "10"),
+				quarter(meta2, start.plusMinutes(15), "2", "20"),
+				quarter(meta2, start.plusMinutes(30), "7", "70"),
+				// only the second row of the newest half hour
+				quarter(meta3, start, "1", "10"),
+				quarter(meta3, start.plusMinutes(15), "2", "20"),
+				quarter(meta3, start.plusMinutes(45), "9", "90")
+				));
+		// @formatter:on
+
+		final BasicDatumCriteria filter = mostRecentHalfHourCriteria();
+		filter.setWithoutTotalResultsCount(false);
+		filter.setMax(10);
 
 		// WHEN
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = dao.findFiltered(filter);
+
+		// THEN
+		final List<AggregateDatum> rows = StreamSupport.stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).toList();
+		final Instant halfHour = start.plusMinutes(30).toInstant();
 		// @formatter:off
-		thenIllegalArgumentException()
-			.as("The most recent half hours are not supported")
-			.isThrownBy(() -> dao.findFiltered(filter))
-			.withMessageContaining("mostRecent")
+		then(rows)
+			.as("The most recent half hour of each stream, from the rows it has")
+			.extracting(AggregateDatum::getStreamId, AggregateDatum::getTimestamp,
+					d -> values(d.getProperties().getInstantaneous()),
+					d -> values(d.getProperties().getAccumulating()))
+			.containsExactlyInAnyOrder(
+					tuple(meta1.getStreamId(), halfHour, List.of("4"), List.of("80")),
+					tuple(meta2.getStreamId(), halfHour, List.of("7"), List.of("70")),
+					tuple(meta3.getStreamId(), halfHour, List.of("9"), List.of("90")))
+			;
+		then(results.getTotalResults())
+			.as("One half hour counted for each stream")
+			.isEqualTo(3L)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void find_30min_mostRecent_dateRange() {
+		// GIVEN
+		setupTestNode();
+		final ObjectDatumStreamMetadata meta1 = givenStream(TEST_NODE_ID, "s/1");
+		final ObjectDatumStreamMetadata meta2 = givenStream(TEST_NODE_ID, "s/2");
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+
+		// @formatter:off
+		insertAggregateDatum(log, jdbcTemplate, List.of(
+				// a half hour in the date range, and one after it
+				quarter(meta1, start, "1", "10"),
+				quarter(meta1, start.plusMinutes(15), "2", "20"),
+				quarter(meta1, start.plusMinutes(30), "3", "30"),
+				quarter(meta1, start.plusMinutes(45), "5", "50"),
+				// a half hour that starts before the date range, its second row inside it
+				quarter(meta2, start.minusMinutes(30), "6", "60"),
+				quarter(meta2, start.minusMinutes(15), "8", "80")
+				));
+		// @formatter:on
+
+		// from inside the half hour before the first to inside the first
+		final BasicDatumCriteria filter = mostRecentHalfHourCriteria();
+		filter.setStartDate(start.minusMinutes(20).toInstant());
+		filter.setEndDate(start.plusMinutes(20).toInstant());
+
+		// WHEN
+		List<AggregateDatum> results = find(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("The most recent half hour that starts in the date range, for the streams with one")
+			.extracting(AggregateDatum::getStreamId, AggregateDatum::getTimestamp,
+					d -> values(d.getProperties().getInstantaneous()))
+			.containsExactly(tuple(meta1.getStreamId(), start.toInstant(), List.of("1.5")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void find_30min_mostRecent_virtual() {
+		// GIVEN
+		setupTestNode();
+		final ObjectDatumStreamMetadata meta1 = givenStream(TEST_NODE_ID, "s/1");
+		final ObjectDatumStreamMetadata meta2 = givenStream(TEST_NODE_ID, "s/2");
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+		givenOneMinuteDatumStored(meta1, start, 1);
+		givenOneMinuteDatumStored(meta2, start, 1);
+
+		final BasicDatumCriteria filter = mostRecentHalfHourCriteria();
+		filter.setSourceIds(new String[] { "s/1", "s/2" });
+		filter.setSourceIdMaps(new String[] { "V:s/1,s/2" });
+		filter.setCombiningType(CombiningType.Sum);
+
+		// WHEN
+		List<AggregateDatum> results = find(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("One virtual row, from the most recent half hour of each stream")
+			.extracting(AggregateDatum::getTimestamp)
+			.containsExactly(start.plusMinutes(30).toInstant())
+			;
+		then(results)
+			.as("Virtual average adds the two streams' half hours")
+			.extracting(d -> values(d.getProperties().getInstantaneous()))
+			.containsExactly(List.of("89"))
+			;
+		then(results)
+			.as("Virtual accumulation adds the two streams' half hours")
+			.extracting(d -> values(d.getProperties().getAccumulating()))
+			.containsExactly(List.of("120"))
 			;
 		// @formatter:on
 	}

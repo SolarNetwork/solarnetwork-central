@@ -148,6 +148,46 @@ public class DaoQueryBiz_AggregationTests {
 		// @formatter:on
 	}
 
+	/**
+	 * Test the aggregation the datum DAO is queried with when
+	 * {@code maxDaysForMinuteAggregation} is {@literal 0}, which does not
+	 * restrict the minute levels, while {@code maxDaysForHourAggregation} still
+	 * restricts them past its default of 31 days.
+	 */
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+		"FiveMinute,    8,  FiveMinute",
+		"TenMinute,     31, TenMinute",
+		"FiveMinute,    32, Day",
+		// @formatter:on
+	})
+	public void findFilteredAggregateGeneralNodeDatum_enforcedAggregation_minuteUnrestricted(
+			Aggregation agg, int days, Aggregation expected) {
+		// GIVEN
+		biz.setMaxDaysForMinuteAggregation(0);
+		given(datumDao.findFiltered(any()))
+				.willReturn(new BasicObjectDatumStreamFilterResults<>(emptyMap(), emptyList()));
+
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setAggregate(agg);
+		filter.setNodeId(1L);
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		filter.setEndDate(filter.getStartDate().plus(Duration.ofDays(days)));
+
+		// WHEN
+		biz.findFilteredAggregateGeneralNodeDatum(filter, null, null, null);
+
+		// THEN
+		then(datumDao).should().findFiltered(criteriaCaptor.capture());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue())
+			.as("Aggregation queried for %s over %d days with no minute limit", agg, days)
+			.returns(expected, DatumCriteria::getAggregation)
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void findFilteredStreamDatum_storedAggregates() throws IOException {
 		// GIVEN

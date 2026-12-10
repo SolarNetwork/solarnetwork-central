@@ -190,8 +190,9 @@ public class SelectDatumTests {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setUserIds(new Long[] { 1L, 2L });
 		filter.setMostRecent(true);
-		for ( Aggregation agg : EnumSet.complementOf(EnumSet.of(Aggregation.None,
-				Aggregation.FifteenMinute, Aggregation.Hour, Aggregation.Day, Aggregation.Month)) ) {
+		for ( Aggregation agg : EnumSet.complementOf(
+				EnumSet.of(Aggregation.None, Aggregation.FifteenMinute, Aggregation.ThirtyMinute,
+						Aggregation.Hour, Aggregation.Day, Aggregation.Month)) ) {
 			// WHEN
 			filter.setAggregation(agg);
 			thenIllegalArgumentException()
@@ -1092,7 +1093,8 @@ public class SelectDatumTests {
 		filter.setMostRecent(true);
 		filter.setRecalculateAggregate(true);
 
-		for ( Aggregation agg : EnumSet.of(Aggregation.FifteenMinute, Aggregation.Hour) ) {
+		for ( Aggregation agg : EnumSet.of(Aggregation.FifteenMinute, Aggregation.ThirtyMinute,
+				Aggregation.Hour) ) {
 			filter.setAggregation(agg);
 
 			// WHEN
@@ -1438,23 +1440,70 @@ public class SelectDatumTests {
 		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-dates-rollup-count.sql");
 	}
 
-	@Test
-	public void sql_find_30min_mostRecent() {
-		// GIVEN
+	private BasicDatumCriteria mostRecentHalfHourCriteria() {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setIncludeStreamAliases(aliased);
 		filter.setAggregation(Aggregation.ThirtyMinute);
 		filter.setNodeIds(new Long[] { 1L, 2L });
 		filter.setMostRecent(true);
+		return filter;
+	}
+
+	@Test
+	public void sql_find_30min_mostRecent_nodes() {
+		// GIVEN
+		BasicDatumCriteria filter = mostRecentHalfHourCriteria();
 
 		// WHEN
-		// @formatter:off
-		thenIllegalArgumentException()
-			.as("MostRecent not allowed with the half hours")
-			.isThrownBy(() -> new SelectDatum(filter))
-			.withMessageContaining("mostRecent")
-			;
-		// @formatter:on
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// the newest half hour of each stream, paired from its two newest 15 minute rows
+		thenSqlEqualsResource(sql, "select-datum-30min-mostRecent-nodes.sql");
+	}
+
+	@Test
+	public void sql_count_30min_mostRecent_nodes() {
+		// GIVEN
+		BasicDatumCriteria filter = mostRecentHalfHourCriteria();
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		// the half hours the query finds are counted, rather than every half hour of each stream
+		thenSqlEqualsResource(sql, "select-datum-30min-mostRecent-nodes-count.sql");
+	}
+
+	@Test
+	public void prep_find_30min_mostRecent_nodes_startDate() throws SQLException {
+		// GIVEN
+		final Instant hour = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = mostRecentHalfHourCriteria();
+		filter.setStartDate(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(10)));
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter, TEST_FETCH_SIZE).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(), "select-datum-30min-mostRecent-nodes-startDate.sql");
+
+		// the start date is bound rounded up to the half hour; the two newest rows are limited in
+		// the SQL, so no per-stream limit is bound
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setTimestamp(2,
+				Timestamp.from(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(30))));
+		then(stmt).should().setFetchSize(TEST_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}
 
 	@Test

@@ -96,7 +96,9 @@ import net.solarnetwork.domain.datum.Aggregation;
  * scan and paired by half hour, and the pairs are sorted and limited before
  * they are combined, so the rows a page skips are read but not combined. An
  * absolute date range of half hours is bound already rounded up to the half
- * hour, so that chunks are excluded when the statement is planned.
+ * hour, so that chunks are excluded when the statement is planned. The most
+ * recent half hour of each stream is paired from its two newest 15 minute
+ * aggregates.
  * </p>
  *
  * <p>
@@ -283,7 +285,7 @@ public final class SelectDatum
 	private boolean isMostRecentSupported() {
 		return switch (aggregation) {
 			case None, Day, Month -> true;
-			case FifteenMinute, Hour -> !recalculate;
+			case FifteenMinute, ThirtyMinute, Hour -> !recalculate;
 			default -> false;
 		};
 	}
@@ -415,7 +417,7 @@ public final class SelectDatum
 
 	private boolean isDateOrLocalDateRangeRequired() {
 		// the minute levels are computed from the datum, or read from the stored 15 minute
-		// aggregates, over a date range, except the most recent 15 minute aggregate of each
+		// aggregates, over a date range, except the most recent 15 or 30 minute aggregate of each
 		// stream; hours computed from the datum are computed for each hour of the date range
 		return ((isMinuteAggregation() && !filter.isMostRecent()) || isComputedHour());
 	}
@@ -793,12 +795,20 @@ public final class SelectDatum
 	 * limit, as each half hour has at most two rows.
 	 * </p>
 	 *
+	 * <p>
+	 * For the most recent half hour, the scan reads the two newest rows of the
+	 * stream, newest first, as they hold every row of the newest half hour.
+	 * Only the newest pair is kept: an older half hour among those rows may
+	 * lack its first row.
+	 * </p>
+	 *
 	 * @param buf
 	 *        the buffer to append to
 	 * @param withStreamLimit
 	 *        {@code true} to apply the per-stream limit
 	 */
 	private void sqlHalfHourPairs(StringBuilder buf, boolean withStreamLimit) {
+		final boolean mostRecent = filter.isMostRecent();
 		buf.append("		SELECT r.ts_start, r.ts, r.next_ts");
 		for ( String col : HALF_HOUR_PAIR_COLUMNS ) {
 			buf.append(", r.").append(col);
@@ -825,17 +835,24 @@ public final class SelectDatum
 		sqlHalfHourDateRange(buf, "					");
 		// order by time alone: TimescaleDB uses its ordered ChunkAppend only then
 		buf.append("				ORDER BY d.ts_start");
-		if ( withStreamLimit && streamLimit == StreamLimit.Descending ) {
+		if ( mostRecent || (withStreamLimit && streamLimit == StreamLimit.Descending) ) {
 			buf.append(" DESC");
 		}
 		buf.append("\n");
-		if ( withStreamLimit && streamLimit != StreamLimit.None ) {
+		if ( mostRecent ) {
+			// the newest half hour has at most the two newest rows
+			buf.append("				LIMIT 2\n");
+		} else if ( withStreamLimit && streamLimit != StreamLimit.None ) {
 			buf.append("				LIMIT ?\n");
 		}
 		buf.append("			) d\n");
 		buf.append("			WINDOW w AS (ORDER BY d.ts_start)\n");
 		buf.append("		) r\n");
 		buf.append("		WHERE r.prev_ts_start IS DISTINCT FROM r.ts_start\n");
+		if ( mostRecent ) {
+			buf.append("		ORDER BY r.ts_start DESC\n");
+			buf.append("		LIMIT 1\n");
+		}
 	}
 
 	/**
@@ -1230,9 +1247,10 @@ public final class SelectDatum
 				buf.append(", ?) datum(dcount) ON TRUE\n");
 				return buf.toString();
 			}
-			if ( isStoredHalfHour() && combine == null && rollup == null ) {
+			if ( isStoredHalfHour() && combine == null && rollup == null && !filter.isMostRecent() ) {
 				// count the half hours of each real stream from the primary key, without
-				// combining their 15 minute aggregates
+				// combining their 15 minute aggregates; the most recent half hours, one a stream,
+				// are counted by the wrapped count query below
 				sqlCte(buf);
 				buf.append("SELECT SUM(datum.dcount) AS dcount\n");
 				buf.append("FROM s\n");
