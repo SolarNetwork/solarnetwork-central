@@ -50,11 +50,11 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Basic implementation of {@link DatumCriteria}.
  *
  * @author matt
- * @version 1.7
+ * @version 1.8
  * @since 2.8
  */
 public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriteria, AuditDatumCriteria,
-		DatumAuxiliaryCriteria, ObjectDatumStreamAliasFilter {
+		DatumAuxiliaryCriteria, ObjectDatumStreamAliasFilter, MaterializedViewCriteria {
 
 	private UUID @Nullable [] streamIds;
 	private @Nullable Instant startDate;
@@ -63,6 +63,7 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 	private @Nullable LocalDateTime localEndDate;
 	private boolean mostRecent = false;
 	private boolean withoutTotalResultsCount = true;
+	private boolean recalculateAggregate = false;
 	private @Nullable Aggregation aggregation;
 	private @Nullable Aggregation partialAggregation;
 	private @Nullable DatumReadingType readingType;
@@ -112,7 +113,8 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 		result = prime * result + Objects.hash(aggregation, combiningType, datumAuxiliaryType, endDate,
 				localEndDate, localStartDate, mostRecent, objectIdMappings, objectKind,
 				partialAggregation, readingType, sourceIdMappings, startDate, timeTolerance,
-				withoutTotalResultsCount, includeStreamAliases, streamAliasMatchType);
+				withoutTotalResultsCount, includeStreamAliases, streamAliasMatchType,
+				recalculateAggregate);
 		result = prime * result + Arrays.hashCode(propertyNames);
 		result = prime * result + Arrays.hashCode(instantaneousPropertyNames);
 		result = prime * result + Arrays.hashCode(accumulatingPropertyNames);
@@ -146,6 +148,7 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 				&& Arrays.equals(streamIds, other.streamIds)
 				&& Objects.equals(timeTolerance, other.timeTolerance)
 				&& withoutTotalResultsCount == other.withoutTotalResultsCount
+				&& recalculateAggregate == other.recalculateAggregate
 				&& Objects.equals(includeStreamAliases, other.includeStreamAliases)
 				&& Objects.equals(streamAliasMatchType, other.streamAliasMatchType)
 				&& Arrays.equals(propertyNames, other.propertyNames)
@@ -193,6 +196,7 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 		if ( criteria instanceof BasicDatumCriteria c ) {
 			setMostRecent(c.isMostRecent());
 			setWithoutTotalResultsCount(c.isWithoutTotalResultsCount());
+			setRecalculateAggregate(c.isRecalculateAggregate());
 			setIncludeStreamAliases(c.getIncludeStreamAliases());
 			setReadingType(c.getReadingType());
 			setTimeTolerance(c.getTimeTolerance());
@@ -205,6 +209,9 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 			}
 			if ( criteria instanceof OptimizedQueryCriteria c ) {
 				setWithoutTotalResultsCount(c.isWithoutTotalResultsCount());
+			}
+			if ( criteria instanceof MaterializedViewCriteria c ) {
+				setRecalculateAggregate(c.isRecalculateAggregate());
 			}
 			if ( criteria instanceof ReadingTypeCriteria c ) {
 				setReadingType(c.getReadingType());
@@ -289,6 +296,9 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 		if ( mostRecent ) {
 			builder.append("mostRecent=true, ");
 		}
+		if ( recalculateAggregate ) {
+			builder.append("recalculateAggregate=true, ");
+		}
 		if ( aggregation != null ) {
 			builder.append("aggregation=");
 			builder.append(aggregation);
@@ -357,7 +367,7 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 				|| (statusPropertyNames != null && statusPropertyNames.length > 0)
 				|| (streamIds != null && streamIds.length > 0)
 				|| timeTolerance != null
-				// withoutTotalResultsCount, includeStreamAliases ignored
+				// withoutTotalResultsCount, includeStreamAliases, recalculateAggregate ignored
 				;
 		// @formatter:on
 	}
@@ -488,6 +498,29 @@ public class BasicDatumCriteria extends BasicCoreCriteria implements DatumCriter
 	@Override
 	public final boolean isWithoutTotalResultsCount() {
 		return withoutTotalResultsCount;
+	}
+
+	/**
+	 * Set the "recalculate aggregate" flag.
+	 *
+	 * @param recalculateAggregate
+	 *        {@code true} to compute aggregates from the datum rather than read
+	 *        stored aggregates
+	 * @since 1.8
+	 * @see MaterializedViewCriteria#isRecalculateAggregate()
+	 */
+	public final void setRecalculateAggregate(boolean recalculateAggregate) {
+		this.recalculateAggregate = recalculateAggregate;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since 1.8
+	 */
+	@Override
+	public final boolean isRecalculateAggregate() {
+		return recalculateAggregate;
 	}
 
 	@Override

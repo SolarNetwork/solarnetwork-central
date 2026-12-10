@@ -57,7 +57,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * JDBC implementation of {@link MeasurementDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class DefaultMeasurementDao implements MeasurementDao {
 
@@ -119,6 +119,9 @@ public class DefaultMeasurementDao implements MeasurementDao {
 			};
 			BasicDatumCriteria f = filter.clone();
 			f.setAggregation(agg);
+			// these measurements are reported to the capacity provider, so compute them from the datum
+			// rather than read stored aggregates, which can be out of date
+			f.setRecalculateAggregate(true);
 			final BasicStreamDatumFilteredResultsProcessor processor = new BasicStreamDatumFilteredResultsProcessor();
 			try {
 				readingDatumDao.findFilteredStream(f, processor, null, null, null);

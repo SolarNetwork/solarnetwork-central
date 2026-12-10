@@ -67,7 +67,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * {@link BulkExportingDao}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcDatumEntityDao_BulkExportDaoTests extends BaseDatumJdbcTestSupport {
 
@@ -168,6 +168,8 @@ public class JdbcDatumEntityDao_BulkExportDaoTests extends BaseDatumJdbcTestSupp
 		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
 		ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
 		insertDatum(TEST_NODE_ID, TEST_SOURCE_ID, "a", start, Duration.ofMinutes(2), 60);
+		// the 15 minute rows are stored with the hours
+		processStaleAggregateDatum(log, jdbcTemplate);
 
 		// WHEN
 		BasicDatumCriteria filter = new BasicDatumCriteria();
@@ -206,6 +208,59 @@ public class JdbcDatumEntityDao_BulkExportDaoTests extends BaseDatumJdbcTestSupp
 
 		assertThat("Result available", result, notNullValue());
 		assertThat("Num processed count", result.getNumProcessed(), equalTo(4L));
+		assertThat("Total result count estimates", totalResultCountEstimates, contains((Long) null));
+	}
+
+	@Test
+	public void bulkExport_aggregate30Minute() {
+		// GIVEN
+		setupTestNode();
+		UUID streamId = UUID.randomUUID();
+		ObjectDatumStreamMetadata meta = emptyMeta(streamId, TEST_TZ, ObjectDatumKind.Node, TEST_NODE_ID,
+				TEST_SOURCE_ID);
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
+		ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		insertDatum(TEST_NODE_ID, TEST_SOURCE_ID, "a", start, Duration.ofMinutes(2), 60);
+		// the 15 minute rows are stored with the hours
+		processStaleAggregateDatum(log, jdbcTemplate);
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		filter.setAggregation(Aggregation.ThirtyMinute);
+		filter.setWithoutTotalResultsCount(true);
+
+		BasicBulkExportOptions options = new BasicBulkExportOptions("test",
+				singletonMap(DatumEntityDao.EXPORT_PARAMETER_DATUM_CRITERIA, filter));
+
+		List<Long> totalResultCountEstimates = new ArrayList<>(1);
+
+		ExportResult result = dao.bulkExport(new ExportCallback<GeneralNodeDatumFilterMatch>() {
+
+			private int count = 0;
+
+			@Override
+			public void didBegin(Long totalResultCountEstimate) {
+				totalResultCountEstimates.add(totalResultCountEstimate);
+			}
+
+			@Override
+			public ExportCallbackAction handle(GeneralNodeDatumFilterMatch d) {
+				assertThat("Datum ts", d.getId().getCreated(),
+						equalTo(start.plusMinutes(count * 30).toInstant()));
+				assertThat("Datum node ID", d.getId().getNodeId(), equalTo(TEST_NODE_ID));
+				assertThat("Datum source ID", d.getId().getSourceId(), equalTo(TEST_SOURCE_ID));
+				log.debug("Exported datum: {}", d);
+				count++;
+				return ExportCallbackAction.CONTINUE;
+			}
+		}, options);
+
+		assertThat("Result available", result, notNullValue());
+		assertThat("Num processed count", result.getNumProcessed(), equalTo(2L));
 		assertThat("Total result count estimates", totalResultCountEstimates, contains((Long) null));
 	}
 

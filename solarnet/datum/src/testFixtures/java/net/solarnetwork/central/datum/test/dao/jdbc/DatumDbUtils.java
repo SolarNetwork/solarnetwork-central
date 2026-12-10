@@ -1067,8 +1067,8 @@ public final class DatumDbUtils {
 	 * </ol>
 	 *
 	 * @param kind
-	 *        the aggregation kind; only {@code Hour}, {@code Day}, and
-	 *        {@code Month} are supported
+	 *        the aggregation kind; only {@code FifteenMinute}, {@code Hour},
+	 *        {@code Day}, and {@code Month} are supported
 	 * @return the insert SQL
 	 * @since 2.6
 	 */
@@ -1078,6 +1078,7 @@ public final class DatumDbUtils {
 				VALUES (?::uuid,?,?::numeric[],?::numeric[],?::text[],?::text[],?::numeric[][],?::numeric[][])
 				"""
 				.formatted(switch (kind) {
+					case FifteenMinute -> "15m";
 					case Day -> "daily";
 					case Month -> "monthly";
 					default -> "hourly";
@@ -1089,7 +1090,8 @@ public final class DatumDbUtils {
 	 *
 	 * <p>
 	 * Note that {@link Aggregation#None} is supported, which loads the datum
-	 * into the {@code da_datm} table.
+	 * into the {@code da_datm} table, and {@link Aggregation#FifteenMinute},
+	 * which loads the datum into the {@code agg_datm_15m} table.
 	 * </p>
 	 *
 	 * @param log
@@ -1103,6 +1105,8 @@ public final class DatumDbUtils {
 			Iterable<AggregateDatum> datums) {
 		jdbcTemplate.execute((Connection con) -> {
 			try (PreparedStatement rawStmt = con.prepareStatement(insertDatumSql());
+					PreparedStatement fifteenMinuteStmt = con
+							.prepareStatement(insertAggDatumSql(Aggregation.FifteenMinute));
 					PreparedStatement hourStmt = con
 							.prepareStatement(insertAggDatumSql(Aggregation.Hour));
 					PreparedStatement dayStmt = con.prepareStatement(insertAggDatumSql(Aggregation.Day));
@@ -1114,6 +1118,7 @@ public final class DatumDbUtils {
 							: Aggregation.Hour);
 					@SuppressWarnings("resource")
 					PreparedStatement datumStmt = switch (kind) {
+						case FifteenMinute -> fifteenMinuteStmt;
 						case Hour -> hourStmt;
 						case Day -> dayStmt;
 						case Month -> monthStmt;

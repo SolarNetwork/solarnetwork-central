@@ -64,6 +64,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -80,6 +81,7 @@ import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamFilterResults;
+import net.solarnetwork.central.datum.v2.dao.StaleAggregateDatumEntity;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
@@ -103,7 +105,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * aggregate queries.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport {
 
@@ -170,6 +172,37 @@ public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport 
 		log.debug("Filter results:\n{}",
 				stream(results.spliterator(), false).map(Object::toString).collect(joining("\n")));
 		return results;
+	}
+
+	/**
+	 * Compute the stored hour and 15 minute rows of a stream's hour, as the
+	 * stale aggregate processing does.
+	 */
+	private void givenStoredHour(UUID streamId, ZonedDateTime hour) {
+		DatumDbUtils.insertStaleAggregateDatum(log, jdbcTemplate, singleton(
+				new StaleAggregateDatumEntity(streamId, hour.toInstant(), Aggregation.Hour, now())));
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+	}
+
+	/**
+	 * Insert 61 datum one minute apart, starting at 12:00 UTC: a {@code w}
+	 * property equal to the minute and a {@code wh} property of twice the
+	 * minute, for a total of 120 Wh in the hour.
+	 */
+	private ObjectDatumStreamMetadata givenOneMinuteDatum(ZonedDateTime start) {
+		ObjectDatumStreamMetadata meta = new BasicObjectDatumStreamMetadata(UUID.randomUUID(), "UTC",
+				ObjectDatumKind.Node, 1L, "a", new String[] { "w" }, new String[] { "wh" }, null);
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
+
+		List<Datum> datums = new ArrayList<>();
+		for ( int i = 0; i < 61; i++ ) {
+			DatumEntity d = new DatumEntity(meta.getStreamId(), start.plusMinutes(i).toInstant(),
+					Instant.now(), DatumProperties.propertiesOf(new BigDecimal[] { new BigDecimal(i) },
+							new BigDecimal[] { new BigDecimal(i * 2) }, null, null));
+			datums.add(d);
+		}
+		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		return meta;
 	}
 
 	@Test
@@ -1438,20 +1471,9 @@ public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport 
 	@Test
 	public void find_15min_1minData_nodeSource_absoluteDates_sortNodeSourceTime() {
 		// GIVEN
-		ObjectDatumStreamMetadata meta = new BasicObjectDatumStreamMetadata(UUID.randomUUID(), "UTC",
-				ObjectDatumKind.Node, 1L, "a", new String[] { "w" }, new String[] { "wh" }, null);
-		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
-
-		// populate 61 1-minute, 2 Wh segments, for a total of 120 Wh in 60 minutes
-		List<Datum> datums = new ArrayList<>();
 		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
-		for ( int i = 0; i < 61; i++ ) {
-			DatumEntity d = new DatumEntity(meta.getStreamId(), start.plusMinutes(i).toInstant(),
-					Instant.now(), DatumProperties.propertiesOf(new BigDecimal[] { new BigDecimal(i) },
-							new BigDecimal[] { new BigDecimal(i * 2) }, null, null));
-			datums.add(d);
-		}
-		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		final ObjectDatumStreamMetadata meta = givenOneMinuteDatum(start);
+		givenStoredHour(meta.getStreamId(), start);
 
 		// WHEN
 		BasicDatumCriteria filter = new BasicDatumCriteria();
@@ -1462,6 +1484,72 @@ public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport 
 		filter.setEndDate(start.plusHours(1).toInstant());
 		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(filter);
 
+		// THEN
+		assertThat("Results returned", results, notNullValue());
+		assertThat("Result total count", results.getTotalResults(), equalTo(4L));
+		assertThat("Returned count", results.getReturnedResultCount(), equalTo(4));
+		assertThat("Starting offset", results.getStartingOffset(), equalTo(0L));
+
+		List<AggregateDatum> datumList = stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).collect(toList());
+		assertThat("Result list size matches", datumList, hasSize(4));
+
+		// the stored rows have readings: each datum's difference in its own slot, and the
+		// datum at the end of the hour in the last
+		final String[][] readings = new String[][] { { "28", "0", "28" }, { "30", "28", "58" },
+				{ "30", "58", "88" }, { "32", "88", "120" } };
+		for ( int i = 0; i < datumList.size(); i++ ) {
+			AggregateDatumEntity expected = new AggregateDatumEntity(meta.getStreamId(),
+					start.plusMinutes(i * 15).toInstant(), Aggregation.FifteenMinute,
+					propertiesOf(decimalArray(valueOf(7 + i * 15)), decimalArray("30"), null, null),
+					statisticsOf(
+							new BigDecimal[][] {
+									decimalArray("15", valueOf(i * 15), valueOf(i * 15 + 14)) },
+							new BigDecimal[][] { decimalArray(readings[i]) }));
+			DatumTestUtils.assertAggregateDatum("Result " + i, datumList.get(i), expected);
+		}
+	}
+
+	@Test
+	public void find_15min_1minData_nodeSource_absoluteDates_noStoredRows() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		final ObjectDatumStreamMetadata meta = givenOneMinuteDatum(start);
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(meta.getObjectId());
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Nothing computed from the datum when the 15 minute rows are not stored yet")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void find_15min_recalc_1minData_nodeSource_absoluteDates_sortNodeSourceTime() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		final ObjectDatumStreamMetadata meta = givenOneMinuteDatum(start);
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(meta.getObjectId());
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
+		filter.setSorts(sorts("node", "source", "time"));
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(filter);
+
+		// THEN
 		assertThat("Results returned", results, notNullValue());
 		assertThat("Result total count", results.getTotalResults(), equalTo(4L));
 		assertThat("Returned count", results.getReturnedResultCount(), equalTo(4));
@@ -1472,12 +1560,55 @@ public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport 
 		assertThat("Result list size matches", datumList, hasSize(4));
 		for ( int i = 0; i < datumList.size(); i++ ) {
 			AggregateDatumEntity expected = new AggregateDatumEntity(meta.getStreamId(),
-					start.plusMinutes(i * 15).toInstant(), Aggregation.TenMinute,
+					start.plusMinutes(i * 15).toInstant(), Aggregation.FifteenMinute,
 					propertiesOf(decimalArray(valueOf(7 + i * 15)), decimalArray("30"), null, null),
 					statisticsOf(new BigDecimal[][] {
 							decimalArray("15", valueOf(i * 15), valueOf(i * 15 + 14)) }, null));
 			DatumTestUtils.assertAggregateDatum("Result " + i, datumList.get(i), expected);
+			assertThat("Result " + i + " has no readings when computed from the datum",
+					datumList.get(i).getStatistics().getAccumulating(), equalTo(null));
 		}
+	}
+
+	@Test
+	public void find_30min_1minData_nodeSource_absoluteDates() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		final ObjectDatumStreamMetadata meta = givenOneMinuteDatum(start);
+		givenStoredHour(meta.getStreamId(), start);
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(meta.getObjectId());
+		filter.setAggregation(Aggregation.ThirtyMinute);
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		filter.setMax(10);
+		filter.setWithoutTotalResultsCount(false);
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(filter);
+
+		// THEN
+		assertThat("Results returned", results, notNullValue());
+		assertThat("Result total count", results.getTotalResults(), equalTo(2L));
+		assertThat("Returned count", results.getReturnedResultCount(), equalTo(2));
+
+		List<AggregateDatum> datumList = stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).collect(toList());
+
+		// each half hour combines its two 15 minute rows: averages weighted by count,
+		// accumulation and reading differences added, readings from the first start
+		// to the last end
+		DatumTestUtils.assertAggregateDatum("Result 0", datumList.get(0),
+				new AggregateDatumEntity(meta.getStreamId(), start.toInstant(), Aggregation.ThirtyMinute,
+						propertiesOf(decimalArray("14.5"), decimalArray("60"), null, null),
+						statisticsOf(new BigDecimal[][] { decimalArray("30", "0", "29") },
+								new BigDecimal[][] { decimalArray("58", "0", "58") })));
+		DatumTestUtils.assertAggregateDatum("Result 1", datumList.get(1),
+				new AggregateDatumEntity(meta.getStreamId(), start.plusMinutes(30).toInstant(),
+						Aggregation.ThirtyMinute,
+						propertiesOf(decimalArray("44.5"), decimalArray("60"), null, null),
+						statisticsOf(new BigDecimal[][] { decimalArray("30", "30", "59") },
+								new BigDecimal[][] { decimalArray("62", "58", "120") })));
 	}
 
 	private List<StreamDatum> find15MinuteStream(Long userId) throws IOException {
@@ -1493,6 +1624,7 @@ public class JdbcDatumEntityDao_AggregateTests extends BaseDatumJdbcTestSupport 
 							new BigDecimal[] { new BigDecimal(i * 2) }, null, null)));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(meta.getStreamId(), start);
 
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setUserId(userId);

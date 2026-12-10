@@ -50,6 +50,7 @@ import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.datum.v2.dao.CombiningConfig;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
+import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.dao.jdbc.CommonSqlUtils;
 import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.domain.SortDescriptor;
@@ -85,6 +86,23 @@ import net.solarnetwork.domain.datum.Aggregation;
  * and can stop once a page is full, but is planned again with every execution.
  * </p>
  *
+ * <p>
+ * The {@code FifteenMinute} aggregates are read from the stored 15 minute
+ * aggregates, much as {@code Hour} aggregates are read from the stored hourly
+ * aggregates. The {@code ThirtyMinute} aggregates combine the 15 minute
+ * aggregates of each half hour: the rows of each stream are read in one ordered
+ * scan and paired by half hour, and the pairs are sorted and limited before
+ * they are combined, so the rows a page skips are read but not combined.
+ * </p>
+ *
+ * <p>
+ * When the criteria is a {@link MaterializedViewCriteria} that asks to
+ * recalculate aggregates, the {@code FifteenMinute} and {@code ThirtyMinute}
+ * aggregates are instead computed from the datum like the other minute-level
+ * aggregates, and the {@code Hour} aggregates by {@link #HOUR_FUNCTION_NAME}
+ * for each hour of the date range.
+ * </p>
+ *
  * @author matt
  * @version 1.11
  * @since 3.8
@@ -115,8 +133,25 @@ public final class SelectDatum
 	 */
 	public static final String SLOTS_STREAM_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span_slots_stream";
 
+	/**
+	 * The database function that computes an hourly aggregate from the datum.
+	 *
+	 * @since 1.11
+	 */
+	public static final String HOUR_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span";
+
+	/** The stored 15 minute aggregates. */
+	private static final String AGG_15M_TABLE_NAME = "solardatm.agg_datm_15m";
+
+	/**
+	 * The columns of the stored 15 minute aggregates paired into half hours.
+	 */
+	private static final String[] HALF_HOUR_PAIR_COLUMNS = new String[] { "data_i", "data_a", "data_s",
+			"data_t", "stat_i", "read_a" };
+
 	private final DatumCriteria filter;
 	private final Aggregation aggregation;
+	private final boolean recalculate;
 	private final boolean aliased;
 	private final String metaStreamIdColumnName;
 	private final @Nullable CombiningConfig combine;
@@ -174,11 +209,11 @@ public final class SelectDatum
 			throw new IllegalArgumentException(
 					"The RunningTotal aggregation is not supported; use the SelectDatumRunningTotal class.");
 		}
-		if ( filter.isMostRecent()
-				&& !(aggregation == Aggregation.None || aggregation == Aggregation.Hour
-						|| aggregation == Aggregation.Day || aggregation == Aggregation.Month) ) {
+		this.recalculate = isRecalculate(filter, aggregation);
+		if ( filter.isMostRecent() && !isMostRecentSupported() ) {
 			throw new IllegalArgumentException(
-					format("The mostRecent flag cannot be used with aggregation %s.", aggregation));
+					format("The mostRecent flag cannot be used with aggregation %s%s.", aggregation,
+							(recalculate ? " when recalculating aggregates" : "")));
 		}
 		if ( isDateOrLocalDateRangeRequired() && !filter.hasDateOrLocalDateRange() ) {
 			throw new IllegalArgumentException(
@@ -208,7 +243,42 @@ public final class SelectDatum
 		this.aliased = (filter.includeStreamAliases() && filter.getObjectKind() != Location);
 		this.metaStreamIdColumnName = (aliased ? "s.orig_stream_id" : "s.stream_id");
 		this.contributors = (combine != null && filter.getObjectKind() != Location);
-		this.streamLimit = streamLimit(filter, aggregation, combine, rollup);
+		this.streamLimit = streamLimit(filter, aggregation, recalculate, combine, rollup);
+	}
+
+	/**
+	 * Test if aggregates are to be computed from the datum rather than read
+	 * from the stored aggregates.
+	 *
+	 * <p>
+	 * Only the {@code FifteenMinute}, {@code ThirtyMinute}, and {@code Hour}
+	 * aggregations can be either; the finer minute levels are always computed,
+	 * and the coarser levels always read.
+	 * </p>
+	 *
+	 * @param filter
+	 *        the criteria
+	 * @param aggregation
+	 *        the aggregation
+	 * @return {@code true} to compute the aggregates from the datum
+	 */
+	private static boolean isRecalculate(DatumCriteria filter, Aggregation aggregation) {
+		return ((aggregation == Aggregation.FifteenMinute || aggregation == Aggregation.ThirtyMinute
+				|| aggregation == Aggregation.Hour) && filter instanceof MaterializedViewCriteria c
+				&& c.isRecalculateAggregate());
+	}
+
+	/**
+	 * Test if the aggregation supports the most recent mode.
+	 *
+	 * @return {@code true} if the most recent mode is supported
+	 */
+	private boolean isMostRecentSupported() {
+		return switch (aggregation) {
+			case None, Day, Month -> true;
+			case FifteenMinute, Hour -> !recalculate;
+			default -> false;
+		};
 	}
 
 	/**
@@ -226,6 +296,8 @@ public final class SelectDatum
 	 *        the criteria
 	 * @param aggregation
 	 *        the aggregation
+	 * @param recalculate
+	 *        {@code true} if the aggregates are computed from the datum
 	 * @param combine
 	 *        the virtual stream combining configuration
 	 * @param rollup
@@ -233,16 +305,21 @@ public final class SelectDatum
 	 * @return the per-stream limit style, never {@code null}
 	 */
 	private static StreamLimit streamLimit(DatumCriteria filter, Aggregation aggregation,
-			@Nullable CombiningConfig combine, @Nullable DatumRollupType rollup) {
+			boolean recalculate, @Nullable CombiningConfig combine, @Nullable DatumRollupType rollup) {
 		// the most recent query already limits each stream to one row; virtual streams are combined
 		// from all the rows of their real streams, and a rollup reads every row
 		if ( filter.isMostRecent() || combine != null || rollup != null ) {
 			return StreamLimit.None;
 		}
-		// only the tables joined directly to the stream metadata; the other aggregations query
-		// functions given the date range, or GROUP BY the Week
-		if ( !(aggregation == Aggregation.None || aggregation == Aggregation.Hour
-				|| aggregation == Aggregation.Day || aggregation == Aggregation.Month) ) {
+		// only the stored tables, joined directly to the stream metadata or, for the half hours,
+		// read in time order and paired; the other aggregations query functions given the date
+		// range, or GROUP BY the Week
+		final boolean stored = switch (aggregation) {
+			case None, Day, Month -> true;
+			case FifteenMinute, ThirtyMinute, Hour -> !recalculate;
+			default -> false;
+		};
+		if ( !stored ) {
 			return StreamLimit.None;
 		}
 		final Integer max = filter.getMax();
@@ -330,11 +407,59 @@ public final class SelectDatum
 	}
 
 	private boolean isDateOrLocalDateRangeRequired() {
-		return isMinuteAggregation();
+		// the minute levels are computed from the datum, or read from the stored 15 minute
+		// aggregates, over a date range, except the most recent 15 minute aggregate of each
+		// stream; hours computed from the datum are computed for each hour of the date range
+		return ((isMinuteAggregation() && !filter.isMostRecent()) || isComputedHour());
 	}
 
 	private boolean isMinuteAggregation() {
 		return (aggregation != Aggregation.None && aggregation.compareLevel(Aggregation.Hour) < 0);
+	}
+
+	/**
+	 * Test if the aggregation is computed from the datum by a slot function.
+	 *
+	 * @return {@code true} if a slot function computes the aggregates
+	 */
+	private boolean isSlotAggregation() {
+		return (isMinuteAggregation()
+				&& (aggregation.compareLevel(Aggregation.FifteenMinute) < 0 || recalculate));
+	}
+
+	/**
+	 * Test if the aggregation combines the stored 15 minute aggregates into
+	 * half hours.
+	 *
+	 * @return {@code true} if the stored 15 minute aggregates are combined
+	 */
+	private boolean isStoredHalfHour() {
+		return (aggregation == Aggregation.ThirtyMinute && !recalculate);
+	}
+
+	/**
+	 * Test if the aggregation computes hours from the datum.
+	 *
+	 * @return {@code true} if hours are computed from the datum
+	 */
+	private boolean isComputedHour() {
+		return (aggregation == Aggregation.Hour && recalculate);
+	}
+
+	/**
+	 * Test if the date range is given as local dates.
+	 *
+	 * <p>
+	 * When the date range is required, or given to a function, the local dates
+	 * are used only when both are given. Otherwise they are used when either
+	 * is.
+	 * </p>
+	 *
+	 * @return {@code true} if the local dates are used
+	 */
+	private boolean useLocalDates() {
+		return (isDateRangeFunction() || isDateOrLocalDateRangeRequired() ? filter.hasLocalDateRange()
+				: filter.hasLocalDate());
 	}
 
 	private boolean isMetadataTimeZoneRequired() {
@@ -401,12 +526,12 @@ public final class SelectDatum
 				buf.append("	s.rnode_id,\n");
 				buf.append("	s.rsource_id,\n");
 			}
-		} else if ( aliased ) {
+		} else if ( aliased || isStoredHalfHour() ) {
 			buf.append("s.stream_id,\n");
 		} else {
 			buf.append("datum.stream_id,\n");
 		}
-		if ( combine != null && isMinuteAggregation() ) {
+		if ( combine != null && isSlotAggregation() ) {
 			buf.append("	ds.ts,\n");
 			buf.append("	ds.data_i,\n");
 			buf.append("	ds.data_a,\n");
@@ -419,6 +544,13 @@ public final class SelectDatum
 			buf.append("	SELECT datum.stream_id,\n");
 			buf.append("	datum.ts_start AS ts,\n");
 			DatumSqlUtils.rollupAggDataSql(buf);
+		} else if ( isStoredHalfHour() ) {
+			buf.append("	datum.ts_start");
+			if ( combine != null || rollup != null ) {
+				buf.append(" AS ts");
+			}
+			buf.append(",\n");
+			sqlHalfHourColumns(buf);
 		} else {
 			if ( aggregation == Aggregation.Week ) {
 				buf.append(
@@ -446,8 +578,8 @@ public final class SelectDatum
 				buf.append("	datum.data_t");
 				if ( aggregation != Aggregation.None ) {
 					buf.append(",\n	datum.stat_i,\n");
-					if ( isMinuteAggregation() ) {
-						// reading data not available for minute aggregation
+					if ( isSlotAggregation() ) {
+						// reading data not available from the slot functions
 						buf.append("	NULL::BIGINT[][] AS read_a\n");
 					} else {
 						buf.append("	datum.read_a");
@@ -459,7 +591,7 @@ public final class SelectDatum
 	}
 
 	private boolean isDateRangeInJoin() {
-		return isDateRangeFunction() || filter.isMostRecent();
+		return isDateRangeFunction() || filter.isMostRecent() || isStoredHalfHour();
 	}
 
 	/**
@@ -468,7 +600,9 @@ public final class SelectDatum
 	 */
 	private boolean isDateRangeFunction() {
 		return switch (aggregation) {
-			case FiveMinute, TenMinute, FifteenMinute, ThirtyMinute, DayOfWeek, SeasonalDayOfWeek, DayOfYear, HourOfDay, SeasonalHourOfDay, HourOfYear, WeekOfYear -> true;
+			case FiveMinute, TenMinute, DayOfWeek, SeasonalDayOfWeek, DayOfYear, HourOfDay, SeasonalHourOfDay, HourOfYear, WeekOfYear -> true;
+
+			case FifteenMinute, ThirtyMinute, Hour -> recalculate;
 
 			default -> false;
 		};
@@ -486,12 +620,11 @@ public final class SelectDatum
 
 	private String sqlTableName() {
 		return switch (aggregation) {
-			case FiveMinute, TenMinute, FifteenMinute, ThirtyMinute -> String
-					.format(filter.hasLocalDateRange()
-							? "%s(%s, ? AT TIME ZONE s.time_zone, ? AT TIME ZONE s.time_zone, ?)"
-							: "%s(%s, ?, ?, ?)", slotsFunctionName(), metaStreamIdColumnName);
+			case FiveMinute, TenMinute -> sqlSlotsFunction();
 
-			case Hour -> "solardatm.agg_datm_hourly";
+			case FifteenMinute, ThirtyMinute -> (recalculate ? sqlSlotsFunction() : AGG_15M_TABLE_NAME);
+
+			case Hour -> (recalculate ? sqlComputedHours() : "solardatm.agg_datm_hourly");
 
 			case Day, Week -> "solardatm.agg_datm_daily";
 
@@ -549,9 +682,246 @@ public final class SelectDatum
 				: SLOTS_FUNCTION_NAME);
 	}
 
+	private String sqlSlotsFunction() {
+		return String.format(filter.hasLocalDateRange()
+				? "%s(%s, ? AT TIME ZONE s.time_zone, ? AT TIME ZONE s.time_zone, ?)"
+				: "%s(%s, ?, ?, ?)", slotsFunctionName(), metaStreamIdColumnName);
+	}
+
+	/**
+	 * Get a date range parameter placeholder.
+	 *
+	 * @return the placeholder, cast to an absolute date
+	 */
+	private String sqlDateParameter() {
+		return (useLocalDates() ? "(? AT TIME ZONE s.time_zone)"
+				: "CAST(? AS TIMESTAMP WITH TIME ZONE)");
+	}
+
+	/**
+	 * Get the SQL that computes from the datum each hour of the date range.
+	 *
+	 * <p>
+	 * The hours are those that start in the date range, as read from the stored
+	 * hourly aggregates.
+	 * </p>
+	 *
+	 * @return the SQL, for a lateral join to the stream metadata
+	 */
+	private String sqlComputedHours() {
+		final String date = sqlDateParameter();
+		return """
+				LATERAL (
+						SELECT r.*
+						FROM generate_series(
+							  time_bucket(INTERVAL '1 hour', %s - INTERVAL '1 microsecond') + INTERVAL '1 hour'
+							, %s - INTERVAL '1 microsecond'
+							, INTERVAL '1 hour') AS h(ts_start)
+						CROSS JOIN LATERAL %s(%s, h.ts_start, h.ts_start + INTERVAL '1 hour') r
+					)"""
+				.formatted(date, date, HOUR_FUNCTION_NAME, metaStreamIdColumnName);
+	}
+
+	/**
+	 * Append the date range of the stored 15 minute aggregates of the half
+	 * hours that start in the date range.
+	 *
+	 * <p>
+	 * A half hour starts in the date range when its first 15 minute aggregate
+	 * starts at or after the start date rounded up to the half hour, and before
+	 * the end date rounded up to the half hour; its second starts before then
+	 * too.
+	 * </p>
+	 *
+	 * @param buf
+	 *        the buffer to append to
+	 * @param indent
+	 *        the indentation of each line
+	 */
+	private void sqlHalfHourDateRange(StringBuilder buf, String indent) {
+		final boolean local = useLocalDates();
+		if ( local ? filter.getLocalStartDate() != null : filter.getStartDate() != null ) {
+			buf.append(indent).append("AND d.ts_start >= ");
+			sqlHalfHourCeiling(buf);
+			buf.append("\n");
+		}
+		if ( local ? filter.getLocalEndDate() != null : filter.getEndDate() != null ) {
+			buf.append(indent).append("AND d.ts_start < ");
+			sqlHalfHourCeiling(buf);
+			buf.append("\n");
+		}
+	}
+
+	private void sqlHalfHourCeiling(StringBuilder buf) {
+		buf.append("time_bucket(INTERVAL '30 minutes', ").append(sqlDateParameter())
+				.append(" - INTERVAL '1 microsecond') + INTERVAL '30 minutes'");
+	}
+
+	/**
+	 * Append the stored 15 minute aggregates of a stream paired into half
+	 * hours.
+	 *
+	 * <p>
+	 * The rows of the stream are read in one ordered scan. Each half hour is
+	 * given by the first of its rows, with the row after it, so it has the
+	 * columns of the half hour's first 15 minute aggregate when that row starts
+	 * the half hour, and of its second when either row starts 15 minutes after
+	 * the half hour. With a per-stream limit, the scan stops at twice the
+	 * limit, as each half hour has at most two rows.
+	 * </p>
+	 *
+	 * @param buf
+	 *        the buffer to append to
+	 * @param withStreamLimit
+	 *        {@code true} to apply the per-stream limit
+	 */
+	private void sqlHalfHourPairs(StringBuilder buf, boolean withStreamLimit) {
+		buf.append("		SELECT r.ts_start, r.ts, r.next_ts");
+		for ( String col : HALF_HOUR_PAIR_COLUMNS ) {
+			buf.append(", r.").append(col);
+		}
+		for ( String col : HALF_HOUR_PAIR_COLUMNS ) {
+			buf.append(", r.next_").append(col);
+		}
+		buf.append("\n");
+		buf.append("		FROM (\n");
+		buf.append("			SELECT d.ts_start AS ts\n");
+		buf.append("				, time_bucket(INTERVAL '30 minutes', d.ts_start) AS ts_start\n");
+		buf.append("				, d.data_i, d.data_a, d.data_s, d.data_t, d.stat_i, d.read_a\n");
+		buf.append(
+				"				, lag(time_bucket(INTERVAL '30 minutes', d.ts_start)) OVER w AS prev_ts_start\n");
+		buf.append("				, lead(d.ts_start) OVER w AS next_ts\n");
+		for ( String col : HALF_HOUR_PAIR_COLUMNS ) {
+			buf.append("				, lead(d.").append(col).append(") OVER w AS next_").append(col)
+					.append("\n");
+		}
+		buf.append("			FROM (\n");
+		buf.append("				SELECT d.*\n");
+		buf.append("				FROM ").append(AGG_15M_TABLE_NAME).append(" d\n");
+		buf.append("				WHERE d.stream_id = ").append(metaStreamIdColumnName).append("\n");
+		sqlHalfHourDateRange(buf, "					");
+		// order by time alone: TimescaleDB uses its ordered ChunkAppend only then
+		buf.append("				ORDER BY d.ts_start");
+		if ( withStreamLimit && streamLimit == StreamLimit.Descending ) {
+			buf.append(" DESC");
+		}
+		buf.append("\n");
+		if ( withStreamLimit && streamLimit != StreamLimit.None ) {
+			buf.append("				LIMIT ?\n");
+		}
+		buf.append("			) d\n");
+		buf.append("			WINDOW w AS (ORDER BY d.ts_start)\n");
+		buf.append("		) r\n");
+		buf.append("		WHERE r.prev_ts_start IS DISTINCT FROM r.ts_start\n");
+	}
+
+	/**
+	 * Append the joins that combine the 15 minute aggregates of each half hour,
+	 * paired as {@code datum} by
+	 * {@link #sqlHalfHourPairs(StringBuilder, boolean)}.
+	 *
+	 * <p>
+	 * They are combined as the daily aggregates combine hourly ones: the
+	 * instantaneous averages are weighted by count, accumulating differences
+	 * are added, readings start from the first aggregate with a reading and end
+	 * at the last, and the status of each property is the most frequent value,
+	 * which for two different values is the one that sorts first.
+	 * </p>
+	 *
+	 * @param buf
+	 *        the buffer to append to
+	 */
+	private static void sqlHalfHourCombine(StringBuilder buf) {
+		buf.append("CROSS JOIN LATERAL (\n");
+		buf.append("	SELECT ");
+		for ( int i = 0; i < HALF_HOUR_PAIR_COLUMNS.length; i++ ) {
+			String col = HALF_HOUR_PAIR_COLUMNS[i];
+			if ( i > 0 ) {
+				buf.append("		, ");
+			}
+			buf.append("CASE WHEN datum.ts = datum.ts_start THEN datum.").append(col).append(" END AS ")
+					.append(col).append("\n");
+		}
+		buf.append(") a\n");
+		buf.append("CROSS JOIN LATERAL (\n");
+		buf.append("	SELECT ");
+		for ( int i = 0; i < HALF_HOUR_PAIR_COLUMNS.length; i++ ) {
+			String col = HALF_HOUR_PAIR_COLUMNS[i];
+			if ( i > 0 ) {
+				buf.append("		, ");
+			}
+			buf.append("CASE WHEN datum.ts > datum.ts_start THEN datum.").append(col).append(
+					" WHEN datum.next_ts = datum.ts_start + INTERVAL '15 minutes' THEN datum.next_")
+					.append(col).append(" END AS ").append(col).append("\n");
+		}
+		buf.append(") b\n");
+		// each lateral below refers to the row's time, so the planner does not cache their results
+		// by the arrays they combine
+		buf.append(
+				"""
+						CROSS JOIN LATERAL (
+							SELECT vec_trim_scale(array_agg(
+									COALESCE(x.ai * a.stat_i[x.idx][1] + x.bi * b.stat_i[x.idx][1]
+										, x.ai * a.stat_i[x.idx][1], x.bi * b.stat_i[x.idx][1])
+									/ COALESCE(a.stat_i[x.idx][1] + b.stat_i[x.idx][1], a.stat_i[x.idx][1], b.stat_i[x.idx][1])
+									ORDER BY x.idx)) AS data_i
+								, array_agg(ARRAY[
+									  COALESCE(a.stat_i[x.idx][1] + b.stat_i[x.idx][1], a.stat_i[x.idx][1], b.stat_i[x.idx][1])
+									, LEAST(b.stat_i[x.idx][2], a.stat_i[x.idx][2])
+									, GREATEST(b.stat_i[x.idx][3], a.stat_i[x.idx][3])
+									] ORDER BY x.idx) AS stat_i
+							FROM unnest(a.data_i, b.data_i) WITH ORDINALITY AS x(ai, bi, idx)
+							WHERE datum.ts_start IS NOT NULL
+						) ci
+						CROSS JOIN LATERAL (
+							SELECT vec_trim_scale(array_agg(COALESCE(x.aa + x.ba, x.aa, x.ba) ORDER BY x.idx)) AS data_a
+								, array_agg(ARRAY[
+									  COALESCE(a.read_a[x.idx][1] + b.read_a[x.idx][1], a.read_a[x.idx][1], b.read_a[x.idx][1])
+									, CASE WHEN x.aa IS NULL AND x.ba IS NOT NULL
+										THEN COALESCE(b.read_a[x.idx][2], a.read_a[x.idx][2])
+										ELSE COALESCE(a.read_a[x.idx][2], b.read_a[x.idx][2]) END
+									, CASE WHEN x.ba IS NULL AND x.aa IS NOT NULL
+										THEN COALESCE(a.read_a[x.idx][3], b.read_a[x.idx][3])
+										ELSE COALESCE(b.read_a[x.idx][3], a.read_a[x.idx][3]) END
+									] ORDER BY x.idx) AS read_a
+							FROM unnest(a.data_a, b.data_a) WITH ORDINALITY AS x(aa, ba, idx)
+							WHERE datum.ts_start IS NOT NULL
+						) ca
+						""");
+	}
+
+	/**
+	 * Append the columns of the half hours combined by
+	 * {@link #sqlHalfHourCombine(StringBuilder)}, after the time column.
+	 *
+	 * @param buf
+	 *        the buffer to append to
+	 */
+	private static void sqlHalfHourColumns(StringBuilder buf) {
+		buf.append("""
+					ci.data_i,
+					ca.data_a,
+					CASE WHEN a.data_s IS NOT NULL OR b.data_s IS NOT NULL THEN (
+						SELECT array_agg(LEAST(x.sa, x.sb) ORDER BY x.idx)
+						FROM unnest(a.data_s, b.data_s) WITH ORDINALITY AS x(sa, sb, idx)
+						) END AS data_s,
+					CASE WHEN a.data_t IS NOT NULL OR b.data_t IS NOT NULL THEN (
+						SELECT array_agg(DISTINCT t.val)
+						FROM unnest(a.data_t || b.data_t) AS t(val)
+						) END AS data_t,
+					ci.stat_i,
+					ca.read_a
+				""");
+	}
+
 	private void sqlFrom(StringBuilder buf, boolean withStreamLimit) {
 		buf.append("FROM s\n");
-		if ( filter.isMostRecent() ) {
+		if ( isStoredHalfHour() ) {
+			buf.append("INNER JOIN LATERAL (\n");
+			sqlHalfHourPairs(buf, withStreamLimit);
+			buf.append("	) datum ON TRUE\n");
+			sqlHalfHourCombine(buf);
+		} else if ( filter.isMostRecent() ) {
 			sqlFromLateral(buf, true, "1");
 		} else if ( withStreamLimit && streamLimit != StreamLimit.None ) {
 			sqlFromLateral(buf, streamLimit == StreamLimit.Descending, "?");
@@ -588,7 +958,7 @@ public final class SelectDatum
 
 	private void addSqlWhere(StringBuilder buf, boolean and) {
 		StringBuilder where = new StringBuilder();
-		int idx = filter.hasLocalDate()
+		int idx = useLocalDates()
 				? DatumSqlUtils.whereLocalDateRange(filter, aggregation,
 						DatumSqlUtils.SQL_AT_STREAM_METADATA_TIME_ZONE, where)
 				: DatumSqlUtils.whereDateRange(filter, aggregation, where);
@@ -645,7 +1015,7 @@ public final class SelectDatum
 					", date_trunc('week', datum.ts_start AT TIME ZONE s.time_zone) AT TIME ZONE s.time_zone\n");
 		}
 		if ( combine != null ) {
-			if ( isMinuteAggregation() ) {
+			if ( isSlotAggregation() ) {
 				buf.append("	GROUP BY datum.stream_id, ts\n");
 				buf.append(") AS ds ON ds.stream_id = ").append(metaStreamIdColumnName).append("\n");
 			}
@@ -670,9 +1040,19 @@ public final class SelectDatum
 	@Override
 	public String getSql() {
 		StringBuilder buf = new StringBuilder();
+		if ( isStoredHalfHour() && combine == null && rollup == null ) {
+			sqlHalfHours(buf);
+			return buf.toString();
+		}
 		sqlCore(buf, contributors, true);
 		sqlOrderByJoins(buf);
 		if ( rollup != null ) {
+			if ( isStoredHalfHour() ) {
+				// keep the half hours a subquery: the rollup expands into an aggregate for each of
+				// its columns, which share one state only if their arguments are plain columns,
+				// not the subqueries that combine the status and tag properties
+				buf.append("OFFSET 0\n");
+			}
 			buf.append("""
 					) rlp
 					GROUP BY rlp.stream_id
@@ -685,19 +1065,48 @@ public final class SelectDatum
 		return buf.toString();
 	}
 
+	/**
+	 * Generate the SQL that combines the stored 15 minute aggregates into half
+	 * hours.
+	 *
+	 * <p>
+	 * The pairs of each stream are sorted and limited before they are combined,
+	 * so the rows a page skips are read but not combined.
+	 * </p>
+	 *
+	 * @param buf
+	 *        the buffer to append to
+	 */
+	private void sqlHalfHours(StringBuilder buf) {
+		sqlCte(buf);
+		buf.append("SELECT datum.stream_id,\n");
+		buf.append("	datum.ts_start,\n");
+		sqlHalfHourColumns(buf);
+		buf.append("FROM (\n");
+		buf.append("	SELECT s.*, p.*\n");
+		buf.append("	FROM s\n");
+		buf.append("	INNER JOIN LATERAL (\n");
+		sqlHalfHourPairs(buf, true);
+		buf.append("	) p ON TRUE\n");
+		sqlOrderBy(buf);
+		CommonSqlUtils.limitOffset(filter, buf);
+		buf.append("\n) datum\n");
+		sqlHalfHourCombine(buf);
+		sqlOrderBy(buf);
+	}
+
 	private int prepareCore(Connection con, PreparedStatement stmt, int p) throws SQLException {
 		p = DatumSqlUtils.prepareDatumMetadataFilter(filter, combine, con, stmt, p);
 		if ( isDefaultLocalDateRange() ) {
 			// currently this implies a DOW/HOD style query; default date range will be the past 2 years
 			stmt.setObject(++p, LocalDate.now(UTC).minusYears(2).atStartOfDay(), Types.TIMESTAMP);
 			stmt.setObject(++p, LocalDate.now(UTC).plusDays(1).atStartOfDay(), Types.TIMESTAMP);
-		} else if ( isDateRangeFunction() ? filter.hasLocalDateRange() : filter.hasLocalDate() ) {
-			// the date range function SQL uses the local dates only when both are given
+		} else if ( useLocalDates() ) {
 			p = DatumSqlUtils.prepareLocalDateRangeFilter(filter, stmt, p);
 		} else {
 			p = DatumSqlUtils.prepareDateRangeFilter(filter, stmt, p);
 		}
-		if ( aggregation != Aggregation.None && aggregation.compareLevel(Aggregation.Hour) < 0 ) {
+		if ( isSlotAggregation() ) {
 			// add "secs" parameter
 			stmt.setObject(++p, aggregation.getLevel());
 		}
@@ -711,7 +1120,12 @@ public final class SelectDatum
 		int p = prepareCore(con, stmt, 0);
 		if ( streamLimit != StreamLimit.None ) {
 			// the per-stream limit follows the date range, before the overall limit and offset
-			stmt.setLong(++p, streamLimitMax());
+			long limit = streamLimitMax();
+			if ( isStoredHalfHour() ) {
+				// the limit is of 15 minute rows, and each half hour has at most two
+				limit = (limit > Long.MAX_VALUE / 2 ? Long.MAX_VALUE : limit * 2);
+			}
+			stmt.setLong(++p, limit);
 		}
 		DatumSqlUtils.preparePaginationFilter(filter, con, stmt, p);
 		if ( fetchSize > 0 ) {
@@ -730,7 +1144,7 @@ public final class SelectDatum
 		@Override
 		public String getSql() {
 			StringBuilder buf = new StringBuilder();
-			if ( isMinuteAggregation() && combine == null ) {
+			if ( isSlotAggregation() && combine == null ) {
 				// We use a specialized count query here because the actual query does a lot
 				// of computation to produce minute-level aggregation. The
 				// solardatm.count_datm_time_span_slots() function is designed to run faster.
@@ -748,10 +1162,29 @@ public final class SelectDatum
 				buf.append(", ?) datum(dcount) ON TRUE\n");
 				return buf.toString();
 			}
+			if ( isStoredHalfHour() && combine == null && rollup == null ) {
+				// count the half hours of each real stream from the primary key, without
+				// combining their 15 minute aggregates
+				sqlCte(buf);
+				buf.append("SELECT SUM(datum.dcount) AS dcount\n");
+				buf.append("FROM s\n");
+				buf.append("INNER JOIN LATERAL (\n");
+				buf.append(
+						"	SELECT COUNT(DISTINCT time_bucket(INTERVAL '30 minutes', d.ts_start)) AS dcount\n");
+				buf.append("	FROM ").append(AGG_15M_TABLE_NAME).append(" d\n");
+				buf.append("	WHERE d.stream_id = ").append(metaStreamIdColumnName).append("\n");
+				sqlHalfHourDateRange(buf, "		");
+				buf.append(") datum ON TRUE\n");
+				return buf.toString();
+			}
 
 			// use normal wrapped count query, without any per-stream limit so every row is counted
 			sqlCore(buf, false, false);
 			sqlOrderByJoins(buf);
+			if ( rollup != null ) {
+				// the rollup has one row per stream
+				buf.append(") rlp\nGROUP BY rlp.stream_id\n");
+			}
 			return DatumSqlUtils.wrappedCountQuery(buf.toString());
 		}
 

@@ -47,6 +47,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +63,7 @@ import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamFilterResults;
+import net.solarnetwork.central.datum.v2.dao.StaleAggregateDatumEntity;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.jdbc.VirtualAggregateDatumEntityRowMapper;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.SelectDatum;
@@ -81,7 +83,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * {@link JdbcDatumEntityDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupport {
 
@@ -97,6 +99,40 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 		log.debug("Filter results:\n{}",
 				stream(results.spliterator(), false).map(Object::toString).collect(joining("\n")));
 		return results;
+	}
+
+	/**
+	 * Compute the stored hour and 15 minute rows of the streams' hour, as the
+	 * stale aggregate processing does.
+	 */
+	private void givenStoredHour(ZonedDateTime hour, ObjectDatumStreamMetadata... metas) {
+		List<StaleAggregateDatumEntity> stale = new ArrayList<>(metas.length);
+		for ( ObjectDatumStreamMetadata meta : metas ) {
+			stale.add(new StaleAggregateDatumEntity(meta.getStreamId(), hour.toInstant(),
+					Aggregation.Hour, Instant.now()));
+		}
+		DatumDbUtils.insertStaleAggregateDatum(log, jdbcTemplate, new ArrayList<>(stale));
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+	}
+
+	/**
+	 * Insert datum five minutes apart for each stream, starting at the given
+	 * time: a {@code w} property equal to the datum's index and a {@code wh}
+	 * property of five times the index.
+	 */
+	private void givenFiveMinuteDatum(ZonedDateTime start, int count,
+			ObjectDatumStreamMetadata... metas) {
+		List<Datum> datums = new ArrayList<>();
+		final Instant now = Instant.now();
+		for ( int i = 0; i < count; i++ ) {
+			Instant ts = start.plusMinutes(i * 5).toInstant();
+			DatumProperties props = propertiesOf(new BigDecimal[] { new BigDecimal(i) },
+					new BigDecimal[] { new BigDecimal(i * 5) }, null, null);
+			for ( ObjectDatumStreamMetadata meta : metas ) {
+				datums.add(new DatumEntity(meta.getStreamId(), ts, now, props));
+			}
+		}
+		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
 	}
 
 	@Test
@@ -120,6 +156,7 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 			datums.add(new DatumEntity(meta_2.getStreamId(), ts, now, props));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(start, meta_1, meta_2);
 
 		// WHEN
 		BasicDatumCriteria criteria = new BasicDatumCriteria();
@@ -178,6 +215,7 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 			datums.add(new DatumEntity(meta_2.getStreamId(), ts, now, props));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(start, meta_1, meta_2);
 
 		// WHEN
 		BasicDatumCriteria criteria = new BasicDatumCriteria();
@@ -236,6 +274,7 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 			datums.add(new DatumEntity(meta_2.getStreamId(), ts, now, props));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(start, meta_1, meta_2);
 
 		// WHEN
 		BasicDatumCriteria criteria = new BasicDatumCriteria();
@@ -271,6 +310,77 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 					arrayContaining(decimalArray(valueOf((i * 3 + 1) * 2))));
 			assertThat("Virtual Wh from combined streams", d.getProperties().getAccumulating(),
 					arrayContaining(decimalArray("30")));
+		}
+	}
+
+	@Test
+	public void find_virtual_15min_recalc_sum_combineNodeSource() {
+		// GIVEN
+		final List<ObjectDatumStreamMetadata> metas = givenTwoStreams();
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		givenFiveMinuteDatum(start, 13, metas.get(0), metas.get(1));
+
+		// WHEN
+		BasicDatumCriteria criteria = virtualCriteria(start, start.plusHours(1),
+				Aggregation.FifteenMinute);
+		criteria.setRecalculateAggregate(true);
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(criteria);
+
+		// THEN
+		assertThat("Result total count", results.getTotalResults(), equalTo(4L));
+		List<AggregateDatum> datumList = stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).collect(toList());
+		assertThat("Returned 1 virtual node x 1 virtual source x 4 time buckets", datumList, hasSize(4));
+		for ( int i = 0; i < 4; i++ ) {
+			AggregateDatum d = datumList.get(i);
+			assertThat("Virtual stream ID", d.getStreamId(), equalTo(virtualStreamId(10L, "V")));
+			assertThat("Result date is grouped by time", d.getTimestamp(),
+					equalTo(start.plusMinutes(i * 15).toInstant()));
+			assertThat("Virtual W from combined streams computed from the datum",
+					d.getProperties().getInstantaneous(),
+					arrayContaining(decimalArray(valueOf((i * 3 + 1) * 2))));
+			assertThat("Virtual Wh from combined streams computed from the datum",
+					d.getProperties().getAccumulating(), arrayContaining(decimalArray("30")));
+		}
+	}
+
+	@Test
+	public void find_virtual_30min_sum_combineNodeSource() {
+		// GIVEN
+		final List<ObjectDatumStreamMetadata> metas = givenTwoStreams();
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		givenFiveMinuteDatum(start, 13, metas.get(0), metas.get(1));
+		givenStoredHour(start, metas.get(0), metas.get(1));
+
+		// WHEN
+		BasicDatumCriteria criteria = virtualCriteria(start, start.plusHours(1),
+				Aggregation.ThirtyMinute);
+		criteria.setMax(10);
+		criteria.setWithoutTotalResultsCount(false);
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(criteria);
+
+		// THEN
+		assertThat("Result total count is of virtual half hours", results.getTotalResults(),
+				equalTo(2L));
+		List<AggregateDatum> datumList = stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).collect(toList());
+		assertThat("Returned 1 virtual node x 1 virtual source x 2 half hours", datumList, hasSize(2));
+
+		// each stream's half hour averages its two 15 minute rows (1 and 4, then 7 and 10)
+		// and adds their accumulation (15 each); the virtual stream adds the two streams
+		final String[] expectedW = new String[] { "5", "17" };
+		for ( int i = 0; i < 2; i++ ) {
+			AggregateDatum d = datumList.get(i);
+			ObjectDatumStreamMetadata meta = results.metadataForStreamId(d.getStreamId());
+			assertThat("Virtual stream ID", d.getStreamId(), equalTo(virtualStreamId(10L, "V")));
+			assertThat("Result date is grouped by half hour", d.getTimestamp(),
+					equalTo(start.plusMinutes(i * 30).toInstant()));
+			assertThat("Result node ID is virutal", meta.getObjectId(), equalTo(10L));
+			assertThat("Result source ID is virutal", meta.getSourceId(), equalTo("V"));
+			assertThat("Virtual W from combined half hours", d.getProperties().getInstantaneous(),
+					arrayContaining(decimalArray(expectedW[i])));
+			assertThat("Virtual Wh from combined half hours", d.getProperties().getAccumulating(),
+					arrayContaining(decimalArray("60")));
 		}
 	}
 
@@ -861,6 +971,7 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 			datums.add(new DatumEntity(metas.get(1).getStreamId(), ts, now, props));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(start, metas.get(0), metas.get(1));
 
 		// WHEN
 		BasicDatumCriteria criteria = virtualCriteria(start, start.plusHours(1),
@@ -873,6 +984,29 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 		assertThat("Total count is of virtual results, not real streams", results.getTotalResults(),
 				equalTo(4L));
 		assertThat("Returned results limited to max", results.getReturnedResultCount(), equalTo(2));
+	}
+
+	@Test
+	public void find_virtual_30min_totalResultsCount() {
+		// GIVEN
+		final List<ObjectDatumStreamMetadata> metas = givenTwoStreams();
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		givenFiveMinuteDatum(start, 25, metas.get(0));
+		givenFiveMinuteDatum(start, 13, metas.get(1));
+		givenStoredHour(start, metas.get(0), metas.get(1));
+		givenStoredHour(start.plusHours(1), metas.get(0));
+
+		// WHEN
+		BasicDatumCriteria criteria = virtualCriteria(start, start.plusHours(2),
+				Aggregation.ThirtyMinute);
+		criteria.setMax(3);
+		criteria.setWithoutTotalResultsCount(false);
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = execute(criteria);
+
+		// THEN
+		assertThat("Total count is of virtual results, not real streams", results.getTotalResults(),
+				equalTo(4L));
+		assertThat("Returned results limited to max", results.getReturnedResultCount(), equalTo(3));
 	}
 
 	@Test
@@ -1066,6 +1200,7 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 					now, props));
 		}
 		DatumDbUtils.insertDatum(log, jdbcTemplate, datums);
+		givenStoredHour(start, metas.get(0), metas.get(1));
 
 		// WHEN
 		List<Contributors> results = contributors(new SelectDatum(
@@ -1074,6 +1209,24 @@ public class JdbcDatumEntityDao_VirtualStreamTests extends BaseDatumJdbcTestSupp
 		// THEN
 		assertThat("Each stream listed once per slot", results,
 				contains(new Contributors(start.toInstant(), asList(1L, 2L), asList("a", "b"))));
+	}
+
+	@Test
+	public void contributors_30min() {
+		// GIVEN
+		final List<ObjectDatumStreamMetadata> metas = givenTwoStreams();
+		final ZonedDateTime start = ZonedDateTime.of(2014, 2, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+		givenFiveMinuteDatum(start, 13, metas.get(0), metas.get(1));
+		givenStoredHour(start, metas.get(0), metas.get(1));
+
+		// WHEN
+		List<Contributors> results = contributors(
+				new SelectDatum(virtualCriteria(start, start.plusHours(1), Aggregation.ThirtyMinute)));
+
+		// THEN
+		assertThat("Each stream listed once per half hour", results, contains(
+				new Contributors(start.toInstant(), asList(1L, 2L), asList("a", "b")),
+				new Contributors(start.plusMinutes(30).toInstant(), asList(1L, 2L), asList("a", "b"))));
 	}
 
 	@Test

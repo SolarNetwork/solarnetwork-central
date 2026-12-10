@@ -85,6 +85,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumMaintenanceDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamFilterResults;
 import net.solarnetwork.central.datum.v2.dao.ObjectMetadataCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectStreamCriteria;
@@ -148,7 +149,7 @@ import net.solarnetwork.util.StringLongMapping;
  * {@link JdbcOperations} based implementation of {@link DatumEntityDao}.
  *
  * @author matt
- * @version 3.4
+ * @version 3.5
  * @since 3.8
  */
 public class JdbcDatumEntityDao
@@ -345,12 +346,37 @@ public class JdbcDatumEntityDao
 		return DatumEntityRowMapper.INSTANCE;
 	}
 
+	/**
+	 * Test if a filter's aggregates are computed from the datum when the query
+	 * runs.
+	 *
+	 * <p>
+	 * The minute levels finer than {@code FifteenMinute} always are. The
+	 * {@code FifteenMinute}, {@code ThirtyMinute}, and {@code Hour} levels are
+	 * read from stored aggregates, unless the filter asks to recalculate them.
+	 * </p>
+	 *
+	 * @param filter
+	 *        the filter
+	 * @return {@code true} if the aggregates are computed from the datum
+	 */
+	private static boolean isAggregateComputed(DatumCriteria filter) {
+		final Aggregation agg = filter.getAggregation();
+		if ( agg == null || agg == Aggregation.None ) {
+			return false;
+		}
+		if ( agg.compareLevel(Aggregation.FifteenMinute) < 0 ) {
+			return true;
+		}
+		return ((agg == Aggregation.FifteenMinute || agg == Aggregation.ThirtyMinute
+				|| agg == Aggregation.Hour) && filter instanceof MaterializedViewCriteria c
+				&& c.isRecalculateAggregate());
+	}
+
 	private void validateFilter(DatumCriteria filter) {
-		// restrict Minute level aggregation to maximum length
+		// restrict aggregates computed from the datum to a maximum length
 		final int maxHours = getMaxMinuteAggregationHours();
-		if ( maxHours > 0 && filter.getAggregation() != null
-				&& filter.getAggregation() != Aggregation.None
-				&& filter.getAggregation().compareLevel(Aggregation.Hour) < 0 ) {
+		if ( maxHours > 0 && isAggregateComputed(filter) ) {
 			if ( filter.hasDateOrLocalDateRange() ) {
 				LocalDateTime s = (filter.hasLocalDateRange() ? filter.localStartDate()
 						: filter.startDate().atOffset(ZoneOffset.UTC).toLocalDateTime());
@@ -358,9 +384,8 @@ public class JdbcDatumEntityDao
 						: filter.endDate().atOffset(ZoneOffset.UTC).toLocalDateTime());
 				long hours = ChronoUnit.HOURS.between(s, e);
 				if ( hours > maxHours ) {
-					throw new IllegalArgumentException(
-							"Minute level aggregation time span must be at most " + maxHours
-									+ " hours.");
+					throw new IllegalArgumentException("Aggregation time span must be at most "
+							+ maxHours + " hours when computed from the datum.");
 				}
 			}
 		}
@@ -1164,6 +1189,14 @@ public class JdbcDatumEntityDao
 	/**
 	 * Set the maximum number of hours to allow in minute-level aggregation
 	 * queries.
+	 *
+	 * <p>
+	 * This applies to the aggregates computed from the datum when the query
+	 * runs: the minute levels finer than {@code FifteenMinute}, and the
+	 * {@code FifteenMinute}, {@code ThirtyMinute}, and {@code Hour} levels when
+	 * the criteria asks to recalculate them. Those levels are otherwise read
+	 * from stored aggregates.
+	 * </p>
 	 *
 	 * @param maxMinuteAggregationHours
 	 *        the maximum hours to set; anything less than {@literal 1} means

@@ -1,23 +1,23 @@
 WITH rs AS (
-	SELECT s.stream_id
-		, CASE
-			WHEN array_position(?, s.node_id) IS NOT NULL THEN ?
-			ELSE s.node_id
-			END AS node_id
-		, COALESCE(array_position(?, s.node_id), 0) AS obj_rank
-		, s.source_id
-		, 0 AS source_rank
-		, s.names_i
-		, s.names_a
-		, s.node_id AS rnode_id
-		, s.source_id AS rsource_id, s.orig_stream_id
-	FROM solardatm.da_datm_meta_aliased s
-	WHERE s.node_id = ANY(?)
-		AND s.source_id ~* ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(unnest(?))))
+SELECT s.stream_id
+, CASE
+	WHEN array_position(?, s.node_id) IS NOT NULL THEN ?
+	ELSE s.node_id
+	END AS node_id
+, COALESCE(array_position(?, s.node_id), 0) AS obj_rank
+, s.source_id
+, 0 AS source_rank
+, s.names_i
+, s.names_a
+, s.node_id AS rnode_id
+, s.source_id AS rsource_id, s.orig_stream_id
+FROM solardatm.da_datm_meta_aliased s
+WHERE s.node_id = ANY(?)
+	AND s.source_id ~* ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(unnest(?))))
 )
 , s AS (
 	SELECT solardatm.virutal_stream_id(node_id, source_id) AS vstream_id
-		, *
+	, *
 	FROM rs
 )
 , vs AS (
@@ -25,34 +25,25 @@ WITH rs AS (
 	FROM s
 )
 , d AS (
-	SELECT s.vstream_id AS stream_id,
-		s.obj_rank,
-		s.source_rank,
-		s.names_i,
-		s.names_a,
-		s.rnode_id,
-		s.rsource_id,
-		ds.ts,
-		ds.data_i,
-		ds.data_a,
-		ds.data_s,
-		ds.data_t,
-		ds.stat_i,
-		ds.read_a
-	FROM s
-	INNER JOIN (
-		SELECT datum.stream_id,
-			datum.ts_start AS ts,
-			(solardatm.rollup_agg_data(
-				(datum.data_i, datum.data_a, datum.data_s, datum.data_t, datum.stat_i, datum.read_a)::solardatm.agg_data
-				ORDER BY datum.ts_start)).*
-		FROM s
-		INNER JOIN solardatm.rollup_datm_for_time_span_slots(s.orig_stream_id, ?, ?, ?) datum ON datum.stream_id = s.orig_stream_id
-		GROUP BY datum.stream_id, ts
-		) AS ds ON ds.stream_id = s.orig_stream_id
+SELECT s.vstream_id AS stream_id,
+	s.obj_rank,
+	s.source_rank,
+	s.names_i,
+	s.names_a,
+	s.rnode_id,
+	s.rsource_id,
+	datum.ts_start AS ts,
+	datum.data_i,
+	datum.data_a,
+	datum.data_s,
+	datum.data_t,
+	datum.stat_i,
+	datum.read_a
+FROM s
+INNER JOIN solardatm.agg_datm_15m datum ON datum.stream_id = s.orig_stream_id
+WHERE datum.ts_start >= ?
+	AND datum.ts_start < ?
 )
--- calculate instantaneous values per date + property NAME (to support joining different streams with different index orders)
--- ordered by object/source ranking defined by query metadata; assume names are unique per stream
 , wi AS (
 	SELECT
 		  d.stream_id
@@ -68,7 +59,6 @@ WITH rs AS (
 	WINDOW slot AS (PARTITION BY d.stream_id, d.ts, d.names_i[p.idx] ORDER BY d.obj_rank, d.source_rank RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 	ORDER BY d.stream_id, d.ts, d.names_i[p.idx], d.obj_rank, d.source_rank
 )
--- calculate instantaneous statistics
 , di AS (
 	SELECT
 		  stream_id
@@ -80,7 +70,6 @@ WITH rs AS (
 	GROUP BY stream_id, ts, pname
 	ORDER BY stream_id, ts, pname
 )
--- join property data back into arrays; no stat_i for virtual stream
 , di_ary AS (
 	SELECT
 		  stream_id
@@ -91,8 +80,6 @@ WITH rs AS (
 	GROUP BY stream_id, ts
 	ORDER BY stream_id, ts
 )
--- calculate accumulating values per date + property NAME (to support joining different streams with different index orders)
--- ordered by object/source ranking defined by query metadata; assume names are unique per stream
 , wa AS (
 	SELECT
 		  d.stream_id
@@ -109,7 +96,6 @@ WITH rs AS (
 	WINDOW slot AS (PARTITION BY d.stream_id, d.ts, d.names_a[p.idx] ORDER BY d.obj_rank, d.source_rank RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 	ORDER BY d.stream_id, d.ts, d.names_a[p.idx], d.obj_rank, d.source_rank
 )
--- calculate accumulating statistics
 , da AS (
 	SELECT
 		  stream_id
@@ -121,7 +107,6 @@ WITH rs AS (
 	GROUP BY stream_id, ts, pname
 	ORDER BY stream_id, ts, pname
 )
--- join property data back into arrays; only read_a.diff for virtual stream
 , da_ary AS (
 	SELECT
 		  stream_id
@@ -150,7 +135,6 @@ WITH rs AS (
 	FROM di_ary
 	FULL OUTER JOIN da_ary ON da_ary.stream_id = di_ary.stream_id AND da_ary.ts = di_ary.ts
 )
--- collect the real streams that contributed to each virtual stream result
 , dc AS (
 	SELECT
 		  stream_id

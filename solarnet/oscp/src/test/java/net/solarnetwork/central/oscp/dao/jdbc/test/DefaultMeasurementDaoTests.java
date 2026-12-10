@@ -62,6 +62,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
+import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumDao;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumEntity;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -83,8 +84,9 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Test cases for the {@link DefaultMeasurementDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
+@SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
 public class DefaultMeasurementDaoTests {
 
@@ -162,6 +164,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -248,6 +257,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -338,6 +354,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		assertThat("Results are empty", results.isEmpty(), is(equalTo(true)));
 	}
@@ -399,6 +422,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -496,6 +526,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);

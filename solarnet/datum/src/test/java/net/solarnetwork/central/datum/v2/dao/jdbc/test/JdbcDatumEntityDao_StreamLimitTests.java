@@ -38,7 +38,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.StreamSupport;
@@ -74,7 +76,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcDatumEntityDao_StreamLimitTests extends BaseDatumJdbcTestSupport {
 
@@ -118,6 +120,8 @@ public class JdbcDatumEntityDao_StreamLimitTests extends BaseDatumJdbcTestSuppor
 	private UUID aliasStreamId;
 	private final List<Row> rows = new ArrayList<>();
 	private final List<Row> hourlyRows = new ArrayList<>();
+	private final List<Row> fifteenMinuteRows = new ArrayList<>();
+	private final List<Row> halfHourRows = new ArrayList<>();
 
 	@BeforeEach
 	public void setup() {
@@ -184,6 +188,51 @@ public class JdbcDatumEntityDao_StreamLimitTests extends BaseDatumJdbcTestSuppor
 			hourlyRows.add(new Row(streamA.getStreamId(), nodeId, SOURCE_A, ts));
 		}
 		DatumDbUtils.insertAggregateDatum(log, jdbcTemplate, hourly);
+
+		// the stored 15 minute rows: A has every slot, B misses every third slot so some of its
+		// half hours have only their first or only their second slot, C has a few slots at the
+		// same times as A, and the location stream has only the first slot of each half hour
+		final List<AggregateDatum> fifteenMinute = new ArrayList<>();
+		for ( int i = 0; i < 40; i++ ) {
+			fifteenMinute.add(fifteenMinuteDatum(streamA, i));
+			if ( i % 3 != 2 ) {
+				fifteenMinute.add(fifteenMinuteDatum(streamB, i));
+			}
+			if ( i == 10 || i == 11 || i == 20 || i == 31 ) {
+				fifteenMinute.add(fifteenMinuteDatum(streamC, i));
+			}
+			if ( i % 2 == 0 ) {
+				fifteenMinute.add(fifteenMinuteDatum(streamLoc, i));
+			}
+		}
+		DatumDbUtils.insertAggregateDatum(log, jdbcTemplate, fifteenMinute);
+
+		final Set<Row> halfHours = new LinkedHashSet<>();
+		for ( AggregateDatum d : fifteenMinute ) {
+			final ObjectDatumStreamMetadata meta = List.of(streamA, streamB, streamC, streamLoc).stream()
+					.filter(m -> m.getStreamId().equals(d.getStreamId())).findFirst().orElseThrow();
+			final Instant halfHour = start.plus(
+					Duration.ofMinutes(Duration.between(start, d.getTimestamp()).toMinutes() / 30 * 30));
+			fifteenMinuteRows.add(
+					new Row(d.getStreamId(), meta.getObjectId(), meta.getSourceId(), d.getTimestamp()));
+			halfHours.add(new Row(d.getStreamId(), meta.getObjectId(), meta.getSourceId(), halfHour));
+			if ( d.getStreamId().equals(streamA.getStreamId()) ) {
+				fifteenMinuteRows
+						.add(new Row(aliasStreamId, aliasNodeId, ALIAS_SOURCE, d.getTimestamp()));
+				halfHours.add(new Row(aliasStreamId, aliasNodeId, ALIAS_SOURCE, halfHour));
+			}
+		}
+		halfHourRows.addAll(halfHours);
+	}
+
+	private AggregateDatum fifteenMinuteDatum(ObjectDatumStreamMetadata meta, int slot) {
+		return new AggregateDatumEntity(meta.getStreamId(), start.plus(Duration.ofMinutes(15L * slot)),
+				Aggregation.FifteenMinute,
+				propertiesOf(new BigDecimal[] { BigDecimal.valueOf(slot) }, null, null, null),
+				statisticsOf(
+						new BigDecimal[][] {
+								{ BigDecimal.ONE, BigDecimal.valueOf(slot), BigDecimal.valueOf(slot) } },
+						null));
 	}
 
 	private static ObjectDatumStreamMetadata stream(ObjectDatumKind kind, Long objectId,
@@ -519,6 +568,138 @@ public class JdbcDatumEntityDao_StreamLimitTests extends BaseDatumJdbcTestSuppor
 		// many streams, including the alias, sorted by time first
 		thenPagesMatch(c, 10, expected(rows, r -> !LOC_SOURCE.equals(r.sourceId())
 				&& between(c.getStartDate(), c.getEndDate()).test(r), TIME_NODE_SOURCE));
+	}
+
+	@Test
+	public void pages_15min_nodeAndSource_timeDescending() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.FifteenMinute);
+		c.setNodeId(nodeId);
+		c.setSourceId(SOURCE_B);
+		c.setSorts(QueryingDatumStreamsAccessor.SORT_BY_DATE_DESCENDING);
+		c.setStartDate(start.plus(Duration.ofMinutes(20)));
+		c.setEndDate(start.plus(Duration.ofHours(8)));
+
+		// THEN
+		final UUID streamB = streamOf(SOURCE_B);
+		thenPagesMatch(c, 4, expected(fifteenMinuteRows,
+				streamIn(streamB).and(between(c.getStartDate(), c.getEndDate())), STREAM_TIME_DESC));
+	}
+
+	@Test
+	public void pages_15min_nodesAndSourcePattern_sortTimeNodeSource() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.FifteenMinute);
+		c.setIncludeStreamAliases(true);
+		c.setUserId(USER_ID);
+		c.setNodeIds(new Long[] { nodeId, aliasNodeId });
+		c.setSourceId("s/*");
+		c.setSorts(sorts("time", "node", "source"));
+		c.setStartDate(start.plus(Duration.ofMinutes(45)));
+		c.setEndDate(start.plus(Duration.ofHours(9)));
+
+		// THEN
+		// many streams, including the alias, sorted by time first
+		thenPagesMatch(c, 10, expected(fifteenMinuteRows, r -> !LOC_SOURCE.equals(r.sourceId())
+				&& between(c.getStartDate(), c.getEndDate()).test(r), TIME_NODE_SOURCE));
+	}
+
+	@Test
+	public void pages_30min_nodeAndSource_timeDescending() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.ThirtyMinute);
+		c.setNodeId(nodeId);
+		c.setSourceId(SOURCE_B);
+		c.setSorts(QueryingDatumStreamsAccessor.SORT_BY_DATE_DESCENDING);
+		c.setStartDate(start.plus(Duration.ofMinutes(30)));
+		c.setEndDate(start.plus(Duration.ofHours(9)));
+
+		// THEN
+		final UUID streamB = streamOf(SOURCE_B);
+		thenPagesMatch(c, 3, expected(halfHourRows,
+				streamIn(streamB).and(between(c.getStartDate(), c.getEndDate())), STREAM_TIME_DESC));
+	}
+
+	@Test
+	public void pages_30min_nodeAndSources_sortTimeDescNodeSource() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.ThirtyMinute);
+		c.setNodeId(nodeId);
+		c.setSourceIds(new String[] { SOURCE_A, SOURCE_B, SOURCE_C });
+		c.setSorts(List.of(new SimpleSortDescriptor("time", true), new SimpleSortDescriptor("node"),
+				new SimpleSortDescriptor("source")));
+		c.setStartDate(start.plus(Duration.ofMinutes(60)));
+		c.setEndDate(start.plus(Duration.ofHours(10)));
+
+		// THEN
+		thenPagesMatch(c, 7, expected(halfHourRows,
+				r -> nodeId.equals(r.objectId()) && between(c.getStartDate(), c.getEndDate()).test(r),
+				TIME_DESC_NODE_SOURCE));
+	}
+
+	@Test
+	public void pages_30min_nodesAndSourcePattern_sortTimeNodeSource_unalignedDates() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.ThirtyMinute);
+		c.setIncludeStreamAliases(true);
+		c.setUserId(USER_ID);
+		c.setNodeIds(new Long[] { nodeId, aliasNodeId });
+		c.setSourceId("s/*");
+		c.setSorts(sorts("time", "node", "source"));
+		c.setStartDate(start.plus(Duration.ofMinutes(50)));
+		c.setEndDate(start.plus(Duration.ofMinutes(500)));
+
+		// THEN
+		// the half hours that start in the date range: from 1:00 to 8:00, as 8:30 is past the end
+		thenPagesMatch(c, 6, expected(halfHourRows, r -> !LOC_SOURCE.equals(r.sourceId())
+				&& between(c.getStartDate(), c.getEndDate()).test(r), TIME_NODE_SOURCE));
+	}
+
+	@Test
+	public void pages_30min_location() {
+		// GIVEN
+		final UUID locStreamId = streamOf(LOC_SOURCE);
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.ThirtyMinute);
+		c.setObjectKind(Location);
+		c.setLocationId(TEST_LOC_ID);
+		c.setSourceId(LOC_SOURCE);
+		c.setSorts(QueryingDatumStreamsAccessor.SORT_BY_DATE_DESCENDING);
+		c.setStartDate(start);
+		c.setEndDate(start.plus(Duration.ofDays(1)));
+
+		// THEN
+		thenPagesMatch(c, 4, expected(halfHourRows, streamIn(locStreamId), STREAM_TIME_DESC));
+	}
+
+	@Test
+	public void pages_30min_nodeAndSource_localDates() {
+		// GIVEN
+		BasicDatumCriteria c = new BasicDatumCriteria();
+		c.setAggregation(Aggregation.ThirtyMinute);
+		c.setNodeId(nodeId);
+		c.setSourceId(SOURCE_A);
+		c.setSorts(QueryingDatumStreamsAccessor.SORT_BY_DATE_DESCENDING);
+		c.setLocalStartDate(START_LOCAL.plusHours(1));
+		c.setLocalEndDate(START_LOCAL.plusHours(8));
+
+		// THEN
+		final ZoneId zone = ZoneId.of(TEST_TZ);
+		thenPagesMatch(c, 5, expected(halfHourRows,
+				streamIn(streamA.getStreamId())
+						.and(between(START_LOCAL.plusHours(1).atZone(zone).toInstant(),
+								START_LOCAL.plusHours(8).atZone(zone).toInstant())),
+				STREAM_TIME_DESC));
+	}
+
+	private UUID streamOf(String sourceId) {
+		return rows.stream().filter(r -> sourceId.equals(r.sourceId())).findFirst().orElseThrow()
+				.streamId();
 	}
 
 }

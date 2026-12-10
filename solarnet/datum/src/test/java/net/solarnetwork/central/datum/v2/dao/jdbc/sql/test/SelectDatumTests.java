@@ -190,8 +190,8 @@ public class SelectDatumTests {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setUserIds(new Long[] { 1L, 2L });
 		filter.setMostRecent(true);
-		for ( Aggregation agg : EnumSet.complementOf(
-				EnumSet.of(Aggregation.None, Aggregation.Hour, Aggregation.Day, Aggregation.Month)) ) {
+		for ( Aggregation agg : EnumSet.complementOf(EnumSet.of(Aggregation.None,
+				Aggregation.FifteenMinute, Aggregation.Hour, Aggregation.Day, Aggregation.Month)) ) {
 			// WHEN
 			filter.setAggregation(agg);
 			thenIllegalArgumentException()
@@ -560,8 +560,9 @@ public class SelectDatumTests {
 		then(sourceIdsArray).should().free();
 		then(stmt).should().setTimestamp(eq(3), eq(Timestamp.from(filter.getStartDate())));
 		then(stmt).should().setTimestamp(eq(4), eq(Timestamp.from(filter.getEndDate())));
-		then(stmt).should().setObject(eq(5), eq(filter.getAggregation().getLevel()));
 		then(stmt).should().setFetchSize(TEST_FETCH_SIZE);
+		// the stored rows are read, so no slot length is given
+		then(stmt).shouldHaveNoMoreInteractions();
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}
@@ -573,6 +574,57 @@ public class SelectDatumTests {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setIncludeStreamAliases(aliased);
 		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		filter.setLocalStartDate(start.toLocalDateTime());
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter, TEST_FETCH_SIZE).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		// @formatter:off
+		and.then(sqlCaptor.getValue())
+			.as("Stored 15 minute rows read")
+			.contains("INNER JOIN solardatm.agg_datm_15m datum ON datum.stream_id = ")
+			.as("Absolute dates used in SQL")
+			.containsPattern("datum\\.ts_start >= \\?\\s+AND datum\\.ts_start < \\?")
+			.doesNotContain("? AT TIME ZONE")
+			;
+		// @formatter:on
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(nodeIdsArray).should().free();
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(sourceIdsArray).should().free();
+		// the absolute dates are bound, as the SQL uses them without both local dates
+		then(stmt).should().setTimestamp(eq(3), eq(Timestamp.from(filter.getStartDate())));
+		then(stmt).should().setTimestamp(eq(4), eq(Timestamp.from(filter.getEndDate())));
+		then(stmt).should().setFetchSize(TEST_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void prep_find_15min_recalc_nodesAndSources_absoluteDatesWithOneLocalDate()
+			throws SQLException {
+		// GIVEN
+		ZonedDateTime start = ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
 		filter.setNodeIds(new Long[] { 1L, 2L });
 		filter.setSourceIds(new String[] { "a/*", "b" });
 		filter.setStartDate(start.toInstant());
@@ -634,6 +686,53 @@ public class SelectDatumTests {
 
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
+		// @formatter:off
+		and.then(sqlCaptor.getValue())
+			.as("Stored 15 minute rows counted")
+			.startsWith("SELECT COUNT(*) FROM (")
+			.contains("INNER JOIN solardatm.agg_datm_15m datum ON datum.stream_id = ")
+			.as("Absolute dates used in count SQL")
+			.containsPattern("datum\\.ts_start >= \\?\\s+AND datum\\.ts_start < \\?")
+			.doesNotContain("? AT TIME ZONE")
+			;
+		// @formatter:on
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(eq(3), eq(Timestamp.from(filter.getStartDate())));
+		then(stmt).should().setTimestamp(eq(4), eq(Timestamp.from(filter.getEndDate())));
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void prep_find_15min_recalc_nodesAndSources_absoluteDatesWithOneLocalDate_count()
+			throws SQLException {
+		// GIVEN
+		ZonedDateTime start = ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		filter.setLocalEndDate(start.plusHours(1).toLocalDateTime());
+
+		given(con.prepareStatement(any())).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter).countPreparedStatementCreator()
+				.createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture());
 		and.then(sqlCaptor.getValue()).as("Absolute dates used in count SQL")
 				.containsPattern("count_datm_time_span_slots\\(s\\.(orig_)?stream_id, \\?, \\?, \\?\\)");
 
@@ -642,6 +741,41 @@ public class SelectDatumTests {
 		then(stmt).should().setObject(eq(5), eq(filter.getAggregation().getLevel()));
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	private BasicDatumCriteria nodesAndSourcesCriteria(Aggregation agg) {
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(agg);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		filter.setEndDate(filter.getStartDate().plusSeconds(3600));
+		return filter;
+	}
+
+	private BasicDatumCriteria nodesAndSourcesLocalCriteria(Aggregation agg) {
+		LocalDateTime start = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(agg);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setLocalStartDate(start);
+		filter.setLocalEndDate(start.plusHours(1));
+		return filter;
+	}
+
+	private BasicDatumCriteria virtualCriteria(Aggregation agg) {
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(agg);
+		filter.setNodeIds(new Long[] { 1L, 2L, 3L });
+		filter.setSourceIds(new String[] { "a/*", "b", "c" });
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.DAYS));
+		filter.setEndDate(filter.getStartDate().plusSeconds(TimeUnit.DAYS.toSeconds(1)));
+		filter.setCombiningType(CombiningType.Sum);
+		return filter;
 	}
 
 	private BasicDatumCriteria minuteCriteria(Aggregation agg) {
@@ -657,6 +791,28 @@ public class SelectDatumTests {
 	public void sql_find_15min_nodeAndSource_absoluteDates() {
 		// GIVEN
 		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Stored 15 minute rows read")
+			.contains("INNER JOIN solardatm.agg_datm_15m datum ON datum.stream_id = ")
+			.as("No slot function used")
+			.doesNotContain("rollup_datm_for_time_span_slots")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_15min_recalc_nodeAndSource_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
 		filter.setNodeId(1L);
 		filter.setSourceId("a");
 
@@ -708,6 +864,31 @@ public class SelectDatumTests {
 		// THEN
 		// @formatter:off
 		and.then(sql)
+			.as("Location stream metadata")
+			.contains("FROM solardatm.da_loc_datm_meta s")
+			.as("Stored 15 minute rows read")
+			.contains("FROM solardatm.agg_datm_15m d")
+			.as("No slot function used")
+			.doesNotContain("rollup_datm_for_time_span_slots")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_30min_recalc_locationAndSource_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = minuteCriteria(Aggregation.ThirtyMinute);
+		filter.setRecalculateAggregate(true);
+		filter.setObjectKind(ObjectDatumKind.Location);
+		filter.setLocationId(1L);
+		filter.setSourceId("a");
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
 			.as("Stream slot function used for one location and source")
 			.containsPattern(SLOTS_STREAM_SQL_PATTERN)
 			.as("Many-stream slot function not used")
@@ -717,9 +898,10 @@ public class SelectDatumTests {
 	}
 
 	@Test
-	public void sql_find_15min_nodeAndSourcePattern_absoluteDates() {
+	public void sql_find_15min_recalc_nodeAndSourcePattern_absoluteDates() {
 		// GIVEN
 		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
 		filter.setNodeId(1L);
 		filter.setSourceId("a/*");
 
@@ -761,10 +943,23 @@ public class SelectDatumTests {
 	@Test
 	public void sql_find_15min_nodesAndSources_localDates() {
 		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesLocalCriteria(Aggregation.FifteenMinute);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-15min-nodesAndSources-localDates.sql");
+	}
+
+	@Test
+	public void sql_find_15min_recalc_nodesAndSources_localDates() {
+		// GIVEN
 		LocalDateTime start = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setIncludeStreamAliases(aliased);
 		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
 		filter.setNodeIds(new Long[] { 1L, 2L });
 		filter.setSourceIds(new String[] { "a/*", "b" });
 		filter.setLocalStartDate(start);
@@ -785,9 +980,10 @@ public class SelectDatumTests {
 	}
 
 	@Test
-	public void sql_find_15min_nodeAndSource_absoluteDates_count() {
+	public void sql_find_15min_recalc_nodeAndSource_absoluteDates_count() {
 		// GIVEN
 		BasicDatumCriteria filter = minuteCriteria(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
 		filter.setNodeId(1L);
 		filter.setSourceId("a");
 
@@ -803,6 +999,540 @@ public class SelectDatumTests {
 			.doesNotContain("rollup_datm_for_time_span_slots")
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_10min_nodesAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.TenMinute);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_15min_recalc_nodesAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_10min_nodesAndSources_absoluteDates_count() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.TenMinute);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-nodesAndSources-dates-count.sql");
+	}
+
+	@Test
+	public void sql_find_10min_nodesAndSources_absoluteDates_sortTimeNodeSource() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.TenMinute);
+		filter.setSorts(sorts("time", "node", "source"));
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-nodesAndSources-dates-sortTimeNodeSource.sql");
+	}
+
+	@Test
+	public void sql_find_10min_nodesAndSources_absoluteDates_sortTimeNodeSource_limit() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.TenMinute);
+		filter.setSorts(sorts("time", "node", "source"));
+		filter.setMax(10);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// the minute aggregate function is not limited per stream
+		thenSqlEqualsResource(sql, "select-datum-slots-nodesAndSources-dates-sortTimeNodeSource.sql",
+				"LIMIT ?");
+	}
+
+	@Test
+	public void sql_find_15min_mostRecent_nodes() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.FifteenMinute);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setMostRecent(true);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-15min-mostRecent-nodes.sql");
+	}
+
+	@Test
+	public void sql_find_mostRecent_recalc() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setMostRecent(true);
+		filter.setRecalculateAggregate(true);
+
+		for ( Aggregation agg : EnumSet.of(Aggregation.FifteenMinute, Aggregation.Hour) ) {
+			filter.setAggregation(agg);
+
+			// WHEN
+			// @formatter:off
+			thenIllegalArgumentException()
+				.as("MostRecent should not be allowed when recalculating aggregation %s", agg)
+				.isThrownBy(() -> new SelectDatum(filter))
+				.withMessageContaining("recalculating")
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void sql_find_mostRecent_recalc_storedLevels() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setMostRecent(true);
+		filter.setRecalculateAggregate(true);
+		filter.setAggregation(Aggregation.Day);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// the levels only ever read from stored aggregates ignore the recalculate flag
+		thenSqlEqualsResource(sql, "select-datum-daily-mostRecent-nodes.sql");
+	}
+
+	@Test
+	public void sql_count_15min_nodesAndSources_absoluteDates_rollup() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.FifteenMinute);
+		filter.setDatumRollupType(DatumRollupType.All);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		// the rollup has one row per stream
+		thenSqlEqualsResource(sql, "select-datum-15min-nodesAndSources-dates-rollup-count.sql");
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_absoluteDates_count() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-dates-count.sql");
+	}
+
+	@Test
+	public void prep_find_30min_nodesAndSources_absoluteDates() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter, TEST_FETCH_SIZE).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(), "select-datum-30min-nodesAndSources-dates.sql");
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(3, Timestamp.from(filter.getStartDate()));
+		then(stmt).should().setTimestamp(4, Timestamp.from(filter.getEndDate()));
+		then(stmt).should().setFetchSize(TEST_FETCH_SIZE);
+		// the stored rows are read, so no slot length is given
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_sortTimeDescNodeSource_limitOffset() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setSorts(List.of(new SimpleSortDescriptor("time", true), new SimpleSortDescriptor("node"),
+				new SimpleSortDescriptor("source")));
+		filter.setMax(50);
+		filter.setOffset(100L);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql,
+				"select-datum-30min-nodesAndSources-dates-sortTimeDescNodeSource-limit-offset.sql");
+	}
+
+	@Test
+	public void prep_find_30min_nodesAndSources_sortTimeDescNodeSource_limitOffset()
+			throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setSorts(List.of(new SimpleSortDescriptor("time", true), new SimpleSortDescriptor("node"),
+				new SimpleSortDescriptor("source")));
+		filter.setMax(50);
+		filter.setOffset(100L);
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(),
+				"select-datum-30min-nodesAndSources-dates-sortTimeDescNodeSource-limit-offset.sql");
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(3, Timestamp.from(filter.getStartDate()));
+		then(stmt).should().setTimestamp(4, Timestamp.from(filter.getEndDate()));
+		// the per-stream limit is of 15 minute rows: twice the offset plus maximum
+		then(stmt).should().setLong(5, 300L);
+		then(stmt).should().setInt(6, 50);
+		then(stmt).should().setLong(7, 100L);
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void prep_find_30min_nodesAndSources_sortTimeNodeSource_streamLimitOverflow()
+			throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setSorts(sorts("time", "node", "source"));
+		filter.setMax(10);
+		filter.setOffset(Long.MAX_VALUE - 5);
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		new SelectDatum(filter).createPreparedStatement(con);
+
+		// THEN
+		// the per-stream limit stops at the largest value rather than overflowing
+		then(stmt).should().setLong(5, Long.MAX_VALUE);
+		then(stmt).should().setInt(6, 10);
+		then(stmt).should().setLong(7, Long.MAX_VALUE - 5);
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_localDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesLocalCriteria(Aggregation.ThirtyMinute);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-localDates.sql");
+	}
+
+	@Test
+	public void prep_find_30min_nodesAndSources_localDates() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesLocalCriteria(Aggregation.ThirtyMinute);
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(), "select-datum-30min-nodesAndSources-localDates.sql");
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setObject(3, filter.getLocalStartDate(), Types.TIMESTAMP);
+		then(stmt).should().setObject(4, filter.getLocalEndDate(), Types.TIMESTAMP);
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_localDates_count() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesLocalCriteria(Aggregation.ThirtyMinute);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-localDates-count.sql");
+	}
+
+	@Test
+	public void sql_find_30min_vids() {
+		// GIVEN
+		BasicDatumCriteria filter = virtualCriteria(Aggregation.ThirtyMinute);
+		filter.setObjectIdMaps(new String[] { "100:1,2,3" });
+		filter.setSourceIdMaps(new String[] { "V1:a,b,c" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-virtual-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_30min_nodesAndSources_absoluteDates_rollup() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setDatumRollupType(DatumRollupType.All);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-dates-rollup.sql");
+	}
+
+	@Test
+	public void sql_count_30min_nodesAndSources_absoluteDates_rollup() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setDatumRollupType(DatumRollupType.All);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		// the rollup has one row per stream
+		thenSqlEqualsResource(sql, "select-datum-30min-nodesAndSources-dates-rollup-count.sql");
+	}
+
+	@Test
+	public void sql_find_30min_mostRecent() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.ThirtyMinute);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setMostRecent(true);
+
+		// WHEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("MostRecent not allowed with the half hours")
+			.isThrownBy(() -> new SelectDatum(filter))
+			.withMessageContaining("mostRecent")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_minuteLevels_noDateRange() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+
+		for ( Aggregation agg : EnumSet.of(Aggregation.FiveMinute, Aggregation.TenMinute,
+				Aggregation.FifteenMinute, Aggregation.ThirtyMinute) ) {
+			filter.setAggregation(agg);
+
+			// WHEN
+			// @formatter:off
+			thenIllegalArgumentException()
+				.as("A date range is required for aggregation %s", agg)
+				.isThrownBy(() -> new SelectDatum(filter))
+				.withMessageContaining("date range")
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void sql_find_hourly_recalc_nodesAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.Hour);
+		filter.setRecalculateAggregate(true);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-hourly-recalc-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void prep_find_hourly_recalc_nodesAndSources_absoluteDates() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.Hour);
+		filter.setRecalculateAggregate(true);
+		filter.setSorts(sorts("time", "node", "source"));
+		filter.setMax(10);
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		// @formatter:off
+		and.then(sqlCaptor.getValue())
+			.as("Hours computed from the datum")
+			.contains("CROSS JOIN LATERAL solardatm.rollup_datm_for_time_span(s.")
+			.as("Stored hours not read")
+			.doesNotContain("solardatm.agg_datm_hourly")
+			.as("Hours computed are not limited per stream")
+			.endsWith("ORDER BY ts_start, node_id, source_id\nLIMIT ?")
+			;
+		// @formatter:on
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(3, Timestamp.from(filter.getStartDate()));
+		then(stmt).should().setTimestamp(4, Timestamp.from(filter.getEndDate()));
+		then(stmt).should().setInt(5, 10);
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void sql_find_hourly_recalc_nodesAndSources_absoluteDates_count() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.Hour);
+		filter.setRecalculateAggregate(true);
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectDatum(filter).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-hourly-recalc-nodesAndSources-dates-count.sql");
+	}
+
+	@Test
+	public void sql_find_hourly_recalc_nodesAndSources_localDates() {
+		// GIVEN
+		BasicDatumCriteria filter = nodesAndSourcesLocalCriteria(Aggregation.Hour);
+		filter.setRecalculateAggregate(true);
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-hourly-recalc-nodesAndSources-localDates.sql");
+	}
+
+	@Test
+	public void sql_find_hourly_recalc_noDateRange() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setAggregation(Aggregation.Hour);
+		filter.setRecalculateAggregate(true);
+		filter.setEndDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+
+		// WHEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("A date range is required to compute hours")
+			.isThrownBy(() -> new SelectDatum(filter))
+			.withMessageContaining("date range")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_find_daily_recalc_nodesAndSources_absoluteDates() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setIncludeStreamAliases(aliased);
+		filter.setAggregation(Aggregation.Day);
+		filter.setRecalculateAggregate(true);
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setStartDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		filter.setEndDate(filter.getStartDate().plusSeconds(3600));
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		// the levels only ever read from stored aggregates ignore the recalculate flag
+		thenSqlEqualsResource(sql, "select-datum-daily-nodesAndSources-dates.sql");
 	}
 
 	@Test
@@ -938,6 +1668,61 @@ public class SelectDatumTests {
 
 		// THEN
 		thenSqlEqualsResource(sql, "select-datum-15min-virtual-mapSources-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_10min_vids() {
+		// GIVEN
+		BasicDatumCriteria filter = virtualCriteria(Aggregation.TenMinute);
+		filter.setObjectIdMaps(new String[] { "100:1,2,3" });
+		filter.setSourceIdMaps(new String[] { "V1:a,b,c" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-virtual-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_15min_recalc_vids() {
+		// GIVEN
+		BasicDatumCriteria filter = virtualCriteria(Aggregation.FifteenMinute);
+		filter.setRecalculateAggregate(true);
+		filter.setObjectIdMaps(new String[] { "100:1,2,3" });
+		filter.setSourceIdMaps(new String[] { "V1:a,b,c" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-virtual-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_10min_vids_combineNodeOnly() {
+		// GIVEN
+		BasicDatumCriteria filter = virtualCriteria(Aggregation.TenMinute);
+		filter.setObjectIdMaps(new String[] { "100:1,2,3" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-virtual-mapNodes-nodesAndSources-dates.sql");
+	}
+
+	@Test
+	public void sql_find_10min_vids_combineSourceOnly() {
+		// GIVEN
+		BasicDatumCriteria filter = virtualCriteria(Aggregation.TenMinute);
+		filter.setSourceIdMaps(new String[] { "V:a,b,c" });
+
+		// WHEN
+		String sql = new SelectDatum(filter).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "select-datum-slots-virtual-mapSources-nodesAndSources-dates.sql");
 	}
 
 	@Test
@@ -1799,9 +2584,9 @@ public class SelectDatumTests {
 		String sql = new SelectDatum(filter).getSql();
 
 		// THEN
-		// the minute aggregate function is not limited per stream
-		thenSqlEqualsResource(sql, "select-datum-15min-nodesAndSources-dates-sortTimeNodeSource.sql",
-				"LIMIT ?");
+		// the stored 15 minute rows are limited per stream, like the stored hours
+		thenSqlEqualsResource(sql,
+				"select-datum-15min-nodesAndSources-dates-sortTimeNodeSource-limit.sql");
 	}
 
 	@Test
