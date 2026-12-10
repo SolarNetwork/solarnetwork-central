@@ -69,8 +69,8 @@ INNER JOIN LATERAL (
 				FROM solardatm.agg_datm_15m d
 				WHERE d.stream_id = s.orig_stream_id
 					-- the 15 minute rows of the half hours that start in the date range
-					AND d.ts_start >= time_bucket(INTERVAL '30 minutes', CAST(? AS TIMESTAMP WITH TIME ZONE) - INTERVAL '1 microsecond') + INTERVAL '30 minutes'
-					AND d.ts_start < time_bucket(INTERVAL '30 minutes', CAST(? AS TIMESTAMP WITH TIME ZONE) - INTERVAL '1 microsecond') + INTERVAL '30 minutes'
+					AND d.ts_start >= CAST(? AS TIMESTAMP WITH TIME ZONE)
+					AND d.ts_start < CAST(? AS TIMESTAMP WITH TIME ZONE)
 				ORDER BY d.ts_start
 			) d
 			WINDOW w AS (ORDER BY d.ts_start)

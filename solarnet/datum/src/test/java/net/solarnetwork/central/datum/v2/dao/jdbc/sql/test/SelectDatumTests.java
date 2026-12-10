@@ -1194,6 +1194,73 @@ public class SelectDatumTests {
 	}
 
 	@Test
+	public void prep_find_30min_nodesAndSources_absoluteDatesInsideHalfHours() throws SQLException {
+		// GIVEN
+		final Instant hour = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setStartDate(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(10)));
+		filter.setEndDate(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(90)).plusMillis(1));
+
+		given(con.prepareStatement(any(), eq(TYPE_FORWARD_ONLY), eq(CONCUR_READ_ONLY),
+				eq(CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		new SelectDatum(filter).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(TYPE_FORWARD_ONLY),
+				eq(CONCUR_READ_ONLY), eq(CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(), "select-datum-30min-nodesAndSources-dates.sql");
+
+		// each date is bound rounded up to the half hour, so the planner can exclude chunks with it
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(3,
+				Timestamp.from(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(30))));
+		then(stmt).should().setTimestamp(4,
+				Timestamp.from(hour.plusSeconds(TimeUnit.HOURS.toSeconds(2))));
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+		then(stmt).shouldHaveNoMoreInteractions();
+	}
+
+	@Test
+	public void prep_count_30min_nodesAndSources_absoluteDatesNearHalfHours() throws SQLException {
+		// GIVEN
+		final Instant hour = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);
+		filter.setStartDate(hour.minusNanos(1));
+		filter.setEndDate(hour.plusSeconds(TimeUnit.MINUTES.toSeconds(30)));
+
+		given(con.prepareStatement(any())).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatum(filter).countPreparedStatementCreator()
+				.createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture());
+		thenSqlEqualsResource(sqlCaptor.getValue(),
+				"select-datum-30min-nodesAndSources-dates-count.sql");
+
+		// a date a nanosecond before a half hour is rounded up to it, and one on a half hour is kept
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setTimestamp(3, Timestamp.from(hour));
+		then(stmt).should().setTimestamp(4, Timestamp.from(filter.getEndDate()));
+		then(stmt).shouldHaveNoMoreInteractions();
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
 	public void sql_find_30min_nodesAndSources_sortTimeDescNodeSource_limitOffset() {
 		// GIVEN
 		BasicDatumCriteria filter = nodesAndSourcesCriteria(Aggregation.ThirtyMinute);

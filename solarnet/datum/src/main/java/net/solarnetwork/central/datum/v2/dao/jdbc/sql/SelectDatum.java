@@ -37,7 +37,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -92,7 +94,9 @@ import net.solarnetwork.domain.datum.Aggregation;
  * aggregates. The {@code ThirtyMinute} aggregates combine the 15 minute
  * aggregates of each half hour: the rows of each stream are read in one ordered
  * scan and paired by half hour, and the pairs are sorted and limited before
- * they are combined, so the rows a page skips are read but not combined.
+ * they are combined, so the rows a page skips are read but not combined. An
+ * absolute date range of half hours is bound already rounded up to the half
+ * hour, so that chunks are excluded when the statement is planned.
  * </p>
  *
  * <p>
@@ -142,6 +146,9 @@ public final class SelectDatum
 
 	/** The stored 15 minute aggregates. */
 	private static final String AGG_15M_TABLE_NAME = "solardatm.agg_datm_15m";
+
+	/** The seconds in a half hour. */
+	private static final long HALF_HOUR_SECONDS = 1800L;
 
 	/**
 	 * The columns of the stored 15 minute aggregates paired into half hours.
@@ -733,6 +740,17 @@ public final class SelectDatum
 	 * too.
 	 * </p>
 	 *
+	 * <p>
+	 * Absolute dates are bound already rounded, by
+	 * {@link #prepareHalfHourDateRange(PreparedStatement, int)}, so the planner
+	 * can exclude chunks with them when it plans the statement. Rounded in SQL,
+	 * by {@code time_bucket()} over the date less a microsecond (a stable
+	 * expression), they are not evaluated when the statement is planned: every
+	 * chunk is planned and the chunks are excluded only when it starts, which
+	 * costs several milliseconds of planning on a large database. Local dates
+	 * are rounded in SQL, as each stream's time zone gives their absolute date.
+	 * </p>
+	 *
 	 * @param buf
 	 *        the buffer to append to
 	 * @param indent
@@ -742,17 +760,22 @@ public final class SelectDatum
 		final boolean local = useLocalDates();
 		if ( local ? filter.getLocalStartDate() != null : filter.getStartDate() != null ) {
 			buf.append(indent).append("AND d.ts_start >= ");
-			sqlHalfHourCeiling(buf);
+			sqlHalfHourCeiling(buf, local);
 			buf.append("\n");
 		}
 		if ( local ? filter.getLocalEndDate() != null : filter.getEndDate() != null ) {
 			buf.append(indent).append("AND d.ts_start < ");
-			sqlHalfHourCeiling(buf);
+			sqlHalfHourCeiling(buf, local);
 			buf.append("\n");
 		}
 	}
 
-	private void sqlHalfHourCeiling(StringBuilder buf) {
+	private void sqlHalfHourCeiling(StringBuilder buf, boolean local) {
+		if ( !local ) {
+			// bound rounded up to the half hour, by prepareHalfHourDateRange()
+			buf.append(sqlDateParameter());
+			return;
+		}
 		buf.append("time_bucket(INTERVAL '30 minutes', ").append(sqlDateParameter())
 				.append(" - INTERVAL '1 microsecond') + INTERVAL '30 minutes'");
 	}
@@ -1103,6 +1126,8 @@ public final class SelectDatum
 			stmt.setObject(++p, LocalDate.now(UTC).plusDays(1).atStartOfDay(), Types.TIMESTAMP);
 		} else if ( useLocalDates() ) {
 			p = DatumSqlUtils.prepareLocalDateRangeFilter(filter, stmt, p);
+		} else if ( isStoredHalfHour() ) {
+			p = prepareHalfHourDateRange(stmt, p);
 		} else {
 			p = DatumSqlUtils.prepareDateRangeFilter(filter, stmt, p);
 		}
@@ -1111,6 +1136,49 @@ public final class SelectDatum
 			stmt.setObject(++p, aggregation.getLevel());
 		}
 		return p;
+	}
+
+	/**
+	 * Prepare the absolute date range of the half hours, with each date rounded
+	 * up to the half hour.
+	 *
+	 * @param stmt
+	 *        the JDBC statement
+	 * @param p
+	 *        the zero-based starting JDBC statement parameter offset
+	 * @return the new JDBC statement parameter offset
+	 * @throws SQLException
+	 *         if any SQL error occurs
+	 * @see #sqlHalfHourDateRange(StringBuilder, String)
+	 */
+	private int prepareHalfHourDateRange(PreparedStatement stmt, int p) throws SQLException {
+		final Instant start = filter.getStartDate();
+		if ( start != null ) {
+			stmt.setTimestamp(++p, Timestamp.from(halfHourCeiling(start)));
+		}
+		final Instant end = filter.getEndDate();
+		if ( end != null ) {
+			stmt.setTimestamp(++p, Timestamp.from(halfHourCeiling(end)));
+		}
+		return p;
+	}
+
+	/**
+	 * Round a date up to the half hour.
+	 *
+	 * <p>
+	 * The half hours are UTC half hours, as {@code time_bucket()} gives them.
+	 * </p>
+	 *
+	 * @param date
+	 *        the date
+	 * @return the first half hour at or after {@code date}
+	 */
+	private static Instant halfHourCeiling(Instant date) {
+		final long secs = date.getEpochSecond();
+		final long floor = Math.floorDiv(secs, HALF_HOUR_SECONDS) * HALF_HOUR_SECONDS;
+		return (secs == floor && date.getNano() == 0 ? date
+				: Instant.ofEpochSecond(floor + HALF_HOUR_SECONDS));
 	}
 
 	@Override

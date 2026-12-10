@@ -265,6 +265,52 @@ public class JdbcDatumEntityDao_FifteenMinuteTests extends BaseDatumJdbcTestSupp
 	}
 
 	@Test
+	public void find_30min_dateRangeInsideHalfHours() {
+		// GIVEN
+		setupTestNode();
+		final ObjectDatumStreamMetadata meta = givenStream(TEST_NODE_ID, TEST_SOURCE_ID);
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+		final List<AggregateDatum> slots = new ArrayList<>();
+		for ( int i = 0; i < 8; i++ ) {
+			// the average of each slot is its index, with a count of 1
+			final String w = String.valueOf(i);
+			slots.add(slot(meta, start.plusMinutes(i * 15L), new String[] { w },
+					new String[] { "1", w, w }, "1", null, null, null));
+		}
+		insertAggregateDatum(log, jdbcTemplate, slots);
+
+		// from inside the first half hour to inside the last
+		final BasicDatumCriteria filter = criteria(meta, Aggregation.ThirtyMinute, start.plusMinutes(10),
+				start.plusMinutes(100));
+		filter.setWithoutTotalResultsCount(false);
+		filter.setMax(10);
+
+		// WHEN
+		ObjectDatumStreamFilterResults<Datum, DatumPK> results = dao.findFiltered(filter);
+
+		// THEN
+		final List<AggregateDatum> rows = StreamSupport.stream(results.spliterator(), false)
+				.map(AggregateDatum.class::cast).toList();
+		// @formatter:off
+		then(rows)
+			.as("The half hours that start in the date range")
+			.extracting(AggregateDatum::getTimestamp)
+			.containsExactly(start.plusMinutes(30).toInstant(), start.plusMinutes(60).toInstant(),
+					start.plusMinutes(90).toInstant())
+			;
+		then(rows)
+			.as("Each half hour combines both its slots, the last one's second slot after the end date")
+			.extracting(d -> values(d.getProperties().getInstantaneous()))
+			.containsExactly(List.of("2.5"), List.of("4.5"), List.of("6.5"))
+			;
+		then(results.getTotalResults())
+			.as("The half hours that start in the date range counted")
+			.isEqualTo(3L)
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void find_rollup_15min_30min_equalHour() {
 		// GIVEN
 		setupTestNode();
