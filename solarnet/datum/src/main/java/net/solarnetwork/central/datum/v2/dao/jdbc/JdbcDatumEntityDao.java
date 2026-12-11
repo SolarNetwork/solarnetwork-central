@@ -525,7 +525,8 @@ public class JdbcDatumEntityDao
 
 		Set<ObjectDatumId> result = new LinkedHashSet<>(fullySpecedIds.size());
 
-		var sql = new DeleteDatumById(userId, fullySpecedIds, false);
+		// track stale rows, so the aggregates and audits of the deleted datum are computed again
+		var sql = new DeleteDatumById(userId, fullySpecedIds, true);
 
 		jdbcTemplate.execute(sql, (PreparedStatement ps) -> {
 			for ( int i = 0, len = sql.getBatchSize(); i < len; i++ ) {

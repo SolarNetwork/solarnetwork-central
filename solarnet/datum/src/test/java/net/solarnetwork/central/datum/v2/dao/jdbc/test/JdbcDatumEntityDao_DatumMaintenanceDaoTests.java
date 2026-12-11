@@ -1565,4 +1565,96 @@ public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTe
 			;
 		// @formatter:on
 	}
+
+	private void processStaleAggregatesAndAudit() {
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate);
+		DatumDbUtils.processStaleAuditDatum(log, jdbcTemplate);
+	}
+
+	private List<Integer> hourlyDatumCounts(UUID streamId) {
+		// the count statistic of the first instantaneous property: the datum in each hour
+		return jdbcTemplate.queryForList("""
+				SELECT stat_i[1][1]::integer
+				FROM solardatm.agg_datm_hourly
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""", Integer.class, streamId.toString());
+	}
+
+	private List<Integer> auditDatumCounts(UUID streamId) {
+		// the datum counts of the daily audit, then the monthly
+		return jdbcTemplate.queryForList("""
+				SELECT n FROM (
+					SELECT 1 AS o, sum(datum_count)::integer AS n
+					FROM solardatm.aud_datm_daily
+					WHERE stream_id = ?::uuid
+					UNION ALL
+					SELECT 2 AS o, sum(datum_count)::integer AS n
+					FROM solardatm.aud_datm_monthly
+					WHERE stream_id = ?::uuid
+				) a
+				ORDER BY o
+				""", Integer.class, streamId.toString(), streamId.toString());
+	}
+
+	@Test
+	public void deleteByIds_aggregatesAndAuditRecounted() {
+		// GIVEN
+		setupTestUser();
+		setupTestNode();
+		setupTestUserNode(TEST_USER_ID, TEST_NODE_ID);
+
+		// a datum every 10 minutes over 3 hours, so 6 in each hour
+		final ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = populateTestData(start.toInstant().toEpochMilli(), 18,
+				TimeUnit.MINUTES.toMillis(10), TEST_NODE_ID, TEST_SOURCE_ID).values().iterator().next()
+						.getStreamId();
+		processStaleAggregatesAndAudit();
+
+		// @formatter:off
+		then(hourlyDatumCounts(streamId))
+			.as("Each hour starts with 6 datum")
+			.containsExactly(6, 6, 6)
+			;
+		then(auditDatumCounts(streamId))
+			.as("The daily and monthly audits start with all 18 datum")
+			.containsExactly(18, 18)
+			;
+		// @formatter:on
+
+		// WHEN
+		// two datum of the second hour by node and source, one of the third hour by stream
+		final Set<ObjectDatumId> idsToDelete = new LinkedHashSet<>(List.of(
+				nodeId(null, TEST_NODE_ID, TEST_SOURCE_ID, start.plusMinutes(80).toInstant(),
+						Aggregation.None),
+				nodeId(null, TEST_NODE_ID, TEST_SOURCE_ID, start.plusMinutes(100).toInstant(),
+						Aggregation.None),
+				nodeId(streamId, null, null, start.plusMinutes(140).toInstant(), Aggregation.None)));
+		final Set<ObjectDatumId> result = dao.deleteForIds(TEST_USER_ID, idsToDelete);
+		final List<StaleAggregateDatum> staleHours = DatumDbUtils.listStaleAggregateDatum(jdbcTemplate,
+				Hour);
+		processStaleAggregatesAndAudit();
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("All IDs deleted")
+			.hasSize(idsToDelete.size())
+			;
+		then(staleHours)
+			.as("The hours of the deleted datum are marked stale")
+			.containsExactlyInAnyOrder(
+					new StaleAggregateDatumEntity(streamId, start.plusHours(1).toInstant(), Hour, now()),
+					new StaleAggregateDatumEntity(streamId, start.plusHours(2).toInstant(), Hour, now()))
+			;
+		then(hourlyDatumCounts(streamId))
+			.as("The hourly aggregates count the datum left")
+			.containsExactly(6, 4, 5)
+			;
+		then(auditDatumCounts(streamId))
+			.as("The daily and monthly audits count the datum left")
+			.containsExactly(15, 15)
+			;
+		// @formatter:on
+	}
 }
