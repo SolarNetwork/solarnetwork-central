@@ -24,7 +24,10 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
 import static java.time.Instant.now;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAggregateDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAuditDatum;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumTestUtils.assertStaleAggregateDatum;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -32,7 +35,9 @@ import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -42,6 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
@@ -62,9 +69,23 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * procedure.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
+
+	/**
+	 * The audit counts of a day or month, starting on a local date.
+	 *
+	 * @param start
+	 *        the local start date
+	 * @param datum
+	 *        the raw datum count
+	 * @param hourly
+	 *        the hourly aggregate count
+	 */
+	private record AuditCounts(LocalDate start, int datum, int hourly) {
+
+	}
 
 	private int deleteDatum(UUID streamId, LocalDateTime start, LocalDateTime end, String timeZoneId) {
 		return jdbcTemplate.execute(new ConnectionCallback<Long>() {
@@ -100,6 +121,68 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 			ts += step;
 		}
 		return DatumDbUtils.ingestDatumStream(log, jdbcTemplate, data, TEST_TZ);
+	}
+
+	private UUID populateTestStream(ZonedDateTime start, ZonedDateTime end, Duration step) {
+		final int count = (int) Duration.between(start, end).dividedBy(step);
+		return populateTestData(start.toInstant().toEpochMilli(), count, step.toMillis(), TEST_NODE_ID,
+				TEST_SOURCE_ID).values().iterator().next().getStreamId();
+	}
+
+	private void setSessionTimeZone(String zone) {
+		// transaction-local, so it ends with the test
+		jdbcTemplate.queryForObject("SELECT set_config('TimeZone', ?, TRUE)", String.class, zone);
+	}
+
+	private void processStaleData() {
+		processStaleAggregateDatum(log, jdbcTemplate);
+		processStaleAuditDatum(log, jdbcTemplate);
+	}
+
+	private List<AuditCounts> auditCounts(String table, UUID streamId) {
+		return jdbcTemplate.query("""
+				SELECT (ts_start AT TIME ZONE ?::text)::date, datum_count, datum_hourly_count
+				FROM solardatm.%s
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""".formatted(table),
+				(rs, _) -> new AuditCounts(rs.getObject(1, LocalDate.class), rs.getInt(2), rs.getInt(3)),
+				TEST_TZ, streamId.toString());
+	}
+
+	private List<LocalDateTime> aggregateStarts(String table, UUID streamId) {
+		return jdbcTemplate.queryForList("""
+				SELECT ts_start AT TIME ZONE ?::text
+				FROM solardatm.%s
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""".formatted(table), LocalDateTime.class, TEST_TZ, streamId.toString());
+	}
+
+	// the daily count is left out: the daily audit marks a day present only when the day has I/O
+	// audit rows, which the test datum get at the time they are stored, today
+	private Tuple accumulativeCounts(UUID streamId) {
+		return jdbcTemplate.queryForObject("""
+				SELECT datum_count, datum_hourly_count, datum_monthly_count
+				FROM solardatm.aud_acc_datm_daily
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start DESC
+				LIMIT 1
+				""", (rs, _) -> tuple(rs.getInt(1), rs.getInt(2), rs.getInt(3)), streamId.toString());
+	}
+
+	private Tuple rowCounts(UUID streamId) {
+		return jdbcTemplate.queryForObject("""
+				SELECT (SELECT count(*) FROM solardatm.da_datm WHERE stream_id = s.id)
+					, (SELECT count(*) FROM solardatm.agg_datm_hourly WHERE stream_id = s.id)
+					, (SELECT count(*) FROM solardatm.agg_datm_monthly WHERE stream_id = s.id)
+				FROM (SELECT ?::uuid AS id) s
+				""", (rs, _) -> tuple(rs.getInt(1), rs.getInt(2), rs.getInt(3)), streamId.toString());
+	}
+
+	private static List<LocalDate> days(LocalDate start, LocalDate end, LocalDate start2,
+			LocalDate end2) {
+		return Stream.concat(start.datesUntil(end), start2.datesUntil(end2)).toList();
 	}
 
 	@BeforeEach
@@ -181,6 +264,236 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 				ts1.truncatedTo(ChronoUnit.HOURS).toInstant(), Aggregation.Hour, now()));
 		assertStaleAggregateDatum("2", staleRows.get(1), new StaleAggregateDatumEntity(streamId,
 				ts1.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant(), Aggregation.Hour, now()));
+	}
+
+	@Test
+	public void deleteWholeDays_auditCountsMatchRowsLeft() {
+		// GIVEN
+		// a datum every 20 minutes over four days
+		final ZonedDateTime start = ZonedDateTime.of(2026, 2, 9, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = populateTestStream(start, start.plusDays(4), Duration.ofMinutes(20));
+		processStaleData();
+
+		final LocalDate day1 = start.toLocalDate();
+		final LocalDate day2 = day1.plusDays(1);
+		final LocalDate day3 = day1.plusDays(2);
+		final LocalDate day4 = day1.plusDays(3);
+
+		// @formatter:off
+		then(auditCounts("aud_datm_daily", streamId))
+			.as("Each day audited with its datum and hourly rows")
+			.containsExactly(
+					new AuditCounts(day1, 72, 24),
+					new AuditCounts(day2, 72, 24),
+					new AuditCounts(day3, 72, 24),
+					new AuditCounts(day4, 72, 24))
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete the two middle days, then process the stale aggregates and audits they leave
+		final int deleted = deleteDatum(streamId, day2.atStartOfDay(), day4.atStartOfDay(), TEST_TZ);
+		processStaleData();
+
+		// THEN
+		// @formatter:off
+		then(deleted)
+			.as("The datum of the two days deleted")
+			.isEqualTo(144)
+			;
+		then(aggregateStarts("agg_datm_hourly", streamId))
+			.as("Of the deleted days, only the hour before the next datum has a row, which stale "
+					+ "processing computes from the datum either side")
+			.filteredOn(ts -> !ts.toLocalDate().isBefore(day2) && ts.toLocalDate().isBefore(day4))
+			.containsExactly(day4.atStartOfDay().minusHours(1))
+			;
+		then(auditCounts("aud_datm_daily", streamId))
+			.as("The deleted days count no datum, and only the hourly rows left")
+			.containsExactly(
+					new AuditCounts(day1, 72, 24),
+					new AuditCounts(day2, 0, 0),
+					new AuditCounts(day3, 0, 1),
+					new AuditCounts(day4, 72, 24))
+			;
+		then(auditCounts("aud_datm_monthly", streamId))
+			.as("The month counts only the rows left")
+			.containsExactly(new AuditCounts(day1.withDayOfMonth(1), 144, 49))
+			;
+		then(auditCounts("aud_acc_datm_daily", streamId))
+			.as("The running total counts only the rows left")
+			.extracting(AuditCounts::datum, AuditCounts::hourly)
+			.containsExactly(tuple(144, 49))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteWholeMonths_auditCountsMatchRowsLeft() {
+		// GIVEN
+		// a datum every 3 hours from late January to early April
+		final ZoneId zone = ZoneId.of(TEST_TZ);
+		final ZonedDateTime start = ZonedDateTime.of(2026, 1, 25, 0, 0, 0, 0, zone);
+		final ZonedDateTime end = ZonedDateTime.of(2026, 4, 10, 0, 0, 0, 0, zone);
+		final UUID streamId = populateTestStream(start, end, Duration.ofHours(3));
+		processStaleData();
+
+		final LocalDate jan = LocalDate.of(2026, 1, 1);
+		final LocalDate feb = jan.plusMonths(1);
+		final LocalDate mar = jan.plusMonths(2);
+		final LocalDate apr = jan.plusMonths(3);
+
+		// @formatter:off
+		then(auditCounts("aud_datm_monthly", streamId))
+			.as("Each month audited")
+			.extracting(AuditCounts::start)
+			.containsExactly(jan, feb, mar, apr)
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete from late January to early April, so February and March are whole months, then
+		// process the stale aggregates and audits the delete leaves
+		deleteDatum(streamId, LocalDateTime.of(2026, 1, 28, 0, 0), LocalDateTime.of(2026, 4, 5, 0, 0),
+				TEST_TZ);
+		processStaleData();
+
+		// THEN
+		// @formatter:off
+		then(auditCounts("aud_datm_monthly", streamId))
+			.as("The whole months count neither datum nor hourly rows")
+			.containsExactly(
+					new AuditCounts(jan, 24, 47),
+					new AuditCounts(feb, 0, 0),
+					new AuditCounts(mar, 0, 0),
+					new AuditCounts(apr, 40, 80))
+			;
+		then(accumulativeCounts(streamId))
+			.as("The running total counts the datum, hourly and monthly rows left")
+			.isEqualTo(rowCounts(streamId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteWholeMonth_otherSessionZone_nextMonthKept() {
+		// GIVEN
+		// a session time zone that is not the stream's, as when the app's zone is UTC
+		setSessionTimeZone("UTC");
+
+		// a datum every 6 hours from late January to early March
+		final ZoneId zone = ZoneId.of(TEST_TZ);
+		final ZonedDateTime start = ZonedDateTime.of(2026, 1, 25, 0, 0, 0, 0, zone);
+		final ZonedDateTime end = ZonedDateTime.of(2026, 3, 8, 0, 0, 0, 0, zone);
+		final UUID streamId = populateTestStream(start, end, Duration.ofHours(6));
+		processStaleAggregateDatum(log, jdbcTemplate);
+
+		final LocalDateTime jan = LocalDateTime.of(2026, 1, 1, 0, 0);
+		final LocalDateTime feb = jan.plusMonths(1);
+		final LocalDateTime mar = jan.plusMonths(2);
+
+		// @formatter:off
+		then(aggregateStarts("agg_datm_monthly", streamId))
+			.as("Each month aggregated")
+			.containsExactly(jan, feb, mar)
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete February
+		deleteDatum(streamId, feb, mar, TEST_TZ);
+
+		// THEN
+		// @formatter:off
+		then(aggregateStarts("agg_datm_monthly", streamId))
+			.as("The month deleted, the months either side kept")
+			.containsExactly(jan, mar)
+			;
+		then(aggregateStarts("agg_datm_daily", streamId))
+			.as("The days of the month deleted, the days either side kept")
+			.extracting(LocalDateTime::toLocalDate)
+			.containsExactlyElementsOf(days(
+					start.toLocalDate(), feb.toLocalDate(),
+					mar.toLocalDate(), end.toLocalDate()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteFromShortDay_otherSessionZone_wholeDayAndMonthDeleted() {
+		// GIVEN
+		// a session time zone that is not the stream's, as when the app's zone is UTC
+		setSessionTimeZone("UTC");
+
+		// a datum every 6 hours from 20 September to 20 November
+		final ZoneId zone = ZoneId.of(TEST_TZ);
+		final ZonedDateTime start = ZonedDateTime.of(2026, 9, 20, 0, 0, 0, 0, zone);
+		final ZonedDateTime end = ZonedDateTime.of(2026, 11, 20, 0, 0, 0, 0, zone);
+		final UUID streamId = populateTestStream(start, end, Duration.ofHours(6));
+		processStaleData();
+
+		// the delete starts at noon on a day of 23 hours, the day daylight saving time starts, and
+		// ends in the middle of November
+		final LocalDate shortDay = LocalDate.of(2026, 9, 27);
+		final LocalDate firstWholeDay = shortDay.plusDays(1);
+		final LocalDate endDay = LocalDate.of(2026, 11, 15);
+		final List<LocalDate> wholeDays = firstWholeDay.datesUntil(endDay).toList();
+
+		final LocalDateTime sep = LocalDateTime.of(2026, 9, 1, 0, 0);
+		final LocalDateTime oct = sep.plusMonths(1);
+		final LocalDateTime nov = sep.plusMonths(2);
+
+		// @formatter:off
+		then(Duration.between(shortDay.atStartOfDay(zone), firstWholeDay.atStartOfDay(zone)))
+			.as("The day the delete starts in has 23 hours")
+			.isEqualTo(Duration.ofHours(23))
+			;
+		then(aggregateStarts("agg_datm_monthly", streamId))
+			.as("Each month aggregated")
+			.containsExactly(sep, oct, nov)
+			;
+		// @formatter:on
+
+		// WHEN
+		deleteDatum(streamId, shortDay.atTime(12, 0), endDay.atStartOfDay(), TEST_TZ);
+
+		// THEN
+		// @formatter:off
+		then(aggregateStarts("agg_datm_monthly", streamId))
+			.as("The whole month deleted, the partial months kept")
+			.containsExactly(sep, nov)
+			;
+		then(aggregateStarts("agg_datm_daily", streamId))
+			.as("The whole days deleted, the partial days kept")
+			.extracting(LocalDateTime::toLocalDate)
+			.containsExactlyElementsOf(days(
+					start.toLocalDate(), firstWholeDay,
+					endDay, end.toLocalDate()))
+			;
+		// @formatter:on
+
+		// WHEN
+		processStaleData();
+
+		// THEN
+		// @formatter:off
+		then(aggregateStarts("agg_datm_daily", streamId))
+			.as("The whole days left with no daily rows")
+			.extracting(LocalDateTime::toLocalDate)
+			.containsExactlyElementsOf(days(
+					start.toLocalDate(), firstWholeDay,
+					endDay, end.toLocalDate()))
+			;
+		then(aggregateStarts("agg_datm_monthly", streamId))
+			.as("The whole month left with no monthly row")
+			.containsExactly(sep, nov)
+			;
+		then(auditCounts("aud_datm_daily", streamId))
+			.as("The whole days count neither datum nor hourly rows")
+			.filteredOn(c -> wholeDays.contains(c.start()))
+			.extracting(AuditCounts::start, AuditCounts::datum, AuditCounts::hourly)
+			.containsExactlyElementsOf(wholeDays.stream().map(d -> tuple(d, 0, 0)).toList())
+			;
+		// @formatter:on
 	}
 
 }

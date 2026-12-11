@@ -1,7 +1,14 @@
 /**
  * Delete datum rows matching a stream ID and a local date range.
  *
- * The time zones of each node are used to calculate absolute date ranges for each node.
+ * The time zones of each node are used to calculate absolute date ranges for each node. The whole
+ * days and months of the range are found in local time and only then converted with the time zone,
+ * so they do not depend on the session time zone.
+ *
+ * The raw and hourly audit counts of the whole days are reset here, and the months of those days
+ * marked stale for the monthly audit: stale processing recounts only the days and months at the
+ * ends of the range, and only when the range held datum, and the audit leaves a day with no datum
+ * or hourly rows as it is.
  *
  * @param sid the datum stream ID
  * @param ts_min the starting local date
@@ -20,15 +27,26 @@ DECLARE
 	total_count bigint := 0;
 BEGIN
 	WITH audit AS (
+		-- datum_hourly_count too: the hourly rows of whole days are deleted below, and the audit of
+		-- a day left with no hourly row does not change it
 		UPDATE solardatm.aud_datm_daily d
-		SET datum_count = 0, datum_daily_pres = FALSE
+		SET datum_count = 0, datum_hourly_count = 0, datum_daily_pres = FALSE
 		WHERE d.stream_id = sid
 			-- whole days only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('day', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('day', ts_min) AT TIME ZONE tz + interval '1 day'
+				ELSE (date_trunc('day', ts_min) + interval '1 day') AT TIME ZONE tz
 				END
 			AND d.ts_start < date_trunc('day', ts_max) AT TIME ZONE tz
+		RETURNING d.ts_start
+	)
+	, audit_monthly AS (
+		-- the monthly audit of the months of those days, as nothing else recounts a month wholly
+		-- within the range
+		INSERT INTO solardatm.aud_stale_datm (stream_id, ts_start, aud_kind)
+		SELECT DISTINCT sid, date_trunc('month', a.ts_start AT TIME ZONE tz) AT TIME ZONE tz, 'M'
+		FROM audit a
+		ON CONFLICT DO NOTHING
 	)
 	, hourly AS (
 		DELETE FROM solardatm.agg_datm_hourly d
@@ -53,7 +71,7 @@ BEGIN
 			-- whole days only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('day', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('day', ts_min) AT TIME ZONE tz + interval '1 day'
+				ELSE (date_trunc('day', ts_min) + interval '1 day') AT TIME ZONE tz
 				END
 			AND d.ts_start < date_trunc('day', ts_max) AT TIME ZONE tz
 	)
@@ -63,9 +81,9 @@ BEGIN
 			-- whole months only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('month', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('month', ts_min) AT TIME ZONE tz + interval '1 month'
+				ELSE (date_trunc('month', ts_min) + interval '1 month') AT TIME ZONE tz
 				END
-			AND d.ts_start < date_trunc('month', ts_max)
+			AND d.ts_start < date_trunc('month', ts_max) AT TIME ZONE tz
 	)
 	DELETE FROM solardatm.da_datm d
 	WHERE d.stream_id = sid
