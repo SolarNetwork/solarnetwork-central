@@ -178,10 +178,10 @@ BEGIN
 		IF FOUND THEN
 			RETURN NEXT;
 			IF track THEN
-				-- mark hourly aggregate as stale
+				-- mark hourly aggregate as stale with resolved stream ID
 				INSERT INTO solardatm.agg_stale_datm (stream_id, ts_start, agg_kind)
 				SELECT s.stream_id, s.ts_start, 'h' AS agg_kind
-				FROM solardatm.calc_stale_datm(sid, ts) s
+				FROM solardatm.calc_stale_datm(resolved_sid, ts) s
 				ON CONFLICT DO NOTHING;
 			END IF;
 		END IF;
