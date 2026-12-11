@@ -116,7 +116,7 @@ import tools.jackson.core.json.JsonFactory;
  * Utilities for working with datum at the database level.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class DatumDbUtils {
 

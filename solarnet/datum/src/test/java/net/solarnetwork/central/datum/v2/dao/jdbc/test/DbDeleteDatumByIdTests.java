@@ -45,7 +45,6 @@ import java.util.Map;
 import java.util.UUID;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.CallableStatementCreator;
 import org.springframework.jdbc.core.SqlReturnResultSet;
@@ -68,7 +67,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * database procedure.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 
@@ -138,13 +137,13 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 
 	private List<Tuple> auditCounts(String table, UUID streamId) {
 		return jdbcTemplate.query("""
-				SELECT (ts_start AT TIME ZONE ?::text)::date, datum_count, datum_hourly_count
+				SELECT (ts_start AT TIME ZONE ?::text)::date, datum_count, datum_hourly_count,
+					datum_15m_count
 				FROM solardatm.%s
 				WHERE stream_id = ?::uuid
 				ORDER BY ts_start
-				""".formatted(table),
-				(rs, _) -> tuple(rs.getObject(1, LocalDate.class), rs.getInt(2), rs.getInt(3)), TEST_TZ,
-				streamId.toString());
+				""".formatted(table), (rs, _) -> tuple(rs.getObject(1, LocalDate.class), rs.getInt(2),
+				rs.getInt(3), rs.getInt(4)), TEST_TZ, streamId.toString());
 	}
 
 	@Test
@@ -213,9 +212,6 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 		// @formatter:on
 	}
 
-	@Disabled("""
-			A day left with no datum keeps its raw count, and its hourly count when no hourly row is
-			left: the audit leaves a day that its calc functions return no row for as it is""")
 	@Test
 	public void deleteDatum_emptiedDay_auditCountsZeroed() {
 		// GIVEN
@@ -231,10 +227,10 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 
 		// @formatter:off
 		then(auditCounts("aud_datm_daily", streamId))
-			.as("Each day audited with its datum and hourly rows")
+			.as("Each day audited with its datum, hourly and 15 minute rows")
 			.containsExactly(
-					tuple(day1, 24, 24),
-					tuple(day2, 24, 24))
+					tuple(day1, 24, 24, 24),
+					tuple(day2, 24, 24, 24))
 			;
 		// @formatter:on
 
@@ -256,15 +252,22 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 			.as("No hourly rows left in the emptied day")
 			.isZero()
 			;
+		then(jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM solardatm.agg_datm_15m
+				WHERE stream_id = ?::uuid AND ts_start >= ?
+				""", Long.class, streamId.toString(), Timestamp.from(start.plusDays(1).toInstant())))
+			.as("No 15 minute rows left in the emptied day")
+			.isZero()
+			;
 		then(auditCounts("aud_datm_daily", streamId))
-			.as("The emptied day counts neither datum nor hourly rows")
+			.as("The emptied day counts no datum, hourly or 15 minute rows")
 			.containsExactly(
-					tuple(day1, 24, 24),
-					tuple(day2, 0, 0))
+					tuple(day1, 24, 24, 24),
+					tuple(day2, 0, 0, 0))
 			;
 		then(auditCounts("aud_datm_monthly", streamId))
 			.as("The month counts only the rows left")
-			.containsExactly(tuple(day1.withDayOfMonth(1), 24, 24))
+			.containsExactly(tuple(day1.withDayOfMonth(1), 24, 24, 24))
 			;
 		// @formatter:on
 	}

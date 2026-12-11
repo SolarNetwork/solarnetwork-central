@@ -137,6 +137,15 @@ public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport
 		}
 	}
 
+	// a day and the next, each with every count
+	private void insertTwoDailyAudits(UUID streamId, ZonedDateTime day) {
+		insertAuditDatum(log, jdbcTemplate,
+				List.of(AuditDatumEntity.dailyAuditDatum(streamId, day.toInstant(), 7L, 8L, 1, 2L, 3L,
+						4L, 5L, 24L),
+						AuditDatumEntity.dailyAuditDatum(streamId, day.plusDays(1).toInstant(), 7L, 8L,
+								1, 2L, 3L, 4L, 5L, 24L)));
+	}
+
 	private List<AuditDatum> insertTestAuditDatumHourly(ZonedDateTime start, UUID streamId) {
 		List<AuditDatum> hourlyAudits = new ArrayList<>();
 		for ( int i = 0; i < 8; i++ ) {
@@ -334,6 +343,92 @@ public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport
 					tuple(day.minusDays(1).toInstant(), 1L, 4L),
 					tuple(day.toInstant(), 3L, 12L)
 			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleRaw_noDatum_countReset() {
+		// GIVEN
+		// two days audited with counts, but no datum stored in either
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertTwoDailyAudits(streamId, day);
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.None, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.None));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("Raw count of the stale day reset; its other counts, and the other day, left as they were")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount,
+					AuditDatum::getDatumDailyCount, AuditDatum::getDatumPropertyCount)
+			.containsExactly(
+					tuple(day.toInstant(), 0L, 8L, 24L, 1, 2L),
+					tuple(day.plusDays(1).toInstant(), 7L, 8L, 24L, 1, 2L)
+			)
+			;
+		then(listStaleAuditDatum(jdbcTemplate))
+			.as("Month of the stale day marked stale, to take the reset count")
+			.extracting(StaleAuditDatum::getKind, StaleAuditDatum::getTimestamp)
+			.containsExactly(tuple(Aggregation.Month, day.toInstant()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleHourly_noHourlyRows_countsReset() {
+		// GIVEN
+		// two days audited with counts, but hourly and 15 minute rows stored only in the second
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertTwoDailyAudits(streamId, day);
+		insertHourlyRows(streamId, List.of(day.plusDays(1).toInstant()));
+		insertFifteenMinuteRows(streamId, day.plusDays(1).toInstant(), 4);
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.Hour, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("Hourly and 15 minute counts of the stale day reset; its other counts, and the other "
+					+ "day, left as they were")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount,
+					AuditDatum::getDatumDailyCount, AuditDatum::getDatumPropertyCount)
+			.containsExactly(
+					tuple(day.toInstant(), 7L, 0L, 0L, 1, 2L),
+					tuple(day.plusDays(1).toInstant(), 7L, 8L, 24L, 1, 2L)
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleRawAndHourly_nothingToCount_noAuditRowAdded() {
+		// GIVEN
+		// a day with no datum, hourly rows or audit row
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertStaleAuditDatum(log, jdbcTemplate, List.of(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.None, Instant.now()),
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.Hour, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.None, Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("No audit row added for a day with nothing to count")
+			.isEmpty()
 			;
 		// @formatter:on
 	}

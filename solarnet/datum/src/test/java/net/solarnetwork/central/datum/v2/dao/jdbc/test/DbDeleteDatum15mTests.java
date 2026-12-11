@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
+import static java.time.temporal.ChronoUnit.DAYS;
 import static java.time.temporal.ChronoUnit.HOURS;
 import static java.util.stream.Collectors.toSet;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertAuditDatum;
@@ -29,6 +30,7 @@ import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listAggr
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listAuditDatum;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listStaleAggregateDatum;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAggregateDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAuditDatum;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.tuple;
 import java.sql.CallableStatement;
@@ -72,7 +74,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 
@@ -373,6 +375,69 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 					tuple(start.plusDays(1).toInstant(), 0L, 0L),
 					tuple(start.plusDays(2).toInstant(), 288L, 96L)
 			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void partlyCoveredDayEmptied_auditCountsReset() {
+		// GIVEN
+		// a datum every 5 minutes over two days from 00:02, with every aggregate and audit processed
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 0, 2, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = setupProcessedStream(TEST_TZ, TEST_TZ, start, 48);
+		processStaleAggregateDatum(log, jdbcTemplate);
+		processStaleAuditDatum(log, jdbcTemplate);
+
+		final ZonedDateTime day1 = start.truncatedTo(DAYS);
+		final ZonedDateTime day2 = day1.plusDays(1);
+
+		// @formatter:off
+		then(listAuditDatum(jdbcTemplate, Aggregation.Day))
+			.as("Each day audited with its datum, hourly and 15 minute rows")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(
+					tuple(day1.toInstant(), 288L, 24L, 96L),
+					tuple(day2.toInstant(), 288L, 24L, 96L)
+			)
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete from 00:01 of the second day: the range leaves the day no datum, but does not
+		// cover it whole, so its audit is left to stale processing
+		final long deleted = deleteDatum(streamId, day2.plusMinutes(1), day2.plusDays(1), TEST_TZ);
+		processStaleAggregateDatum(log, jdbcTemplate);
+		processStaleAuditDatum(log, jdbcTemplate);
+
+		// THEN
+		// @formatter:off
+		then(deleted)
+			.as("Every datum of the second day deleted")
+			.isEqualTo(288L)
+			;
+		then(hourlyRowHours())
+			.as("No hourly rows left in the second day")
+			.allMatch(hour -> hour.isBefore(day2.toInstant()))
+			;
+		then(slotRowLocations(streamId).keySet())
+			.as("No 15 minute rows left in the second day")
+			.allMatch(slot -> slot.isBefore(day2.toInstant()))
+			;
+		then(listAuditDatum(jdbcTemplate, Aggregation.Day))
+			.as("The emptied day counts no datum, hourly or 15 minute rows; the other is as it was")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(
+					tuple(day1.toInstant(), 288L, 24L, 96L),
+					tuple(day2.toInstant(), 0L, 0L, 0L)
+			)
+			;
+		then(listAuditDatum(jdbcTemplate, Aggregation.Month))
+			.as("The month counts only the rows left")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(tuple(day1.toInstant(), 288L, 24L, 96L))
 			;
 		// @formatter:on
 	}

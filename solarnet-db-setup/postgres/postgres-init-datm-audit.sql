@@ -5,6 +5,10 @@
  * After saving the rollup value for any kind except `M`, a new stale audit datum record will be
  * inserted into the `aud_stale_datm` table for the `M` kind.
  *
+ * For the `0` and `h` kinds, a day that the calc function returns no row for, because no datum
+ * or hourly rows are left in it, as after a delete, has those counts of its existing daily row
+ * reset to 0. No row is added for a day that has none.
+ *
  * @param kind 				the aggregate kind: '0', 'h', 'd', or 'M' for raw, daily, hourly, monthly
  *
  * @see solardatm.calc_audit_datm_raw()
@@ -55,6 +59,15 @@ BEGIN
 				SET datum_count = EXCLUDED.datum_count,
 					processed_count = EXCLUDED.processed_count;
 
+				IF NOT FOUND THEN
+					-- no datum left in the day: reset the count of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_count = 0, processed_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND datum_count <> 0;
+				END IF;
+
 			WHEN 'h' THEN
 				-- hour and 15 minute data counts
 				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, datum_15m_count,
@@ -67,6 +80,16 @@ BEGIN
 				SET datum_hourly_count = EXCLUDED.datum_hourly_count,
 					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed_hourly_count = EXCLUDED.processed_hourly_count;
+
+				IF NOT FOUND THEN
+					-- no hourly rows left in the day: reset the counts of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_hourly_count = 0, datum_15m_count = 0,
+						processed_hourly_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND (datum_hourly_count <> 0 OR datum_15m_count <> 0);
+				END IF;
 
 			WHEN 'd' THEN
 				-- day data counts, including sum of hourly audit prop_count, datum_q_count, flux_byte_count

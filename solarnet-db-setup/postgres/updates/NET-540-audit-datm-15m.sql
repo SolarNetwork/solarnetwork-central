@@ -21,9 +21,12 @@
  * Replaces, with unchanged signatures, so `CREATE OR REPLACE` keeps their owners and ACLs:
  *
  *  - `solardatm.process_one_aud_stale_datm()`: the hourly audit (`h`) stores both counts, and the
- *    monthly one (`M`) the new column of the monthly and accumulative rows;
+ *    monthly one (`M`) the new column of the monthly and accumulative rows. The raw (`0`) and
+ *    hourly audits also reset the counts of an existing daily row when no datum, or no hourly
+ *    rows, are left in the day, as after a delete. Before, the row kept them;
  *  - `solardatm.delete_datm(UUID, TIMESTAMP, TIMESTAMP, TEXT)`: sets `datum_15m_count` of whole
- *    days to 0, as it does `datum_count`;
+ *    days to 0, as it does `datum_count` and `datum_hourly_count`. Its copy here includes the
+ *    NET-549 fix of migrate-20261127.sql, which must run first;
  *  - `solarbill.billing_usage()`: adds `datum_15m_count` to the stored datum;
  *  - `solaruser.expire_datum_for_policy()`: a `15m` level below `h`. Each level deletes itself and
  *    everything below it, so `15m` deletes raw datum and 15 minute rows, `h`, `d` and `M` delete
@@ -66,8 +69,8 @@ DROP FUNCTION IF EXISTS solardatm.calc_audit_datm_hourly(UUID, TIMESTAMP WITH TI
  * 15 minute row is so counted on the day of its hour, which is the day the hour's processing
  * marks for audit.
  *
- * No row is returned when the range has no hourly rows, so the stored counts are left as they
- * are, as before the 15 minute count was added.
+ * No row is returned when the range has no hourly rows. `solardatm.process_one_aud_stale_datm()`
+ * then resets the stored counts of an existing daily row to 0.
  *
  * @param sid 				the stream ID to find audit datum for
  * @param start_ts			the minimum date (inclusive)
@@ -220,6 +223,10 @@ $$;
  * After saving the rollup value for any kind except `M`, a new stale audit datum record will be
  * inserted into the `aud_stale_datm` table for the `M` kind.
  *
+ * For the `0` and `h` kinds, a day that the calc function returns no row for, because no datum
+ * or hourly rows are left in it, as after a delete, has those counts of its existing daily row
+ * reset to 0. No row is added for a day that has none.
+ *
  * @param kind 				the aggregate kind: '0', 'h', 'd', or 'M' for raw, daily, hourly, monthly
  *
  * @see solardatm.calc_audit_datm_raw()
@@ -270,6 +277,15 @@ BEGIN
 				SET datum_count = EXCLUDED.datum_count,
 					processed_count = EXCLUDED.processed_count;
 
+				IF NOT FOUND THEN
+					-- no datum left in the day: reset the count of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_count = 0, processed_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND datum_count <> 0;
+				END IF;
+
 			WHEN 'h' THEN
 				-- hour and 15 minute data counts
 				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, datum_15m_count,
@@ -282,6 +298,16 @@ BEGIN
 				SET datum_hourly_count = EXCLUDED.datum_hourly_count,
 					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed_hourly_count = EXCLUDED.processed_hourly_count;
+
+				IF NOT FOUND THEN
+					-- no hourly rows left in the day: reset the counts of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_hourly_count = 0, datum_15m_count = 0,
+						processed_hourly_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND (datum_hourly_count <> 0 OR datum_15m_count <> 0);
+				END IF;
 
 			WHEN 'd' THEN
 				-- day data counts, including sum of hourly audit prop_count, datum_q_count, flux_byte_count
@@ -380,7 +406,14 @@ $$;
 /**
  * Delete datum rows matching a stream ID and a local date range.
  *
- * The time zones of each node are used to calculate absolute date ranges for each node.
+ * The time zones of each node are used to calculate absolute date ranges for each node. The whole
+ * days and months of the range are found in local time and only then converted with the time zone,
+ * so they do not depend on the session time zone.
+ *
+ * The raw and hourly audit counts of the whole days are reset here, and the months of those days
+ * marked stale for the monthly audit: stale processing recounts only the days and months at the
+ * ends of the range, and only when the range held datum, and the audit leaves a day with no datum
+ * or hourly rows as it is.
  *
  * @param sid the datum stream ID
  * @param ts_min the starting local date
@@ -399,17 +432,27 @@ DECLARE
 	total_count bigint := 0;
 BEGIN
 	WITH audit AS (
-		-- datum_15m_count too: the 15 minute rows of whole days go with their hours below, and the
-		-- audit of a day left with no hourly row does not change it
+		-- datum_hourly_count and datum_15m_count too: the hourly rows of whole days are deleted
+		-- below, with their 15 minute rows, and the audit of a day left with no hourly row changes
+		-- neither
 		UPDATE solardatm.aud_datm_daily d
-		SET datum_count = 0, datum_daily_pres = FALSE, datum_15m_count = 0
+		SET datum_count = 0, datum_hourly_count = 0, datum_daily_pres = FALSE, datum_15m_count = 0
 		WHERE d.stream_id = sid
 			-- whole days only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('day', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('day', ts_min) AT TIME ZONE tz + interval '1 day'
+				ELSE (date_trunc('day', ts_min) + interval '1 day') AT TIME ZONE tz
 				END
 			AND d.ts_start < date_trunc('day', ts_max) AT TIME ZONE tz
+		RETURNING d.ts_start
+	)
+	, audit_monthly AS (
+		-- the monthly audit of the months of those days, as nothing else recounts a month wholly
+		-- within the range
+		INSERT INTO solardatm.aud_stale_datm (stream_id, ts_start, aud_kind)
+		SELECT DISTINCT sid, date_trunc('month', a.ts_start AT TIME ZONE tz) AT TIME ZONE tz, 'M'
+		FROM audit a
+		ON CONFLICT DO NOTHING
 	)
 	, hourly AS (
 		DELETE FROM solardatm.agg_datm_hourly d
@@ -434,7 +477,7 @@ BEGIN
 			-- whole days only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('day', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('day', ts_min) AT TIME ZONE tz + interval '1 day'
+				ELSE (date_trunc('day', ts_min) + interval '1 day') AT TIME ZONE tz
 				END
 			AND d.ts_start < date_trunc('day', ts_max) AT TIME ZONE tz
 	)
@@ -444,9 +487,9 @@ BEGIN
 			-- whole months only; partial to be handled by stale processing
 			AND d.ts_start >= CASE
 				WHEN date_trunc('month', ts_min) = ts_min THEN ts_min AT TIME ZONE tz
-				ELSE date_trunc('month', ts_min) AT TIME ZONE tz + interval '1 month'
+				ELSE (date_trunc('month', ts_min) + interval '1 month') AT TIME ZONE tz
 				END
-			AND d.ts_start < date_trunc('month', ts_max)
+			AND d.ts_start < date_trunc('month', ts_max) AT TIME ZONE tz
 	)
 	DELETE FROM solardatm.da_datm d
 	WHERE d.stream_id = sid

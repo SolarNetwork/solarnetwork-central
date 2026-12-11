@@ -43,8 +43,8 @@ $$;
  * 15 minute row is so counted on the day of its hour, which is the day the hour's processing
  * marks for audit.
  *
- * No row is returned when the range has no hourly rows, so the stored counts are left as they
- * are, as before the 15 minute count was added.
+ * No row is returned when the range has no hourly rows. `solardatm.process_one_aud_stale_datm()`
+ * then resets the stored counts of an existing daily row to 0.
  *
  * @param sid 				the stream ID to find audit datum for
  * @param start_ts			the minimum date (inclusive)
