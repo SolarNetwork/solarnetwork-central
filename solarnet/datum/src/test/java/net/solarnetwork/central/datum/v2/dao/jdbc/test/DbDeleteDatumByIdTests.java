@@ -179,6 +179,40 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 		// @formatter:on
 	}
 
+	@Test
+	public void deleteDatumAddStaleRow_nodeAndSource() {
+		// GIVEN
+		final int rowCount = 10;
+		final long step = 1000;
+		ZonedDateTime ts1 = ZonedDateTime.of(2018, 6, 22, 15, 05, 0, 0, ZoneId.of(TEST_TZ));
+		Map<NodeSourcePK, ObjectDatumStreamMetadata> metas = populateTestData(ts1.toInstant(), rowCount,
+				step, nodeId, TEST_SOURCE_ID);
+		UUID streamId = metas.values().iterator().next().getStreamId();
+		processStaleAggregateDatum(log, jdbcTemplate);
+
+		// WHEN
+		// by node and source, so the function looks the stream ID up
+		Instant tsToDelete = ts1.plusSeconds(CommonTestUtils.RNG.nextLong(rowCount)).toInstant();
+		List<ObjectDatumId> result = deleteDatum(userId, tsToDelete, null, nodeId, TEST_SOURCE_ID, true);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Returned deleted datum row identifier, with the stream ID looked up")
+			.containsExactly(ObjectDatumId.nodeId(streamId, nodeId, TEST_SOURCE_ID, tsToDelete, Aggregation.None))
+			;
+		// @formatter:on
+
+		List<StaleAggregateDatum> staleRows = DatumDbUtils.listStaleAggregateDatum(jdbcTemplate,
+				Aggregation.Hour);
+		// @formatter:off
+		then(staleRows)
+			.as("Stale row inserted for the stream looked up")
+			.containsExactly(new StaleAggregateDatumEntity(streamId, tsToDelete.truncatedTo(HOURS), Aggregation.Hour, now()))
+			;
+		// @formatter:on
+	}
+
 	@Disabled("""
 			A day left with no datum keeps its raw count, and its hourly count when no hourly row is
 			left: the audit leaves a day that its calc functions return no row for as it is""")
