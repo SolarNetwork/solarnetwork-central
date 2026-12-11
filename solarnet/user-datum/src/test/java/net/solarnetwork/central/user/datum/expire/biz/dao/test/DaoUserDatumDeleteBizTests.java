@@ -95,7 +95,7 @@ import net.solarnetwork.test.Assertion;
  * Test cases for the {@link DaoUserDatumDeleteBiz} class.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @SuppressWarnings("static-access")
 public class DaoUserDatumDeleteBizTests implements DatumExpireUserEvents {
@@ -145,6 +145,8 @@ public class DaoUserDatumDeleteBizTests implements DatumExpireUserEvents {
 			net.solarnetwork.central.datum.domain.DatumRecordCounts result, DatumRecordCounts expected) {
 		assertThat(prefix + " ts", result.getDate(), equalTo(expected.getTimestamp()));
 		assertThat(prefix + " datum count", result.getDatumCount(), equalTo(expected.getDatumCount()));
+		assertThat(prefix + " datum 15 minute count", result.getDatumFifteenMinuteCount(),
+				equalTo(expected.getDatumFifteenMinuteCount()));
 		assertThat(prefix + " datum hourly count", result.getDatumHourlyCount(),
 				equalTo(expected.getDatumHourlyCount()));
 		assertThat(prefix + " datum daily count", result.getDatumDailyCount(),
@@ -157,7 +159,7 @@ public class DaoUserDatumDeleteBizTests implements DatumExpireUserEvents {
 	public void countDatum() {
 		// given
 		Capture<ObjectStreamCriteria> filterCaptor = new Capture<>();
-		DatumRecordCounts counts = AuditDatumEntity.datumRecordCounts(Instant.now(), 1L, 2L, 3, 4);
+		DatumRecordCounts counts = AuditDatumEntity.datumRecordCounts(Instant.now(), 1L, 2L, 3, 4, 5L);
 		expect(datumDao.countDatumRecords(capture(filterCaptor))).andReturn(counts);
 
 		// when

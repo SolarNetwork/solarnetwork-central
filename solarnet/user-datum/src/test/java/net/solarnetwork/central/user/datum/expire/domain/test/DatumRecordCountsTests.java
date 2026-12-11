@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.user.datum.expire.domain.test;
 
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import org.junit.jupiter.api.Test;
@@ -34,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Test cases for the {@link DatumRecordCounts} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DatumRecordCountsTests {
 
@@ -51,6 +53,44 @@ public class DatumRecordCountsTests {
 		String json = objectMapper().writeValueAsString(c);
 		assertThat("JSON", json, equalTo(
 				"{\"datumTotalCount\":10,\"datumCount\":1,\"datumHourlyCount\":2,\"datumDailyCount\":3,\"datumMonthlyCount\":4}"));
+	}
+
+	@Test
+	public void jsonPropertyOrder_fifteenMinute() throws Exception {
+		// GIVEN
+		DatumRecordCounts c = new DatumRecordCounts(1L, 2L, 3, 4, 5L);
+
+		// WHEN
+		String json = objectMapper().writeValueAsString(c);
+
+		// THEN
+		// @formatter:off
+		then(json)
+			.as("15 minute count follows the raw count, and is in the total")
+			.isEqualTo("""
+				{"datumTotalCount":15,"datumCount":1,"datumFifteenMinuteCount":5\
+				,"datumHourlyCount":2,"datumDailyCount":3,"datumMonthlyCount":4}""")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void totalCount_fifteenMinuteSet() {
+		// GIVEN
+		DatumRecordCounts c = new DatumRecordCounts(1L, 3L, 5, 7);
+
+		// WHEN
+		c.setDatumFifteenMinuteCount(9L);
+
+		// THEN
+		// @formatter:off
+		then(c)
+			.as("15 minute count set")
+			.returns(9L, from(DatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total count includes the 15 minute count")
+			.returns(25L, from(DatumRecordCounts::getDatumTotalCount))
+			;
+		// @formatter:on
 	}
 
 	@Test

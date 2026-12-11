@@ -44,7 +44,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * DAO implementation of {@link UserExpireBiz}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class DaoUserExpireBiz implements UserExpireBiz {
 
@@ -67,9 +67,9 @@ public class DaoUserExpireBiz implements UserExpireBiz {
 
 	@Override
 	public Iterable<LocalizedServiceInfo> availableAggregationTypes(Locale locale) {
-		List<LocalizedServiceInfo> results = new ArrayList<>(4);
-		List<Aggregation> aggs = Arrays.asList(Aggregation.None, Aggregation.Hour, Aggregation.Day,
-				Aggregation.Month);
+		List<LocalizedServiceInfo> results = new ArrayList<>(5);
+		List<Aggregation> aggs = Arrays.asList(Aggregation.None, Aggregation.FifteenMinute,
+				Aggregation.Hour, Aggregation.Day, Aggregation.Month);
 		for ( Aggregation type : aggs ) {
 			String name = type.toString();
 			String desc = null;

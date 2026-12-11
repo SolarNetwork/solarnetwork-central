@@ -31,7 +31,9 @@ import static java.util.stream.Collectors.toList;
 import static net.solarnetwork.central.domain.EntityConstants.UNASSIGNED_LONG_ID;
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
@@ -55,7 +57,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
@@ -64,6 +69,7 @@ import net.solarnetwork.central.datum.v2.dao.AggregateDatumEntity;
 import net.solarnetwork.central.datum.v2.dao.AuditDatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
+import net.solarnetwork.central.datum.v2.domain.AuditDatum;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum;
@@ -81,7 +87,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link MyBatisExpireUserDataConfigurationDao} class.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisUserDaoTestSupport {
 
@@ -287,6 +293,15 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 		DatumPropertiesStatistics s = DatumPropertiesStatistics
 				.statisticsOf(new BigDecimal[][] { decimalArray("6", "10", "10") }, null);
 		AggregateDatumEntity d = new AggregateDatumEntity(streamId, date, Aggregation.Hour, p, s);
+		DatumDbUtils.insertAggregateDatum(log, jdbcTemplate, singleton(d));
+	}
+
+	private void insertFifteenMinuteDatum(Instant date, UUID streamId) {
+		DatumProperties p = propertiesOf(decimalArray("10"), null, null, null);
+		DatumPropertiesStatistics s = DatumPropertiesStatistics
+				.statisticsOf(new BigDecimal[][] { decimalArray("2", "10", "10") }, null);
+		AggregateDatumEntity d = new AggregateDatumEntity(streamId, date, Aggregation.FifteenMinute, p,
+				s);
 		DatumDbUtils.insertAggregateDatum(log, jdbcTemplate, singleton(d));
 	}
 
@@ -664,4 +679,67 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 		assertAuditDatumDailyStaleMonths(start.toInstant(), p.getMonths());
 		assertNoAggStaleDatum();
 	}
+
+	@ParameterizedTest
+	@EnumSource(value = Aggregation.class, names = { "FifteenMinute", "Hour", "Day", "Month" })
+	public void expireFifteenMinuteData(Aggregation agg) {
+		// GIVEN
+		final DataToExpire range = setupDataToExpire();
+		final ZonedDateTime start = range.start.atZone(ZoneId.of(TEST_TZ));
+		final UUID streamId = streamMeta.getStreamId();
+
+		// two 15 minute datum and a daily audit row on each day with datum
+		final List<AuditDatum> audits = new ArrayList<>(8);
+		final List<Tuple> expectedAudits = new ArrayList<>(8);
+		for ( int i = 0; i < 8; i++ ) {
+			final ZonedDateTime day = start.plusWeeks(i);
+			insertFifteenMinuteDatum(day.toInstant(), streamId);
+			insertFifteenMinuteDatum(day.plusMinutes(15).toInstant(), streamId);
+			audits.add(AuditDatumEntity.dailyAuditDatum(streamId, day.toInstant(), 1L, 1L, 1, 0L, 0L, 0L,
+					0L, 2L));
+			expectedAudits.add(tuple(day.toInstant(), day.isBefore(range.expire) ? 0L : 2L));
+		}
+		DatumDbUtils.insertAuditDatum(log, jdbcTemplate, audits);
+
+		storeNew();
+		DatumFilterCommand filter = this.conf.getFilter();
+		filter.setAggregate(agg);
+		this.conf.setFilter(filter);
+
+		// WHEN
+		DatumRecordCounts counts = confDao.countExpiredDataForConfiguration(this.conf);
+		long result = confDao.deleteExpiredDataForConfiguration(this.conf);
+
+		// THEN
+		// @formatter:off
+		then(counts)
+			.as("Preview counts the 15 minute datum of the expired days")
+			.returns(range.expiredCount * 2, from(DatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Hourly datum counted from the hour level up only")
+			.returns(agg == Aggregation.FifteenMinute ? null : range.expiredHourCount,
+					from(DatumRecordCounts::getDatumHourlyCount))
+			;
+		then(result)
+			.as("Delete count matches the preview total, 15 minute datum included")
+			.isEqualTo(counts.getDatumTotalCount())
+			;
+		then(DatumDbUtils.listAggregateDatum(jdbcTemplate, Aggregation.FifteenMinute))
+			.as("15 minute datum of the days not expired kept")
+			.hasSize((int) (range.rawCount - range.expiredCount) * 2)
+			.extracting(AggregateDatum::getTimestamp)
+			.allMatch(ts -> !ts.isBefore(range.expire.toInstant()))
+			;
+		then(findAllHourlyDatum(streamId))
+			.as("Hourly datum kept when only the 15 minute level expires")
+			.hasSize((int) (agg == Aggregation.FifteenMinute ? range.hourCount
+					: range.hourCount - range.expiredHourCount))
+			;
+		then(DatumDbUtils.listAuditDatum(jdbcTemplate, Aggregation.Day))
+			.as("15 minute count of the expired days cleared, the others kept")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactlyElementsOf(expectedAudits)
+			;
+		// @formatter:on
+	}
+
 }
