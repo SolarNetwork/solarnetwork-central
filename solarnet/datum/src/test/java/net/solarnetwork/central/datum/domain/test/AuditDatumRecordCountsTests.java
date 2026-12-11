@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.datum.domain.test;
 
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
@@ -39,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link AuditDatumRecordCounts} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class AuditDatumRecordCountsTests {
 
@@ -53,6 +55,49 @@ public class AuditDatumRecordCountsTests {
 		String json = objectMapper().writeValueAsString(c);
 		assertThat("JSON", json, equalTo(
 				"{\"datumTotalCount\":10,\"datumCount\":1,\"datumHourlyCount\":2,\"datumDailyCount\":3,\"datumMonthlyCount\":4}"));
+	}
+
+	@Test
+	public void jsonPropertyOrder_fifteenMinute() throws Exception {
+		// GIVEN
+		AuditDatumRecordCounts c = new AuditDatumRecordCounts(new ObjectRecordId(null, null, null), 1L,
+				5L, 2L, 3, 4);
+
+		// WHEN
+		String json = objectMapper().writeValueAsString(c);
+
+		// THEN
+		// @formatter:off
+		then(json)
+			.as("15 minute count follows the raw count, and is in the total")
+			.isEqualTo("""
+				{"datumTotalCount":15,"datumCount":1,"datumFifteenMinuteCount":5\
+				,"datumHourlyCount":2,"datumDailyCount":3,"datumMonthlyCount":4}""")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void copyWithId_fifteenMinute() {
+		// GIVEN
+		AuditDatumRecordCounts c = new AuditDatumRecordCounts(new ObjectRecordId(1L, "a", null), 1L, 5L,
+				2L, 3, 4);
+		ObjectRecordId id = new ObjectRecordId(2L, "b", Instant.ofEpochMilli(1408665600000L));
+
+		// WHEN
+		AuditDatumRecordCounts result = c.copyWithId(id);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("ID changed")
+			.returns(id, from(AuditDatumRecordCounts::getId))
+			.as("15 minute count copied")
+			.returns(5L, from(AuditDatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total count copied")
+			.returns(15L, from(AuditDatumRecordCounts::getDatumTotalCount))
+			;
+		// @formatter:on
 	}
 
 	@Test

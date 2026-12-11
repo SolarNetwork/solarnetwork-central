@@ -30,9 +30,21 @@ $$;
 
 
 /**
- * Calculate hourly audit datum values for a stream.
+ * Calculate hourly and 15 minute audit datum values for a stream.
  *
- * For speed it relies on the pre-computed audit values in the `agg_datm_hourly` table.
+ * For speed it relies on the pre-computed audit values in the `agg_datm_hourly` and
+ * `agg_datm_15m` tables.
+ *
+ * `datum_hourly_count` counts the hourly rows that start within the range, and `datum_15m_count`
+ * the 15 minute rows of those hours, from the start of the first to the end of the last. Hourly
+ * rows start on the hours of the session time zone that marked them stale, which are not always
+ * the stream's: where the two zones' offsets differ by part of an hour, the last hour of a day
+ * ends after the day does, and its 15 minute rows after the day's end are counted with it. Each
+ * 15 minute row is so counted on the day of its hour, which is the day the hour's processing
+ * marks for audit.
+ *
+ * No row is returned when the range has no hourly rows, so the stored counts are left as they
+ * are, as before the 15 minute count was added.
  *
  * @param sid 				the stream ID to find audit datum for
  * @param start_ts			the minimum date (inclusive)
@@ -45,18 +57,36 @@ CREATE OR REPLACE FUNCTION solardatm.calc_audit_datm_hourly(
 	) RETURNS TABLE (
 		stream_id				UUID,
 		ts_start 				TIMESTAMP WITH TIME ZONE,
-		datum_hourly_count 		SMALLINT
+		datum_hourly_count 		SMALLINT,
+		datum_15m_count 		SMALLINT
 	) LANGUAGE SQL STABLE ROWS 1 AS
 $$
 	SELECT
 		sid,
 		start_ts,
-		count(*)::SMALLINT AS datum_hourly_count
-	FROM solardatm.agg_datm_hourly
-	WHERE stream_id = sid
-		AND ts_start >= start_ts
-		AND ts_start < end_ts
-	GROUP BY stream_id
+		h.datum_hourly_count,
+		(
+			SELECT count(*)::SMALLINT
+			FROM solardatm.agg_datm_15m m
+			WHERE m.stream_id = sid
+				-- start_ts and end_ts bound the rows as the hours' do, so that chunks are excluded;
+				-- adding 'PT1H' is required to work with :30/:45 time zones like Asia/Kolkata
+				AND m.ts_start >= start_ts
+				AND m.ts_start < end_ts + INTERVAL 'PT1H'
+				AND m.ts_start >= h.hour_min
+				AND m.ts_start < h.hour_max + INTERVAL 'PT1H'
+		) AS datum_15m_count
+	FROM (
+		SELECT
+			count(*)::SMALLINT AS datum_hourly_count,
+			min(ts_start) AS hour_min,
+			max(ts_start) AS hour_max
+		FROM solardatm.agg_datm_hourly
+		WHERE stream_id = sid
+			AND ts_start >= start_ts
+			AND ts_start < end_ts
+	) h
+	WHERE h.datum_hourly_count > 0
 $$;
 
 
@@ -131,7 +161,8 @@ CREATE OR REPLACE FUNCTION solardatm.calc_audit_datm_monthly(
 		prop_count				BIGINT,
 		prop_u_count			BIGINT,
 		datum_q_count	 		BIGINT,
-		flux_byte_count			BIGINT
+		flux_byte_count			BIGINT,
+		datum_15m_count			SMALLINT
 	) LANGUAGE SQL STABLE ROWS 1 AS
 $$
 	WITH datum AS (
@@ -150,7 +181,8 @@ $$
 		SUM(aud.prop_count)::BIGINT AS prop_count,
 		SUM(aud.prop_u_count)::BIGINT AS prop_u_count,
 		SUM(aud.datum_q_count)::BIGINT AS datum_q_count,
-		SUM(aud.flux_byte_count)::BIGINT AS flux_byte_count
+		SUM(aud.flux_byte_count)::BIGINT AS flux_byte_count,
+		SUM(aud.datum_15m_count)::SMALLINT AS datum_15m_count
 	FROM solardatm.aud_datm_daily aud
 	CROSS JOIN datum d
 	WHERE aud.stream_id = sid
@@ -175,7 +207,8 @@ CREATE OR REPLACE FUNCTION solardatm.calc_audit_datm_acc(sid UUID)
 		datum_count 			INTEGER,
 		datum_hourly_count 		INTEGER,
 		datum_daily_count 		INTEGER,
-		datum_monthly_count 	INTEGER
+		datum_monthly_count 	INTEGER,
+		datum_15m_count 		INTEGER
 	) LANGUAGE SQL VOLATILE ROWS 1 AS
 $$
 	WITH acc AS (
@@ -183,7 +216,8 @@ $$
 			sum(d.datum_count) AS datum_count,
 			sum(d.datum_hourly_count) AS datum_hourly_count,
 			sum(d.datum_daily_count) AS datum_daily_count,
-			sum(CASE d.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END) AS datum_monthly_count
+			sum(CASE d.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END) AS datum_monthly_count,
+			sum(d.datum_15m_count) AS datum_15m_count
 		FROM solardatm.aud_datm_monthly d
 		WHERE d.stream_id = sid
 	)
@@ -193,7 +227,8 @@ $$
 		acc.datum_count::INTEGER,
 		acc.datum_hourly_count::INTEGER,
 		acc.datum_daily_count::INTEGER,
-		acc.datum_monthly_count::INTEGER
+		acc.datum_monthly_count::INTEGER,
+		acc.datum_15m_count::INTEGER
 	FROM acc
 	LEFT OUTER JOIN solardatm.find_metadata_for_stream(sid) m ON TRUE
 $$;

@@ -34,7 +34,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * filter.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 3.8
  */
 public final class SelectAccumulativeAuditDatum extends SelectAuditDatum
@@ -78,12 +78,13 @@ public final class SelectAccumulativeAuditDatum extends SelectAuditDatum
 		if ( filter.hasDatumRollupCriteria() ) {
 			buf.append("SUM(datum.datum_hourly_count) AS aud_datum_hourly_count,\n");
 			buf.append("SUM(datum.datum_daily_count) AS aud_datum_daily_count,\n");
-			buf.append("SUM(datum.datum_monthly_count) AS aud_datum_monthly_count\n");
+			buf.append("SUM(datum.datum_monthly_count) AS aud_datum_monthly_count,\n");
 		} else {
 			buf.append("datum.datum_hourly_count AS aud_datum_hourly_count,\n");
 			buf.append("datum.datum_daily_count AS aud_datum_daily_count,\n");
-			buf.append("datum.datum_monthly_count AS aud_datum_monthly_count\n");
+			buf.append("datum.datum_monthly_count AS aud_datum_monthly_count,\n");
 		}
+		sqlSelectFifteenMinuteCount(buf);
 	}
 
 	@Override

@@ -39,6 +39,7 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.allTableData;
 import static net.solarnetwork.central.test.CommonTestUtils.RNG;
 import static net.solarnetwork.domain.datum.Aggregation.Hour;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -92,7 +93,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * {@link DatumMaintenanceDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTestSupport {
 
@@ -901,6 +902,54 @@ public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTe
 				start.truncatedTo(HOURS).plusDays(1).toInstant(),
 				start.truncatedTo(HOURS).plusDays(2).toInstant()
 			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findDatumRecordCounts_fifteenMinute() {
+		// GIVEN
+		setupTestNode();
+		final ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 1, 0, 0, ZoneId.of(TEST_TZ));
+		for ( int i = 0; i < 3; i++ ) {
+			ZonedDateTime dayStart = start.plusDays(i);
+			populateTestData(dayStart.toInstant().toEpochMilli(), 2, TimeUnit.MINUTES.toMillis(30),
+					TEST_NODE_ID, TEST_SOURCE_ID);
+		}
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate);
+		final Instant end = start.truncatedTo(DAYS).plusDays(2).toInstant();
+		final List<Instant> slots = DatumDbUtils
+				.listAggregateDatum(jdbcTemplate, Aggregation.FifteenMinute).stream()
+				.map(AggregateDatum::getTimestamp).toList();
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setLocalStartDate(start.truncatedTo(DAYS).toLocalDateTime());
+		filter.setLocalEndDate(start.truncatedTo(DAYS).plusDays(2).toLocalDateTime());
+		DatumRecordCounts counts = dao.countDatumRecords(filter);
+
+		// THEN
+		final long slotCount = slots.stream().filter(ts -> ts.isBefore(end)).count();
+		// @formatter:off
+		then(slots)
+			.as("15 minute aggregates stored on all 3 days")
+			.hasSizeGreaterThan((int) slotCount)
+			;
+		then(slotCount)
+			.as("15 minute aggregates stored in the 2 days counted")
+			.isPositive()
+			;
+		then(counts)
+			.as("Counts returned")
+			.isNotNull()
+			.as("Hourly aggregates of the 2 days counted")
+			.returns(2L, from(DatumRecordCounts::getDatumHourlyCount))
+			.as("15 minute aggregates of the hours counted")
+			.returns(slotCount, from(DatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total includes the 15 minute aggregates")
+			.returns(4L + 2L + slotCount + 2L, from(DatumRecordCounts::getDatumTotalCount))
 			;
 		// @formatter:on
 	}

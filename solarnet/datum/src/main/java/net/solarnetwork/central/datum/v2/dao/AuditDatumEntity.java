@@ -41,12 +41,12 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Audit datum entity.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  * @since 2.8
  */
 @JsonPropertyOrder({ "ts", "streamId", "aggregation", "datumTotalCount", "datumCount",
-		"datumHourlyCount", "datumDailyCount", "datumMonthlyCount", "datumPropertyPostedCount",
-		"datumPropertyRepostedCount", "datumQueryCount", "fluxDataInCount" })
+		"datumFifteenMinuteCount", "datumHourlyCount", "datumDailyCount", "datumMonthlyCount",
+		"datumPropertyPostedCount", "datumPropertyRepostedCount", "datumQueryCount", "fluxDataInCount" })
 @JsonIgnoreProperties({ "id", "timestamp" })
 public class AuditDatumEntity extends BasicIdentity<DatumPK>
 		implements AuditDatum, Cloneable, Serializable {
@@ -56,6 +56,7 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 
 	private final @Nullable Aggregation aggregation;
 	private final @Nullable Long datumCount;
+	private final @Nullable Long datumFifteenMinuteCount;
 	private final @Nullable Long datumHourlyCount;
 	private final @Nullable Integer datumDailyCount;
 	private final @Nullable Integer datumMonthlyCount;
@@ -84,9 +85,36 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 	public static DatumRecordCounts datumRecordCounts(Instant timestamp, @Nullable Long datumCount,
 			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
 			@Nullable Integer datumMonthlyCount) {
+		return datumRecordCounts(timestamp, datumCount, datumHourlyCount, datumDailyCount,
+				datumMonthlyCount, null);
+	}
+
+	/**
+	 * Create a datum record counts instance.
+	 *
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the datum record counts
+	 * @throws IllegalArgumentException
+	 *         if {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static DatumRecordCounts datumRecordCounts(Instant timestamp, @Nullable Long datumCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Integer datumMonthlyCount, @Nullable Long datumFifteenMinuteCount) {
 		return new AuditDatumEntity(StreamDatum.UNASSIGNED_STREAM_ID, timestamp, Aggregation.None,
-				datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount, null, null, null,
-				null);
+				datumCount, datumFifteenMinuteCount, datumHourlyCount, datumDailyCount,
+				datumMonthlyCount, null, null, null, null);
 	}
 
 	/**
@@ -115,7 +143,7 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 			@Nullable Long datumCount, @Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
 			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
 		return new AuditDatumEntity(streamId, timestamp, Aggregation.Hour, datumCount, null, null, null,
-				datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
+				null, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 	}
 
 	/**
@@ -149,9 +177,46 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 			@Nullable Integer datumDailyCount, @Nullable Long datumPropertyCount,
 			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
 			@Nullable Long fluxDataInCount) {
-		return new AuditDatumEntity(streamId, timestamp, Aggregation.Day, datumCount, datumHourlyCount,
-				datumDailyCount, null, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount,
-				fluxDataInCount);
+		return dailyAuditDatum(streamId, timestamp, datumCount, datumHourlyCount, datumDailyCount,
+				datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount, null);
+	}
+
+	/**
+	 * Create a daily audit datum.
+	 *
+	 * @param streamId
+	 *        the stream ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumPropertyCount
+	 *        the datum property count
+	 * @param datumQueryCount
+	 *        the datum query count
+	 * @param datumPropertyUpdateCount
+	 *        the datum property update count
+	 * @param fluxDataInCount
+	 *        the SolarFlux data input count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code streamId} or {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntity dailyAuditDatum(UUID streamId, Instant timestamp,
+			@Nullable Long datumCount, @Nullable Long datumHourlyCount,
+			@Nullable Integer datumDailyCount, @Nullable Long datumPropertyCount,
+			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
+			@Nullable Long fluxDataInCount, @Nullable Long datumFifteenMinuteCount) {
+		return new AuditDatumEntity(streamId, timestamp, Aggregation.Day, datumCount,
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, null, datumPropertyCount,
+				datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 	}
 
 	/**
@@ -187,9 +252,50 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
 			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
 			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
-		return new AuditDatumEntity(streamId, timestamp, Aggregation.Month, datumCount, datumHourlyCount,
-				datumDailyCount, datumMonthlyCount, datumPropertyCount, datumQueryCount,
-				datumPropertyUpdateCount, fluxDataInCount);
+		return monthlyAuditDatum(streamId, timestamp, datumCount, datumHourlyCount, datumDailyCount,
+				datumMonthlyCount, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount,
+				fluxDataInCount, null);
+	}
+
+	/**
+	 * Create a monthly audit datum.
+	 *
+	 * @param streamId
+	 *        the stream ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumPropertyCount
+	 *        the datum property count
+	 * @param datumQueryCount
+	 *        the datum query count
+	 * @param datumPropertyUpdateCount
+	 *        the datum property update count
+	 * @param fluxDataInCount
+	 *        the SolarFlux data input count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code streamId} or {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntity monthlyAuditDatum(UUID streamId, Instant timestamp,
+			@Nullable Long datumCount, @Nullable Long datumHourlyCount,
+			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
+			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
+			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount,
+			@Nullable Long datumFifteenMinuteCount) {
+		return new AuditDatumEntity(streamId, timestamp, Aggregation.Month, datumCount,
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, datumMonthlyCount,
+				datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 	}
 
 	/**
@@ -214,8 +320,39 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 	public static AuditDatumEntity accumulativeAuditDatum(UUID streamId, Instant timestamp,
 			@Nullable Long datumCount, @Nullable Long datumHourlyCount,
 			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount) {
+		return accumulativeAuditDatum(streamId, timestamp, datumCount, datumHourlyCount, datumDailyCount,
+				datumMonthlyCount, null);
+	}
+
+	/**
+	 * Create an accumulative "running total" audit datum.
+	 *
+	 * @param streamId
+	 *        the stream ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code streamId} or {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntity accumulativeAuditDatum(UUID streamId, Instant timestamp,
+			@Nullable Long datumCount, @Nullable Long datumHourlyCount,
+			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
+			@Nullable Long datumFifteenMinuteCount) {
 		return new AuditDatumEntity(streamId, timestamp, Aggregation.RunningTotal, datumCount,
-				datumHourlyCount, datumDailyCount, datumMonthlyCount, null, null, null, null);
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, datumMonthlyCount, null,
+				null, null, null);
 	}
 
 	/**
@@ -229,6 +366,8 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 	 *        the aggregation
 	 * @param datumCount
 	 *        the datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
 	 * @param datumHourlyCount
 	 *        the hourly datum count
 	 * @param datumDailyCount
@@ -241,17 +380,22 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 	 *        the datum query count
 	 * @param datumPropertyUpdateCount
 	 *        the datum property update count
+	 * @param fluxDataInCount
+	 *        the SolarFlux data input count
 	 * @throws IllegalArgumentException
 	 *         if {@code streamId} or {@code timestamp} is {@code null}
+	 * @since 1.4
 	 */
 	public AuditDatumEntity(UUID streamId, Instant timestamp, Aggregation aggregation,
-			@Nullable Long datumCount, @Nullable Long datumHourlyCount,
-			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
-			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
-			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
+			@Nullable Long datumCount, @Nullable Long datumFifteenMinuteCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Integer datumMonthlyCount, @Nullable Long datumPropertyCount,
+			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
+			@Nullable Long fluxDataInCount) {
 		super(new DatumPK(streamId, timestamp));
 		this.aggregation = aggregation;
 		this.datumCount = datumCount;
+		this.datumFifteenMinuteCount = datumFifteenMinuteCount;
 		this.datumHourlyCount = datumHourlyCount;
 		this.datumDailyCount = datumDailyCount;
 		this.datumMonthlyCount = datumMonthlyCount;
@@ -285,6 +429,10 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 		if ( datumCount != null ) {
 			builder.append(", datumCount=");
 			builder.append(datumCount);
+		}
+		if ( datumFifteenMinuteCount != null ) {
+			builder.append(", datumFifteenMinuteCount=");
+			builder.append(datumFifteenMinuteCount);
 		}
 		if ( datumHourlyCount != null ) {
 			builder.append(", datumHourlyCount=");
@@ -341,6 +489,11 @@ public class AuditDatumEntity extends BasicIdentity<DatumPK>
 	@Override
 	public final @Nullable Long getDatumCount() {
 		return datumCount;
+	}
+
+	@Override
+	public final @Nullable Long getDatumFifteenMinuteCount() {
+		return datumFifteenMinuteCount;
 	}
 
 	@Override

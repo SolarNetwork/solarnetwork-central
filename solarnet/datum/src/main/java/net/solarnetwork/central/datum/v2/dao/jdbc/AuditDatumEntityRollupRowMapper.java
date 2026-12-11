@@ -51,10 +51,11 @@ import net.solarnetwork.domain.datum.Aggregation;
  * <li>datum_hourly_count</li>
  * <li>datum_daily_count</li>
  * <li>datum_monthly_count</li>
+ * <li>datum_15m_count</li>
  * </ol>
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  * @since 3.8
  */
 public class AuditDatumEntityRollupRowMapper implements RowMapper<AuditDatumRollup> {
@@ -76,9 +77,11 @@ public class AuditDatumEntityRollupRowMapper implements RowMapper<AuditDatumRoll
 		Number datumDailyCount = (Number) rs.getObject(11);
 		Number datumMonthlyCount = (Number) rs.getObject(12);
 		Number fluxDataInCount = (Number) rs.getObject(9);
+		Number datumFifteenMinuteCount = (Number) rs.getObject(13);
 		return new AuditDatumEntityRollup(nodeId != null ? nodeId.longValue() : null, sourceId,
 				timestamp != null ? timestamp.toInstant() : Instant.EPOCH, aggregation,
 				datumCount != null ? datumCount.longValue() : null,
+				datumFifteenMinuteCount != null ? datumFifteenMinuteCount.longValue() : null,
 				datumHourlyCount != null ? datumHourlyCount.longValue() : null,
 				datumDailyCount != null ? datumDailyCount.intValue() : null,
 				datumMonthlyCount != null ? datumMonthlyCount.intValue() : null,

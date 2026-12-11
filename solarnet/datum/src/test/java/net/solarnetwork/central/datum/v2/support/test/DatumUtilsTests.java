@@ -56,22 +56,29 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.Authentication;
 import org.springframework.util.AntPathMatcher;
+import net.solarnetwork.central.datum.domain.AuditDatumRecordCounts;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
+import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryPK;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.central.datum.domain.ObjectRecordId;
 import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.StreamDatumFilterCommand;
 import net.solarnetwork.central.datum.v2.dao.AggregateDatumEntity;
+import net.solarnetwork.central.datum.v2.dao.AuditDatumEntity;
+import net.solarnetwork.central.datum.v2.dao.AuditDatumEntityRollup;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.CombinedAggregateDatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumAuxiliaryEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumEntity;
+import net.solarnetwork.central.datum.v2.domain.AuditDatumRollup;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliaryPK;
+import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.datum.v2.support.DatumUtils;
 import net.solarnetwork.central.domain.Filter;
 import net.solarnetwork.central.domain.SolarLocation;
@@ -79,6 +86,8 @@ import net.solarnetwork.central.security.SecurityPolicyEnforcer;
 import net.solarnetwork.central.security.SecurityPolicyMetadataType;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.dao.BasicFilterResults;
+import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.SortDescriptor;
@@ -96,7 +105,7 @@ import net.solarnetwork.util.DateUtils;
  * Test cases for the {@link DatumUtils} class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class DatumUtilsTests {
 
@@ -894,6 +903,60 @@ public class DatumUtilsTests {
 			.asInstanceOf(type(GeneralNodeDatumAuxiliaryMatch.class))
 			.as("Metadata copied")
 			.returns(meta, from(GeneralNodeDatumAuxiliaryMatch::getMeta))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void toRecordCounts_fifteenMinute() {
+		// GIVEN
+		final Instant ts = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		final var counts = AuditDatumEntity.datumRecordCounts(ts, 1L, 2L, 3, 4, 5L);
+
+		// WHEN
+		DatumRecordCounts result = DatumUtils.toRecordCounts(counts);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Counts converted")
+			.isNotNull()
+			.as("Date copied")
+			.returns(ts, from(DatumRecordCounts::getDate))
+			.as("15 minute count copied")
+			.returns(5L, from(DatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total count includes every level")
+			.returns(15L, from(DatumRecordCounts::getDatumTotalCount))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void toAuditDatumRecordCountsFilterResults_fifteenMinute() {
+		// GIVEN
+		final Instant ts = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		final AuditDatumRollup rollup = AuditDatumEntityRollup.dailyAuditDatumRollup(1L, "a", ts, 1L, 2L,
+				3, 4L, 5L, 6L, 7L, 8L);
+		final FilterResults<AuditDatumRollup, DatumPK> results = new BasicFilterResults<>(
+				List.of(rollup));
+
+		// WHEN
+		FilterResults<AuditDatumRecordCounts, ObjectRecordId> result = DatumUtils
+				.toAuditDatumRecordCountsFilterResults(results);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Results converted")
+			.isNotNull()
+			.hasSize(1)
+			.element(0)
+			.as("ID from the rollup")
+			.returns(new ObjectRecordId(1L, "a", ts), from(AuditDatumRecordCounts::getId))
+			.as("15 minute count copied")
+			.returns(8L, from(AuditDatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total count of the stored levels")
+			.returns(1L + 2L + 3L + 8L, from(AuditDatumRecordCounts::getDatumTotalCount))
 			;
 		// @formatter:on
 	}

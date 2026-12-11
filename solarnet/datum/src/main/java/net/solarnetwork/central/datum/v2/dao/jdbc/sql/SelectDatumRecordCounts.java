@@ -38,7 +38,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * {@link ObjectStreamCriteria} filter.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 3.8
  */
 public final class SelectDatumRecordCounts implements PreparedStatementCreator, SqlProvider {
@@ -69,6 +69,7 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 		sqlCte(Aggregation.Hour, buf);
 		sqlCte(Aggregation.Day, buf);
 		sqlCte(Aggregation.Month, buf);
+		sqlCte(Aggregation.FifteenMinute, buf);
 	}
 
 	private static char alias(Aggregation agg) {
@@ -76,6 +77,7 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 			case Hour -> 'h';
 			case Day -> 'd';
 			case Month -> 'm';
+			case FifteenMinute -> 'f';
 			default -> 'r';
 		};
 	}
@@ -85,6 +87,7 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 			case Hour -> "datum_hourly_count";
 			case Day -> "datum_daily_count";
 			case Month -> "datum_monthly_count";
+			case FifteenMinute -> "datum_15m_count";
 			default -> "datum_count";
 		};
 	}
@@ -94,6 +97,7 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 			case Hour -> "agg_datm_hourly";
 			case Day -> "agg_datm_daily";
 			case Month -> "agg_datm_monthly";
+			case FifteenMinute -> "agg_datm_15m";
 			default -> "da_datm";
 		};
 	}
@@ -105,11 +109,13 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 		buf.append("\tINNER JOIN solardatm.").append(table(agg))
 				.append(" datum ON datum.stream_id = s.stream_id\n");
 
+		// the 15 minute rows are counted over the range the hourly rows are
+		final Aggregation whereAgg = (agg == Aggregation.FifteenMinute ? Aggregation.Hour : agg);
 		StringBuilder where = new StringBuilder();
 		int idx = filter.hasLocalDate()
-				? DatumSqlUtils.whereLocalDateRange(filter, agg,
+				? DatumSqlUtils.whereLocalDateRange(filter, whereAgg,
 						DatumSqlUtils.SQL_AT_STREAM_METADATA_TIME_ZONE, null, RoundingMode.FLOOR, where)
-				: DatumSqlUtils.whereDateRange(filter, agg, where);
+				: DatumSqlUtils.whereDateRange(filter, whereAgg, where);
 		if ( idx > 0 ) {
 			buf.append("WHERE").append(where.substring(4));
 		}
@@ -122,8 +128,9 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 		buf.append("	r.datum_count,\n");
 		buf.append("	h.datum_hourly_count,\n");
 		buf.append("	d.datum_daily_count,\n");
-		buf.append("	m.datum_monthly_count\n");
-		buf.append("FROM r, h, d, m");
+		buf.append("	m.datum_monthly_count,\n");
+		buf.append("	f.datum_15m_count\n");
+		buf.append("FROM r, h, d, m, f");
 	}
 
 	@Override
@@ -139,7 +146,7 @@ public final class SelectDatumRecordCounts implements PreparedStatementCreator, 
 		PreparedStatement stmt = con.prepareStatement(getSql());
 		int p = 0;
 		p = DatumSqlUtils.prepareDatumMetadataFilter(filter, con, stmt, p);
-		for ( int i = 0; i < 4; i++ ) {
+		for ( int i = 0; i < 5; i++ ) {
 			if ( filter.hasLocalDate() ) {
 				p = DatumSqlUtils.prepareLocalDateRangeFilter(filter, stmt, p);
 			} else {

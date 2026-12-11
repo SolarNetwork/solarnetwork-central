@@ -52,7 +52,7 @@ import net.solarnetwork.central.user.billing.snf.domain.Address;
  * Base class for MyBatis DAO tests.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @ContextConfiguration
 @MybatisTest
@@ -234,11 +234,40 @@ public abstract class AbstractMyBatisDaoTestSupport extends AbstractJUnit5Centra
 
 	protected void addAuditAccumulatingDatumDaily(Long nodeId, String sourceId, Instant date,
 			int datumCount, int datumHourlyCount, int datumDailyCount, int datumMonthlyCount) {
+		addAuditAccumulatingDatumDaily(nodeId, sourceId, date, datumCount, datumHourlyCount,
+				datumDailyCount, datumMonthlyCount, 0L);
+	}
+
+	/**
+	 * Add an accumulating daily audit datum row.
+	 *
+	 * @param nodeId
+	 *        the node ID
+	 * @param sourceId
+	 *        the source ID
+	 * @param date
+	 *        the date
+	 * @param datumCount
+	 *        the raw datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @since 2.2
+	 */
+	protected void addAuditAccumulatingDatumDaily(Long nodeId, String sourceId, Instant date,
+			int datumCount, int datumHourlyCount, int datumDailyCount, int datumMonthlyCount,
+			long datumFifteenMinuteCount) {
 		UUID streamId = setupDatumStream(nodeId, sourceId);
 		jdbcTemplate.update("insert into solardatm.aud_acc_datm_daily "
-				+ "(ts_start,stream_id,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count)"
-				+ "VALUES (?,?::uuid,?,?,?,?)", new Timestamp(date.toEpochMilli()), streamId.toString(),
-				datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount);
+				+ "(ts_start,stream_id,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count,datum_15m_count)"
+				+ "VALUES (?,?::uuid,?,?,?,?,?)", new Timestamp(date.toEpochMilli()),
+				streamId.toString(), datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount,
+				datumFifteenMinuteCount);
 	}
 
 	protected void addAuditUserMonthly(Long userId, Instant date, String service, long count) {

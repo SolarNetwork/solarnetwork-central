@@ -1291,6 +1291,9 @@ public final class DatumDbUtils {
 					};
 					datumStmt.setString(1, d.getStreamId().toString());
 					datumStmt.setTimestamp(2, Timestamp.from(d.getTimestamp()));
+					final Long fifteenMinuteCount = d.getDatumFifteenMinuteCount();
+					final long datumFifteenMinuteCount = (fifteenMinuteCount != null ? fifteenMinuteCount
+							: 0L);
 
 					switch (d.getAggregation()) {
 						case Hour:
@@ -1310,6 +1313,7 @@ public final class DatumDbUtils {
 							datumStmt.setObject(8, d.getDatumHourlyCount());
 							datumStmt.setBoolean(9,
 									d.getDatumDailyCount() != null && d.getDatumTotalCount() > 0);
+							datumStmt.setLong(10, datumFifteenMinuteCount);
 							break;
 
 						case Month:
@@ -1322,6 +1326,7 @@ public final class DatumDbUtils {
 							datumStmt.setObject(9, d.getDatumDailyCount());
 							datumStmt.setBoolean(10,
 									d.getDatumMonthlyCount() != null && d.getDatumMonthlyCount() > 0);
+							datumStmt.setLong(11, datumFifteenMinuteCount);
 							break;
 
 						case null, default:
@@ -1329,6 +1334,7 @@ public final class DatumDbUtils {
 							datumStmt.setObject(4, d.getDatumHourlyCount());
 							datumStmt.setObject(5, d.getDatumDailyCount());
 							datumStmt.setObject(6, d.getDatumMonthlyCount());
+							datumStmt.setLong(7, datumFifteenMinuteCount);
 							break;
 					}
 
@@ -1351,16 +1357,16 @@ public final class DatumDbUtils {
 		buf.append(" (stream_id,ts_start,");
 		buf.append(switch (kind) {
 			case Hour -> "prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count";
-			case Day -> "prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_pres";
-			case Month -> "prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_pres";
-			case null, default -> "datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count";
+			case Day -> "prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_pres,datum_15m_count";
+			case Month -> "prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_pres,datum_15m_count";
+			case null, default -> "datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count,datum_15m_count";
 		});
 		buf.append(") VALUES (?::uuid,?,");
 		buf.append(switch (kind) {
 			case Hour -> "?,?,?,?,?";
-			case Day -> "?,?,?,?,?,?,?";
-			case Month -> "?,?,?,?,?,?,?,?";
-			case null, default -> "?,?,?,?";
+			case Day -> "?,?,?,?,?,?,?,?";
+			case Month -> "?,?,?,?,?,?,?,?,?";
+			case null, default -> "?,?,?,?,?";
 		});
 		buf.append(")");
 		return buf.toString();
@@ -1894,17 +1900,17 @@ public final class DatumDbUtils {
 		RowMapper<AuditDatum> mapper = switch (kind) {
 			case Day -> {
 				tableName = "aud_datm_daily";
-				rowNames = "stream_id,ts_start,prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_pres";
+				rowNames = "stream_id,ts_start,prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_pres,datum_15m_count";
 				yield AuditDatumDailyEntityRowMapper.INSTANCE;
 			}
 			case Month -> {
 				tableName = "aud_datm_monthly";
-				rowNames = "stream_id,ts_start,prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_pres";
+				rowNames = "stream_id,ts_start,prop_count,prop_u_count,datum_q_count,flux_byte_count,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_pres,datum_15m_count";
 				yield AuditDatumMonthlyEntityRowMapper.INSTANCE;
 			}
 			case RunningTotal -> {
 				tableName = "aud_acc_datm_daily";
-				rowNames = "stream_id,ts_start,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count";
+				rowNames = "stream_id,ts_start,datum_count,datum_hourly_count,datum_daily_count,datum_monthly_count,datum_15m_count";
 				yield AuditDatumAccumulativeEntityRowMapper.INSTANCE;
 			}
 			default -> {

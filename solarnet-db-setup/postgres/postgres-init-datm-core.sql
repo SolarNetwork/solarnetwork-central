@@ -575,6 +575,7 @@ CREATE TABLE solardatm.aud_datm_daily (
     datum_q_count 			BIGINT NOT NULL DEFAULT 0,
 	flux_byte_count 		BIGINT NOT NULL DEFAULT 0,
 	datum_count 			INTEGER NOT NULL DEFAULT 0, -- this is a count of datum ROWS
+	datum_15m_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_hourly_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_daily_pres 		BOOLEAN NOT NULL DEFAULT FALSE,
 	processed_count 		TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -593,6 +594,7 @@ CREATE TABLE solardatm.aud_datm_monthly (
     datum_q_count 			BIGINT NOT NULL DEFAULT 0,
 	flux_byte_count 		BIGINT NOT NULL DEFAULT 0,
 	datum_count 			INTEGER NOT NULL DEFAULT 0,
+	datum_15m_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_hourly_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_daily_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_monthly_pres 		BOOLEAN NOT NULL DEFAULT FALSE,
@@ -606,6 +608,7 @@ CREATE TABLE solardatm.aud_acc_datm_daily (
 	stream_id				UUID NOT NULL,
 	ts_start				TIMESTAMP WITH TIME ZONE NOT NULL,
 	datum_count 			INTEGER NOT NULL DEFAULT 0,
+	datum_15m_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_hourly_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_daily_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_monthly_count 	INTEGER NOT NULL DEFAULT 0,

@@ -30,11 +30,13 @@ import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertOb
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonAggregateDatumResource;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonDatumResource;
 import static net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider.staticProvider;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import java.io.IOException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -59,7 +61,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the database audit rollup stored procedures.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 
@@ -74,6 +76,15 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 		return new BasicObjectDatumStreamMetadata(UUID.randomUUID(), timeZoneId, ObjectDatumKind.Node,
 				nodeId, sourceId, new String[] { "x", "y", "z" }, new String[] { "w", "ww" },
 				new String[] { "st" });
+	}
+
+	private void insertFifteenMinuteRows(UUID streamId, Instant hour, int count) {
+		for ( int i = 0; i < count; i++ ) {
+			jdbcTemplate.update("""
+					INSERT INTO solardatm.agg_datm_15m (stream_id, ts_start, data_i)
+					VALUES (?::uuid, ?, ARRAY[1]::numeric[])
+					""", streamId.toString(), Timestamp.from(hour.plus(15L * i, ChronoUnit.MINUTES)));
+		}
 	}
 
 	@Test
@@ -113,12 +124,67 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				"SELECT * FROM solardatm.calc_audit_datm_hourly(?::uuid,?,?)", streamId.toString(),
 				Timestamp.from(start.toInstant()), Timestamp.from(start.plusHours(24).toInstant()));
 		assertThat("Row returned with result columns", result.keySet(),
-				containsInAnyOrder("stream_id", "ts_start", "datum_hourly_count"));
+				containsInAnyOrder("stream_id", "ts_start", "datum_hourly_count", "datum_15m_count"));
 		assertThat("Stream ID matches", result.get("stream_id"), equalTo(streamId));
 		assertThat("Timestamp matches", result.get("ts_start"),
 				equalTo(Timestamp.from(start.toInstant())));
 		assertThat("Hourly datum count within hour matches", result.get("datum_hourly_count"),
 				equalTo(8));
+		assertThat("No 15 minute datum", result.get("datum_15m_count"), equalTo(0));
+	}
+
+	@Test
+	public void calcHourly_fifteenMinute() throws IOException {
+		// GIVEN
+		ObjectDatumStreamMetadata meta = testStreamMetadata();
+		List<AggregateDatum> datums = loadJsonAggregateDatumResource("test-agg-hour-datum-01.txt",
+				getClass(), staticProvider(singleton(meta)));
+		insertAggregateDatum(log, jdbcTemplate, datums);
+		UUID streamId = meta.getStreamId();
+		ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+
+		// two 15 minute rows in each hour, and some in the hours each side of the day
+		for ( AggregateDatum d : datums ) {
+			insertFifteenMinuteRows(streamId, d.getTimestamp(), 2);
+		}
+		insertFifteenMinuteRows(streamId, start.minusHours(1).toInstant(), 4);
+		insertFifteenMinuteRows(streamId, start.plusDays(1).toInstant(), 4);
+
+		// WHEN
+		Map<String, Object> result = jdbcTemplate.queryForMap(
+				"SELECT * FROM solardatm.calc_audit_datm_hourly(?::uuid,?,?)", streamId.toString(),
+				Timestamp.from(start.toInstant()), Timestamp.from(start.plusHours(24).toInstant()));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Hourly datum counted")
+			.containsEntry("datum_hourly_count", 8)
+			.as("15 minute datum of the hours counted")
+			.containsEntry("datum_15m_count", 16)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void calcHourly_fifteenMinute_noHourlyRows() {
+		// GIVEN
+		UUID streamId = UUID.randomUUID();
+		ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertFifteenMinuteRows(streamId, start.toInstant(), 4);
+
+		// WHEN
+		List<Map<String, Object>> result = jdbcTemplate.queryForList(
+				"SELECT * FROM solardatm.calc_audit_datm_hourly(?::uuid,?,?)", streamId.toString(),
+				Timestamp.from(start.toInstant()), Timestamp.from(start.plusHours(24).toInstant()));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No row without hourly datum, so a stored audit row is left as it is")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -180,6 +246,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 		int datumCount = 0;
 		int datumHourlyCount = 0;
 		int datumDailyCount = 0;
+		int datumFifteenMinuteCount = 0;
 		long propCount = 0;
 		long propUpdateCount = 0;
 		long datumQueryCount = 0;
@@ -191,14 +258,16 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 			long p_u = p / 2;
 			long q = (i + 1) * 100L;
 			long f = (i + 1) * 1000L;
+			long m = 96L - i;
 			datumCount += (int) r; // query returns int, while AuditDatumEntity uses long
 			datumHourlyCount += (int) h;
 			datumDailyCount += d;
+			datumFifteenMinuteCount += (int) m;
 			propCount += p;
 			propUpdateCount += p_u;
 			datumQueryCount += q;
 			AuditDatumEntity audit = AuditDatumEntity.dailyAuditDatum(streamId,
-					start.plusHours(i * 24).toInstant(), r, h, d, p, q, p_u, f);
+					start.plusHours(i * 24).toInstant(), r, h, d, p, q, p_u, f, m);
 			dailyAudits.add(audit);
 		}
 		insertAuditDatum(log, jdbcTemplate, dailyAudits);
@@ -211,7 +280,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 		assertThat("Row returned with result columns", result.keySet(),
 				containsInAnyOrder("stream_id", "ts_start", "datum_count", "datum_hourly_count",
 						"datum_daily_count", "datum_monthly_pres", "prop_count", "prop_u_count",
-						"datum_q_count", "flux_byte_count"));
+						"datum_q_count", "flux_byte_count", "datum_15m_count"));
 		assertThat("Stream ID matches", result.get("stream_id"), equalTo(streamId));
 		assertThat("Timestamp matches", result.get("ts_start"),
 				equalTo(Timestamp.from(start.toInstant())));
@@ -222,6 +291,8 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				equalTo(datumDailyCount));
 		assertThat("Monthly datum present flag matches", result.get("datum_monthly_pres"),
 				equalTo(true));
+		assertThat("15 minute datum count matches", result.get("datum_15m_count"),
+				equalTo(datumFifteenMinuteCount));
 		assertThat("Datum property count matches", result.get("prop_count"), equalTo(propCount));
 		assertThat("Datum property update count matches", result.get("prop_u_count"),
 				equalTo(propUpdateCount));
@@ -243,6 +314,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 		int datumCount = 0;
 		int datumHourlyCount = 0;
 		int datumDailyCount = 0;
+		int datumFifteenMinuteCount = 0;
 		for ( int i = 0; i < 8; i++ ) {
 			long r = (i + 1) * 5000;
 			long h = (i + 1) * 720;
@@ -251,12 +323,14 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 			long p_u = p / 2;
 			long q = (i + 1) * 100L;
 			long f = (i + 1) * 1000L;
+			long m = 2880L - i;
 			datumCount += (int) r; // query returns int, while AuditDatumEntity uses long
 			datumHourlyCount += (int) h;
 			datumDailyCount += d;
+			datumFifteenMinuteCount += (int) m;
 			AuditDatumEntity audit = AuditDatumEntity.monthlyAuditDatum(streamId,
 					start.with(TemporalAdjusters.firstDayOfMonth()).plusMonths(i).toInstant(), r, h, d,
-					1, p, q, p_u, f);
+					1, p, q, p_u, f, m);
 			monthlyAudits.add(audit);
 		}
 		insertAuditDatum(log, jdbcTemplate, monthlyAudits);
@@ -267,7 +341,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				"SELECT * FROM solardatm.calc_audit_datm_acc(?::uuid)", streamId.toString());
 		assertThat("Row returned with result columns", result.keySet(),
 				containsInAnyOrder("stream_id", "ts_start", "datum_count", "datum_hourly_count",
-						"datum_daily_count", "datum_monthly_count"));
+						"datum_daily_count", "datum_monthly_count", "datum_15m_count"));
 		assertThat("Stream ID matches", result.get("stream_id"), equalTo(streamId));
 		assertThat("Timestamp is start of current day", result.get("ts_start"),
 				equalTo(Timestamp.from(currDay.toInstant())));
@@ -278,6 +352,8 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				equalTo(datumDailyCount));
 		assertThat("Monthly datum count matches", result.get("datum_monthly_count"),
 				equalTo(monthlyAudits.size()));
+		assertThat("15 minute datum count matches", result.get("datum_15m_count"),
+				equalTo(datumFifteenMinuteCount));
 	}
 
 	@Test
@@ -297,6 +373,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 		int datumCount = 0;
 		int datumHourlyCount = 0;
 		int datumDailyCount = 0;
+		int datumFifteenMinuteCount = 0;
 		for ( int i = 0; i < 8; i++ ) {
 			long r = (i + 1) * 5000;
 			long h = (i + 1) * 720;
@@ -305,12 +382,14 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 			long p_u = p / 2;
 			long q = (i + 1) * 100L;
 			long f = (i + 1) * 1000L;
+			long m = 2880L - i;
 			datumCount += (int) r; // query returns int, while AuditDatumEntity uses long
 			datumHourlyCount += (int) h;
 			datumDailyCount += d;
+			datumFifteenMinuteCount += (int) m;
 			AuditDatumEntity audit = AuditDatumEntity.monthlyAuditDatum(streamId,
 					start.with(TemporalAdjusters.firstDayOfMonth()).plusMonths(i).toInstant(), r, h, d,
-					1, p, q, p_u, f);
+					1, p, q, p_u, f, m);
 			monthlyAudits.add(audit);
 		}
 		insertAuditDatum(log, jdbcTemplate, monthlyAudits);
@@ -321,7 +400,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				"SELECT * FROM solardatm.calc_audit_datm_acc(?::uuid)", streamId.toString());
 		assertThat("Row returned with result columns", result.keySet(),
 				containsInAnyOrder("stream_id", "ts_start", "datum_count", "datum_hourly_count",
-						"datum_daily_count", "datum_monthly_count"));
+						"datum_daily_count", "datum_monthly_count", "datum_15m_count"));
 		assertThat("Stream ID matches", result.get("stream_id"), equalTo(streamId));
 		assertThat("Timestamp is start of current day", result.get("ts_start"),
 				equalTo(Timestamp.from(currDay.toInstant())));
@@ -332,5 +411,7 @@ public class DbAuditDatumRollupTests extends BaseDatumJdbcTestSupport {
 				equalTo(datumDailyCount));
 		assertThat("Monthly datum count matches", result.get("datum_monthly_count"),
 				equalTo(monthlyAudits.size()));
+		assertThat("15 minute datum count matches", result.get("datum_15m_count"),
+				equalTo(datumFifteenMinuteCount));
 	}
 }

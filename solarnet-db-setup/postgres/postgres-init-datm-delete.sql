@@ -20,8 +20,10 @@ DECLARE
 	total_count bigint := 0;
 BEGIN
 	WITH audit AS (
+		-- datum_15m_count too: the 15 minute rows of whole days go with their hours below, and the
+		-- audit of a day left with no hourly row does not change it
 		UPDATE solardatm.aud_datm_daily d
-		SET datum_count = 0, datum_daily_pres = FALSE
+		SET datum_count = 0, datum_daily_pres = FALSE, datum_15m_count = 0
 		WHERE d.stream_id = sid
 			-- whole days only; partial to be handled by stale processing
 			AND d.ts_start >= CASE

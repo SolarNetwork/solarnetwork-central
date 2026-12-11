@@ -36,12 +36,12 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Implementation of {@link AuditDatumRollup}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  * @since 2.8
  */
 @JsonPropertyOrder({ "ts", "nodeId", "sourceId", "aggregation", "datumTotalCount", "datumCount",
-		"datumHourlyCount", "datumDailyCount", "datumMonthlyCount", "datumPropertyPostedCount",
-		"datumPropertyRepostedCount", "datumQueryCount", "fluxDataInCount" })
+		"datumFifteenMinuteCount", "datumHourlyCount", "datumDailyCount", "datumMonthlyCount",
+		"datumPropertyPostedCount", "datumPropertyRepostedCount", "datumQueryCount", "fluxDataInCount" })
 @JsonIgnoreProperties({ "id", "streamId", "timestamp" })
 public class AuditDatumEntityRollup extends AuditDatumEntity
 		implements AuditDatumRollup, Cloneable, Serializable {
@@ -79,7 +79,7 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
 			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
 		return new AuditDatumEntityRollup(nodeId, sourceId, timestamp, Aggregation.Hour, datumCount,
-				null, null, null, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount,
+				null, null, null, null, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount,
 				fluxDataInCount);
 	}
 
@@ -116,9 +116,50 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
 			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
 			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
+		return dailyAuditDatumRollup(nodeId, sourceId, timestamp, datumCount, datumHourlyCount,
+				datumDailyCount, datumPropertyCount, datumQueryCount, datumPropertyUpdateCount,
+				fluxDataInCount, null);
+	}
+
+	/**
+	 * Create a daily audit datum.
+	 *
+	 * @param nodeId
+	 *        the node ID
+	 * @param sourceId
+	 *        the source ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumPropertyCount
+	 *        the datum property count
+	 * @param datumQueryCount
+	 *        the datum query count
+	 * @param datumPropertyUpdateCount
+	 *        the datum property update count
+	 * @param fluxDataInCount
+	 *        the SolarFlux data in count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntityRollup dailyAuditDatumRollup(@Nullable Long nodeId,
+			@Nullable String sourceId, Instant timestamp, @Nullable Long datumCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
+			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount,
+			@Nullable Long datumFifteenMinuteCount) {
 		return new AuditDatumEntityRollup(nodeId, sourceId, timestamp, Aggregation.Day, datumCount,
-				datumHourlyCount, datumDailyCount, null, datumPropertyCount, datumQueryCount,
-				datumPropertyUpdateCount, fluxDataInCount);
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, null, datumPropertyCount,
+				datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 	}
 
 	/**
@@ -157,9 +198,52 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 			@Nullable Integer datumMonthlyCount, @Nullable Long datumPropertyCount,
 			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
 			@Nullable Long fluxDataInCount) {
+		return monthlyAuditDatumRollup(nodeId, sourceId, timestamp, datumCount, datumHourlyCount,
+				datumDailyCount, datumMonthlyCount, datumPropertyCount, datumQueryCount,
+				datumPropertyUpdateCount, fluxDataInCount, null);
+	}
+
+	/**
+	 * Create a monthly audit datum.
+	 *
+	 * @param nodeId
+	 *        the node ID
+	 * @param sourceId
+	 *        the source ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumPropertyCount
+	 *        the datum property count
+	 * @param datumQueryCount
+	 *        the datum query count
+	 * @param datumPropertyUpdateCount
+	 *        the datum property update count
+	 * @param fluxDataInCount
+	 *        the SolarFlux data in count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntityRollup monthlyAuditDatumRollup(@Nullable Long nodeId,
+			@Nullable String sourceId, Instant timestamp, @Nullable Long datumCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Integer datumMonthlyCount, @Nullable Long datumPropertyCount,
+			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
+			@Nullable Long fluxDataInCount, @Nullable Long datumFifteenMinuteCount) {
 		return new AuditDatumEntityRollup(nodeId, sourceId, timestamp, Aggregation.Month, datumCount,
-				datumHourlyCount, datumDailyCount, datumMonthlyCount, datumPropertyCount,
-				datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, datumMonthlyCount,
+				datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 	}
 
 	/**
@@ -187,9 +271,41 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 			@Nullable String sourceId, Instant timestamp, @Nullable Long datumCount,
 			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
 			@Nullable Integer datumMonthlyCount) {
+		return accumulativeAuditDatumRollup(nodeId, sourceId, timestamp, datumCount, datumHourlyCount,
+				datumDailyCount, datumMonthlyCount, null);
+	}
+
+	/**
+	 * Create an accumulative "running total" audit datum.
+	 *
+	 * @param nodeId
+	 *        the node ID
+	 * @param sourceId
+	 *        the source ID
+	 * @param timestamp
+	 *        the time
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly datum count
+	 * @param datumDailyCount
+	 *        the daily datum count
+	 * @param datumMonthlyCount
+	 *        the monthly datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
+	 * @return the audit datum
+	 * @throws IllegalArgumentException
+	 *         if {@code timestamp} is {@code null}
+	 * @since 1.4
+	 */
+	public static AuditDatumEntityRollup accumulativeAuditDatumRollup(@Nullable Long nodeId,
+			@Nullable String sourceId, Instant timestamp, @Nullable Long datumCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Integer datumMonthlyCount, @Nullable Long datumFifteenMinuteCount) {
 		return new AuditDatumEntityRollup(nodeId, sourceId, timestamp, Aggregation.RunningTotal,
-				datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount, null, null, null,
-				null);
+				datumCount, datumFifteenMinuteCount, datumHourlyCount, datumDailyCount,
+				datumMonthlyCount, null, null, null, null);
 	}
 
 	/**
@@ -205,6 +321,8 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 	 *        the aggregation
 	 * @param datumCount
 	 *        the datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute datum count
 	 * @param datumHourlyCount
 	 *        the hourly datum count
 	 * @param datumDailyCount
@@ -221,16 +339,17 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 	 *        the SolarFlux data in count
 	 * @throws IllegalArgumentException
 	 *         if {@code aggregation} or {@code timestamp} is {@code null}
-	 * @since 1.3
+	 * @since 1.4
 	 */
 	public AuditDatumEntityRollup(@Nullable Long nodeId, @Nullable String sourceId, Instant timestamp,
-			Aggregation aggregation, @Nullable Long datumCount, @Nullable Long datumHourlyCount,
-			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
-			@Nullable Long datumPropertyCount, @Nullable Long datumQueryCount,
-			@Nullable Long datumPropertyUpdateCount, @Nullable Long fluxDataInCount) {
-		super(StreamDatum.UNASSIGNED_STREAM_ID, timestamp, aggregation, datumCount, datumHourlyCount,
-				datumDailyCount, datumMonthlyCount, datumPropertyCount, datumQueryCount,
-				datumPropertyUpdateCount, fluxDataInCount);
+			Aggregation aggregation, @Nullable Long datumCount, @Nullable Long datumFifteenMinuteCount,
+			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
+			@Nullable Integer datumMonthlyCount, @Nullable Long datumPropertyCount,
+			@Nullable Long datumQueryCount, @Nullable Long datumPropertyUpdateCount,
+			@Nullable Long fluxDataInCount) {
+		super(StreamDatum.UNASSIGNED_STREAM_ID, timestamp, aggregation, datumCount,
+				datumFifteenMinuteCount, datumHourlyCount, datumDailyCount, datumMonthlyCount,
+				datumPropertyCount, datumQueryCount, datumPropertyUpdateCount, fluxDataInCount);
 		this.nodeId = nodeId;
 		this.sourceId = sourceId;
 	}
@@ -252,6 +371,10 @@ public class AuditDatumEntityRollup extends AuditDatumEntity
 		if ( getDatumCount() != null ) {
 			builder.append(", datumCount=");
 			builder.append(getDatumCount());
+		}
+		if ( getDatumFifteenMinuteCount() != null ) {
+			builder.append(", datumFifteenMinuteCount=");
+			builder.append(getDatumFifteenMinuteCount());
 		}
 		if ( getDatumHourlyCount() != null ) {
 			builder.append(", datumHourlyCount=");

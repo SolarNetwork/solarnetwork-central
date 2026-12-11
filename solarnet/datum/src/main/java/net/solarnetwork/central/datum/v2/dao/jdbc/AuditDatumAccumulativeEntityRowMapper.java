@@ -47,10 +47,11 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * <li>datum_hourly_count</li>
  * <li>datum_daily_count</li>
  * <li>datum_monthly_count</li>
+ * <li>datum_15m_count</li>
  * </ol>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 3.8
  */
 public class AuditDatumAccumulativeEntityRowMapper implements RowMapper<AuditDatum> {
@@ -63,7 +64,7 @@ public class AuditDatumAccumulativeEntityRowMapper implements RowMapper<AuditDat
 		UUID streamId = uuid(rs, 1, StreamDatum.UNASSIGNED_STREAM_ID);
 		Instant ts = timestampInstant(rs, 2);
 		return AuditDatumEntity.accumulativeAuditDatum(streamId, ts, rs.getLong(3), rs.getLong(4),
-				rs.getInt(5), rs.getInt(6));
+				rs.getInt(5), rs.getInt(6), rs.getLong(7));
 	}
 
 }

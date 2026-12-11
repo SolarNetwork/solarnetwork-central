@@ -32,6 +32,9 @@ import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntity.monthlyAudi
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntityRollup.accumulativeAuditDatumRollup;
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntityRollup.hourlyAuditDatumRollup;
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntityRollup.monthlyAuditDatumRollup;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
@@ -45,6 +48,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
@@ -66,7 +70,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Test cases for the {@link JdbcAuditDatumEntityDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcAuditDatumEntityDaoTests extends BaseDatumJdbcTestSupport {
 
@@ -150,6 +154,36 @@ public class JdbcAuditDatumEntityDaoTests extends BaseDatumJdbcTestSupport {
 			days.add(d.toInstant());
 		}
 		insertAuditDatum(log, jdbcTemplate, audits);
+	}
+
+	private void setupFifteenMinuteAuditStream(ZonedDateTime start, int days) {
+		final UUID streamId = UUID.randomUUID();
+		final List<AuditDatum> audits = new ArrayList<>();
+		for ( int i = 0; i < days; i++ ) {
+			final Instant day = start.plusDays(i).toInstant();
+			audits.add(ioAuditDatum(streamId, day, 60L, 100L, 5L, 0L, 100_000L));
+			audits.add(dailyAuditDatum(streamId, day, 100L, 24L, 1, 1000L, 10L, 0L, 200_000L, 96L - i));
+		}
+		audits.add(monthlyAuditDatum(streamId, start.toInstant(), 3000L, 720L, 30, 1, 30000L, 300L, 0L,
+				300_000L, 2880L));
+		audits.add(accumulativeAuditDatum(streamId, start.toInstant(), 3000L, 720L, 30, 1, 2880L));
+		insertAuditDatum(log, jdbcTemplate, audits);
+
+		setupUserNodeEntity(TEST_NODE_ID, TEST_USER_ID);
+		setupTestStream(TEST_NODE_ID, TEST_SOURCE_ID, streamId);
+	}
+
+	private BasicDatumCriteria fifteenMinuteAuditFilter(ZonedDateTime start, @Nullable Aggregation agg,
+			DatumRollupType... rollups) {
+		final BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusMonths(1).toInstant());
+		filter.setUserId(TEST_USER_ID);
+		filter.setAggregation(agg);
+		if ( rollups.length > 0 ) {
+			filter.setDatumRollupTypes(rollups);
+		}
+		return filter;
 	}
 
 	private void setupTestStream(Long nodeId, String sourceId, UUID streamId) {
@@ -703,6 +737,130 @@ public class JdbcAuditDatumEntityDaoTests extends BaseDatumJdbcTestSupport {
 				TEST_NODE_ID, "s2", days.get(days.size() - 1), 800L, 192L, 8, 2));
 		assertAuditDatum("Daily acc most recent 3", itr.next(), accumulativeAuditDatumRollup(
 				TEST_NODE_ID, TEST_SOURCE_ID, days.get(days.size() - 1), 800L, 192L, 8, 2));
+	}
+
+	@Test
+	public void findAuditDatum_forUser_day_fifteenMinute() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 2, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		setupFifteenMinuteAuditStream(start, 3);
+
+		// WHEN
+		FilterResults<AuditDatumRollup, DatumPK> results = dao
+				.findAuditDatumFiltered(fifteenMinuteAuditFilter(start, Aggregation.Day));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("15 minute count of each day, in the total")
+			.extracting(AuditDatumRollup::getTimestamp, AuditDatumRollup::getDatumFifteenMinuteCount,
+					AuditDatumRollup::getDatumTotalCount)
+			.containsExactly(
+					tuple(start.toInstant(), 96L, 100L + 96L + 24L + 1L),
+					tuple(start.plusDays(1).toInstant(), 95L, 100L + 95L + 24L + 1L),
+					tuple(start.plusDays(2).toInstant(), 94L, 100L + 94L + 24L + 1L)
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findAuditDatum_forUser_day_allRollup_fifteenMinute() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 2, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		setupFifteenMinuteAuditStream(start, 3);
+
+		// WHEN
+		FilterResults<AuditDatumRollup, DatumPK> results = dao.findAuditDatumFiltered(
+				fifteenMinuteAuditFilter(start, Aggregation.Day, DatumRollupType.All));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("One row for all days")
+			.hasSize(1)
+			.element(0)
+			.as("15 minute counts summed")
+			.returns(96L + 95L + 94L, from(AuditDatumRollup::getDatumFifteenMinuteCount))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findAuditDatum_forUser_month_fifteenMinute() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 2, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		setupFifteenMinuteAuditStream(start, 3);
+
+		// WHEN
+		FilterResults<AuditDatumRollup, DatumPK> results = dao
+				.findAuditDatumFiltered(fifteenMinuteAuditFilter(start, Aggregation.Month));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("One row for the month")
+			.hasSize(1)
+			.element(0)
+			.as("15 minute count of the month")
+			.returns(2880L, from(AuditDatumRollup::getDatumFifteenMinuteCount))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findAuditDatum_forUser_hour_fifteenMinute() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 2, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		setupFifteenMinuteAuditStream(start, 3);
+
+		// WHEN
+		FilterResults<AuditDatumRollup, DatumPK> results = dao
+				.findAuditDatumFiltered(fifteenMinuteAuditFilter(start, Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Hour rows returned")
+			.hasSize(3)
+			.as("Hour rows have no 15 minute count")
+			.extracting(AuditDatumRollup::getDatumFifteenMinuteCount)
+			.containsOnlyNulls()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findAuditDatum_acc_forUser_fifteenMinute() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 2, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		setupFifteenMinuteAuditStream(start, 3);
+
+		// WHEN
+		FilterResults<AuditDatumRollup, DatumPK> results = dao
+				.findAccumulativeAuditDatumFiltered(fifteenMinuteAuditFilter(start, null));
+		FilterResults<AuditDatumRollup, DatumPK> rollupResults = dao.findAccumulativeAuditDatumFiltered(
+				fifteenMinuteAuditFilter(start, null, DatumRollupType.All));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("One running total row")
+			.hasSize(1)
+			.element(0)
+			.as("15 minute count of the running total")
+			.returns(2880L, from(AuditDatumRollup::getDatumFifteenMinuteCount))
+			.as("Total includes the 15 minute count")
+			.returns(3000L + 2880L + 720L + 30L + 1L, from(AuditDatumRollup::getDatumTotalCount))
+			;
+		then(rollupResults)
+			.as("One running total row for all rolled up")
+			.hasSize(1)
+			.element(0)
+			.as("15 minute count summed")
+			.returns(2880L, from(AuditDatumRollup::getDatumFifteenMinuteCount))
+			;
+		// @formatter:on
 	}
 
 }

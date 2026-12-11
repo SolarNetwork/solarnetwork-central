@@ -56,13 +56,16 @@ BEGIN
 					processed_count = EXCLUDED.processed_count;
 
 			WHEN 'h' THEN
-				-- hour data counts
-				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, processed_hourly_count)
-				SELECT stream_id, ts_start, datum_hourly_count, CURRENT_TIMESTAMP AS processed_hourly_count
+				-- hour and 15 minute data counts
+				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, datum_15m_count,
+					processed_hourly_count)
+				SELECT stream_id, ts_start, datum_hourly_count, datum_15m_count,
+					CURRENT_TIMESTAMP AS processed_hourly_count
 				FROM solardatm.calc_audit_datm_hourly(
 					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
 				SET datum_hourly_count = EXCLUDED.datum_hourly_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed_hourly_count = EXCLUDED.processed_hourly_count;
 
 			WHEN 'd' THEN
@@ -85,10 +88,10 @@ BEGIN
 				-- month data counts
 				INSERT INTO solardatm.aud_datm_monthly (stream_id, ts_start,
 					datum_count, datum_hourly_count, datum_daily_count, datum_monthly_pres,
-					prop_count, prop_u_count, datum_q_count, flux_byte_count, processed)
+					prop_count, prop_u_count, datum_q_count, flux_byte_count, datum_15m_count, processed)
 				SELECT stream_id, ts_start, datum_count, datum_hourly_count, datum_daily_count,
 					datum_monthly_pres, prop_count, prop_u_count, datum_q_count,
-					flux_byte_count, CURRENT_TIMESTAMP AS processed
+					flux_byte_count, datum_15m_count, CURRENT_TIMESTAMP AS processed
 				FROM solardatm.calc_audit_datm_monthly(
 					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 month') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
@@ -100,6 +103,7 @@ BEGIN
 					prop_u_count = EXCLUDED.prop_u_count,
 					datum_q_count = EXCLUDED.datum_q_count,
 					flux_byte_count = EXCLUDED.flux_byte_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed = EXCLUDED.processed;
 		END CASE;
 
@@ -116,12 +120,13 @@ BEGIN
 				-- recalculate full accumulated audit counts for today
 				INSERT INTO solardatm.aud_acc_datm_daily (stream_id, ts_start,
 					datum_count, datum_hourly_count, datum_daily_count, datum_monthly_count,
-					processed)
+					datum_15m_count, processed)
 				SELECT stream_id, ts_start,
 					COALESCE(datum_count, 0) AS datum_count,
 					COALESCE(datum_hourly_count, 0) AS datum_hourly_count,
 					COALESCE(datum_daily_count, 0) AS datum_daily_count,
 					COALESCE(datum_monthly_count, 0) AS datum_monthly_count,
+					COALESCE(datum_15m_count, 0) AS datum_15m_count,
 					CURRENT_TIMESTAMP
 				FROM solardatm.calc_audit_datm_acc(stale.stream_id)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
@@ -129,6 +134,7 @@ BEGIN
 					datum_hourly_count = EXCLUDED.datum_hourly_count,
 					datum_daily_count = EXCLUDED.datum_daily_count,
 					datum_monthly_count = EXCLUDED.datum_monthly_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed = EXCLUDED.processed;
 			ELSE
 				-- in case node tz changed, remove record(s) from other zone

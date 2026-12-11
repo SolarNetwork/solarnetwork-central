@@ -59,7 +59,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * stored procedure.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class BillingUsageTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -231,6 +231,42 @@ public class BillingUsageTests extends AbstractJUnit5JdbcDaoTestSupport {
 				;
 			// @formatter:on
 		}
+	}
+
+	@Test
+	public void usage_nodes_fifteenMinuteStored() {
+		// GIVEN
+		final Long locId = randomLong();
+		setupTestLocation(locId, TEST_ZONE.getId());
+
+		final Long userId = randomLong();
+		setupTestUser(userId, locId);
+
+		final ObjectDatumStreamMetadata meta = setupTestStream(userId, locId, randomLong(), "s");
+		final var auditAccDatumDaily = new ArrayList<AuditDatum>(TEST_DAY_COUNT);
+		for ( int i = 0; i < TEST_DAY_COUNT; i++ ) {
+			final Instant day = TEST_MONTH.plusDays(i).toInstant();
+			auditAccDatumDaily.add(AuditDatumEntity.accumulativeAuditDatum(meta.getStreamId(), day,
+					100_000L, 600L, 40, 2, 2_400L));
+		}
+		DatumDbUtils.insertAuditDatum(log, jdbcTemplate, auditAccDatumDaily);
+
+		logAuditTables();
+
+		// WHEN
+		Map<Long, Map<String, Object>> result = billingUsage(userId);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("One row returned for the node")
+			.containsOnlyKeys(meta.getObjectId())
+			.extractingByKey(meta.getObjectId())
+			.as("Datum stored includes the 15 minute aggregate counts like any other stored level")
+			.returns(TEST_DAY_COUNT * (100_000L + 2_400L + 600L + 40L + 2L),
+					m -> m.get("datum_stored"))
+			;
+		// @formatter:on
 	}
 
 	@Test

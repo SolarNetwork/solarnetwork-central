@@ -35,7 +35,7 @@ import net.solarnetwork.central.datum.v2.domain.AuditDatumRollup;
  * DTO for datum insight overall statistics.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  * @since 1.30
  */
 public class DatumInsightOverallStatistics {
@@ -86,8 +86,8 @@ public class DatumInsightOverallStatistics {
 		return StreamSupport.stream(rollups.spliterator(), false).map(e -> {
 			AuditDatumRecordCounts c = new AuditDatumRecordCounts(
 					new ObjectRecordId(e.getNodeId(), e.getSourceId(), e.getTimestamp()),
-					e.getDatumCount(), e.getDatumHourlyCount(), e.getDatumDailyCount(),
-					e.getDatumMonthlyCount());
+					e.getDatumCount(), e.getDatumFifteenMinuteCount(), e.getDatumHourlyCount(),
+					e.getDatumDailyCount(), e.getDatumMonthlyCount());
 			if ( e.getDatumPropertyCount() != null ) {
 				c.setDatumPropertyPostedCount(e.getDatumPropertyCount()
 						+ (e.getDatumPropertyUpdateCount() != null ? e.getDatumPropertyUpdateCount()
@@ -101,6 +101,17 @@ public class DatumInsightOverallStatistics {
 	public Long getAccumulativeTotalDatumCount() {
 		return accumulative.stream().filter(c -> c.getDatumCount() != null)
 				.mapToLong(AuditDatumRecordCounts::getDatumCount).sum();
+	}
+
+	/**
+	 * Get the accumulative total 15 minute aggregate datum count.
+	 *
+	 * @return the count
+	 * @since 2.3
+	 */
+	public Long getAccumulativeTotalDatumFifteenMinuteCount() {
+		return accumulative.stream().filter(c -> c.getDatumFifteenMinuteCount() != null)
+				.mapToLong(AuditDatumRecordCounts::getDatumFifteenMinuteCount).sum();
 	}
 
 	public Long getAccumulativeTotalDatumHourlyCount() {
@@ -119,8 +130,9 @@ public class DatumInsightOverallStatistics {
 	}
 
 	public Long getAccumulativeTotalDatumTotalCount() {
-		return getAccumulativeTotalDatumCount() + getAccumulativeTotalDatumHourlyCount()
-				+ getAccumulativeTotalDatumDailyCount() + getAccumulativeTotalDatumMonthlyCount();
+		return getAccumulativeTotalDatumCount() + getAccumulativeTotalDatumFifteenMinuteCount()
+				+ getAccumulativeTotalDatumHourlyCount() + getAccumulativeTotalDatumDailyCount()
+				+ getAccumulativeTotalDatumMonthlyCount();
 	}
 
 	public Integer getNodeCount() {

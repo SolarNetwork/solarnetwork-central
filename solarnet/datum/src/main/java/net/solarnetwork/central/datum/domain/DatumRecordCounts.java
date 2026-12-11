@@ -30,15 +30,16 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  * Counts of datum records for a date range.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.31
  */
-@JsonPropertyOrder({ "date", "datumTotalCount", "datumCount", "datumHourlyCount", "datumDailyCount",
-		"datumMonthlyCount" })
+@JsonPropertyOrder({ "date", "datumTotalCount", "datumCount", "datumFifteenMinuteCount",
+		"datumHourlyCount", "datumDailyCount", "datumMonthlyCount" })
 public class DatumRecordCounts {
 
 	private @Nullable Instant date;
 	private @Nullable Long datumCount;
+	private @Nullable Long datumFifteenMinuteCount;
 	private @Nullable Long datumHourlyCount;
 	private @Nullable Integer datumDailyCount;
 	private @Nullable Integer datumMonthlyCount;
@@ -71,6 +72,28 @@ public class DatumRecordCounts {
 		this.datumMonthlyCount = datumMonthlyCount;
 	}
 
+	/**
+	 * Construct with values.
+	 *
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumHourlyCount
+	 *        the hourly count
+	 * @param datumDailyCount
+	 *        the daily count
+	 * @param datumMonthlyCount
+	 *        the monthly count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute count
+	 * @since 2.1
+	 */
+	public DatumRecordCounts(@Nullable Long datumCount, @Nullable Long datumHourlyCount,
+			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount,
+			@Nullable Long datumFifteenMinuteCount) {
+		this(datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount);
+		this.datumFifteenMinuteCount = datumFifteenMinuteCount;
+	}
+
 	public final @Nullable Instant getDate() {
 		return date;
 	}
@@ -88,6 +111,9 @@ public class DatumRecordCounts {
 		long t = 0;
 		if ( datumCount != null ) {
 			t += datumCount;
+		}
+		if ( datumFifteenMinuteCount != null ) {
+			t += datumFifteenMinuteCount;
 		}
 		if ( datumHourlyCount != null ) {
 			t += datumHourlyCount;
@@ -107,6 +133,27 @@ public class DatumRecordCounts {
 
 	public final void setDatumCount(@Nullable Long datumCount) {
 		this.datumCount = datumCount;
+	}
+
+	/**
+	 * Get the 15 minute aggregate datum count.
+	 *
+	 * @return the count
+	 * @since 2.1
+	 */
+	public final @Nullable Long getDatumFifteenMinuteCount() {
+		return datumFifteenMinuteCount;
+	}
+
+	/**
+	 * Set the 15 minute aggregate datum count.
+	 *
+	 * @param datumFifteenMinuteCount
+	 *        the count to set
+	 * @since 2.1
+	 */
+	public final void setDatumFifteenMinuteCount(@Nullable Long datumFifteenMinuteCount) {
+		this.datumFifteenMinuteCount = datumFifteenMinuteCount;
 	}
 
 	public final @Nullable Long getDatumHourlyCount() {

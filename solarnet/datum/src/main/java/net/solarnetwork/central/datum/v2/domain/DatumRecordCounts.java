@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * Counts of datum records for a date range.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 2.8
  */
 public interface DatumRecordCounts {
@@ -48,6 +48,15 @@ public interface DatumRecordCounts {
 	 */
 	@Nullable
 	Long getDatumCount();
+
+	/**
+	 * Get the count of 15 minute aggregate datum.
+	 *
+	 * @return the 15 minute aggregate datum count
+	 * @since 1.1
+	 */
+	@Nullable
+	Long getDatumFifteenMinuteCount();
 
 	/**
 	 * Get the count of hourly aggregate datum.
@@ -81,6 +90,10 @@ public interface DatumRecordCounts {
 	default long getDatumTotalCount() {
 		long t = 0;
 		Long l = getDatumCount();
+		if ( l != null ) {
+			t += l;
+		}
+		l = getDatumFifteenMinuteCount();
 		if ( l != null ) {
 			t += l;
 		}

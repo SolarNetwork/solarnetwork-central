@@ -791,7 +791,8 @@ $$
 	, stored AS (
 		SELECT
 			meta.node_id
-			, SUM(acc.datum_count + acc.datum_hourly_count + acc.datum_daily_count + acc.datum_monthly_count) AS datum_count
+			, SUM(acc.datum_count + acc.datum_15m_count + acc.datum_hourly_count + acc.datum_daily_count
+				+ acc.datum_monthly_count) AS datum_count
 		FROM nodes nodes
 		INNER JOIN solardatm.da_datm_meta meta ON meta.node_id = ANY(nodes.nodes)
 		INNER JOIN solardatm.aud_acc_datm_daily acc ON acc.stream_id = meta.stream_id

@@ -50,10 +50,11 @@ import net.solarnetwork.central.datum.v2.domain.AuditDatum;
  * <li>datum_hourly_count</li>
  * <li>datum_daily_count</li>
  * <li>datum_monthly_pres</li>
+ * <li>datum_15m_count</li>
  * </ol>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 3.8
  */
 public class AuditDatumMonthlyEntityRowMapper implements RowMapper<AuditDatum> {
@@ -68,7 +69,7 @@ public class AuditDatumMonthlyEntityRowMapper implements RowMapper<AuditDatum> {
 		boolean monthPresent = rs.getBoolean(10);
 		return AuditDatumEntity.monthlyAuditDatum(streamId, ts, rs.getLong(7), rs.getLong(8),
 				rs.getInt(9), monthPresent ? 1 : 0, rs.getLong(3), rs.getLong(5), rs.getLong(4),
-				rs.getLong(6));
+				rs.getLong(6), rs.getLong(11));
 	}
 
 }

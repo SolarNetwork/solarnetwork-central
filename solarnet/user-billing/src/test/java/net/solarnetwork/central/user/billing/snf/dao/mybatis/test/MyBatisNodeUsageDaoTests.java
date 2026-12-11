@@ -73,7 +73,7 @@ import net.solarnetwork.central.user.billing.snf.test.OscpTestUtils;
  * Test cases for the {@link MyBatisNodeUsageDao}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class MyBatisNodeUsageDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -299,6 +299,38 @@ public class MyBatisNodeUsageDaoTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("Datum stored cost", usage.getDatumDaysStoredCost(),
 				equalTo(new BigDecimal(usage.getDatumDaysStored())
 						.multiply(tierMap.get(NodeUsage.DATUM_DAYS_STORED_KEY).get(0).getCost())));
+	}
+
+	@Test
+	public void usageForUser_oneNodeOneSource_fifteenMinuteStored() {
+		// GIVEN
+		final LocalDate month = LocalDate.of(2010, 1, 1);
+		final String sourceId = "S1";
+
+		// add 10 days worth of audit data, with 15 minute aggregates stored
+		final int numDays = 10;
+		for ( int dayOffset = 0; dayOffset < numDays; dayOffset++ ) {
+			Instant day = month.plusDays(dayOffset).atStartOfDay(TEST_ZONE).toInstant();
+			addAuditAccumulatingDatumDaily(nodeId, sourceId, day, 1000, 2000, 3000, 4000, 8000L);
+			addAuditDatumDaily(nodeId, sourceId, day, 100, 200, 2_500L, 300, (short) 400, true);
+		}
+
+		debugRows("solardatm.aud_acc_datm_daily", "ts_start");
+
+		// WHEN
+		List<NodeUsage> results = dao.findUsageForAccount(userId, month, month.plusMonths(1));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Single result returned")
+			.hasSize(1)
+			.element(0)
+			.as("Datum stored includes the 15 minute aggregate counts")
+			.returns(BigInteger.valueOf((1000L + 8000L + 2000L + 3000L + 4000L) * numDays),
+					from(NodeUsage::getDatumDaysStored))
+			;
+		// @formatter:on
 	}
 
 	@Test

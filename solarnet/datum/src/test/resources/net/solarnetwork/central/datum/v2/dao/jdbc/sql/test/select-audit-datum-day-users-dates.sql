@@ -15,7 +15,8 @@ SELECT datum.ts_start AS aud_ts,
 	datum.flux_byte_count AS aud_datum_flux_byte_count,
 	datum.datum_hourly_count AS aud_datum_hourly_count,
 	CASE datum.datum_daily_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_daily_count,
-	NULL::bigint AS aud_datum_monthly_count
+	NULL::bigint AS aud_datum_monthly_count,
+	datum.datum_15m_count AS aud_datum_15m_count
 FROM s
 INNER JOIN solardatm.aud_datm_daily datum ON datum.stream_id = s.stream_id
 WHERE datum.ts_start >= ?

@@ -24,10 +24,13 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
 import static java.time.temporal.ChronoUnit.HOURS;
 import static java.util.stream.Collectors.toSet;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertAuditDatum;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listAggregateDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listAuditDatum;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listStaleAggregateDatum;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAggregateDatum;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.Timestamp;
@@ -43,10 +46,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
+import net.solarnetwork.central.datum.v2.dao.AuditDatumEntity;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
+import net.solarnetwork.central.datum.v2.domain.AuditDatum;
 import net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum;
 import net.solarnetwork.domain.datum.Aggregation;
 
@@ -333,6 +339,40 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 		then(differ)
 			.as("The hours marked stale have the slots computed for them")
 			.isZero()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void wholeDayFifteenMinuteAuditCountReset() {
+		// GIVEN
+		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = setupProcessedStream(TEST_TZ, TEST_TZ, start, 72);
+		final List<AuditDatum> audits = new ArrayList<>(3);
+		for ( int i = 0; i < 3; i++ ) {
+			audits.add(AuditDatumEntity.dailyAuditDatum(streamId, start.plusDays(i).toInstant(), 288L,
+					24L, 1, 0L, 0L, 0L, 0L, 96L));
+		}
+		insertAuditDatum(log, jdbcTemplate, audits);
+
+		// WHEN
+		final long deleted = deleteDatum(streamId, start.plusDays(1), start.plusDays(2), TEST_TZ);
+
+		// THEN
+		// @formatter:off
+		then(deleted)
+			.as("Datum of the whole day deleted")
+			.isEqualTo(288L)
+			;
+		then(listAuditDatum(jdbcTemplate, Aggregation.Day))
+			.as("The whole day deleted counts no raw or 15 minute datum; the others are as they were")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(
+					tuple(start.toInstant(), 288L, 96L),
+					tuple(start.plusDays(1).toInstant(), 0L, 0L),
+					tuple(start.plusDays(2).toInstant(), 288L, 96L)
+			)
 			;
 		// @formatter:on
 	}

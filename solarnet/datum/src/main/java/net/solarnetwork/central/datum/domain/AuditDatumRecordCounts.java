@@ -43,11 +43,11 @@ import net.solarnetwork.domain.Unique;
  * </p>
  *
  * @author matt
- * @version 4.0
+ * @version 4.1
  */
 @JsonPropertyOrder({ "ts", "nodeId", "sourceId", "processed", "datumTotalCount", "datumCount",
-		"datumHourlyCount", "datumDailyCount", "datumMonthlyCount", "datumPropertyPostedCount",
-		"datumPostedCount", "datumQueryCount" })
+		"datumFifteenMinuteCount", "datumHourlyCount", "datumDailyCount", "datumMonthlyCount",
+		"datumPropertyPostedCount", "datumPostedCount", "datumQueryCount" })
 @JsonIgnoreProperties({ "id" })
 public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Cloneable, Serializable,
 		CopyingIdentity<AuditDatumRecordCounts, ObjectRecordId> {
@@ -58,6 +58,7 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 	private final ObjectRecordId id;
 	private @Nullable Instant processed;
 	private final @Nullable Long datumCount;
+	private final @Nullable Long datumFifteenMinuteCount;
 	private final @Nullable Long datumHourlyCount;
 	private final @Nullable Integer datumDailyCount;
 	private final @Nullable Integer datumMonthlyCount;
@@ -79,7 +80,7 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 	 */
 	public AuditDatumRecordCounts(@Nullable Long datumCount, @Nullable Long datumHourlyCount,
 			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount) {
-		this(null, null, datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount);
+		this((Long) null, null, datumCount, datumHourlyCount, datumDailyCount, datumMonthlyCount);
 	}
 
 	/**
@@ -104,6 +105,7 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 		super();
 		this.id = new ObjectRecordId(nodeId, sourceId, null);
 		this.datumCount = datumCount;
+		this.datumFifteenMinuteCount = null;
 		this.datumHourlyCount = datumHourlyCount;
 		this.datumDailyCount = datumDailyCount;
 		this.datumMonthlyCount = datumMonthlyCount;
@@ -129,9 +131,35 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 	public AuditDatumRecordCounts(ObjectRecordId id, @Nullable Long datumCount,
 			@Nullable Long datumHourlyCount, @Nullable Integer datumDailyCount,
 			@Nullable Integer datumMonthlyCount) {
+		this(id, datumCount, null, datumHourlyCount, datumDailyCount, datumMonthlyCount);
+	}
+
+	/**
+	 * Construct with values.
+	 *
+	 * @param id
+	 *        the ID
+	 * @param datumCount
+	 *        the datum count
+	 * @param datumFifteenMinuteCount
+	 *        the 15 minute count
+	 * @param datumHourlyCount
+	 *        the hourly count
+	 * @param datumDailyCount
+	 *        the daily count
+	 * @param datumMonthlyCount
+	 *        the monthly count
+	 * @throws IllegalArgumentException
+	 *         if {@code id} is {@code null}
+	 * @since 4.1
+	 */
+	public AuditDatumRecordCounts(ObjectRecordId id, @Nullable Long datumCount,
+			@Nullable Long datumFifteenMinuteCount, @Nullable Long datumHourlyCount,
+			@Nullable Integer datumDailyCount, @Nullable Integer datumMonthlyCount) {
 		super();
 		this.id = requireNonNullArgument(id, "id");
 		this.datumCount = datumCount;
+		this.datumFifteenMinuteCount = datumFifteenMinuteCount;
 		this.datumHourlyCount = datumHourlyCount;
 		this.datumDailyCount = datumDailyCount;
 		this.datumMonthlyCount = datumMonthlyCount;
@@ -189,8 +217,8 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 
 	@Override
 	public AuditDatumRecordCounts copyWithId(ObjectRecordId id) {
-		AuditDatumRecordCounts copy = new AuditDatumRecordCounts(id, datumCount, datumHourlyCount,
-				datumDailyCount, datumMonthlyCount);
+		AuditDatumRecordCounts copy = new AuditDatumRecordCounts(id, datumCount, datumFifteenMinuteCount,
+				datumHourlyCount, datumDailyCount, datumMonthlyCount);
 		copyTo(copy);
 		return copy;
 	}
@@ -253,6 +281,9 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 		if ( datumCount != null ) {
 			t += datumCount;
 		}
+		if ( datumFifteenMinuteCount != null ) {
+			t += datumFifteenMinuteCount;
+		}
 		if ( datumHourlyCount != null ) {
 			t += datumHourlyCount;
 		}
@@ -291,6 +322,16 @@ public final class AuditDatumRecordCounts implements Unique<ObjectRecordId>, Clo
 
 	public final @Nullable Long getDatumCount() {
 		return datumCount;
+	}
+
+	/**
+	 * Get the 15 minute aggregate datum count.
+	 *
+	 * @return the count
+	 * @since 4.1
+	 */
+	public final @Nullable Long getDatumFifteenMinuteCount() {
+		return datumFifteenMinuteCount;
 	}
 
 	public final @Nullable Long getDatumHourlyCount() {

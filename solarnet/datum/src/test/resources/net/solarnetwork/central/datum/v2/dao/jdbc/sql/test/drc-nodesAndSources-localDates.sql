@@ -34,10 +34,18 @@ WITH s AS (
 	WHERE datum.ts_start >= ? AT TIME ZONE s.time_zone
 		AND datum.ts_start < date_trunc('month', ?) AT TIME ZONE s.time_zone
 )
+, f AS (
+	SELECT COUNT(*) AS datum_15m_count
+	FROM s
+	INNER JOIN solardatm.agg_datm_15m datum ON datum.stream_id = s.stream_id
+	WHERE datum.ts_start >= ? AT TIME ZONE s.time_zone
+		AND datum.ts_start < date_trunc('hour', ?) AT TIME ZONE s.time_zone
+)
 SELECT NULL::UUID AS stream_id,
 	CURRENT_TIMESTAMP AS ts_start,
 	r.datum_count,
 	h.datum_hourly_count,
 	d.datum_daily_count,
-	m.datum_monthly_count
-FROM r, h, d, m
+	m.datum_monthly_count,
+	f.datum_15m_count
+FROM r, h, d, m, f
