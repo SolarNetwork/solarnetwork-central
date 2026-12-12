@@ -62,6 +62,7 @@ import org.apache.commons.lang3.mutable.MutableInt;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.web.client.RestClientResponseException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamRakeService;
@@ -109,7 +110,7 @@ import net.solarnetwork.util.StringUtils;
  * DAO based implementation of {@link CloudDatumStreamRakeService}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class DaoCloudDatumStreamRakeService implements CloudDatumStreamRakeService,
 		ServiceLifecycleObserver, CloudIntegrationsUserEvents, DatumImportUserEvents {
@@ -273,8 +274,10 @@ public class DaoCloudDatumStreamRakeService implements CloudDatumStreamRakeServi
 				return executeTask();
 			} catch ( Exception e ) {
 				Throwable t = e;
+				boolean lockNotAcquired = (e instanceof CannotAcquireLockException);
 				while ( t.getCause() != null ) {
 					t = t.getCause();
+					lockNotAcquired |= (t instanceof CannotAcquireLockException);
 				}
 				try {
 					if ( log.isDebugEnabled() || !(e instanceof RemoteServiceException) ) {
@@ -297,9 +300,11 @@ public class DaoCloudDatumStreamRakeService implements CloudDatumStreamRakeServi
 					var oldState = taskInfo.getState();
 					taskInfo.setMessage(errMsg);
 					taskInfo.putServiceProps(errData);
-					if ( t instanceof RestClientResponseException || t instanceof IOException ) {
+					if ( t instanceof RestClientResponseException || t instanceof IOException
+							|| lockNotAcquired ) {
 						if ( errorCount < requeueErrorCountMaximum ) {
-							// reset back to queued to try again if HTTP client or IO error
+							// reset back to queued to try again if HTTP client or IO error, or
+							// a lock (such as to authorize an OAuth client) was not acquired
 							log.info(
 									"Resetting datum stream {} rake task {} by changing state from {} to {} after error: {}",
 									taskInfo.getDatumStreamId(), taskInfo.id().ident(), oldState, Queued,

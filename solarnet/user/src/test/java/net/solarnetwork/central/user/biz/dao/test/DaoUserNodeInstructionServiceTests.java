@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -66,6 +67,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.util.AntPathMatcher;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -645,6 +647,83 @@ public class DaoUserNodeInstructionServiceTests implements CommonUserEvents, Use
 					.containsEntry(SOURCE_DATA_KEY, task.getNodeId())
 					;
 			})
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void executeTask_lockNotAcquired() throws Exception {
+		// GIVEN
+		final Duration taskSchedule = Duration.ofHours(1);
+		final Instant startingExecDate = clock.instant().minusSeconds(1);
+		final String topic = randomString();
+
+		final UserNodeInstructionTaskEntity task = new UserNodeInstructionTaskEntity(TEST_USER_ID,
+				randomLong());
+		task.setTopic(topic);
+		task.setState(Claimed);
+		task.setExecuteAt(startingExecDate);
+		task.setSchedule(String.valueOf(taskSchedule.toSeconds()));
+		task.setNodeId(randomLong());
+
+		// @formatter:off
+		task.setServiceProps(Map.of(
+				"instruction", Map.of(
+						"topic", topic
+						)
+				));
+		// @formatter:on
+
+		// execute task
+		givenTaskExecution();
+
+		// verify node ownership
+		final SolarNodeOwnership owner = ownershipFor(task.getNodeId(), TEST_USER_ID);
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId())).willReturn(owner);
+
+		// change task state to Executing
+		given(taskDao.updateTaskState(task.getId(), Executing, Claimed)).willReturn(true);
+
+		// enqueue instruction; but fail to acquire a lock (such as to authorize an OAuth client)
+		final String lockExceptionMessage = randomString();
+		final var ex = new IllegalStateException("Failed", new CannotAcquireLockException(
+				"Lock not acquired", new SQLException(lockExceptionMessage)));
+		given(instructorBiz.queueInstruction(eq(task.getNodeId()), any())).willThrow(ex);
+
+		// save updated task
+		given(taskDao.updateTask(any(), eq(Executing))).willReturn(true);
+
+		// WHEN
+		Future<UserNodeInstructionTaskEntity> result = service.executeTask(task);
+
+		// THEN
+		// @formatter:off
+		thenThrownBy(() -> {
+				result.get(1, TimeUnit.MINUTES);
+			}, "Execution throws exception")
+			.extracting(Throwable::getCause)
+			.as("Exception from execution thrown")
+			.isSameAs(ex)
+			;
+
+		then(taskDao).should().updateTask(taskCaptor.capture(), eq(Executing));
+		and.then(taskCaptor.getValue())
+			.as("Task state updated to Queued to run again after lock not acquired")
+			.returns(Queued, from(UserNodeInstructionTaskEntity::getState))
+			.as("Task exec date updated to 1min in future")
+			.returns(clock.instant().truncatedTo(ChronoUnit.SECONDS).plus(1, ChronoUnit.MINUTES),
+					from(UserNodeInstructionTaskEntity::getExecuteAt))
+			.as("Task message set")
+			.returns(EXCEPTION_TASK_MESSAGE, from(UserNodeInstructionTaskEntity::getMessage))
+			.extracting(UserNodeInstructionTaskEntity::getResultProperties, map(String.class, Object.class))
+			.as("Error message included")
+			.containsEntry(MESSAGE_DATA_KEY, lockExceptionMessage)
+			;
+
+		then(userEventAppenderBiz).should().addEvent(eq(TEST_USER_ID), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue())
+			.as("Instruction error tags provided in event")
+			.returns(INSTRUCTION_ERROR_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
 			;
 		// @formatter:on
 	}
