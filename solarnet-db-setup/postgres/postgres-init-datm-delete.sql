@@ -5,6 +5,10 @@
  * days and months of the range are found in local time and only then converted with the time zone,
  * so they do not depend on the session time zone.
  *
+ * The whole hours of the range are those whose hourly rows lie wholly within it. Hourly rows start
+ * on the hours of the session time zone, so in a stream time zone offset from it by part of an
+ * hour, such as Asia/Kolkata from UTC, they do not start on the stream's hours.
+ *
  * The raw and hourly audit counts of the whole days are reset here, and the months of those days
  * marked stale for the monthly audit: stale processing recounts only the days and months at the
  * ends of the range, and only when the range held datum, and the audit leaves a day with no datum
@@ -51,9 +55,11 @@ BEGIN
 	, hourly AS (
 		DELETE FROM solardatm.agg_datm_hourly d
 		WHERE d.stream_id = sid
-			-- whole hours (ceil) only; partial to be handled by stale processing
-			AND d.ts_start >= date_trunc('hour', ts_min) AT TIME ZONE tz + interval '1 hour'
-			AND d.ts_start < date_trunc('hour', ts_max) AT TIME ZONE tz
+			-- whole hours only, those that lie wholly within the range: hourly rows start on the
+			-- hours of the session time zone, which are not the stream's when its zone is offset
+			-- from the session's by part of an hour; partial to be handled by stale processing
+			AND d.ts_start >= ts_min AT TIME ZONE tz
+			AND d.ts_start <= (ts_max AT TIME ZONE tz) - interval '1 hour'
 		RETURNING d.ts_start
 	)
 	, fifteen AS (
