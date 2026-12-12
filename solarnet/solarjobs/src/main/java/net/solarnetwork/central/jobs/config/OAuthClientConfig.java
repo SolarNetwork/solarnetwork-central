@@ -1,5 +1,5 @@
 /* ==================================================================
- * OAuthClientCacheConfig.java - 14/10/2024 6:14:00 am
+ * OAuthClientConfig.java - 14/10/2024 6:14:00 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -43,7 +43,7 @@ import net.solarnetwork.central.support.CacheSettings;
  * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
-public class OAuthClientCacheConfig {
+public class OAuthClientConfig {
 
 	@Autowired
 	private CacheManager cacheManager;
