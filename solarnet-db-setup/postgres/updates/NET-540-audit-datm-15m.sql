@@ -26,7 +26,8 @@
  *    rows, are left in the day, as after a delete. Before, the row kept them;
  *  - `solardatm.delete_datm(UUID, TIMESTAMP, TIMESTAMP, TEXT)`: sets `datum_15m_count` of whole
  *    days to 0, as it does `datum_count` and `datum_hourly_count`. Its copy here includes the
- *    NET-549 fix of migrate-20261127.sql, which must run first;
+ *    NET-549 and NET-550 fixes of migrate-20261127.sql and migrate-20261128.sql, which must run
+ *    first;
  *  - `solarbill.billing_usage()`: adds `datum_15m_count` to the stored datum;
  *  - `solaruser.expire_datum_for_policy()`: a `15m` level below `h`. Each level deletes itself and
  *    everything below it, so `15m` deletes raw datum and 15 minute rows, `h`, `d` and `M` delete
@@ -410,6 +411,14 @@ $$;
  * days and months of the range are found in local time and only then converted with the time zone,
  * so they do not depend on the session time zone.
  *
+ * The whole hours of the range are those whose hourly rows lie wholly within it. Hourly rows start
+ * on the hours of the session time zone, so in a stream time zone offset from it by part of an
+ * hour, such as Asia/Kolkata from UTC, they do not start on the stream's hours.
+ *
+ * A range that holds no datum changes nothing, as when the same delete runs again. The aggregate
+ * rows within it are then those computed from the datum around it, such as the hourly row that
+ * reads up to a datum at its end, and only deleting datum marks hours stale to compute them again.
+ *
  * The raw and hourly audit counts of the whole days are reset here, and the months of those days
  * marked stale for the monthly audit: stale processing recounts only the days and months at the
  * ends of the range, and only when the range held datum, and the audit leaves a day with no datum
@@ -431,6 +440,18 @@ DECLARE
 	end_date timestamp := COALESCE(ts_max, CURRENT_TIMESTAMP);
 	total_count bigint := 0;
 BEGIN
+	-- a range that holds no datum changes nothing: the aggregate rows within it are then those
+	-- computed from the datum around it, which nothing would compute again
+	PERFORM 1
+	FROM solardatm.da_datm d
+	WHERE d.stream_id = sid
+		AND d.ts >= ts_min AT TIME ZONE tz
+		AND d.ts < ts_max AT TIME ZONE tz
+	LIMIT 1;
+	IF NOT FOUND THEN
+		RETURN 0;
+	END IF;
+
 	WITH audit AS (
 		-- datum_hourly_count and datum_15m_count too: the hourly rows of whole days are deleted
 		-- below, with their 15 minute rows, and the audit of a day left with no hourly row changes
@@ -457,9 +478,11 @@ BEGIN
 	, hourly AS (
 		DELETE FROM solardatm.agg_datm_hourly d
 		WHERE d.stream_id = sid
-			-- whole hours (ceil) only; partial to be handled by stale processing
-			AND d.ts_start >= date_trunc('hour', ts_min) AT TIME ZONE tz + interval '1 hour'
-			AND d.ts_start < date_trunc('hour', ts_max) AT TIME ZONE tz
+			-- whole hours only, those that lie wholly within the range: hourly rows start on the
+			-- hours of the session time zone, which are not the stream's when its zone is offset
+			-- from the session's by part of an hour; partial to be handled by stale processing
+			AND d.ts_start >= ts_min AT TIME ZONE tz
+			AND d.ts_start <= (ts_max AT TIME ZONE tz) - interval '1 hour'
 		RETURNING d.ts_start
 	)
 	, fifteen AS (
