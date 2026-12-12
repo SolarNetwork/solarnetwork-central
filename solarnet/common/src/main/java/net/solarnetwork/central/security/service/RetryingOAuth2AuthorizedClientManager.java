@@ -32,16 +32,27 @@ import net.solarnetwork.util.ObjectUtils;
 
 /**
  * {@link OAuth2AuthorizedClientManager} that re-tries when authorization fails,
- * after removing the authorized client from the client service.
- * 
+ * without the stored refresh token.
+ *
  * <p>
  * The reason for this implementation is that sometimes a refresh token is used
- * but it turns out to be invalidated. By removing the authorized client, a new
- * token is forced.
+ * but it turns out to be invalidated. By trying again without the refresh
+ * token, a new token is forced when the delegate has some other way to obtain
+ * one, such as the client credentials or password grants.
  * </p>
- * 
+ *
+ * <p>
+ * The stored authorized client is never removed by this class. A failed refresh
+ * does not mean the refresh token is invalid: the token service might be
+ * unavailable, or limiting requests. When the refresh token is the only way to
+ * obtain a new access token, such as one first obtained from an authorization
+ * code, removing it would lose the authorization for good. If the retry does
+ * not produce a new access token the original exception is thrown, and the
+ * stored authorized client is left as it is for a later attempt.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class RetryingOAuth2AuthorizedClientManager implements OAuth2AuthorizedClientManager {
 
@@ -50,7 +61,7 @@ public class RetryingOAuth2AuthorizedClientManager implements OAuth2AuthorizedCl
 
 	/**
 	 * Constructor.
-	 * 
+	 *
 	 * @param delegate
 	 *        the delegate manager
 	 * @param clientService
@@ -70,11 +81,58 @@ public class RetryingOAuth2AuthorizedClientManager implements OAuth2AuthorizedCl
 		try {
 			return delegate.authorize(authorizeRequest);
 		} catch ( ClientAuthorizationException e ) {
-			// try resetting authorized client, maybe refresh token invalid
-			clientService.removeAuthorizedClient(e.getClientRegistrationId(),
-					authorizeRequest.getPrincipal().getName());
+			final OAuth2AuthorizedClient result;
+			try {
+				result = authorizeWithoutRefreshToken(authorizeRequest, e);
+			} catch ( RuntimeException e2 ) {
+				e2.addSuppressed(e);
+				throw e2;
+			}
+			if ( result == null ) {
+				throw e;
+			}
+			return result;
+		}
+	}
+
+	/**
+	 * Try to authorize again after a failure, without using the stored refresh
+	 * token.
+	 *
+	 * @param authorizeRequest
+	 *        the request that failed
+	 * @param failure
+	 *        the failure
+	 * @return the newly authorized client, or {@code null} if the delegate has
+	 *         no other way to authorize the client
+	 */
+	private @Nullable OAuth2AuthorizedClient authorizeWithoutRefreshToken(
+			OAuth2AuthorizeRequest authorizeRequest, ClientAuthorizationException failure) {
+		final OAuth2AuthorizedClient stored = clientService.loadAuthorizedClient(
+				failure.getClientRegistrationId(), authorizeRequest.getPrincipal().getName());
+		if ( stored == null ) {
+			// nothing stored, or the delegate removed it as no longer valid
 			return delegate.authorize(authorizeRequest);
 		}
+
+		// leave the stored client alone, as its refresh token might be the only
+		// way to authorize: try with a copy that has no refresh token instead
+		final var withoutRefreshToken = new OAuth2AuthorizedClient(stored.getClientRegistration(),
+				stored.getPrincipalName(), stored.getAccessToken());
+		// @formatter:off
+		final OAuth2AuthorizeRequest retryRequest = OAuth2AuthorizeRequest
+				.withAuthorizedClient(withoutRefreshToken)
+				.principal(authorizeRequest.getPrincipal())
+				.attributes(attrs -> attrs.putAll(authorizeRequest.getAttributes()))
+				.build();
+		// @formatter:on
+		final OAuth2AuthorizedClient result = delegate.authorize(retryRequest);
+		if ( result == null || result.getAccessToken().getTokenValue()
+				.equals(stored.getAccessToken().getTokenValue()) ) {
+			// same access token: the delegate did not authorize the client again
+			return null;
+		}
+		return result;
 	}
 
 }
