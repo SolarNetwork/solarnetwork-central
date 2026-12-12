@@ -34,6 +34,7 @@ import static org.hamcrest.Matchers.hasSize;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +52,8 @@ import java.util.stream.Stream;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
@@ -69,7 +72,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * procedure.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 
@@ -183,6 +186,138 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 	private static List<LocalDate> days(LocalDate start, LocalDate end, LocalDate start2,
 			LocalDate end2) {
 		return Stream.concat(start.datesUntil(end), start2.datesUntil(end2)).toList();
+	}
+
+	/**
+	 * Create a stream of the test node in a time zone, with a datum every
+	 * {@code step} from {@code start} to before {@code end}, and process every
+	 * hour, day and month of it.
+	 *
+	 * <p>
+	 * The hours are marked stale as {@code solardatm.calc_stale_datm()} marks
+	 * them, on the hours of the session time zone. The datum values change from
+	 * one datum to the next, so a row computed from other datum differs.
+	 * </p>
+	 */
+	private UUID populateProcessedStream(String zone, ZonedDateTime start, ZonedDateTime end,
+			Duration step) {
+		jdbcTemplate.update("UPDATE solarnet.sn_loc SET time_zone = ? WHERE id = ?", zone, TEST_LOC_ID);
+		final UUID streamId = UUID.randomUUID();
+		jdbcTemplate.update("""
+				INSERT INTO solardatm.da_datm_meta (stream_id, node_id, source_id, names_i, names_a)
+				VALUES (?::uuid, ?, ?, ARRAY['watts'], ARRAY['wattHours'])
+				""", streamId.toString(), TEST_NODE_ID, TEST_SOURCE_ID);
+		jdbcTemplate.update("""
+				INSERT INTO solardatm.da_datm (stream_id, ts, received, data_i, data_a)
+				SELECT ?::uuid, ?::timestamptz + n * ?::interval, CURRENT_TIMESTAMP
+					, ARRAY[100 + n % 7]::numeric[], ARRAY[10 * n]::numeric[]
+				FROM generate_series(0, ? - 1) n
+				""", streamId.toString(), Timestamp.from(start.toInstant()), step.toString(),
+				(int) Duration.between(start, end).dividedBy(step));
+		jdbcTemplate.update("""
+				INSERT INTO solardatm.agg_stale_datm (stream_id, ts_start, agg_kind)
+				SELECT DISTINCT d.stream_id, date_trunc('hour', d.ts), 'h'
+				FROM solardatm.da_datm d
+				WHERE d.stream_id = ?::uuid
+				""", streamId.toString());
+		processStaleAggregateDatum(log, jdbcTemplate);
+		return streamId;
+	}
+
+	private List<Instant> hourlyRowHours(UUID streamId) {
+		return jdbcTemplate.query("""
+				SELECT ts_start
+				FROM solardatm.agg_datm_hourly
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""", (rs, _) -> rs.getTimestamp(1).toInstant(), streamId.toString());
+	}
+
+	/**
+	 * List the starts of the aggregate rows whose whole period lies within a
+	 * range.
+	 */
+	private List<Instant> aggregateStartsWithin(String table, UUID streamId, ZonedDateTime from,
+			ZonedDateTime to, Duration period) {
+		return jdbcTemplate.query("""
+				SELECT ts_start
+				FROM solardatm.%s
+				WHERE stream_id = ?::uuid
+					AND ts_start >= ?::timestamptz
+					AND ts_start + ?::interval <= ?::timestamptz
+				ORDER BY ts_start
+				""".formatted(table), (rs, _) -> rs.getTimestamp(1).toInstant(), streamId.toString(),
+				Timestamp.from(from.toInstant()), period.toString(), Timestamp.from(to.toInstant()));
+	}
+
+	/**
+	 * List the aggregate, audit and stale rows of a stream, as text.
+	 */
+	private List<String> streamRows(UUID streamId) {
+		return jdbcTemplate.queryForList("""
+				WITH p AS (SELECT ?::uuid AS sid)
+				SELECT 'h ' || r::text FROM p, solardatm.agg_datm_hourly r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT '15m ' || r::text FROM p, solardatm.agg_datm_15m r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'd ' || r::text FROM p, solardatm.agg_datm_daily r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'M ' || r::text FROM p, solardatm.agg_datm_monthly r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud d ' || r::text FROM p, solardatm.aud_datm_daily r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud M ' || r::text FROM p, solardatm.aud_datm_monthly r
+				WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'stale ' || r::text FROM p, solardatm.agg_stale_datm r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud stale ' || r::text FROM p, solardatm.aud_stale_datm r
+				WHERE r.stream_id = p.sid
+				ORDER BY 1
+				""", String.class, streamId.toString());
+	}
+
+	/**
+	 * List the hourly and 15 minute rows of a stream that differ from what
+	 * their hours compute now from the datum left, over every hour of the
+	 * session time zone from {@code from} to {@code to}: a row with no datum
+	 * left to compute it from, a row missing, or a row with other values.
+	 */
+	private List<String> aggregateRowsNotAsComputed(UUID streamId, ZonedDateTime from,
+			ZonedDateTime to) {
+		return jdbcTemplate.queryForList("""
+				WITH c AS (
+					SELECT r.*
+					FROM generate_series(date_trunc('hour', ?::timestamptz), ?::timestamptz
+						, INTERVAL 'PT1H') AS h(hour)
+					INNER JOIN LATERAL solardatm.rollup_datm_15m_for_hour(
+						?::uuid, h.hour, h.hour + INTERVAL 'PT1H') r ON TRUE
+				)
+				, ch AS (
+					SELECT stream_id, ts_start, data_i, data_a, data_s, data_t, stat_i, read_a
+					FROM c
+				)
+				, sh AS (
+					SELECT stream_id, ts_start, data_i, data_a, data_s, data_t, stat_i, read_a
+					FROM solardatm.agg_datm_hourly
+					WHERE stream_id = ?::uuid
+				)
+				, cs AS (
+					SELECT s.* FROM c, unnest(c.slots) s
+				)
+				, ss AS (
+					SELECT * FROM solardatm.agg_datm_15m WHERE stream_id = ?::uuid
+				)
+				SELECT 'h ' || COALESCE(sh.ts_start, ch.ts_start)::text
+				FROM sh FULL OUTER JOIN ch ON ch.ts_start = sh.ts_start
+				WHERE (sh.*)::text IS DISTINCT FROM (ch.*)::text
+				UNION ALL
+				SELECT '15m ' || COALESCE(ss.ts_start, cs.ts_start)::text
+				FROM ss FULL OUTER JOIN cs ON cs.ts_start = ss.ts_start
+				WHERE (ss.*)::text IS DISTINCT FROM (cs.*)::text
+				ORDER BY 1
+				""", String.class, Timestamp.from(from.toInstant()), Timestamp.from(to.toInstant()),
+				streamId.toString(), streamId.toString(), streamId.toString());
 	}
 
 	@BeforeEach
@@ -492,6 +627,103 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 			.filteredOn(c -> wholeDays.contains(c.start()))
 			.extracting(AuditCounts::start, AuditCounts::datum, AuditCounts::hourly)
 			.containsExactlyElementsOf(wholeDays.stream().map(d -> tuple(d, 0, 0)).toList())
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Asia/Kolkata", "Asia/Kathmandu" })
+	public void deleteWholeDays_partHourZone_noRowsLeftWithinRange(String zone) {
+		// GIVEN
+		// a session time zone that is not the stream's, as when the app's zone is UTC, and a stream
+		// zone offset from it by part of an hour: hourly rows start on the hours of the session time
+		// zone, so the hours of the range do not start on the stream's hours
+		setSessionTimeZone("UTC");
+
+		// a datum every 10 minutes over four days, with every hour, day and month processed
+		final ZonedDateTime start = ZonedDateTime.of(2025, 3, 19, 0, 0, 0, 0, ZoneId.of(zone));
+		final ZonedDateTime end = start.plusDays(4);
+		final UUID streamId = populateProcessedStream(zone, start, end, Duration.ofMinutes(10));
+
+		final ZonedDateTime from = start.plusDays(1);
+		final ZonedDateTime to = start.plusDays(3);
+
+		// WHEN
+		// delete the two middle days, then process the stale aggregates the delete leaves
+		final int deleted = deleteDatum(streamId, from.toLocalDateTime(), to.toLocalDateTime(), zone);
+		processStaleAggregateDatum(log, jdbcTemplate);
+
+		// THEN
+		// @formatter:off
+		then(deleted)
+			.as("The datum of the two days deleted")
+			.isEqualTo(288)
+			;
+		then(aggregateStartsWithin("agg_datm_hourly", streamId, from, to, Duration.ofHours(1)))
+			.as("No hourly row left within the range, its first whole hour included")
+			.isEmpty()
+			;
+		then(aggregateStartsWithin("agg_datm_15m", streamId, from, to, Duration.ofMinutes(15)))
+			.as("No 15 minute row left within the range")
+			.isEmpty()
+			;
+		then(hourlyRowHours(streamId))
+			.as("The hours that hold the ends of the range keep rows, for the datum left in them")
+			.contains(from.toInstant().truncatedTo(ChronoUnit.HOURS),
+					to.toInstant().truncatedTo(ChronoUnit.HOURS))
+			;
+		then(aggregateRowsNotAsComputed(streamId, start.minusDays(1), end.plusDays(1)))
+			.as("Every hourly and 15 minute row is the one its hour computes from the datum left")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Pacific/Auckland", "Asia/Kolkata", "Asia/Kathmandu" })
+	public void deleteWholeDaysAgain_nothingChanged(String zone) {
+		// GIVEN
+		// a session time zone that is not the stream's, as when the app's zone is UTC, and a stream
+		// zone on whole hours from it, or offset from it by part of an hour
+		setSessionTimeZone("UTC");
+
+		// a datum every 10 minutes over four days, with every hour, day and month processed, then
+		// the two middle days deleted and the stale aggregates and audits processed
+		final ZonedDateTime start = ZonedDateTime.of(2025, 3, 19, 0, 0, 0, 0, ZoneId.of(zone));
+		final UUID streamId = populateProcessedStream(zone, start, start.plusDays(4),
+				Duration.ofMinutes(10));
+
+		final ZonedDateTime from = start.plusDays(1);
+		final ZonedDateTime to = start.plusDays(3);
+
+		deleteDatum(streamId, from.toLocalDateTime(), to.toLocalDateTime(), zone);
+		processStaleData();
+		final List<String> rowsBefore = streamRows(streamId);
+
+		// the last day of the range holds an hour computed from the datum left at its end: in a zone
+		// on whole hours the hour that reads up to the datum at the end, and otherwise the session
+		// hour that holds the end, as hours belong to the day they start in
+		// @formatter:off
+		then(aggregateStartsWithin("agg_datm_daily", streamId, to.minusDays(1), to, Duration.ofDays(1)))
+			.as("The last day of the range has a daily row, from the datum left at the end of the range")
+			.hasSize(1)
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete the same range again: it holds no datum now
+		final int deleted = deleteDatum(streamId, from.toLocalDateTime(), to.toLocalDateTime(), zone);
+
+		// THEN
+		// @formatter:off
+		then(deleted)
+			.as("No datum left in the range to delete")
+			.isZero()
+			;
+		then(streamRows(streamId))
+			.as("Every aggregate, audit and stale row left as it was: nothing deleted, reset or marked "
+					+ "stale, as nothing would compute again the rows computed from the datum left")
+			.containsExactlyElementsOf(rowsBefore)
 			;
 		// @formatter:on
 	}
