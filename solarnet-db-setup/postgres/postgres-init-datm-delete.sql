@@ -9,6 +9,10 @@
  * on the hours of the session time zone, so in a stream time zone offset from it by part of an
  * hour, such as Asia/Kolkata from UTC, they do not start on the stream's hours.
  *
+ * A range that holds no datum changes nothing, as when the same delete runs again. The aggregate
+ * rows within it are then those computed from the datum around it, such as the hourly row that
+ * reads up to a datum at its end, and only deleting datum marks hours stale to compute them again.
+ *
  * The raw and hourly audit counts of the whole days are reset here, and the months of those days
  * marked stale for the monthly audit: stale processing recounts only the days and months at the
  * ends of the range, and only when the range held datum, and the audit leaves a day with no datum
@@ -30,6 +34,18 @@ DECLARE
 	end_date timestamp := COALESCE(ts_max, CURRENT_TIMESTAMP);
 	total_count bigint := 0;
 BEGIN
+	-- a range that holds no datum changes nothing: the aggregate rows within it are then those
+	-- computed from the datum around it, which nothing would compute again
+	PERFORM 1
+	FROM solardatm.da_datm d
+	WHERE d.stream_id = sid
+		AND d.ts >= ts_min AT TIME ZONE tz
+		AND d.ts < ts_max AT TIME ZONE tz
+	LIMIT 1;
+	IF NOT FOUND THEN
+		RETURN 0;
+	END IF;
+
 	WITH audit AS (
 		-- datum_hourly_count too: the hourly rows of whole days are deleted below, and the audit of
 		-- a day left with no hourly row does not change it

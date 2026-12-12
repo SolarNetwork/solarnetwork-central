@@ -1,7 +1,8 @@
 /* ============================================================================
  * NET-550: delete the hourly rows of exactly the whole hours of the range in
  * `solardatm.delete_datm(UUID, TIMESTAMP, TIMESTAMP, TEXT)`, when the stream's time zone is offset
- * from the session time zone by part of an hour.
+ * from the session time zone by part of an hour, and change nothing when the range holds no
+ * datum.
  *
  * The function, which the user datum delete API runs, deletes the datum of a local date range and
  * the hourly, 15 minute, daily and monthly rows of its whole hours, days and months, then marks the
@@ -32,6 +33,14 @@
  * deletes its first hour itself, where stale processing removed it before. The 15 minute rows
  * deleted are still those of the hourly rows deleted.
  *
+ * A range that holds no datum, as when the same delete runs again, now changes nothing. Before, it
+ * still deleted the aggregate rows of its whole hours, days and months, and reset the audit counts
+ * of its whole days, but marked nothing stale, as only deleting datum does. So in every time zone
+ * it lost for good the rows computed from the datum around the range: the hourly and 15 minute
+ * rows that read up to a datum exactly at the end of the range, and the daily row of the range's
+ * last day, which holds that hour or, in a zone offset by part of an hour, the session hour that
+ * holds the end.
+ *
  * Only deletes from now on change. Rows that earlier deletes left behind stay as they are.
  *
  * The function signature is unchanged, so `CREATE OR REPLACE` keeps its existing owner and ACLs.
@@ -48,6 +57,10 @@
  * The whole hours of the range are those whose hourly rows lie wholly within it. Hourly rows start
  * on the hours of the session time zone, so in a stream time zone offset from it by part of an
  * hour, such as Asia/Kolkata from UTC, they do not start on the stream's hours.
+ *
+ * A range that holds no datum changes nothing, as when the same delete runs again. The aggregate
+ * rows within it are then those computed from the datum around it, such as the hourly row that
+ * reads up to a datum at its end, and only deleting datum marks hours stale to compute them again.
  *
  * The raw and hourly audit counts of the whole days are reset here, and the months of those days
  * marked stale for the monthly audit: stale processing recounts only the days and months at the
@@ -70,6 +83,18 @@ DECLARE
 	end_date timestamp := COALESCE(ts_max, CURRENT_TIMESTAMP);
 	total_count bigint := 0;
 BEGIN
+	-- a range that holds no datum changes nothing: the aggregate rows within it are then those
+	-- computed from the datum around it, which nothing would compute again
+	PERFORM 1
+	FROM solardatm.da_datm d
+	WHERE d.stream_id = sid
+		AND d.ts >= ts_min AT TIME ZONE tz
+		AND d.ts < ts_max AT TIME ZONE tz
+	LIMIT 1;
+	IF NOT FOUND THEN
+		RETURN 0;
+	END IF;
+
 	WITH audit AS (
 		-- datum_hourly_count too: the hourly rows of whole days are deleted below, and the audit of
 		-- a day left with no hourly row does not change it

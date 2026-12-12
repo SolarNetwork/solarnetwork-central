@@ -251,15 +251,30 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 	}
 
 	/**
-	 * List the hourly and 15 minute rows of a stream, as text.
+	 * List the aggregate, audit and stale rows of a stream, as text.
 	 */
-	private List<String> aggregateRows(UUID streamId) {
+	private List<String> streamRows(UUID streamId) {
 		return jdbcTemplate.queryForList("""
-				SELECT 'h ' || h::text FROM solardatm.agg_datm_hourly h WHERE h.stream_id = ?::uuid
+				WITH p AS (SELECT ?::uuid AS sid)
+				SELECT 'h ' || r::text FROM p, solardatm.agg_datm_hourly r WHERE r.stream_id = p.sid
 				UNION ALL
-				SELECT '15m ' || s::text FROM solardatm.agg_datm_15m s WHERE s.stream_id = ?::uuid
+				SELECT '15m ' || r::text FROM p, solardatm.agg_datm_15m r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'd ' || r::text FROM p, solardatm.agg_datm_daily r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'M ' || r::text FROM p, solardatm.agg_datm_monthly r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud d ' || r::text FROM p, solardatm.aud_datm_daily r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud M ' || r::text FROM p, solardatm.aud_datm_monthly r
+				WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'stale ' || r::text FROM p, solardatm.agg_stale_datm r WHERE r.stream_id = p.sid
+				UNION ALL
+				SELECT 'aud stale ' || r::text FROM p, solardatm.aud_stale_datm r
+				WHERE r.stream_id = p.sid
 				ORDER BY 1
-				""", String.class, streamId.toString(), streamId.toString());
+				""", String.class, streamId.toString());
 	}
 
 	/**
@@ -665,38 +680,39 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "Asia/Kolkata", "Asia/Kathmandu" })
-	public void deleteWholeDaysAgain_partHourZone_hourAnd15mRowsUnchanged(String zone) {
+	@ValueSource(strings = { "Pacific/Auckland", "Asia/Kolkata", "Asia/Kathmandu" })
+	public void deleteWholeDaysAgain_nothingChanged(String zone) {
 		// GIVEN
 		// a session time zone that is not the stream's, as when the app's zone is UTC, and a stream
-		// zone offset from it by part of an hour
+		// zone on whole hours from it, or offset from it by part of an hour
 		setSessionTimeZone("UTC");
 
 		// a datum every 10 minutes over four days, with every hour, day and month processed, then
-		// the two middle days deleted and the stale aggregates processed
+		// the two middle days deleted and the stale aggregates and audits processed
 		final ZonedDateTime start = ZonedDateTime.of(2025, 3, 19, 0, 0, 0, 0, ZoneId.of(zone));
 		final UUID streamId = populateProcessedStream(zone, start, start.plusDays(4),
 				Duration.ofMinutes(10));
 
 		final ZonedDateTime from = start.plusDays(1);
 		final ZonedDateTime to = start.plusDays(3);
-		final Instant endHour = to.toInstant().truncatedTo(ChronoUnit.HOURS);
 
 		deleteDatum(streamId, from.toLocalDateTime(), to.toLocalDateTime(), zone);
-		processStaleAggregateDatum(log, jdbcTemplate);
-		final List<String> rowsBefore = aggregateRows(streamId);
+		processStaleData();
+		final List<String> rowsBefore = streamRows(streamId);
 
+		// the last day of the range holds an hour computed from the datum left at its end: in a zone
+		// on whole hours the hour that reads up to the datum at the end, and otherwise the session
+		// hour that holds the end, as hours belong to the day they start in
 		// @formatter:off
-		then(hourlyRowHours(streamId))
-			.as("The hour that holds the end of the range has a row, for the datum left in it")
-			.contains(endHour)
+		then(aggregateStartsWithin("agg_datm_daily", streamId, to.minusDays(1), to, Duration.ofDays(1)))
+			.as("The last day of the range has a daily row, from the datum left at the end of the range")
+			.hasSize(1)
 			;
 		// @formatter:on
 
 		// WHEN
-		// delete the same range again: it holds no datum now, so nothing is marked stale
+		// delete the same range again: it holds no datum now
 		final int deleted = deleteDatum(streamId, from.toLocalDateTime(), to.toLocalDateTime(), zone);
-		processStaleAggregateDatum(log, jdbcTemplate);
 
 		// THEN
 		// @formatter:off
@@ -704,9 +720,9 @@ public class DbDeleteDatumTests extends BaseDatumJdbcTestSupport {
 			.as("No datum left in the range to delete")
 			.isZero()
 			;
-		then(aggregateRows(streamId))
-			.as("Every hourly and 15 minute row left as it was, those of the hour that holds the end of "
-					+ "the range included")
+		then(streamRows(streamId))
+			.as("Every aggregate, audit and stale row left as it was: nothing deleted, reset or marked "
+					+ "stale, as nothing would compute again the rows computed from the datum left")
 			.containsExactlyElementsOf(rowsBefore)
 			;
 		// @formatter:on
