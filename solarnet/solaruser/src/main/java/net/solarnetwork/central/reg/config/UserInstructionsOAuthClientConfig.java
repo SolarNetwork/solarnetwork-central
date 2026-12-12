@@ -51,6 +51,7 @@ import net.solarnetwork.central.common.http.ClientCredentialsClientRegistrationR
 import net.solarnetwork.central.common.http.OAuth2Utils;
 import net.solarnetwork.central.common.http.PasswordOAuth2AuthorizedClientProvider;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
@@ -64,7 +65,7 @@ import net.solarnetwork.central.user.dao.UserSecretAccessDao;
  * OAuth support for user instructions.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Profile(USER_INSTRUCTIONS)
 @Configuration(proxyBeanMethods = false)
@@ -75,6 +76,9 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 
 	@Autowired
 	private JdbcOperations jdbcOperations;
+
+	@Autowired
+	private JdbcLockingOAuth2AuthorizedClientManager.Factory oauthLockingClientManagerFactory;
 
 	@Autowired
 	private UserNodeInstructionTaskDao instructionTaskDao;
@@ -141,7 +145,8 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 		var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(repo, clientService);
 		manager.setAuthorizedClientProvider(provider);
 		manager.setContextAttributesMapper(OAuth2Utils::principalCredentialsContextAttributes);
-		return new RetryingOAuth2AuthorizedClientManager(manager, clientService);
+		return oauthLockingClientManagerFactory.create(
+				new RetryingOAuth2AuthorizedClientManager(manager, clientService), clientService);
 	}
 
 }

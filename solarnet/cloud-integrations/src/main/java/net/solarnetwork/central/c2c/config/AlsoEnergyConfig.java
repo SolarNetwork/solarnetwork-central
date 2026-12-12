@@ -76,6 +76,7 @@ import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
@@ -89,7 +90,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the AlsoEnergy cloud integration services.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -118,6 +119,9 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 
 	@Autowired
 	private JdbcOperations jdbcOperations;
+
+	@Autowired
+	private JdbcLockingOAuth2AuthorizedClientManager.Factory oauthLockingClientManagerFactory;
 
 	@Autowired
 	private RestClient restClient;
@@ -218,7 +222,8 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 		var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(repo, clientService);
 		manager.setAuthorizedClientProvider(provider);
 		manager.setContextAttributesMapper(OAuth2Utils::principalCredentialsContextAttributes);
-		return new RetryingOAuth2AuthorizedClientManager(manager, clientService);
+		return oauthLockingClientManagerFactory.create(
+				new RetryingOAuth2AuthorizedClientManager(manager, clientService), clientService);
 	}
 
 	@Bean

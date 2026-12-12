@@ -1,5 +1,5 @@
 /* ==================================================================
- * OAuthClientCacheConfig.java - 14/10/2024 6:14:00 am
+ * OAuthClientConfig.java - 14/10/2024 6:14:00 am
  *
  * Copyright 2024 SolarNetwork.net Dev Team
  *
@@ -20,7 +20,7 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.jobs.config;
+package net.solarnetwork.central.reg.config;
 
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import javax.cache.Cache;
@@ -30,17 +30,20 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.transaction.PlatformTransactionManager;
+import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.support.CacheSettings;
 
 /**
  * OAuth client configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
-public class OAuthClientCacheConfig {
+public class OAuthClientConfig {
 
 	@Autowired
 	private CacheManager cacheManager;
@@ -58,6 +61,25 @@ public class OAuthClientCacheConfig {
 			@Qualifier(OAUTH_CLIENT_REGISTRATION) CacheSettings settings) {
 		return settings.createCache(cacheManager, String.class, ClientRegistration.class,
 				OAUTH_CLIENT_REGISTRATION);
+	}
+
+	/**
+	 * A factory for OAuth client managers that hold a database lock while a
+	 * client is authorized, so only one application at a time obtains a new
+	 * access token for a client.
+	 *
+	 * @param txManager
+	 *        the transaction manager
+	 * @param jdbcOperations
+	 *        the JDBC operations
+	 * @return the factory
+	 * @since 1.1
+	 */
+	@Bean
+	@ConfigurationProperties(prefix = "app.oauth.client.authorization")
+	public JdbcLockingOAuth2AuthorizedClientManager.Factory oauthLockingClientManagerFactory(
+			PlatformTransactionManager txManager, JdbcOperations jdbcOperations) {
+		return new JdbcLockingOAuth2AuthorizedClientManager.Factory(txManager, jdbcOperations);
 	}
 
 }
