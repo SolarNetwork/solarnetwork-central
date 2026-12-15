@@ -22,6 +22,15 @@
 
 package net.solarnetwork.central.query.config.test;
 
+import static net.javacrumbs.jsonunit.assertj.JsonAssertions.JSON;
+import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_HTTP_SCHEME;
+import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_SCHEME_NAME;
+import static org.assertj.core.api.BDDAssertions.then;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,21 +40,28 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import net.solarnetwork.central.query.config.WebConfig;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Test cases for the {@link WebConfig} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 
 	private static final String OTHER_ORIGIN = "https://other.example.com";
+
+	/** The OpenAPI path item properties that are operations. */
+	private static final Set<String> HTTP_METHODS = Set.of("get", "put", "post", "delete", "options",
+			"head", "patch", "trace");
 
 	@Autowired
 	private MockMvc mvc;
@@ -105,6 +121,89 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 			.andExpect(status().isOk())
 			.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
 					"Accept-Signature, X-SN-ErrorMessage"))
+			;
+		// @formatter:on
+	}
+
+	private String apiDocsJson() throws Exception {
+		// @formatter:off
+		return mvc.perform(get("/api-docs")
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void apiDocs_json() throws Exception {
+		// GIVEN
+		// Springdoc returns the OpenAPI document as a byte[], which must be written as-is;
+		// a JSON converter ordered ahead of the byte[] converter writes it as a Base64 string
+
+		// WHEN
+		String result = apiDocsJson();
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.asInstanceOf(JSON)
+			.as("OpenAPI document is a JSON object, not a Base64 string")
+			.isObject()
+			.containsKey("openapi")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void apiDocs_tokenSecurity() throws Exception {
+		// WHEN
+		String result = apiDocsJson();
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.asInstanceOf(JSON)
+			.as("Token security scheme declared")
+			.node("components.securitySchemes." + TOKEN_SECURITY_SCHEME_NAME)
+			.isObject()
+			.containsEntry("type", "http")
+			.containsEntry("scheme", TOKEN_SECURITY_HTTP_SCHEME)
+			;
+		// @formatter:on
+
+		// map each "METHOD /path" to its security requirements, as JSON
+		Map<String, String> opSecurity = new LinkedHashMap<>();
+		JsonNode paths = JsonMapper.builder().build().readTree(result).path("paths");
+		for ( Entry<String, JsonNode> path : paths.properties() ) {
+			for ( Entry<String, JsonNode> op : path.getValue().properties() ) {
+				if ( HTTP_METHODS.contains(op.getKey()) ) {
+					JsonNode security = op.getValue().get("security");
+					opSecurity.put(op.getKey().toUpperCase() + " " + path.getKey(),
+							security != null ? security.toString() : null);
+				}
+			}
+		}
+
+		// @formatter:off
+		then(opSecurity)
+			.as("Secure and public methods documented")
+			.containsKeys("GET /api/v1/sec/nodes", "GET /api/v1/pub/datum/list")
+			.allSatisfy((op, security) -> {
+				if ( op.contains("/sec/") ) {
+					then(security)
+						.as("%s requires the token", op)
+						.isEqualTo("[{\"%s\":[]}]".formatted(TOKEN_SECURITY_SCHEME_NAME))
+						;
+				} else {
+					then(security)
+						.as("%s has no security requirement", op)
+						.isNull()
+						;
+				}
+			})
 			;
 		// @formatter:on
 	}

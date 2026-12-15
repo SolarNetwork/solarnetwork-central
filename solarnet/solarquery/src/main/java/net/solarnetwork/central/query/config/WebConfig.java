@@ -48,6 +48,7 @@ import org.springframework.format.FormatterRegistry;
 import org.springframework.format.datetime.standard.TemporalAccessorParser;
 import org.springframework.format.datetime.standard.TemporalAccessorPrinter;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverters.ServerBuilder;
 import org.springframework.http.converter.cbor.JacksonCborHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
@@ -90,7 +91,7 @@ import tools.jackson.dataformat.cbor.CBORMapper;
  * Web layer configuration.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Configuration
 @Import({ WebServiceErrorAttributes.class, WebServiceControllerSupport.class,
@@ -220,9 +221,14 @@ public class WebConfig implements WebMvcConfigurer {
 		// another JSON converter but have JSON handled before CSV, we add both
 		// via withJsonConverter() then addCustomConverter().
 
+		// NOTE byte[] converter added first so a byte[] response body, such as the
+		// Springdoc OpenAPI document, is written as-is; the JSON converter would
+		// otherwise write it as a Base64 string
+
 		// @formatter:off
 		builder.withJsonConverter(json)
 				.withCborConverter(cbor)
+				.addCustomConverter(new ByteArrayHttpMessageConverter())
 				.addCustomConverter(json)
 				.addCustomConverter(csv)
 				.addCustomConverter(xml);

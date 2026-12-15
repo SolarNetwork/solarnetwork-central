@@ -25,6 +25,7 @@ package net.solarnetwork.central.web;
 import static net.solarnetwork.util.StringUtils.compareComponentsIgnoreCase;
 import static org.apache.commons.lang3.StringUtils.splitByCharacterTypeCamelCase;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import org.apache.commons.lang3.StringUtils;
@@ -37,10 +38,15 @@ import io.github.classgraph.ScanResult;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.core.converter.ResolvedSchema;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.tags.Tag;
 import net.solarnetwork.dao.FilterResults;
 
@@ -69,9 +75,45 @@ import net.solarnetwork.dao.FilterResults;
  * }</pre>
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class SwaggerUtils {
+
+	/**
+	 * The name of the SolarNetwork security token security scheme.
+	 *
+	 * @since 1.4
+	 */
+	public static final String TOKEN_SECURITY_SCHEME_NAME = "SolarNetworkToken";
+
+	/**
+	 * The HTTP authentication scheme of the SolarNetwork security token
+	 * security scheme.
+	 *
+	 * @since 1.4
+	 */
+	public static final String TOKEN_SECURITY_HTTP_SCHEME = "SNWS2";
+
+	/**
+	 * The description of the SolarNetwork security token security scheme, in
+	 * Markdown.
+	 *
+	 * @since 1.4
+	 */
+	public static final String TOKEN_SECURITY_SCHEME_DESCRIPTION = """
+			Methods under a `/sec/` path must be signed with a SolarNetwork security token, \
+			using either the \
+			[SNWS2](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2) \
+			scheme in the `Authorization` header, or \
+			[HTTP Message Signatures (RFC 9421)](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-Message-Signatures) \
+			in the `Signature-Input` and `Signature` headers. Both schemes accept the same token.""";
+
+	/**
+	 * The path segment that marks a path as requiring authentication.
+	 *
+	 * @since 1.4
+	 */
+	public static final String SECURE_PATH_SEGMENT = "sec";
 
 	private static final Logger log = LoggerFactory.getLogger(SwaggerUtils.class);
 
@@ -109,6 +151,73 @@ public class SwaggerUtils {
 			return compareComponentsIgnoreCase(a.getKey(), b.getKey(), "/");
 		}
 
+	}
+
+	/**
+	 * Test if a path requires authentication.
+	 *
+	 * @param path
+	 *        the path to test, for example {@code /api/v1/sec/nodes}
+	 * @return {@code true} if {@code path} has a {@link #SECURE_PATH_SEGMENT}
+	 *         path segment
+	 * @since 1.4
+	 */
+	public static boolean isSecurePath(String path) {
+		return ('/' + path + '/').contains('/' + SECURE_PATH_SEGMENT + '/');
+	}
+
+	/**
+	 * Declare the SolarNetwork security token security scheme, and require it
+	 * on every operation of a secure path.
+	 *
+	 * <p>
+	 * The scheme is declared as an HTTP authentication scheme named
+	 * {@link #TOKEN_SECURITY_SCHEME_NAME}, using the
+	 * {@link #TOKEN_SECURITY_HTTP_SCHEME} scheme. Its description says that
+	 * requests may instead be signed with RFC 9421 HTTP Message Signatures,
+	 * using the same token, as OpenAPI has no security scheme type for those.
+	 * </p>
+	 *
+	 * <p>
+	 * A security requirement for the scheme is added to every operation of a
+	 * path for which {@link #isSecurePath(String)} returns {@code true}.
+	 * Operations that already require the scheme are left as they are, so this
+	 * method can be applied more than once.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 * @since 1.4
+	 */
+	public static void addTokenSecurity(OpenAPI api) {
+		Components components = api.getComponents();
+		if ( components == null ) {
+			components = new Components();
+			api.setComponents(components);
+		}
+		// @formatter:off
+		components.addSecuritySchemes(TOKEN_SECURITY_SCHEME_NAME, new SecurityScheme()
+				.type(SecurityScheme.Type.HTTP)
+				.scheme(TOKEN_SECURITY_HTTP_SCHEME)
+				.description(TOKEN_SECURITY_SCHEME_DESCRIPTION));
+		// @formatter:on
+
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			if ( !isSecurePath(e.getKey()) ) {
+				continue;
+			}
+			for ( Operation op : e.getValue().readOperations() ) {
+				List<SecurityRequirement> reqs = op.getSecurity();
+				if ( reqs == null
+						|| reqs.stream().noneMatch(r -> r.containsKey(TOKEN_SECURITY_SCHEME_NAME)) ) {
+					op.addSecurityItem(new SecurityRequirement().addList(TOKEN_SECURITY_SCHEME_NAME));
+				}
+			}
+		}
 	}
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })

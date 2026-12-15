@@ -22,12 +22,22 @@
 
 package net.solarnetwork.central.web.test;
 
+import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_HTTP_SCHEME;
+import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_SCHEME_NAME;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.tags.Tag;
 import net.solarnetwork.central.web.SwaggerUtils;
 
@@ -35,7 +45,7 @@ import net.solarnetwork.central.web.SwaggerUtils;
  * Test cases for the {@link SwaggerUtils} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SwaggerUtilsTests {
 
@@ -113,6 +123,132 @@ public class SwaggerUtilsTests {
 		// THEN
 		then(ab).as("Equal names compare as equal").isZero();
 		then(ba).as("Equal names compare as equal when reversed").isZero();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "/api/v1/sec/nodes, true", "/api/v1/sec, true", "sec/nodes, true",
+			"/api/v1/pub/nodes, false", "/api/v1/secure/nodes, false", "/api/v1/nodes/sec-ret, false",
+			"/, false", })
+	public void isSecurePath(String path, boolean expected) {
+		// WHEN
+		boolean result = SwaggerUtils.isSecurePath(path);
+
+		// THEN
+		then(result).as("Path [%s] is secure only with a 'sec' path segment", path).isEqualTo(expected);
+	}
+
+	private static SecurityRequirement tokenRequirement() {
+		return new SecurityRequirement().addList(TOKEN_SECURITY_SCHEME_NAME);
+	}
+
+	@Test
+	public void addTokenSecurity() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/api/v1/sec/nodes", new PathItem()
+						.get(new Operation())
+						.post(new Operation()))
+				.addPathItem("/api/v1/pub/nodes", new PathItem()
+						.get(new Operation()))
+				.addPathItem("/api/v1/secure/nodes", new PathItem()
+						.get(new Operation())));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.addTokenSecurity(api);
+
+		// THEN
+		// @formatter:off
+		then(api.getComponents().getSecuritySchemes())
+			.as("Token security scheme declared")
+			.containsOnlyKeys(TOKEN_SECURITY_SCHEME_NAME)
+			.extractingByKey(TOKEN_SECURITY_SCHEME_NAME)
+			.as("Scheme is HTTP authentication")
+			.returns(SecurityScheme.Type.HTTP, from(SecurityScheme::getType))
+			.as("HTTP authentication scheme is SNWS2")
+			.returns(TOKEN_SECURITY_HTTP_SCHEME, from(SecurityScheme::getScheme))
+			.as("Description given")
+			.doesNotReturn(null, from(SecurityScheme::getDescription))
+			;
+		then(api.getPaths().get("/api/v1/sec/nodes").readOperations())
+			.as("Every operation of a secure path requires the token")
+			.hasSize(2)
+			.allSatisfy(op -> {
+				then(op.getSecurity())
+					.as("Token is the only security requirement")
+					.containsExactly(tokenRequirement())
+					;
+			})
+			;
+		then(api.getPaths().get("/api/v1/pub/nodes").getGet().getSecurity())
+			.as("Public path has no security requirement")
+			.isNull()
+			;
+		then(api.getPaths().get("/api/v1/secure/nodes").getGet().getSecurity())
+			.as("Path without a 'sec' segment has no security requirement")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void addTokenSecurity_appliedTwice() {
+		// GIVEN
+		OpenAPI api = new OpenAPI().paths(
+				new Paths().addPathItem("/api/v1/sec/nodes", new PathItem().get(new Operation())));
+
+		// WHEN
+		SwaggerUtils.addTokenSecurity(api);
+		SwaggerUtils.addTokenSecurity(api);
+
+		// THEN
+		// @formatter:off
+		then(api.getComponents().getSecuritySchemes())
+			.as("Token security scheme declared once")
+			.containsOnlyKeys(TOKEN_SECURITY_SCHEME_NAME)
+			;
+		then(api.getPaths().get("/api/v1/sec/nodes").getGet().getSecurity())
+			.as("Token security requirement added once")
+			.containsExactly(tokenRequirement())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void addTokenSecurity_otherRequirement() {
+		// GIVEN
+		SecurityRequirement other = new SecurityRequirement().addList("other");
+		OpenAPI api = new OpenAPI().paths(new Paths().addPathItem("/api/v1/sec/nodes",
+				new PathItem().get(new Operation().addSecurityItem(other))));
+
+		// WHEN
+		SwaggerUtils.addTokenSecurity(api);
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths().get("/api/v1/sec/nodes").getGet().getSecurity())
+			.as("Token security requirement added as an alternative to the existing one")
+			.containsExactly(other, tokenRequirement())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void addTokenSecurity_noPaths() {
+		// GIVEN
+		OpenAPI api = new OpenAPI();
+
+		// WHEN
+		SwaggerUtils.addTokenSecurity(api);
+
+		// THEN
+		// @formatter:off
+		then(api.getComponents().getSecuritySchemes())
+			.as("Token security scheme declared without any paths")
+			.containsOnlyKeys(TOKEN_SECURITY_SCHEME_NAME)
+			;
+		// @formatter:on
 	}
 
 }

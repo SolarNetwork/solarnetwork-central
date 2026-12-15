@@ -37,7 +37,7 @@ import net.solarnetwork.dao.FilterResults;
  * Configuration for Springdoc OpenAPI v3 generation.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration
 public class SpringdocConfig {
@@ -78,6 +78,18 @@ public class SpringdocConfig {
 		return (api) -> {
 			SwaggerUtils.fixupFilterResultsSchemas(api);
 		};
+	}
+
+	/**
+	 * Declare the SolarNetwork security token security scheme, and require it
+	 * on every operation of a {@code /sec/} path.
+	 *
+	 * @return the customizer
+	 * @since 1.2
+	 */
+	@Bean
+	public OpenApiCustomizer tokenSecurityCustomizer() {
+		return SwaggerUtils::addTokenSecurity;
 	}
 
 }
