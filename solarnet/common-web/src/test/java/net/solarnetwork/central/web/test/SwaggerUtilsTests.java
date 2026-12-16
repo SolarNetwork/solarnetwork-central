@@ -43,8 +43,8 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.SpecVersion;
-import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.examples.Example;
+import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MapSchema;
@@ -839,7 +839,6 @@ public class SwaggerUtilsTests {
 	}
 
 	@Test
-	@SuppressWarnings("rawtypes")
 	public void explodeObjectQueryParameters_notExplodable() {
 		// GIVEN
 		Schema<?> obj = new ObjectSchema().addProperty("a", new StringSchema());
@@ -890,6 +889,7 @@ public class SwaggerUtilsTests {
 		// @formatter:on
 	}
 
+	@SuppressWarnings("rawtypes")
 	private static OpenAPI errorApi(Map<String, ApiResponse> responses, Map<String, Schema> schemas) {
 		ApiResponses r = new ApiResponses();
 		responses.forEach(r::addApiResponse);
@@ -910,7 +910,7 @@ public class SwaggerUtilsTests {
 		return new ApiResponse().description(description).content(content);
 	}
 
-	@SuppressWarnings("rawtypes")
+	@SuppressWarnings({ "rawtypes", "unchecked" })
 	@Test
 	public void describeErrorResponses() {
 		// GIVEN
