@@ -1010,7 +1010,7 @@ public class SwaggerUtils {
 		return result;
 	}
 
-	@SuppressWarnings({ "rawtypes", "unchecked" })
+	@SuppressWarnings("rawtypes")
 	private static void addPropertyParameters(List<Parameter> result, Set<String> names, String prefix,
 			Schema<?> obj, Map<String, Schema> schemas, boolean openapi31,
 			Set<String> explodedSchemaNames, int depth) {
