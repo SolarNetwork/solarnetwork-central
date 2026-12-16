@@ -23,7 +23,6 @@
 package net.solarnetwork.central.query.web.api.test;
 
 import static org.assertj.core.api.BDDAssertions.and;
-import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,7 +78,7 @@ public class LocationMetadataControllerTests {
 	}
 
 	@Test
-	public void find_defaultMax() {
+	public void find_locationId() {
 		// GIVEN
 		givenBizResults();
 
@@ -92,7 +91,7 @@ public class LocationMetadataControllerTests {
 		// THEN
 		// @formatter:off
 		then(datumMetadataBiz).should().findGeneralLocationDatumMetadata(filterCaptor.capture(),
-				any(), isNull(), eq(LocationMetadataController.DEFAULT_MAX_RESULTS));
+				any(), isNull(), isNull());
 		and.then(filterCaptor.getValue())
 			.as("Location IDs passed to biz")
 			.returns(new Long[] { 1L }, from(GeneralLocationDatumMetadataFilter::getLocationIds))
@@ -141,7 +140,7 @@ public class LocationMetadataControllerTests {
 		// THEN
 		// @formatter:off
 		then(datumMetadataBiz).should().findGeneralLocationDatumMetadata(filterCaptor.capture(),
-				any(), isNull(), eq(LocationMetadataController.DEFAULT_MAX_RESULTS));
+				any(), isNull(), isNull());
 		and.then(filterCaptor.getValue())
 			.as("Tags passed to biz")
 			.returns(new String[] { "weather" }, from(GeneralLocationDatumMetadataFilter::getTags))
@@ -166,68 +165,12 @@ public class LocationMetadataControllerTests {
 		// THEN
 		// @formatter:off
 		then(datumMetadataBiz).should().findGeneralLocationDatumMetadata(filterCaptor.capture(),
-				any(), isNull(), eq(LocationMetadataController.DEFAULT_MAX_RESULTS));
+				any(), isNull(), isNull());
 		and.then(filterCaptor.getValue())
 			.extracting(GeneralLocationDatumMetadataFilter::getLocation)
 			.as("Location criteria passed to biz")
 			.returns("NZ", from(Location::getCountry))
 			;
-		// @formatter:on
-	}
-
-	@Test
-	public void find_noCriteria() {
-		// WHEN
-		Throwable t = catchThrowable(
-				() -> controller.findGeneralLocations(null, new DatumFilterCommand()));
-
-		// THEN
-		// @formatter:off
-		and.then(t)
-			.as("Search without criteria is not allowed")
-			.isInstanceOf(IllegalArgumentException.class)
-			.hasMessage(LocationMetadataController.SEARCH_CRITERIA_REQUIRED_MESSAGE)
-			;
-		then(datumMetadataBiz).shouldHaveNoInteractions();
-		// @formatter:on
-	}
-
-	@Test
-	public void find_tagsOnly() {
-		// GIVEN
-		DatumFilterCommand criteria = new DatumFilterCommand();
-		criteria.setTags(new String[] { "weather" });
-
-		// WHEN
-		Throwable t = catchThrowable(() -> controller.findGeneralLocations(null, criteria));
-
-		// THEN
-		// @formatter:off
-		and.then(t)
-			.as("Search with only tags is not allowed")
-			.isInstanceOf(IllegalArgumentException.class)
-			.hasMessage(LocationMetadataController.SEARCH_CRITERIA_REQUIRED_MESSAGE)
-			;
-		then(datumMetadataBiz).shouldHaveNoInteractions();
-		// @formatter:on
-	}
-
-	@Test
-	public void find_blankQueryAndTags() {
-		// GIVEN
-		DatumFilterCommand criteria = new DatumFilterCommand();
-		criteria.setTags(new String[] { "weather" });
-
-		// WHEN
-		Throwable t = catchThrowable(() -> controller.findGeneralLocations(" ", criteria));
-
-		// THEN
-		// @formatter:off
-		and.then(t)
-			.as("Blank query does not count as search criteria")
-			.isInstanceOf(IllegalArgumentException.class)
-			;
-		then(datumMetadataBiz).shouldHaveNoInteractions();
 		// @formatter:on
 	}
 

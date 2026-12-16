@@ -23,7 +23,6 @@
 package net.solarnetwork.central.query.web.api;
 
 import static net.solarnetwork.domain.Result.success;
-import static org.springframework.util.StringUtils.hasText;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.WebDataBinder;
@@ -71,24 +70,6 @@ import net.solarnetwork.domain.Result;
 		of a specific location ID.""")
 @GlobalExceptionRestController
 public class LocationMetadataController {
-
-	/**
-	 * The default maximum number of results returned when searching for
-	 * location metadata.
-	 *
-	 * @since 2.2
-	 */
-	public static final int DEFAULT_MAX_RESULTS = 1000;
-
-	/**
-	 * The error message when searching for location metadata without enough
-	 * criteria.
-	 *
-	 * @since 2.2
-	 */
-	public static final String SEARCH_CRITERIA_REQUIRED_MESSAGE = "At least one query, "
-			+ "locationId, locationIds, sourceId, sourceIds, or location.* parameter is required; "
-			+ "tags alone are not supported.";
 
 	private final DatumMetadataBiz datumMetadataBiz;
 
@@ -172,26 +153,10 @@ public class LocationMetadataController {
 		if ( criteria.getTags() != null ) {
 			c.setTags(criteria.getTags());
 		}
-		if ( !hasSearchCriteria(c, loc) ) {
-			// tags alone are not supported, as matching the JSON metadata of every
-			// location is expensive
-			throw new IllegalArgumentException(SEARCH_CRITERIA_REQUIRED_MESSAGE);
-		}
-		final Integer max = criteria.getMax();
 		FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> results = datumMetadataBiz
 				.findGeneralLocationDatumMetadata(c, criteria.getSortDescriptors(), criteria.getOffset(),
-						(max != null && max > 0 ? max : DEFAULT_MAX_RESULTS));
+						criteria.getMax());
 		return success(results);
-	}
-
-	private static boolean hasSearchCriteria(DatumFilterCommand c, SolarLocation loc) {
-		// match the criteria the DAO treats as enough to also apply tags
-		return (c.getLocationIds() != null && c.getLocationIds().length > 0)
-				|| (c.getSourceIds() != null && c.getSourceIds().length > 0) || hasText(loc.getName())
-				|| hasText(loc.getCountry()) || hasText(loc.getRegion())
-				|| hasText(loc.getStateOrProvince()) || hasText(loc.getLocality())
-				|| hasText(loc.getPostalCode()) || hasText(loc.getTimeZoneId())
-				|| hasText(loc.getStreet());
 	}
 
 	/**

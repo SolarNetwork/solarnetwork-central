@@ -26,6 +26,7 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.StreamSupport.stream;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import static org.springframework.util.StringUtils.hasText;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -69,6 +70,7 @@ import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicLocation;
+import net.solarnetwork.domain.Location;
 import net.solarnetwork.domain.SortDescriptor;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
@@ -85,6 +87,24 @@ import tools.jackson.databind.ObjectMapper;
  * @version 3.1
  */
 public class DaoDatumMetadataBiz implements DatumMetadataBiz {
+
+	/**
+	 * The default maximum number of location datum metadata search results,
+	 * used when no maximum is given.
+	 *
+	 * @since 3.1
+	 */
+	public static final int DEFAULT_LOCATION_METADATA_MAX_RESULTS = 1000;
+
+	/**
+	 * The error message when searching for location datum metadata without
+	 * enough criteria.
+	 *
+	 * @since 3.1
+	 */
+	public static final String LOCATION_METADATA_CRITERIA_REQUIRED_MESSAGE = "At least one query, "
+			+ "locationId, locationIds, sourceId, sourceIds, or location.* parameter is required; "
+			+ "tags alone are not supported.";
 
 	private final DatumStreamMetadataDao metaDao;
 	private final LocationRequestDao locationRequestDao;
@@ -222,11 +242,35 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 	public FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> findGeneralLocationDatumMetadata(
 			GeneralLocationDatumMetadataFilter filter, @Nullable List<SortDescriptor> sortDescriptors,
 			@Nullable Long offset, @Nullable Integer max) {
+		if ( !hasLocationMetadataSearchCriteria(requireNonNullArgument(filter, "filter")) ) {
+			// tags alone are not supported, as matching the JSON metadata of every
+			// location is expensive
+			throw new IllegalArgumentException(LOCATION_METADATA_CRITERIA_REQUIRED_MESSAGE);
+		}
 		BasicDatumCriteria criteria = requireNonNullArgument(
-				DatumUtils.criteriaFromFilter(filter, sortDescriptors, offset, max), "criteria");
+				DatumUtils.criteriaFromFilter(filter, sortDescriptors, offset,
+						(max != null && max > 0 ? max : DEFAULT_LOCATION_METADATA_MAX_RESULTS)),
+				"criteria");
 		criteria.setObjectKind(ObjectDatumKind.Location);
 		return metaDao.findFilteredDatumStreamMetadata(criteria,
 				meta -> nonnull(DatumUtils.toGeneralLocationDatumMetadataMatch(meta), "match"));
+	}
+
+	private static boolean hasLocationMetadataSearchCriteria(GeneralLocationDatumMetadataFilter filter) {
+		// match the criteria the DAO treats as enough to also apply tags
+		final Long[] locationIds = filter.getLocationIds();
+		if ( locationIds != null && locationIds.length > 0 ) {
+			return true;
+		}
+		final String[] sourceIds = filter.getSourceIds();
+		if ( sourceIds != null && sourceIds.length > 0 ) {
+			return true;
+		}
+		final Location loc = filter.getLocation();
+		return (loc != null && (hasText(loc.getName()) || hasText(loc.getCountry())
+				|| hasText(loc.getRegion()) || hasText(loc.getStateOrProvince())
+				|| hasText(loc.getLocality()) || hasText(loc.getPostalCode())
+				|| hasText(loc.getTimeZoneId()) || hasText(loc.getStreet())));
 	}
 
 	private <T extends ObjectSourcePK> Set<T> findMetadataForMetadataFilter(

@@ -149,11 +149,14 @@ public interface DatumMetadataBiz {
 	 * Search for location datum metadata.
 	 *
 	 * <p>
-	 * When {@code max} is provided, the total result count is included unless
-	 * the criteria's {@code withoutTotalResultsCount} is {@code true}. When no
-	 * supported sort descriptor is provided, the results are sorted by location
-	 * ID then source ID. Tags (or a metadata filter) are applied only when some
-	 * other criteria are also provided.
+	 * At least one location ID, source ID, or location value (such as a name
+	 * for a text search, or a country) is required: tags alone are not enough,
+	 * as they are applied only along with other criteria. The results are
+	 * paged, with a default maximum applied when {@code max} is not given. The
+	 * total result count is included unless the criteria's
+	 * {@code withoutTotalResultsCount} is {@code true}. When no supported sort
+	 * descriptor is provided, the results are sorted by location ID then source
+	 * ID.
 	 * </p>
 	 *
 	 * @param criteria
@@ -165,8 +168,12 @@ public interface DatumMetadataBiz {
 	 * @param offset
 	 *        an optional result offset
 	 * @param max
-	 *        an optional maximum number of returned results
+	 *        an optional maximum number of returned results; if not provided or
+	 *        less than {@code 1} a default maximum is used
 	 * @return the results, never {@code null}
+	 * @throws IllegalArgumentException
+	 *         if {@code criteria} has no location ID, source ID, or location
+	 *         value
 	 * @since 1.1
 	 */
 	FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> findGeneralLocationDatumMetadata(
