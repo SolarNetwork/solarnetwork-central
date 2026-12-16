@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +56,7 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.PathItem.HttpMethod;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.SpecVersion;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -67,6 +69,9 @@ import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.servers.ServerVariable;
 import io.swagger.v3.oas.models.servers.ServerVariables;
 import io.swagger.v3.oas.models.tags.Tag;
+import net.solarnetwork.central.web.domain.ApiDocs;
+import net.solarnetwork.central.web.domain.ErrorResponse;
+import net.solarnetwork.central.web.support.RateLimitingFilter;
 import net.solarnetwork.dao.FilterResults;
 
 /**
@@ -193,6 +198,70 @@ public class SwaggerUtils {
 			`sec` for requests signed with a security token, or `pub` for public data \
 			without one. Methods available under only one of them, or meant to be called \
 			under `pub`, declare their own servers.""";
+
+	/**
+	 * The name of the component schema of error responses that
+	 * {@link #describeErrorResponses(OpenAPI)} declares.
+	 *
+	 * @since 1.4
+	 */
+	public static final String ERROR_SCHEMA_NAME = "Error";
+
+	/**
+	 * The name of the response header that gives the reason a request was not
+	 * authenticated.
+	 *
+	 * @since 1.4
+	 */
+	public static final String ERROR_MESSAGE_HEADER = "X-SN-ErrorMessage";
+
+	/**
+	 * The name of the response header that describes an acceptable HTTP Message
+	 * Signature.
+	 *
+	 * @since 1.4
+	 */
+	public static final String ACCEPT_SIGNATURE_HEADER = "Accept-Signature";
+
+	/**
+	 * The name of the response header that gives the authentication scheme.
+	 *
+	 * @since 1.4
+	 */
+	public static final String WWW_AUTHENTICATE_HEADER = "WWW-Authenticate";
+
+	/**
+	 * The descriptions of the error responses that
+	 * {@link #describeErrorResponses(OpenAPI)} sets, by HTTP status code, in
+	 * Markdown.
+	 *
+	 * @since 1.4
+	 */
+	public static final Map<String, String> ERROR_RESPONSE_DESCRIPTIONS = Map.of(
+	// @formatter:off
+			"400", """
+					The request could not be read, such as when a required parameter is missing or \
+					a parameter value has the wrong type.""",
+			"401", """
+					The request needs authentication: a `/sec/` path was called without a \
+					signature. The `X-SN-ErrorMessage` header gives the reason.""",
+			"403", """
+					The request is not allowed: the signature is not valid, such as when the token is \
+					unknown, the signature does not match, or the request date is missing or too far \
+					from the server's date; or the security token or its security policy does not \
+					allow access to the requested data. When the signature is not valid, the \
+					`X-SN-ErrorMessage` header gives the reason.""",
+			"404", "The request path, or the entity it asks for, was not found.",
+			"422", """
+					The request is not valid or not supported, such as when required criteria are \
+					missing. The `message` describes the problem.""",
+			"429", """
+					Too many requests: the request rate limit was exceeded, or the server is too busy \
+					to handle the request. Try again after a short wait. See \
+					[API rate limiting](""" + ApiDocs.WIKI_URL + """
+					SolarNet-API-rate-limiting) for more information.""",
+			"500", "An unexpected error occurred.");
+	// @formatter:on
 
 	/**
 	 * The names of header parameters that
@@ -380,7 +449,7 @@ public class SwaggerUtils {
 		if ( paths == null || paths.isEmpty() ) {
 			return;
 		}
-		final String rootUrl = StringUtils.removeEnd(serverUrl, "/");
+		final String rootUrl = Strings.CS.removeEnd(serverUrl, "/");
 		final String baseUrl = rootUrl + basePath;
 		final String securePrefix = basePath + '/' + SECURE_PATH_SEGMENT + '/';
 		final String publicPrefix = basePath + '/' + PUBLIC_PATH_SEGMENT + '/';
@@ -610,11 +679,14 @@ public class SwaggerUtils {
 	 * specific media types.
 	 *
 	 * <p>
-	 * Each media type gets the wildcard's schema and examples. Media types that
-	 * a response already declares are left as they are, so an operation can
-	 * declare its own. A response without wildcard content is not changed. An
-	 * operation can add media types for its own responses with the
-	 * {@link #RESPONSE_MEDIA_TYPES_EXTENSION} extension, which is then removed.
+	 * Each media type gets the wildcard's schema. Only JSON media types get the
+	 * wildcard's examples, because API examples are written as JSON: other
+	 * media types are left for clients to show an example generated from the
+	 * schema. Media types that a response already declares are left as they
+	 * are, so an operation can declare its own. A response without wildcard
+	 * content is not changed. An operation can add media types for its own
+	 * responses with the {@link #RESPONSE_MEDIA_TYPES_EXTENSION} extension,
+	 * which is then removed.
 	 * </p>
 	 *
 	 * <p>
@@ -698,17 +770,153 @@ public class SwaggerUtils {
 				// @formatter:off
 				MediaType mt = new MediaType()
 						.schema(any.getSchema())
-						.examples(any.getExamples())
 						.encoding(any.getEncoding())
 						.extensions(any.getExtensions());
 				// @formatter:on
-				if ( any.getExampleSetFlag() ) {
-					mt.setExample(any.getExample());
+				if ( isJsonMediaType(type) ) {
+					mt.setExamples(any.getExamples());
+					if ( any.getExampleSetFlag() ) {
+						mt.setExample(any.getExample());
+					}
 				}
 				result.addMediaType(type, mt);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Test if a media type is JSON.
+	 *
+	 * @param type
+	 *        the media type
+	 * @return {@code true} if {@code type} is {@code application/json} or has a
+	 *         {@code +json} suffix
+	 */
+	private static boolean isJsonMediaType(String type) {
+		final String t = type.toLowerCase(Locale.ROOT);
+		return t.equals("application/json") || t.endsWith("+json");
+	}
+
+	/**
+	 * Describe the error responses of every operation.
+	 *
+	 * <p>
+	 * Each response whose status code is a key of
+	 * {@link #ERROR_RESPONSE_DESCRIPTIONS} gets that description, and each of
+	 * its media types the {@link #ERROR_SCHEMA_NAME} component schema, which
+	 * this method declares from {@link ErrorResponse}. The {@code 401} and
+	 * {@code 403} responses get the {@link #ERROR_MESSAGE_HEADER},
+	 * {@link #ACCEPT_SIGNATURE_HEADER} and {@link #WWW_AUTHENTICATE_HEADER}
+	 * headers that the authentication filters add, and the {@code 429} response
+	 * the {@link RateLimitingFilter#X_SN_RATE_LIMIT_RETRY_AFTER} header; the
+	 * headers are declared once as component headers. Component schemas that
+	 * only the replaced error schemas used are removed.
+	 * </p>
+	 *
+	 * <p>
+	 * Clients such as Swagger UI generate error responses from the exception
+	 * handlers, which describe them only with the HTTP reason and a generic
+	 * result schema. This method documents what the errors mean instead.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 * @since 1.4
+	 */
+	@SuppressWarnings("rawtypes")
+	public static void describeErrorResponses(OpenAPI api) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		final boolean openapi31 = (api.getSpecVersion() == SpecVersion.V31);
+		final String schemaRef = "#/components/schemas/" + ERROR_SCHEMA_NAME;
+		final Set<String> replacedSchemaNames = new HashSet<>();
+		final Set<String> headerNames = new HashSet<>();
+		boolean found = false;
+		for ( PathItem pathItem : paths.values() ) {
+			for ( Operation op : pathItem.readOperations() ) {
+				if ( op.getResponses() == null ) {
+					continue;
+				}
+				for ( Entry<String, ApiResponse> e : op.getResponses().entrySet() ) {
+					final String desc = ERROR_RESPONSE_DESCRIPTIONS.get(e.getKey());
+					if ( desc == null ) {
+						continue;
+					}
+					found = true;
+					final ApiResponse response = e.getValue();
+					response.setDescription(desc);
+					if ( response.getContent() != null ) {
+						for ( MediaType mt : response.getContent().values() ) {
+							final String name = (mt.getSchema() != null
+									? schemaRefName(mt.getSchema().get$ref())
+									: null);
+							if ( name != null && !ERROR_SCHEMA_NAME.equals(name) ) {
+								replacedSchemaNames.add(name);
+							}
+							mt.setSchema(new Schema<>().$ref(schemaRef));
+						}
+					}
+					for ( String header : errorResponseHeaderNames(e.getKey()) ) {
+						response.addHeaderObject(header,
+								new Header().$ref("#/components/headers/" + header));
+						headerNames.add(header);
+					}
+				}
+			}
+		}
+		if ( !found ) {
+			return;
+		}
+		if ( api.getComponents() == null ) {
+			api.setComponents(new Components());
+		}
+		final Map<String, Schema> errorSchemas = ModelConverters.getInstance(openapi31)
+				.readAll(new AnnotatedType(ErrorResponse.class));
+		for ( Entry<String, Schema> e : errorSchemas.entrySet() ) {
+			api.getComponents().addSchemas(e.getKey(), e.getValue());
+		}
+		for ( String header : headerNames ) {
+			api.getComponents().addHeaders(header, errorResponseHeader(header, openapi31));
+		}
+		replacedSchemaNames.removeAll(errorSchemas.keySet());
+		removeUnreferencedSchemas(api, replacedSchemaNames);
+	}
+
+	private static List<String> errorResponseHeaderNames(String statusCode) {
+		return switch (statusCode) {
+			case "401", "403" -> List.of(ERROR_MESSAGE_HEADER, ACCEPT_SIGNATURE_HEADER,
+					WWW_AUTHENTICATE_HEADER);
+			case "429" -> List.of(RateLimitingFilter.X_SN_RATE_LIMIT_RETRY_AFTER);
+			default -> List.of();
+		};
+	}
+
+	private static Header errorResponseHeader(String name, boolean openapi31) {
+		final String desc = switch (name) {
+			case ERROR_MESSAGE_HEADER -> "The reason the request was not authenticated.";
+			case ACCEPT_SIGNATURE_HEADER -> """
+					The components that an acceptable [HTTP Message Signature]\
+					(https://www.rfc-editor.org/rfc/rfc9421.html#name-the-accept-signature-field) \
+					must cover.""";
+			case WWW_AUTHENTICATE_HEADER -> "The authentication scheme to use, `SNWS2`.";
+			default -> """
+					When the request rate limit was exceeded, the date after which another request \
+					will succeed, as a millisecond Unix epoch.""";
+		};
+		final boolean epoch = RateLimitingFilter.X_SN_RATE_LIMIT_RETRY_AFTER.equals(name);
+		final Schema<?> schema = new Schema<>();
+		if ( openapi31 ) {
+			schema.addType(epoch ? "integer" : "string");
+		} else {
+			schema.setType(epoch ? "integer" : "string");
+		}
+		if ( epoch ) {
+			schema.setFormat("int64");
+		}
+		return new Header().description(desc).schema(schema);
 	}
 
 	/**

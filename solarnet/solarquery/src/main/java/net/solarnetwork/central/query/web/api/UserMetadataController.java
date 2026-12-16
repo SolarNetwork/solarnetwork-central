@@ -31,15 +31,24 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.biz.UserMetadataBiz;
 import net.solarnetwork.central.dao.BasicUserMetadataFilter;
 import net.solarnetwork.central.domain.UserMetadataEntity;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
+import net.solarnetwork.central.query.web.domain.UserMetadataResultResponse;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -47,11 +56,12 @@ import net.solarnetwork.domain.Result;
  * Controller for read-only user metadata access.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @Controller("v1UserMetadataController")
 @RequestMapping("/api/v1/sec/users/meta")
-@Tag(name = "user-meta", description = "Methods to query user metadata.")
+@Tag(name = "user-meta", description = """
+		Methods to query user metadata: metadata associated with a SolarNetwork user account.""")
 @GlobalExceptionRestController
 public class UserMetadataController {
 
@@ -82,10 +92,27 @@ public class UserMetadataController {
 	 *        be used
 	 * @return the result
 	 */
+	// @formatter:off
 	@Operation(operationId = "userMetadataList",
-			summary = "List user metadata matching for the active user",
-			parameters = @Parameter(name = "userId", in = ParameterIn.PATH, required = false,
-					description = "The user ID; if not provided the user ID associated with the active user is assumed."))
+			summary = "View user metadata",
+			description = """
+					Get the metadata of a user account. Without metadata, the response has no `data`.
+
+					By default user metadata is not accessible. It can only be accessed with a user
+					security token, or with a data security token
+					whose\s""" + ApiDocs.SECURITY_POLICY_LINK + " has a `userMetadataPaths` value.",
+			externalDocs = @ExternalDocumentation(description = "User metadata view",
+					url = QueryApiDocs.QUERY_API_URL + "#user-metadata-view"),
+			parameters = {
+					@Parameter(name = "userId", in = ParameterIn.PATH, required = false,
+							description = """
+									The user ID to get metadata for. If not provided, the ID of
+									the owner of the authenticated token is used.""") })
+	@ApiResponse(responseCode = "200", description = "The metadata of the user.",
+			content = @Content(schema = @Schema(implementation = UserMetadataResultResponse.class),
+					examples = @ExampleObject(name = "view", summary = "User metadata",
+							value = QueryApiExamples.USER_METADATA)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/", "/{userId}" }, method = RequestMethod.GET)
 	public Result<UserMetadataEntity> getMetadata(@PathVariable(required = false) Long userId) {

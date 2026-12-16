@@ -44,6 +44,7 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.SpecVersion;
 import io.swagger.v3.oas.models.media.ArraySchema;
+import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MapSchema;
@@ -580,12 +581,14 @@ public class SwaggerUtilsTests {
 		Schema<?> ok = new Schema<>().$ref("#/components/schemas/Ok");
 		Schema<?> err = new Schema<>().$ref("#/components/schemas/Err");
 		MediaType json = new MediaType().schema(new StringSchema());
+		Example named = new Example().value("{}");
 		// @formatter:off
 		OpenAPI api = new OpenAPI().paths(new Paths()
 				.addPathItem("/a", new PathItem()
 						.get(new Operation().responses(new ApiResponses()
 								.addApiResponse("200", new ApiResponse().content(new Content()
-										.addMediaType("*/*", new MediaType().schema(ok).example("ex"))))
+										.addMediaType("*/*", new MediaType().schema(ok).example("ex")
+												.examples(Map.of("one", named)))))
 								.addApiResponse("400", new ApiResponse().content(new Content()
 										.addMediaType("application/json", json)
 										.addMediaType("*/*", new MediaType().schema(err))))
@@ -593,26 +596,39 @@ public class SwaggerUtilsTests {
 		// @formatter:on
 
 		// WHEN
-		SwaggerUtils.replaceWildcardResponseMediaTypes(api, List.of("application/json", "text/csv"));
+		SwaggerUtils.replaceWildcardResponseMediaTypes(api,
+				List.of("application/json", "application/geo+json", "text/csv"));
 
 		// THEN
 		ApiResponses responses = api.getPaths().get("/a").getGet().getResponses();
 		// @formatter:off
 		then(responses.get("200").getContent())
 			.as("Wildcard replaced by the given media types, in order")
-			.containsOnlyKeys("application/json", "text/csv")
+			.containsOnlyKeys("application/json", "application/geo+json", "text/csv")
 			.allSatisfy((type, mt) -> {
 				then(mt)
 					.as("%s has the wildcard schema", type)
 					.returns(ok, from(MediaType::getSchema))
-					.as("%s has the wildcard example", type)
-					.returns("ex", from(MediaType::getExample))
 					;
 			})
 			;
+		then(responses.get("200").getContent()).as("JSON media types have the wildcard examples")
+			.extractingByKeys("application/json", "application/geo+json")
+			.allSatisfy(mt -> {
+				then(mt)
+					.returns("ex", from(MediaType::getExample))
+					.returns(Map.of("one", named), from(MediaType::getExamples))
+					;
+			})
+			;
+		then(responses.get("200").getContent().get("text/csv"))
+			.as("Other media types have no examples, as the examples are JSON")
+			.returns(false, from(MediaType::getExampleSetFlag))
+			.returns(null, from(MediaType::getExamples))
+			;
 		then(responses.get("400").getContent())
 			.as("Declared media type kept; wildcard replaced by the media types not declared")
-			.containsOnlyKeys("application/json", "text/csv")
+			.containsOnlyKeys("application/json", "application/geo+json", "text/csv")
 			.as("Declared media type unchanged")
 			.containsEntry("application/json", json)
 			;
@@ -870,6 +886,177 @@ public class SwaggerUtilsTests {
 		then(names(api.getPaths().get("/a").getGet().getParameters()))
 			.as("Inline object schema exploded")
 			.containsExactly("a", "b")
+			;
+		// @formatter:on
+	}
+
+	private static OpenAPI errorApi(Map<String, ApiResponse> responses, Map<String, Schema> schemas) {
+		ApiResponses r = new ApiResponses();
+		responses.forEach(r::addApiResponse);
+		// @formatter:off
+		return new OpenAPI().specVersion(SpecVersion.V31)
+				.components(new Components().schemas(new LinkedHashMap<>(schemas)))
+				.paths(new Paths().addPathItem("/a", new PathItem()
+						.get(new Operation().responses(r))));
+		// @formatter:on
+	}
+
+	private static ApiResponse refResponse(String description, String schemaName, String... mediaTypes) {
+		Content content = new Content();
+		for ( String type : mediaTypes ) {
+			content.addMediaType(type,
+					new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + schemaName)));
+		}
+		return new ApiResponse().description(description).content(content);
+	}
+
+	@SuppressWarnings("rawtypes")
+	@Test
+	public void describeErrorResponses() {
+		// GIVEN
+		ApiResponse ok = refResponse("OK", "Ok", "application/json");
+		// @formatter:off
+		Map<String, Schema> schemas = Map.of(
+				"Ok", new ObjectSchema().addProperty("data", new StringSchema()),
+				"ResultVoid", new ObjectSchema().addProperty("errors", new ArraySchema()
+						.items(new Schema<>().$ref("#/components/schemas/ErrorDetail"))),
+				"ErrorDetail", new ObjectSchema().addProperty("code", new StringSchema()));
+		Map<String, ApiResponse> responses = new LinkedHashMap<>();
+		responses.put("200", ok);
+		responses.put("401", refResponse("Unauthorized", "ResultVoid", "application/json", "text/csv"));
+		responses.put("422", refResponse("Unprocessable Content", "ResultVoid", "application/json"));
+		responses.put("429", refResponse("Too Many Requests", "ResultVoid", "application/json"));
+		// @formatter:on
+		OpenAPI api = errorApi(responses, schemas);
+
+		// WHEN
+		SwaggerUtils.describeErrorResponses(api);
+
+		// THEN
+		ApiResponses result = api.getPaths().get("/a").getGet().getResponses();
+		// @formatter:off
+		then(result.get("200"))
+			.as("Success response unchanged")
+			.isSameAs(ok)
+			.returns("OK", from(ApiResponse::getDescription))
+			;
+		then(result).as("Error responses described")
+			.extractingByKeys("401", "422", "429")
+			.extracting(ApiResponse::getDescription)
+			.containsExactly(
+					SwaggerUtils.ERROR_RESPONSE_DESCRIPTIONS.get("401"),
+					SwaggerUtils.ERROR_RESPONSE_DESCRIPTIONS.get("422"),
+					SwaggerUtils.ERROR_RESPONSE_DESCRIPTIONS.get("429"))
+			;
+		then(result.get("401").getContent())
+			.as("Media types kept")
+			.containsOnlyKeys("application/json", "text/csv")
+			.allSatisfy((type, mt) -> {
+				then(mt.getSchema())
+					.as("%s has the error schema", type)
+					.returns("#/components/schemas/Error", from(Schema::get$ref))
+					;
+			})
+			;
+		then(result.get("401").getHeaders())
+			.as("Authentication headers referenced from the 401 response")
+			.containsOnlyKeys("X-SN-ErrorMessage", "Accept-Signature", "WWW-Authenticate")
+			.allSatisfy((name, header) -> {
+				then(header.get$ref())
+					.as("%s header refers to its component", name)
+					.isEqualTo("#/components/headers/" + name)
+					;
+			})
+			;
+		then(result.get("422").getHeaders())
+			.as("No headers on a 422 response")
+			.isNull()
+			;
+		then(result.get("429").getHeaders())
+			.as("Retry header referenced from the 429 response")
+			.containsOnlyKeys("X-SN-Rate-Limit-Retry-After")
+			;
+		then(api.getComponents().getHeaders())
+			.as("Headers declared once each")
+			.containsOnlyKeys("X-SN-ErrorMessage", "Accept-Signature", "WWW-Authenticate",
+					"X-SN-Rate-Limit-Retry-After")
+			.allSatisfy((name, header) -> {
+				then(header.getDescription()).as("%s header described", name).isNotBlank();
+				then(header.getSchema()).as("%s header has a schema", name).isNotNull();
+			})
+			;
+		then(api.getComponents().getSchemas())
+			.as("Error schemas added, replaced schema removed, other schemas kept")
+			.containsOnlyKeys("Ok", "Error", "ErrorDetail")
+			;
+		then(api.getComponents().getSchemas().get("Error").getProperties())
+			.as("Error schema has the error response properties")
+			.containsOnlyKeys("success", "code", "message", "errors", "timestamp", "status", "error",
+					"path")
+			;
+		then(api.getComponents().getSchemas().get("ErrorDetail").getProperties())
+			.as("Error detail schema replaced by the documented one")
+			.containsOnlyKeys("location", "code", "message", "rejectedValue")
+			;
+		// @formatter:on
+	}
+
+	@SuppressWarnings("rawtypes")
+	@Test
+	public void describeErrorResponses_schemaStillReferenced() {
+		// GIVEN
+		// @formatter:off
+		Map<String, Schema> schemas = Map.of(
+				"ResultVoid", new ObjectSchema().addProperty("code", new StringSchema()));
+		Map<String, ApiResponse> responses = new LinkedHashMap<>();
+		responses.put("418", refResponse("I'm a teapot", "ResultVoid", "application/json"));
+		responses.put("500", refResponse("Internal Server Error", "ResultVoid", "application/json"));
+		// @formatter:on
+		OpenAPI api = errorApi(responses, schemas);
+
+		// WHEN
+		SwaggerUtils.describeErrorResponses(api);
+
+		// THEN
+		ApiResponses result = api.getPaths().get("/a").getGet().getResponses();
+		// @formatter:off
+		then(result.get("418"))
+			.as("Other status code unchanged")
+			.returns("I'm a teapot", from(ApiResponse::getDescription))
+			;
+		then(result.get("418").getContent().get("application/json").getSchema())
+			.as("Other status code keeps its schema")
+			.returns("#/components/schemas/ResultVoid", from(Schema::get$ref))
+			;
+		then(result.get("500").getHeaders())
+			.as("No headers on a 500 response")
+			.isNull()
+			;
+		then(api.getComponents().getSchemas())
+			.as("Replaced schema kept, as another response still refers to it")
+			.containsKeys("ResultVoid", "Error")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void describeErrorResponses_noErrorResponses() {
+		// GIVEN
+		OpenAPI api = errorApi(Map.of("200", refResponse("OK", "Ok", "application/json")),
+				Map.of("Ok", new ObjectSchema()));
+
+		// WHEN
+		SwaggerUtils.describeErrorResponses(api);
+
+		// THEN
+		// @formatter:off
+		then(api.getComponents().getSchemas())
+			.as("No error schema added without error responses")
+			.containsOnlyKeys("Ok")
+			;
+		then(api.getComponents().getHeaders())
+			.as("No headers added without error responses")
+			.isNull()
 			;
 		// @formatter:on
 	}

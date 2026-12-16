@@ -29,9 +29,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import io.swagger.v3.oas.models.ExternalDocumentation;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.web.SwaggerUtils;
 import net.solarnetwork.dao.FilterResults;
 
@@ -75,8 +77,12 @@ public class SpringdocConfig {
 	    return new OpenAPI()
 	        .info(new Info()
 	            .title("SolarQuery Application")
+	            .description(QueryApiDocs.API_DESCRIPTION)
 	            .version(appApiVersion)
-	            .termsOfService("https://solarnetwork.net/legal.html"));
+	            .termsOfService("https://solarnetwork.net/legal.html"))
+	        .externalDocs(new ExternalDocumentation()
+	            .description("SolarQuery API")
+	            .url(QueryApiDocs.QUERY_API_URL));
 	    // @formatter:on
 	}
 
@@ -109,6 +115,7 @@ public class SpringdocConfig {
 	 * parameter per property</li>
 	 * <li>replace wildcard response media types with
 	 * {@link #RESPONSE_MEDIA_TYPES}, plus any an operation adds</li>
+	 * <li>describe the error responses, with one error schema</li>
 	 * <li>declare the SolarNetwork security token security scheme, and require
 	 * it on every operation of a {@code /sec/} path</li>
 	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
@@ -131,6 +138,7 @@ public class SpringdocConfig {
 			SwaggerUtils.removeIgnoredHeaderParameters(api);
 			SwaggerUtils.explodeObjectQueryParameters(api);
 			SwaggerUtils.replaceWildcardResponseMediaTypes(api, RESPONSE_MEDIA_TYPES);
+			SwaggerUtils.describeErrorResponses(api);
 			SwaggerUtils.addTokenSecurity(api);
 			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
 			sortTagsAndPaths(api);

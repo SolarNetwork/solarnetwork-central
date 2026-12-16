@@ -39,26 +39,37 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.solarnetwork.central.ValidationException;
-import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
 import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatumMatch;
 import net.solarnetwork.central.query.biz.QueryBiz;
+import net.solarnetwork.central.query.web.domain.DatumListParameters;
+import net.solarnetwork.central.query.web.domain.DatumListResultResponse;
+import net.solarnetwork.central.query.web.domain.DatumMostRecentParameters;
+import net.solarnetwork.central.query.web.domain.DatumReadingParameters;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
+import net.solarnetwork.central.query.web.domain.ReadingDatumListResultResponse;
 import net.solarnetwork.central.web.BaseTransientDataAccessRetryController;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -72,7 +83,9 @@ import net.solarnetwork.domain.datum.DatumReadingType;
  */
 @Controller("v1DatumController")
 @RequestMapping({ "/api/v1/sec/datum", "/api/v1/pub/datum" })
-@Tag(name = "datum", description = "Methods to query datum streams.")
+@Tag(name = "datum", description = """
+		Methods to query node datum: raw or aggregate datum, the most recent datum, and datum
+		readings. The results are paged.""")
 @GlobalExceptionRestController
 public class DatumController extends BaseTransientDataAccessRetryController {
 
@@ -105,15 +118,41 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 		}
 	}
 
+	// @formatter:off
 	@Operation(operationId = "datumList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List node datum matching filter criteria",
-			description = "Query for node datum that match criteria like node ID, source ID, and date range.",
-			parameters = @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = AggregateGeneralNodeDatumFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE))
+			summary = "List datum",
+			description = """
+					Query for raw or aggregate datum by time, node, and source. Without an `aggregation`
+					the raw datum are returned, otherwise aggregate datum. The results are paged.
+
+					**Notes:**
+
+					*\s""" + ApiDocs.DATE_STYLE_NOTE + """
+
+					* At most 1000 results are returned per page.""",
+			externalDocs = @ExternalDocumentation(description = "Datum list",
+					url = QueryApiDocs.QUERY_API_URL + "#datum-list"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = DatumListParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching datum.",
+			content = {
+					@Content(schema = @Schema(implementation = DatumListResultResponse.class),
+							examples = {
+								@ExampleObject(name = "raw", summary = "Raw datum",
+										value = QueryApiExamples.DATUM_LIST),
+								@ExampleObject(name = "aggregate", summary = "Day aggregate datum",
+										value = QueryApiExamples.DATUM_LIST_AGGREGATE) }),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The datum as CSV, one row per datum, with a column for each property
+									of all the datum."""),
+							examples = @ExampleObject(name = "raw", summary = "Raw datum",
+									value = QueryApiExamples.DATUM_LIST_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/list", method = RequestMethod.GET, params = "!type")
 	public Result<FilterResults<? extends GeneralNodeDatumFilterMatch, GeneralNodeDatumPK>> filterGeneralDatumData(
@@ -139,18 +178,37 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 		}, req, getTransientExceptionRetryCount(), getTransientExceptionRetryDelay(), log);
 	}
 
+	// @formatter:off
 	@Operation(operationId = "datumListMostRecent",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List the most recently posted node datum matching filter criteria",
+			summary = "List the most recent datum",
 			description = """
-					Query for node datum that match criteria like node ID, source ID, and date range.
-					The most recently posted datum for each matching source will be returned.
-					""",
-			parameters = @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = AggregateGeneralNodeDatumFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE))
+					Query for the most recently posted datum of each source of a node or set of nodes.
+
+					**Notes:**
+
+					* With date criteria, the results are the most recent datum within the date range.
+					*\s""" + QueryApiDocs.MOST_RECENT_START_NOTE,
+			externalDocs = @ExternalDocumentation(description = "Most recent datum",
+					url = QueryApiDocs.QUERY_API_URL + "#most-recent-datum"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = DatumMostRecentParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The most recent datum of each matching source.",
+			content = {
+					@Content(schema = @Schema(implementation = DatumListResultResponse.class),
+							examples = @ExampleObject(name = "list",
+									summary = "Most recent datum",
+									value = QueryApiExamples.DATUM_MOST_RECENT)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The datum as CSV, one row per datum, with a column for each property
+									of all the datum."""),
+							examples = @ExampleObject(name = "list", summary = "Most recent datum",
+									value = QueryApiExamples.DATUM_MOST_RECENT_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/mostRecent", method = RequestMethod.GET, params = "!type")
 	public Result<FilterResults<? extends GeneralNodeDatumFilterMatch, GeneralNodeDatumPK>> getMostRecentGeneralNodeDatumData(
@@ -174,23 +232,60 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 	 * @return the results
 	 * @since 2.3
 	 */
+	// @formatter:off
 	@Operation(operationId = "readingDatumList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List node reading style datum matching filter criteria",
+			summary = "List datum readings",
 			description = """
-					Query for node datum that match criteria like node ID, source ID, and date range, returning
-					reading style results.
-					""",
-			parameters = { @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = AggregateGeneralNodeDatumFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE),
-					@Parameter(name = "readingType", description = """
-							The desired reading type.
-							"""), @Parameter(name = "tolerance", description = """
-							The reading tolerance, used by some reading types.
-							"""), })
+					Query for datum readings: either "virtual" raw values derived from the raw datum
+					around a date, or the difference between the raw datum at two dates. This suits
+					"meter reading" applications that need to know how much of something was measured
+					over time, such as the energy a meter measured over a billing period.
+
+					The calculations are not the same as the datum list method's. That method calculates
+					aggregates from hourly time slots, and ignores differences between raw datum too far
+					apart in time. This method looks for the raw datum as close as possible to the
+					requested dates, and uses just those: like reading a meter at the start and end of a
+					billing cycle.
+					""" + QueryApiDocs.READING_RESET_NOTE + """
+
+					**Notes:**
+
+					*\s""" + ApiDocs.DATE_STYLE_NOTE + """
+
+					* With an `aggregation`, a result for each aggregate period between the start and
+					  end dates is returned _per node and source_. For example, a range of `2000-01-01`
+					  to `2001-01-01` with `Month` aggregation returns 12 results per node and source,
+					  each with the reading values for just that month.
+					*\s""" + QueryApiDocs.READING_NOTES,
+			externalDocs = @ExternalDocumentation(description = "Datum reading",
+					url = QueryApiDocs.QUERY_API_URL + "#datum-reading"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = DatumReadingParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE),
+					@Parameter(name = "readingType",
+							description = QueryApiDocs.READING_TYPE_DESCRIPTION),
+					@Parameter(name = "tolerance", description = QueryApiDocs.TOLERANCE_DESCRIPTION
+							+ " The default is `P1M` (one month).") })
+	@ApiResponse(responseCode = "200", description = "The matching readings.",
+			content = {
+					@Content(schema = @Schema(implementation = ReadingDatumListResultResponse.class),
+							examples = {
+								@ExampleObject(name = "difference", summary = "Difference reading",
+										value = QueryApiExamples.DATUM_READING),
+								@ExampleObject(name = "aggregate",
+										summary = "Difference reading with Day aggregation",
+										value = QueryApiExamples.DATUM_READING_AGGREGATE) }),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The readings as CSV, one row per reading, with a column for each
+									property of all the readings."""),
+							examples = @ExampleObject(name = "difference",
+									summary = "Difference reading",
+									value = QueryApiExamples.DATUM_READING_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/reading", method = RequestMethod.GET)
 	public Result<FilterResults<ReportingGeneralNodeDatumMatch, GeneralNodeDatumPK>> datumReading(

@@ -33,17 +33,24 @@ import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.domain.LocationMatch;
 import net.solarnetwork.central.query.biz.QueryBiz;
-import net.solarnetwork.central.query.domain.LocationSearchFilter;
+import net.solarnetwork.central.query.web.domain.LocationMatchListResultResponse;
+import net.solarnetwork.central.query.web.domain.LocationSearchParameters;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.support.SourceLocationFilter;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.dao.FilterResults;
@@ -57,7 +64,7 @@ import net.solarnetwork.domain.Result;
  */
 @Controller("v1LocationLookupController")
 @RequestMapping({ "/api/v1/pub/location", "/api/v1/sec/location" })
-@Tag(name = "location-lookup", description = "Methods to find location entities.")
+@Tag(name = "location-lookup", description = "Methods to look up the unique ID of a location.")
 @GlobalExceptionRestController
 public class LocationLookupController {
 
@@ -92,11 +99,37 @@ public class LocationLookupController {
 	@Operation(operationId = "locationList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List locations matching filter criteria",
-			description = "Query for locations that match criteria like country and postal code.",
-			parameters = @Parameter(name = "criteria", description = "The search criteria", 
-					schema = @Schema(implementation = LocationSearchFilter.class),
-							style = ParameterStyle.FORM, explode = Explode.TRUE))
+			summary = "Look up locations",
+			description = """
+					Look up the unique ID of a location by its attributes. Location data is not
+					associated with a specific node, so many nodes can share the same data. At least one
+					`location.*` parameter is required.
+
+					The `location.name`, `location.country`, `location.region`,
+					`location.stateOrProvince`, `location.locality`, and `location.postalCode` values
+					are combined into one search for words that start with the given text, ignoring
+					letter case, across the country, region, state or province, locality, postal code,
+					and street of each location. The `location.timeZoneId` value must match exactly.
+					Only shared locations, those without a street address or coordinates, are returned.
+					They are sorted by country, time zone, state or province, region, locality, then
+					postal code.""",
+			externalDocs = @ExternalDocumentation(description = "Location lookup",
+					url = QueryApiDocs.QUERY_API_URL + "#location-lookup"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = LocationSearchParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching locations.",
+			content = {
+					@Content(schema = @Schema(implementation = LocationMatchListResultResponse.class),
+							examples = @ExampleObject(name = "list", summary = "Locations",
+									value = QueryApiExamples.LOCATIONS)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The locations as CSV, one row per location. The CSV has a `created`
+									column, and a `timeZoneId` column in place of `zone`."""),
+							examples = @ExampleObject(name = "list", summary = "Locations",
+									value = QueryApiExamples.LOCATIONS_CSV)) })
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET)

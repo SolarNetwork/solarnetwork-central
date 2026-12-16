@@ -34,14 +34,24 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
+import net.solarnetwork.central.query.web.domain.SigningKeyResultResponse;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.SecurityToken;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.security.web.AuthenticationTokenService;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.web.jakarta.security.AuthenticationScheme;
 
@@ -49,11 +59,12 @@ import net.solarnetwork.web.jakarta.security.AuthenticationScheme;
  * REST controller for authorization token API.
  * 
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @RestController("v1AuthTokenController")
 @RequestMapping(value = "/api/v1/sec/auth-tokens")
-@Tag(name = "auth-tokens", description = "Methods to work with security tokens.")
+@Tag(name = "auth-tokens",
+		description = "Methods to work with security tokens, such as refreshing a signing key.")
 @GlobalExceptionRestController
 public class AuthTokenController {
 
@@ -80,8 +91,32 @@ public class AuthTokenController {
 	 * @return a map with a {@literal key} property that is a hex-encoded
 	 *         refreshed signing key
 	 */
-	@Operation(summary = "Generate a new signing key for the active security token",
-			description = "Call this endpoint to generate a new security token signing key, before the key expires.")
+	// @formatter:off
+	@Operation(operationId = "refreshV2",
+			summary = "Refresh a token signing key",
+			description = """
+					Refresh the signing key of an authentication token, for when you have been given a
+					token ID and a signing key, but not the original token secret key. A signing key is
+					only valid for a limited time. Calling this method with a properly authenticated
+					token returns a new signing key for that token, good for another window of time.
+					Only tokens that allow refreshing work: other tokens get a `403` response.
+
+					See the\s""" + ApiDocs.SIGNING_KEY_LINK + " documentation for more on tokens.",
+			externalDocs = @ExternalDocumentation(description = "Refresh token",
+					url = QueryApiDocs.QUERY_API_URL + "#refresh-token"),
+			parameters = {
+					@Parameter(name = "date", example = "2026-12-16",
+							description = """
+									The signing date to use, in `yyyy-MM-dd` form. The UTC time
+									zone is assumed. Typically the current date is used, which
+									gives the maximum time before the signing key expires. Use a
+									date in the past for a shorter time span. A date in the
+									future is rejected.""") })
+	@ApiResponse(responseCode = "200", description = "The new signing key.",
+			content = @Content(schema = @Schema(implementation = SigningKeyResultResponse.class),
+					examples = @ExampleObject(name = "key", summary = "Signing key",
+							value = QueryApiExamples.SIGNING_KEY)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/refresh/v2", method = RequestMethod.GET)
 	public Result<Map<String, ?>> refreshV2(@RequestParam("date") LocalDate signDate) {

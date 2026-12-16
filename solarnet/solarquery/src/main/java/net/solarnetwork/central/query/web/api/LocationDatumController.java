@@ -36,25 +36,37 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.solarnetwork.central.datum.domain.AggregateGeneralLocationDatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumPK;
 import net.solarnetwork.central.query.biz.QueryBiz;
 import net.solarnetwork.central.query.domain.ReportableInterval;
 import net.solarnetwork.central.query.web.domain.GeneralReportableIntervalCommand;
+import net.solarnetwork.central.query.web.domain.LocationDatumListParameters;
+import net.solarnetwork.central.query.web.domain.LocationDatumListResultResponse;
+import net.solarnetwork.central.query.web.domain.LocationDatumMostRecentParameters;
+import net.solarnetwork.central.query.web.domain.LocationSourceListResultResponse;
+import net.solarnetwork.central.query.web.domain.LocationSourcesParameters;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
+import net.solarnetwork.central.query.web.domain.ReportableIntervalResultResponse;
 import net.solarnetwork.central.web.BaseTransientDataAccessRetryController;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -66,7 +78,9 @@ import net.solarnetwork.domain.Result;
  */
 @Controller("v1LocationDatumController")
 @RequestMapping({ "/api/v1/sec/location/datum", "/api/v1/pub/location/datum" })
-@Tag(name = "location-datum", description = "Methods to query location datum streams.")
+@Tag(name = "location-datum", description = """
+		Methods to query location datum. Location data is not node-specific, so it can be shared
+		across any number of nodes.""")
 @GlobalExceptionRestController
 public class LocationDatumController extends BaseTransientDataAccessRetryController {
 
@@ -135,8 +149,26 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	 *        the input command, for the optional source ID and date range
 	 * @return the available sources
 	 */
-	@Operation(operationId = "locationDatumSources", summary = "List location datum available sources",
-			description = "Get the source IDs available for location datum matching a single location ID and an optional source ID.")
+	// @formatter:off
+	@Operation(operationId = "locationDatumSources",
+			summary = "List location reportable sources",
+			description = """
+					List the source IDs available for a location, in no particular order.""",
+			externalDocs = @ExternalDocumentation(description = "Location reportable sources",
+					url = QueryApiDocs.QUERY_API_URL + "#location-reportable-sources"),
+			parameters = {
+					@Parameter(name = "locationId",
+							description = """
+									The location ID to get the sources for."""),
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = LocationSourcesParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching source IDs.",
+			content = @Content(schema = @Schema(implementation = LocationSourceListResultResponse.class),
+					examples = @ExampleObject(name = "list",
+							summary = "Location source IDs",
+							value = QueryApiExamples.LOCATION_SOURCES)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/sources", method = RequestMethod.GET)
 	public Result<Set<String>> getAvailableSources(final HttpServletRequest req,
@@ -192,11 +224,37 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	 *        the optional source ID
 	 * @return the {@link ReportableInterval}
 	 */
+	// @formatter:off
 	@Operation(operationId = "locationDatumReportableInterval",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List location datum available date range",
-			description = "Get a date range of available location datum for a single location and an optional source ID.")
+			summary = "Get the location reportable interval",
+			description = """
+					Get the span of time that data is available for, for a location or one of its
+					sources. Without data, the response has no `data`.""",
+			externalDocs = @ExternalDocumentation(description = "Location reportable interval",
+					url = QueryApiDocs.QUERY_API_URL + "#location-reportable-interval"),
+			parameters = {
+					@Parameter(name = "locationId",
+							description = """
+									The location ID to get the interval for."""),
+					@Parameter(name = "sourceId",
+							description = """
+									An optional source ID to limit the result to. If not
+									provided, the interval covers all the location's data.""") })
+	@ApiResponse(responseCode = "200", description = "The time span of the matching data.",
+			content = {
+					@Content(schema = @Schema(implementation = ReportableIntervalResultResponse.class),
+							examples = @ExampleObject(name = "interval",
+									summary = "Location reportable interval",
+									value = QueryApiExamples.LOCATION_REPORTABLE_INTERVAL)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The time span as CSV, with one row."""),
+							examples = @ExampleObject(name = "interval",
+									summary = "Location reportable interval",
+									value = QueryApiExamples.LOCATION_REPORTABLE_INTERVAL_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/interval", method = RequestMethod.GET)
 	public Result<ReportableInterval> getReportableInterval(final HttpServletRequest req,
@@ -229,15 +287,44 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 		}
 	}
 
+	// @formatter:off
 	@Operation(operationId = "locationDatumList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List location datum matching filter criteria",
-			description = "Query for location datum that match criteria like location ID, source ID, and date range.",
-			parameters = @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = AggregateGeneralLocationDatumFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE))
+			summary = "List location datum",
+			description = """
+					Query for raw or aggregate location datum by time, location, and source. Location
+					data is not node-specific, so it can be shared across any number of nodes. Without
+					an `aggregation` the raw datum are returned, otherwise aggregate datum. The results
+					are paged.
+
+					**Notes:**
+
+					*\s""" + ApiDocs.DATE_STYLE_NOTE + """
+
+					* At most 1000 results are returned per page.""",
+			externalDocs = @ExternalDocumentation(description = "Location datum list",
+					url = QueryApiDocs.QUERY_API_URL + "#location-datum-list"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = LocationDatumListParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching datum.",
+			content = {
+					@Content(schema = @Schema(implementation = LocationDatumListResultResponse.class),
+							examples = {
+								@ExampleObject(name = "raw", summary = "Raw location datum",
+										value = QueryApiExamples.LOCATION_DATUM_LIST),
+								@ExampleObject(name = "aggregate",
+										summary = "Day aggregate location datum",
+										value = QueryApiExamples.LOCATION_DATUM_LIST_AGGREGATE) }),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The datum as CSV, one row per datum, with a column for each property
+									of all the datum."""),
+							examples = @ExampleObject(name = "raw", summary = "Raw location datum",
+									value = QueryApiExamples.LOCATION_DATUM_LIST_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/list", method = RequestMethod.GET)
 	public Result<FilterResults<? extends GeneralLocationDatumFilterMatch, GeneralLocationDatumPK>> filterGeneralDatumData(
@@ -258,18 +345,35 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 		}, req, getTransientExceptionRetryCount(), getTransientExceptionRetryDelay(), log);
 	}
 
+	// @formatter:off
 	@Operation(operationId = "locationDatumListMostRecent",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List the most recently posted location datum matching filter criteria",
+			summary = "List the most recent location datum",
 			description = """
-					Query for location datum that match criteria like location ID, source ID, and date range.
-					The most recently posted datum for each matching source will be returned.
-					""",
-			parameters = @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = AggregateGeneralLocationDatumFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE))
+					Query for the most recently posted datum of each source of a location or set of
+					locations. With date criteria, the results are the most recent datum within the date
+					range.""",
+			externalDocs = @ExternalDocumentation(description = "Location datum most recent",
+					url = QueryApiDocs.QUERY_API_URL + "#location-datum-most-recent"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = LocationDatumMostRecentParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The most recent datum of each matching source.",
+			content = {
+					@Content(schema = @Schema(implementation = LocationDatumListResultResponse.class),
+							examples = @ExampleObject(name = "list",
+									summary = "Most recent location datum",
+									value = QueryApiExamples.LOCATION_DATUM_MOST_RECENT)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The datum as CSV, one row per datum, with a column for each property
+									of all the datum."""),
+							examples = @ExampleObject(name = "list",
+									summary = "Most recent location datum",
+									value = QueryApiExamples.LOCATION_DATUM_MOST_RECENT_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/mostRecent", method = RequestMethod.GET)
 	public Result<FilterResults<? extends GeneralLocationDatumFilterMatch, GeneralLocationDatumPK>> getMostRecentGeneralNodeDatumData(

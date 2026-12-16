@@ -31,19 +31,27 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
 import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.solarnetwork.central.datum.domain.DatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
 import net.solarnetwork.central.query.biz.QueryBiz;
+import net.solarnetwork.central.query.web.domain.NodeListResultResponse;
+import net.solarnetwork.central.query.web.domain.NodeSourceListResultResponse;
+import net.solarnetwork.central.query.web.domain.NodeSourcesParameters;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.security.SecurityActor;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.BaseTransientDataAccessRetryController;
@@ -59,7 +67,9 @@ import net.solarnetwork.domain.Result;
  */
 @Controller("v1NodesController")
 @RequestMapping("/api/v1/sec/nodes")
-@Tag(name = "node", description = "Methods to query nodes.")
+@Tag(name = "node", description = """
+		Methods to query the node IDs and source IDs available to the request's security
+		token.""")
 @GlobalExceptionRestController
 public class NodesController extends BaseTransientDataAccessRetryController {
 
@@ -84,7 +94,26 @@ public class NodesController extends BaseTransientDataAccessRetryController {
 	 *        the HTTP request
 	 * @return The list of nodes available to the active user.
 	 */
-	@Operation(operationId = "nodeList", summary = "List the node IDs allowed for the active user")
+	// @formatter:off
+	@Operation(operationId = "nodeList",
+			summary = "List nodes",
+			description = """
+					List the node IDs available to the active token. With a user token, these are all
+					the nodes the user owns. With a data token, these are the nodes in the token's
+					security policy that the token's issuer owns, or all the issuer's nodes if the
+					policy does not restrict node IDs.
+
+					**Notes:**
+
+					* Archived nodes are not returned. * This method is like the SolarUser `/nodes`
+					  method, but works with data tokens.""",
+			externalDocs = @ExternalDocumentation(description = "Reportable nodes",
+					url = QueryApiDocs.QUERY_API_URL + "#reportable-nodes"))
+	@ApiResponse(responseCode = "200", description = "The node IDs.",
+			content = @Content(schema = @Schema(implementation = NodeListResultResponse.class),
+					examples = @ExampleObject(name = "list", summary = "Node IDs",
+							value = QueryApiExamples.NODES)))
+	// @formatter:on
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET)
 	@ResponseBody
 	public Result<Set<Long>> getAvailableNodes(final HttpServletRequest req) {
@@ -105,14 +134,35 @@ public class NodesController extends BaseTransientDataAccessRetryController {
 	 * @return the matching set of node sources
 	 * @since 1.1
 	 */
+	// @formatter:off
 	@Operation(operationId = "nodeSourceList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
-			summary = "List the node and source ID combinations allowed for the active user",
-			parameters = { @Parameter(name = "criteria", description = """
-					The search and pagination criteria.""",
-					schema = @Schema(implementation = DatumFilter.class), style = ParameterStyle.FORM,
-					explode = Explode.TRUE) })
+			summary = "List node sources",
+			description = """
+					List the node ID and source ID combinations that match the criteria. All criteria
+					are optional, and all the given criteria must match.
+
+					This method is like the reportable sources method with `withNodeIds=true`, but
+					supports more criteria and does not need node IDs.""",
+			externalDocs = @ExternalDocumentation(description = "Reportable node sources",
+					url = QueryApiDocs.QUERY_API_URL + "#reportable-node-sources"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = NodeSourcesParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching node and source IDs.",
+			content = {
+					@Content(schema = @Schema(implementation = NodeSourceListResultResponse.class),
+							examples = @ExampleObject(name = "list",
+									summary = "Node and source IDs",
+									value = QueryApiExamples.NODE_SOURCES)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The node and source IDs as CSV, one row per source."""),
+							examples = @ExampleObject(name = "list", summary = "Node and source IDs",
+									value = QueryApiExamples.NODE_SOURCES_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/sources", method = RequestMethod.GET)
 	public Result<Set<NodeSourcePK>> findAvailableSources(final HttpServletRequest req,
