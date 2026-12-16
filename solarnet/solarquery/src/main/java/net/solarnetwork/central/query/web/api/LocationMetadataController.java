@@ -114,8 +114,9 @@ public class LocationMetadataController {
 					`location.*` parameter is required, otherwise a 422 error is returned. `tags` alone
 					are not enough: they are applied only along with one of those parameters.
 
-					The results are paged, returning at most 1,000 results when `max` is not given.
-					They are sorted by location ID then source ID unless sort parameters are given.""",
+					The results are paged, returning at most 1,000 results, also when `max` is not
+					given. They are sorted by location ID then source ID unless sort parameters are
+					given.""",
 			externalDocs = @ExternalDocumentation(description = "Find location datum metadata",
 					url = QueryApiDocs.QUERY_API_URL + "#find-location-datum-metadata"),
 			parameters = {

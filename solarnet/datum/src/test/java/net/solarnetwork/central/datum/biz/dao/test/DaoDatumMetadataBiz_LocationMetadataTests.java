@@ -22,7 +22,7 @@
 
 package net.solarnetwork.central.datum.biz.dao.test;
 
-import static net.solarnetwork.central.datum.biz.dao.DaoDatumMetadataBiz.DEFAULT_LOCATION_METADATA_MAX_RESULTS;
+import static net.solarnetwork.central.datum.biz.dao.DaoDatumMetadataBiz.LOCATION_METADATA_MAX_RESULTS;
 import static net.solarnetwork.central.datum.biz.dao.DaoDatumMetadataBiz.LOCATION_METADATA_CRITERIA_REQUIRED_MESSAGE;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.catchThrowable;
@@ -132,7 +132,7 @@ public class DaoDatumMetadataBiz_LocationMetadataTests {
 	}
 
 	@Test
-	public void find_locationId_defaultMax() {
+	public void find_locationId_noMax() {
 		// GIVEN
 		givenDaoResults();
 
@@ -149,8 +149,8 @@ public class DaoDatumMetadataBiz_LocationMetadataTests {
 			.returns(ObjectDatumKind.Location, from(ObjectStreamCriteria::getObjectKind))
 			.as("Location ID passed to DAO")
 			.returns(new Long[] { 1L }, from(ObjectStreamCriteria::getLocationIds))
-			.as("Default max applied")
-			.returns(DEFAULT_LOCATION_METADATA_MAX_RESULTS, from(ObjectStreamCriteria::getMax))
+			.as("Max limit applied when no max given")
+			.returns(LOCATION_METADATA_MAX_RESULTS, from(ObjectStreamCriteria::getMax))
 			;
 		// @formatter:on
 	}
@@ -171,8 +171,28 @@ public class DaoDatumMetadataBiz_LocationMetadataTests {
 		and.then(criteriaCaptor.getValue())
 			.as("Source ID passed to DAO")
 			.returns(new String[] { "/weather" }, from(ObjectStreamCriteria::getSourceIds))
-			.as("Default max applied in place of a non-positive max")
-			.returns(DEFAULT_LOCATION_METADATA_MAX_RESULTS, from(ObjectStreamCriteria::getMax))
+			.as("Max limit applied in place of a non-positive max")
+			.returns(LOCATION_METADATA_MAX_RESULTS, from(ObjectStreamCriteria::getMax))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void find_maxAboveLimit() {
+		// GIVEN
+		givenDaoResults();
+
+		// WHEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setLocationId(1L);
+		biz.findGeneralLocationDatumMetadata(filter, null, null, LOCATION_METADATA_MAX_RESULTS + 1);
+
+		// THEN
+		// @formatter:off
+		then(metaDao).should().findFilteredDatumStreamMetadata(criteriaCaptor.capture(), any());
+		and.then(criteriaCaptor.getValue())
+			.as("Max capped at the limit")
+			.returns(LOCATION_METADATA_MAX_RESULTS, from(ObjectStreamCriteria::getMax))
 			;
 		// @formatter:on
 	}

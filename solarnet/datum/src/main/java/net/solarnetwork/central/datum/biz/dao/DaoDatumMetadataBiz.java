@@ -89,12 +89,12 @@ import tools.jackson.databind.ObjectMapper;
 public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 
 	/**
-	 * The default maximum number of location datum metadata search results,
-	 * used when no maximum is given.
+	 * The maximum number of location datum metadata search results, also used
+	 * when no maximum is given.
 	 *
 	 * @since 3.1
 	 */
-	public static final int DEFAULT_LOCATION_METADATA_MAX_RESULTS = 1000;
+	public static final int LOCATION_METADATA_MAX_RESULTS = 1000;
 
 	/**
 	 * The error message when searching for location datum metadata without
@@ -249,7 +249,8 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 		}
 		BasicDatumCriteria criteria = requireNonNullArgument(
 				DatumUtils.criteriaFromFilter(filter, sortDescriptors, offset,
-						(max != null && max > 0 ? max : DEFAULT_LOCATION_METADATA_MAX_RESULTS)),
+						(max != null && max > 0 && max < LOCATION_METADATA_MAX_RESULTS ? max
+								: LOCATION_METADATA_MAX_RESULTS)),
 				"criteria");
 		criteria.setObjectKind(ObjectDatumKind.Location);
 		return metaDao.findFilteredDatumStreamMetadata(criteria,
