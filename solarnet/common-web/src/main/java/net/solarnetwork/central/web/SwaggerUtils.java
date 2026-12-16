@@ -22,11 +22,13 @@
 
 package net.solarnetwork.central.web;
 
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.StringUtils.compareComponentsIgnoreCase;
 import static org.apache.commons.lang3.StringUtils.splitByCharacterTypeCamelCase;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +52,7 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.PathItem.HttpMethod;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.SpecVersion;
 import io.swagger.v3.oas.models.media.ArraySchema;
@@ -60,6 +63,9 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import io.swagger.v3.oas.models.servers.ServerVariable;
+import io.swagger.v3.oas.models.servers.ServerVariables;
 import io.swagger.v3.oas.models.tags.Tag;
 import net.solarnetwork.dao.FilterResults;
 
@@ -127,6 +133,66 @@ public class SwaggerUtils {
 	 * @since 1.4
 	 */
 	public static final String SECURE_PATH_SEGMENT = "sec";
+
+	/**
+	 * The path segment that marks a path as not requiring authentication.
+	 *
+	 * @since 1.4
+	 */
+	public static final String PUBLIC_PATH_SEGMENT = "pub";
+
+	/**
+	 * The name of the server variable that
+	 * {@link #mergeAccessPaths(OpenAPI, String, String)} adds, whose value is
+	 * {@link #SECURE_PATH_SEGMENT} or {@link #PUBLIC_PATH_SEGMENT}.
+	 *
+	 * @since 1.4
+	 */
+	public static final String ACCESS_SERVER_VARIABLE = "access";
+
+	/**
+	 * The name of an operation extension that marks an operation mapped under
+	 * both {@link #SECURE_PATH_SEGMENT} and {@link #PUBLIC_PATH_SEGMENT} paths
+	 * as meant to be called under the public one.
+	 *
+	 * <p>
+	 * Its value must be {@link #PUBLIC_PATH_SEGMENT}. Declare it as an
+	 * {@code @ExtensionProperty} in the {@code extensions} of the method's
+	 * {@code @Operation}. {@link #mergeAccessPaths(OpenAPI, String, String)}
+	 * reads and removes it.
+	 * </p>
+	 *
+	 * @since 1.4
+	 */
+	public static final String ACCESS_EXTENSION = "x-sn-access";
+
+	/**
+	 * The name of an operation extension that adds response media types to the
+	 * ones {@link #replaceWildcardResponseMediaTypes(OpenAPI, List)} declares.
+	 *
+	 * <p>
+	 * Its value is a comma-delimited list of media types, such as
+	 * {@code text/csv}, for a format only some operations support. Declare it
+	 * as an {@code @ExtensionProperty} in the {@code extensions} of the
+	 * method's {@code @Operation}.
+	 * {@link #replaceWildcardResponseMediaTypes(OpenAPI, List)} reads and
+	 * removes it.
+	 * </p>
+	 *
+	 * @since 1.4
+	 */
+	public static final String RESPONSE_MEDIA_TYPES_EXTENSION = "x-sn-response-media-types";
+
+	/**
+	 * The description of the {@link #ACCESS_SERVER_VARIABLE} server variable,
+	 * in Markdown.
+	 *
+	 * @since 1.4
+	 */
+	public static final String ACCESS_SERVER_VARIABLE_DESCRIPTION = """
+			`sec` for requests signed with a security token, or `pub` for public data \
+			without one. Methods available under only one of them, or meant to be called \
+			under `pub`, declare their own servers.""";
 
 	/**
 	 * The names of header parameters that
@@ -264,6 +330,223 @@ public class SwaggerUtils {
 	}
 
 	/**
+	 * Document each pair of secure and public paths as one path, with a server
+	 * variable to choose between them.
+	 *
+	 * <p>
+	 * Handlers are often mapped to both {@code /api/v1/sec/foo} and
+	 * {@code /api/v1/pub/foo}, which would otherwise document every such
+	 * operation twice. Here each path under
+	 * {@code basePath/}{@link #SECURE_PATH_SEGMENT} or
+	 * {@code basePath/}{@link #PUBLIC_PATH_SEGMENT} is documented once, without
+	 * that prefix, as {@code /foo}. The document gets one server, with the URL
+	 * {@code serverUrl + basePath + "/{access}"}, where the
+	 * {@link #ACCESS_SERVER_VARIABLE} variable is {@code sec} (the default) or
+	 * {@code pub}. A relative {@code serverUrl}, such as the context path, is
+	 * resolved by clients against the URL of the document, so the document
+	 * names no host.
+	 * </p>
+	 *
+	 * <p>
+	 * For a path under both prefixes, the secure path's operations are kept, as
+	 * the main way to call them. The security requirements of an operation
+	 * under both get an empty requirement too, which makes authentication
+	 * optional, and its operation ID is the public copy's when the secure
+	 * copy's ID is that ID with a numeric suffix, as Springdoc gives to methods
+	 * mapped to several paths. An operation with the {@link #ACCESS_EXTENSION}
+	 * extension gets its own servers, public first. An operation under only one
+	 * prefix gets its own server for that prefix. A path under neither prefix
+	 * keeps its full path, and its operations get a server with the URL
+	 * {@code serverUrl}.
+	 * </p>
+	 *
+	 * <p>
+	 * This method should run after any method that relies on the full paths,
+	 * such as {@link #addTokenSecurity(OpenAPI)}, and before paths are sorted.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 * @param serverUrl
+	 *        the URL of the application, which may be relative, for example the
+	 *        context path {@code /solarquery}, or empty
+	 * @param basePath
+	 *        the path under which the {@code sec} and {@code pub} paths are,
+	 *        for example {@code /api/v1}
+	 * @since 1.4
+	 */
+	public static void mergeAccessPaths(OpenAPI api, String serverUrl, String basePath) {
+		final Paths paths = api.getPaths();
+		if ( paths == null || paths.isEmpty() ) {
+			return;
+		}
+		final String rootUrl = StringUtils.removeEnd(serverUrl, "/");
+		final String baseUrl = rootUrl + basePath;
+		final String securePrefix = basePath + '/' + SECURE_PATH_SEGMENT + '/';
+		final String publicPrefix = basePath + '/' + PUBLIC_PATH_SEGMENT + '/';
+
+		// group the secure [0] and public [1] path items by their path without the prefix
+		final Map<String, PathItem[]> groups = new LinkedHashMap<>(paths.size());
+		final Map<String, PathItem> others = new LinkedHashMap<>(4);
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			final String path = e.getKey();
+			if ( path.startsWith(securePrefix) ) {
+				groups.computeIfAbsent(path.substring(securePrefix.length() - 1),
+						_ -> new PathItem[2])[0] = e.getValue();
+			} else if ( path.startsWith(publicPrefix) ) {
+				groups.computeIfAbsent(path.substring(publicPrefix.length() - 1),
+						_ -> new PathItem[2])[1] = e.getValue();
+			} else {
+				others.put(path, e.getValue());
+			}
+		}
+		if ( groups.isEmpty() ) {
+			return;
+		}
+
+		// @formatter:off
+		final Server secureServer = new Server()
+				.url(baseUrl + '/' + SECURE_PATH_SEGMENT)
+				.description("sec: signed with a security token");
+		final Server publicServer = new Server()
+				.url(baseUrl + '/' + PUBLIC_PATH_SEGMENT)
+				.description("pub: public data, without a security token");
+		// @formatter:on
+
+		final Paths result = new Paths();
+		result.setExtensions(paths.getExtensions());
+		for ( Entry<String, PathItem[]> e : groups.entrySet() ) {
+			if ( others.containsKey(e.getKey()) ) {
+				// a path outside the base path already has this name, so keep the full paths
+				log.warn("Not merging secure and public paths for [{}]: path already used", e.getKey());
+				if ( e.getValue()[0] != null ) {
+					result.addPathItem(securePrefix + e.getKey().substring(1),
+							withServers(e.getValue()[0], List.of(secureServer)));
+				}
+				if ( e.getValue()[1] != null ) {
+					result.addPathItem(publicPrefix + e.getKey().substring(1),
+							withServers(e.getValue()[1], List.of(publicServer)));
+				}
+				continue;
+			}
+			result.addPathItem(e.getKey(),
+					mergePathItems(e.getValue()[0], e.getValue()[1], secureServer, publicServer));
+		}
+		final Server rootServer = new Server().url(rootUrl.isEmpty() ? "/" : rootUrl);
+		for ( Entry<String, PathItem> e : others.entrySet() ) {
+			result.addPathItem(e.getKey(), withServers(e.getValue(), List.of(rootServer)));
+		}
+		api.setPaths(result);
+
+		// @formatter:off
+		api.setServers(new ArrayList<>(List.of(new Server()
+				.url(baseUrl + "/{" + ACCESS_SERVER_VARIABLE + '}')
+				.variables(new ServerVariables().addServerVariable(ACCESS_SERVER_VARIABLE,
+						new ServerVariable()
+							._enum(List.of(SECURE_PATH_SEGMENT, PUBLIC_PATH_SEGMENT))
+							._default(SECURE_PATH_SEGMENT)
+							.description(ACCESS_SERVER_VARIABLE_DESCRIPTION))))));
+		// @formatter:on
+	}
+
+	private static PathItem mergePathItems(@Nullable PathItem secure, @Nullable PathItem pub,
+			Server secureServer, Server publicServer) {
+		if ( secure == null ) {
+			return withServers(nonnull(pub, "pub"), List.of(publicServer));
+		}
+		if ( pub == null ) {
+			return withServers(secure, List.of(secureServer));
+		}
+		final Map<HttpMethod, Operation> secureOps = secure.readOperationsMap();
+		final Map<HttpMethod, Operation> publicOps = pub.readOperationsMap();
+		for ( Entry<HttpMethod, Operation> e : secureOps.entrySet() ) {
+			final Operation op = e.getValue();
+			final Operation pubOp = publicOps.get(e.getKey());
+			if ( pubOp == null ) {
+				op.setServers(List.of(secureServer));
+				removeAccessExtension(op);
+				continue;
+			}
+			op.setOperationId(mergedOperationId(op.getOperationId(), pubOp.getOperationId()));
+			if ( op.getSecurity() != null && !op.getSecurity().isEmpty()
+					&& op.getSecurity().stream().noneMatch(Map::isEmpty) ) {
+				op.addSecurityItem(new SecurityRequirement());
+			}
+			final boolean secureMarked = removeAccessExtension(op);
+			final boolean publicMarked = removeAccessExtension(pubOp);
+			if ( secureMarked || publicMarked ) {
+				op.setServers(List.of(publicServer, secureServer));
+			}
+		}
+		for ( Entry<HttpMethod, Operation> e : publicOps.entrySet() ) {
+			if ( !secureOps.containsKey(e.getKey()) ) {
+				final Operation op = e.getValue();
+				op.setServers(List.of(publicServer));
+				removeAccessExtension(op);
+				secure.operation(e.getKey(), op);
+			}
+		}
+		return secure;
+	}
+
+	private static PathItem withServers(PathItem item, List<Server> servers) {
+		for ( Operation op : item.readOperations() ) {
+			op.setServers(servers);
+			removeAccessExtension(op);
+		}
+		return item;
+	}
+
+	/**
+	 * Remove the {@link #ACCESS_EXTENSION} extension from an operation.
+	 *
+	 * @param op
+	 *        the operation
+	 * @return {@code true} if the extension was present with the
+	 *         {@link #PUBLIC_PATH_SEGMENT} value
+	 */
+	private static boolean removeAccessExtension(Operation op) {
+		final Map<String, Object> extensions = op.getExtensions();
+		if ( extensions == null || !extensions.containsKey(ACCESS_EXTENSION) ) {
+			return false;
+		}
+		final Object value = extensions.remove(ACCESS_EXTENSION);
+		if ( extensions.isEmpty() ) {
+			op.setExtensions(null);
+		}
+		if ( !PUBLIC_PATH_SEGMENT.equals(value) ) {
+			log.warn("Ignoring {} extension value [{}] on operation [{}]: only [{}] is supported",
+					ACCESS_EXTENSION, value, op.getOperationId(), PUBLIC_PATH_SEGMENT);
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Get the operation ID for a merged pair of operations.
+	 *
+	 * @param secureId
+	 *        the secure operation ID
+	 * @param publicId
+	 *        the public operation ID
+	 * @return {@code publicId} if {@code secureId} is {@code publicId} with a
+	 *         numeric suffix like {@code _1}, otherwise {@code secureId}, or
+	 *         {@code publicId} if {@code secureId} is {@code null}
+	 */
+	private static @Nullable String mergedOperationId(@Nullable String secureId,
+			@Nullable String publicId) {
+		if ( secureId == null ) {
+			return publicId;
+		}
+		if ( publicId != null && secureId.length() > publicId.length() + 1
+				&& secureId.startsWith(publicId + '_')
+				&& StringUtils.isNumeric(secureId.substring(publicId.length() + 1)) ) {
+			return publicId;
+		}
+		return secureId;
+	}
+
+	/**
 	 * Remove paths that differ from another path only by a trailing slash.
 	 *
 	 * <p>
@@ -329,7 +612,9 @@ public class SwaggerUtils {
 	 * <p>
 	 * Each media type gets the wildcard's schema and examples. Media types that
 	 * a response already declares are left as they are, so an operation can
-	 * declare its own. A response without wildcard content is not changed.
+	 * declare its own. A response without wildcard content is not changed. An
+	 * operation can add media types for its own responses with the
+	 * {@link #RESPONSE_MEDIA_TYPES_EXTENSION} extension, which is then removed.
 	 * </p>
 	 *
 	 * <p>
@@ -352,14 +637,46 @@ public class SwaggerUtils {
 		}
 		for ( PathItem pathItem : paths.values() ) {
 			for ( Operation op : pathItem.readOperations() ) {
+				final List<String> opMediaTypes = withExtensionMediaTypes(op, mediaTypes);
 				if ( op.getResponses() == null ) {
 					continue;
 				}
 				for ( ApiResponse response : op.getResponses().values() ) {
-					response.setContent(withoutWildcard(response.getContent(), mediaTypes));
+					response.setContent(withoutWildcard(response.getContent(), opMediaTypes));
 				}
 			}
 		}
+	}
+
+	/**
+	 * Remove the {@link #RESPONSE_MEDIA_TYPES_EXTENSION} extension from an
+	 * operation, and add its media types to a list.
+	 *
+	 * @param op
+	 *        the operation
+	 * @param mediaTypes
+	 *        the media types
+	 * @return the media types followed by the extension's media types not
+	 *         already listed, or {@code mediaTypes} if the operation has no
+	 *         such extension
+	 */
+	private static List<String> withExtensionMediaTypes(Operation op, List<String> mediaTypes) {
+		final Map<String, Object> extensions = op.getExtensions();
+		if ( extensions == null || !extensions.containsKey(RESPONSE_MEDIA_TYPES_EXTENSION) ) {
+			return mediaTypes;
+		}
+		final Object value = extensions.remove(RESPONSE_MEDIA_TYPES_EXTENSION);
+		if ( extensions.isEmpty() ) {
+			op.setExtensions(null);
+		}
+		final List<String> result = new ArrayList<>(mediaTypes);
+		for ( String type : StringUtils.split(String.valueOf(value), ',') ) {
+			final String t = type.trim();
+			if ( !t.isEmpty() && !result.contains(t) ) {
+				result.add(t);
+			}
+		}
+		return result;
 	}
 
 	private static @Nullable Content withoutWildcard(@Nullable Content content,

@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.web.api;
 
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.success;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -38,6 +40,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,7 +67,7 @@ import net.solarnetwork.domain.Result;
  * </p>
  *
  * @author matt
- * @version 3.3
+ * @version 3.4
  */
 @Controller("v1ReportableIntervalController")
 @RequestMapping({ "/api/v1/sec/range", "/api/v1/pub/range" })
@@ -154,6 +158,8 @@ public class ReportableIntervalController {
 	 * @return the {@link ReportableInterval}
 	 */
 	@Operation(operationId = "datumStreamTimeRangeView",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List the time range covered by one or more node datum streams",
 			parameters = { @Parameter(name = "criteria", description = """
 					The search criteria, including the node ID and an optional source ID.""",

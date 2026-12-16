@@ -28,7 +28,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import static net.solarnetwork.central.web.SwaggerUtils.ACCESS_EXTENSION;
+import static net.solarnetwork.central.web.SwaggerUtils.PUBLIC_PATH_SEGMENT;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.biz.AppConfigurationBiz;
 import net.solarnetwork.central.domain.AppConfiguration;
@@ -39,7 +43,7 @@ import net.solarnetwork.domain.Result;
  * REST controller for configuration API.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @RestController("v1ConfigurationController")
 @RequestMapping(value = { "/api/v1/pub/config", "/api/v1/sec/config" })
@@ -66,8 +70,12 @@ public class ConfigurationController {
 	 * 
 	 * @return the app configuration response
 	 */
+	// @formatter:off
 	@Operation(summary = "View the application configuration",
-			description = "Show the application configuration, including service URLs.")
+			description = "Show the application configuration, including service URLs.",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = ACCESS_EXTENSION, value = PUBLIC_PATH_SEGMENT)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "", method = RequestMethod.GET)
 	public Result<AppConfiguration> getAppConfiguration() {

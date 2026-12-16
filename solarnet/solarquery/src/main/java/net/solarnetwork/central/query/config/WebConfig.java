@@ -63,6 +63,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import net.solarnetwork.central.datum.support.GeneralDatumMapPropertySerializer;
+import net.solarnetwork.central.datum.support.GeneralLocationDatumMapPropertySerializer;
 import net.solarnetwork.central.datum.support.GeneralNodeDatumMapPropertySerializer;
 import net.solarnetwork.central.support.DelegatingParser;
 import net.solarnetwork.central.support.InstantFormatter;
@@ -169,6 +170,7 @@ public class WebConfig implements WebMvcConfigurer {
 		final PropertySerializerRegistrar reg = new PropertySerializerRegistrar();
 
 		final GeneralNodeDatumMapPropertySerializer nodeDatumMapSerializer = new GeneralNodeDatumMapPropertySerializer();
+		final GeneralLocationDatumMapPropertySerializer locationDatumMapSerializer = new GeneralLocationDatumMapPropertySerializer();
 		final GeneralDatumMapPropertySerializer generalDatumMapSerializer = new GeneralDatumMapPropertySerializer();
 
 		final Map<String, PropertySerializer> classSerializers = new LinkedHashMap<>(4);
@@ -183,6 +185,12 @@ public class WebConfig implements WebMvcConfigurer {
 				nodeDatumMapSerializer);
 		classSerializers.put("net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatumReading",
 				nodeDatumMapSerializer);
+		classSerializers.put("net.solarnetwork.central.datum.domain.GeneralLocationDatum",
+				locationDatumMapSerializer);
+		classSerializers.put("net.solarnetwork.central.datum.domain.GeneralLocationDatumMatch",
+				locationDatumMapSerializer);
+		classSerializers.put("net.solarnetwork.central.datum.domain.ReportingGeneralLocationDatum",
+				locationDatumMapSerializer);
 		classSerializers.put("net.solarnetwork.domain.datum.GeneralDatum", generalDatumMapSerializer);
 		classSerializers.put("net.solarnetwork.central.datum.v2.domain.ObjectDatum",
 				generalDatumMapSerializer);

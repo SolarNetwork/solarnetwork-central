@@ -22,14 +22,18 @@
 
 package net.solarnetwork.central.web.test;
 
+import static net.solarnetwork.central.web.SwaggerUtils.ACCESS_EXTENSION;
+import static net.solarnetwork.central.web.SwaggerUtils.ACCESS_SERVER_VARIABLE;
 import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_HTTP_SCHEME;
 import static net.solarnetwork.central.web.SwaggerUtils.TOKEN_SECURITY_SCHEME_NAME;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -52,6 +56,8 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import io.swagger.v3.oas.models.servers.ServerVariable;
 import io.swagger.v3.oas.models.tags.Tag;
 import net.solarnetwork.central.web.SwaggerUtils;
 
@@ -265,6 +271,236 @@ public class SwaggerUtilsTests {
 		// @formatter:on
 	}
 
+	private static List<String> serverUrls(@Nullable List<Server> servers) {
+		return (servers == null ? null : servers.stream().map(Server::getUrl).toList());
+	}
+
+	@Test
+	public void mergeAccessPaths() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI()
+				.servers(new ArrayList<>(List.of(new Server().url("http://localhost/ctx"))))
+				.paths(new Paths()
+				.addPathItem("/api/v1/pub/datum/list", new PathItem()
+						.get(new Operation().operationId("datumList")))
+				.addPathItem("/api/v1/sec/datum/list", new PathItem()
+						.get(new Operation().operationId("datumList_1")
+								.addSecurityItem(tokenRequirement())))
+				.addPathItem("/api/v1/sec/nodes", new PathItem()
+						.get(new Operation().operationId("nodeList")
+								.addSecurityItem(tokenRequirement())))
+				.addPathItem("/api/v1/pub/open", new PathItem()
+						.get(new Operation().operationId("open"))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "/ctx", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(api.getServers())
+			.as("One server, with the access variable")
+			.singleElement()
+			.as("Relative URL ends in the access variable")
+			.returns("/ctx/api/v1/{access}", from(Server::getUrl))
+			.extracting(s -> s.getVariables().get(ACCESS_SERVER_VARIABLE))
+			.as("Access variable is sec or pub")
+			.returns(List.of("sec", "pub"), from(ServerVariable::getEnum))
+			.as("Access variable is sec by default")
+			.returns("sec", from(ServerVariable::getDefault))
+			.as("Access variable described")
+			.doesNotReturn(null, from(ServerVariable::getDescription))
+			;
+		then(api.getPaths())
+			.as("Each path documented once, without the access prefix, in order")
+			.containsExactly(
+					Map.entry("/datum/list", api.getPaths().get("/datum/list")),
+					Map.entry("/nodes", api.getPaths().get("/nodes")),
+					Map.entry("/open", api.getPaths().get("/open")))
+			;
+		then(api.getPaths().get("/datum/list").getGet())
+			.as("Operation under both prefixes takes the ID without a numeric suffix")
+			.returns("datumList", from(Operation::getOperationId))
+			.as("Token optional for an operation under both prefixes")
+			.returns(List.of(tokenRequirement(), new SecurityRequirement()),
+					from(Operation::getSecurity))
+			.as("Operation under both prefixes uses the document's server")
+			.returns(null, from(Operation::getServers))
+			;
+		then(api.getPaths().get("/nodes").getGet())
+			.as("Secure-only operation keeps its ID")
+			.returns("nodeList", from(Operation::getOperationId))
+			.as("Secure-only operation still requires the token")
+			.returns(List.of(tokenRequirement()), from(Operation::getSecurity))
+			.as("Secure-only operation has its own secure server")
+			.returns(List.of("/ctx/api/v1/sec"), from(op -> serverUrls(op.getServers())))
+			;
+		then(api.getPaths().get("/open").getGet())
+			.as("Public-only operation has no security requirement")
+			.returns(null, from(Operation::getSecurity))
+			.as("Public-only operation has its own public server")
+			.returns(List.of("/ctx/api/v1/pub"), from(op -> serverUrls(op.getServers())))
+			;
+		// @formatter:on
+	}
+
+	private static Map<String, Object> accessExtensions() {
+		Map<String, Object> result = new LinkedHashMap<>(2);
+		result.put(ACCESS_EXTENSION, "pub");
+		result.put("x-other", "keep");
+		return result;
+	}
+
+	@Test
+	public void mergeAccessPaths_publicFirst() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/api/v1/pub/config", new PathItem()
+						.get(new Operation().operationId("config")
+								.extensions(accessExtensions())))
+				.addPathItem("/api/v1/sec/config", new PathItem()
+						.get(new Operation().operationId("config_1")
+								.extensions(accessExtensions())
+								.addSecurityItem(tokenRequirement()))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "/ctx/", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths().get("/config").getGet())
+			.as("Marked operation has its own servers, public first")
+			.returns(List.of("/ctx/api/v1/pub", "/ctx/api/v1/sec"),
+					from(op -> serverUrls(op.getServers())))
+			.as("Access extension removed, other extensions kept")
+			.returns(Map.of("x-other", "keep"), from(Operation::getExtensions))
+			.as("Token optional")
+			.returns(List.of(tokenRequirement(), new SecurityRequirement()),
+					from(Operation::getSecurity))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void mergeAccessPaths_mixedMethods() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/api/v1/sec/meta", new PathItem()
+						.get(new Operation().operationId("view_1"))
+						.post(new Operation().operationId("update")))
+				.addPathItem("/api/v1/pub/meta", new PathItem()
+						.get(new Operation().operationId("view"))
+						.delete(new Operation().operationId("remove"))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "", "/api/v1");
+
+		// THEN
+		PathItem item = api.getPaths().get("/meta");
+		// @formatter:off
+		then(api.getServers())
+			.as("Empty server URL gives a URL from the root")
+			.singleElement()
+			.returns("/api/v1/{access}", from(Server::getUrl))
+			;
+		then(item.getGet())
+			.as("Operation under both prefixes merged")
+			.returns("view", from(Operation::getOperationId))
+			.returns(null, from(Operation::getServers))
+			;
+		then(item.getPost())
+			.as("Operation only under the secure path has the secure server")
+			.returns(List.of("/api/v1/sec"), from(op -> serverUrls(op.getServers())))
+			;
+		then(item.getDelete())
+			.as("Operation only under the public path added, with the public server")
+			.returns("remove", from(Operation::getOperationId))
+			.returns(List.of("/api/v1/pub"), from(op -> serverUrls(op.getServers())))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "list_1, list, list", "list_2, list, list", "other, list, other",
+			"list_a, list, list_a", "list_, list, list_", "list1, list, list1", })
+	public void mergeAccessPaths_operationId(String secureId, String publicId, String expected) {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/api/v1/sec/a", new PathItem().get(new Operation().operationId(secureId)))
+				.addPathItem("/api/v1/pub/a", new PathItem().get(new Operation().operationId(publicId))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths().get("/a").getGet().getOperationId())
+			.as("Public ID used only when the secure ID is it with a numeric suffix")
+			.isEqualTo(expected)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void mergeAccessPaths_otherPaths() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/ping", new PathItem().get(new Operation()))
+				.addPathItem("/api/v1/sec/ping", new PathItem().get(new Operation()))
+				.addPathItem("/api/v1/sec/nodes", new PathItem().get(new Operation())));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "/ctx", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths())
+			.as("Path outside the base path kept; merged path that would clash keeps its full path")
+			.containsOnlyKeys("/ping", "/api/v1/sec/ping", "/nodes")
+			;
+		then(serverUrls(api.getPaths().get("/ping").getGet().getServers()))
+			.as("Path outside the base path has the application server")
+			.containsExactly("/ctx")
+			;
+		then(serverUrls(api.getPaths().get("/api/v1/sec/ping").getGet().getServers()))
+			.as("Unmerged secure path has the secure server")
+			.containsExactly("/ctx/api/v1/sec")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void mergeAccessPaths_noAccessPaths() {
+		// GIVEN
+		List<Server> servers = List.of(new Server().url("http://localhost"));
+		OpenAPI api = new OpenAPI().servers(servers)
+				.paths(new Paths().addPathItem("/ping", new PathItem().get(new Operation())));
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "/ctx", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(api)
+			.as("Servers unchanged without access paths")
+			.returns(servers, from(OpenAPI::getServers))
+			;
+		then(api.getPaths().get("/ping").getGet().getServers())
+			.as("Operation servers unchanged without access paths")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void removeTrailingSlashPaths() {
 		// GIVEN
@@ -388,6 +624,63 @@ public class SwaggerUtilsTests {
 			;
 		then(responses.get("204").getContent())
 			.as("Response without content unchanged")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replaceWildcardResponseMediaTypes_extension() {
+		// GIVEN
+		Schema<?> ok = new Schema<>().$ref("#/components/schemas/Ok");
+		Map<String, Object> csvExtensions = new LinkedHashMap<>(2);
+		csvExtensions.put(SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION, " text/csv, application/json ,");
+		csvExtensions.put("x-other", "keep");
+		Map<String, Object> noContentExtensions = new LinkedHashMap<>(1);
+		noContentExtensions.put(SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION, "text/csv");
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/csv", new PathItem()
+						.get(new Operation().extensions(csvExtensions).responses(new ApiResponses()
+								.addApiResponse("200", new ApiResponse().content(new Content()
+										.addMediaType("*/*", new MediaType().schema(ok)))))))
+				.addPathItem("/plain", new PathItem()
+						.get(new Operation().responses(new ApiResponses()
+								.addApiResponse("200", new ApiResponse().content(new Content()
+										.addMediaType("*/*", new MediaType().schema(ok)))))))
+				.addPathItem("/none", new PathItem()
+						.get(new Operation().extensions(noContentExtensions)
+								.responses(new ApiResponses()
+									.addApiResponse("204", new ApiResponse())))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.replaceWildcardResponseMediaTypes(api,
+				List.of("application/json", "application/cbor"));
+
+		// THEN
+		Operation csv = api.getPaths().get("/csv").getGet();
+		Operation plain = api.getPaths().get("/plain").getGet();
+		Operation none = api.getPaths().get("/none").getGet();
+		// @formatter:off
+		then(csv.getResponses().get("200").getContent().keySet())
+			.as("Extension media types added after the given ones, trimmed, without repeats")
+			.containsExactly("application/json", "application/cbor", "text/csv")
+			;
+		then(csv.getResponses().get("200").getContent().get("text/csv"))
+			.as("Added media type has the wildcard schema")
+			.returns(ok, from(MediaType::getSchema))
+			;
+		then(csv.getExtensions())
+			.as("Extension removed, other extensions kept")
+			.containsOnlyKeys("x-other")
+			;
+		then(plain.getResponses().get("200").getContent().keySet())
+			.as("Operation without the extension gets only the given media types")
+			.containsExactly("application/json", "application/cbor")
+			;
+		then(none.getExtensions())
+			.as("Extension removed from an operation without content, leaving no extensions")
 			.isNull()
 			;
 		// @formatter:on

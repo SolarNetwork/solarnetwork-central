@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.web.api;
 
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.result;
 import java.util.List;
 import org.springframework.stereotype.Controller;
@@ -34,6 +36,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.datum.biz.DatumStreamMetadataBiz;
@@ -52,7 +56,7 @@ import net.solarnetwork.util.ObjectUtils;
  * Controller for accessing datum stream metadata.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @GlobalExceptionRestController
 @Controller("v1DatumStreamMetadataController")
@@ -143,6 +147,8 @@ public class DatumStreamMetadataController {
 	 */
 	// @formatter:off
 	@Operation(operationId = "datumStreamMetadataIdList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List stream metadata IDs for node datum streams",
 			parameters = @Parameter(name = "criteria", description = "The search criteria.",
 							schema = @Schema(implementation = ObjectStreamCriteria.class),
@@ -166,6 +172,8 @@ public class DatumStreamMetadataController {
 	 */
 	// @formatter:off
 	@Operation(operationId = "locationDatumStreamMetadataIdList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List stream metadata IDs for location datum streams",
 			parameters = @Parameter(name = "criteria", description = "The search criteria.",
 							schema = @Schema(implementation = ObjectStreamCriteria.class),

@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.web.api;
 
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.error;
 import static net.solarnetwork.domain.Result.success;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.domain.LocationMatch;
@@ -49,7 +53,7 @@ import net.solarnetwork.domain.Result;
  * Controller for querying location data.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @Controller("v1LocationLookupController")
 @RequestMapping({ "/api/v1/pub/location", "/api/v1/sec/location" })
@@ -86,6 +90,8 @@ public class LocationLookupController {
 	 */
 	// @formatter:off
 	@Operation(operationId = "locationList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List locations matching filter criteria",
 			description = "Query for locations that match criteria like country and postal code.",
 			parameters = @Parameter(name = "criteria", description = "The search criteria", 

@@ -23,6 +23,8 @@
 package net.solarnetwork.central.query.web.api;
 
 import static net.solarnetwork.central.query.config.DatumQueryBizConfig.DATUM_FILTER;
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.success;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,6 +43,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,7 +68,7 @@ import net.solarnetwork.domain.datum.DatumReadingType;
  * Controller for querying datum related data.
  *
  * @author matt
- * @version 3.7
+ * @version 3.8
  */
 @Controller("v1DatumController")
 @RequestMapping({ "/api/v1/sec/datum", "/api/v1/pub/datum" })
@@ -101,7 +105,10 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 		}
 	}
 
-	@Operation(operationId = "datumList", summary = "List node datum matching filter criteria",
+	@Operation(operationId = "datumList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
+			summary = "List node datum matching filter criteria",
 			description = "Query for node datum that match criteria like node ID, source ID, and date range.",
 			parameters = @Parameter(name = "criteria", description = """
 					The search criteria. A maximum result count will be enforced.
@@ -133,6 +140,8 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 	}
 
 	@Operation(operationId = "datumListMostRecent",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List the most recently posted node datum matching filter criteria",
 			description = """
 					Query for node datum that match criteria like node ID, source ID, and date range.
@@ -166,6 +175,8 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 	 * @since 2.3
 	 */
 	@Operation(operationId = "readingDatumList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List node reading style datum matching filter criteria",
 			description = """
 					Query for node datum that match criteria like node ID, source ID, and date range, returning

@@ -48,13 +48,26 @@ public class SpringdocConfig {
 	 * The media types the API methods can respond with, in order of preference.
 	 *
 	 * <p>
-	 * Methods that support a different set declare their own.
+	 * Methods that support a different set declare their own. CSV is left out,
+	 * because only some methods give readable CSV: those add it with the
+	 * {@link SwaggerUtils#RESPONSE_MEDIA_TYPES_EXTENSION} extension.
 	 * </p>
 	 *
 	 * @since 1.2
 	 */
 	public static final List<String> RESPONSE_MEDIA_TYPES = List.of(MediaType.APPLICATION_JSON_VALUE,
-			MediaType.APPLICATION_CBOR_VALUE, MediaType.TEXT_XML_VALUE, "text/csv");
+			MediaType.APPLICATION_CBOR_VALUE, MediaType.TEXT_XML_VALUE);
+
+	/**
+	 * The path of the API methods, under the context path.
+	 *
+	 * <p>
+	 * The methods are under the {@code sec} and {@code pub} paths below it.
+	 * </p>
+	 *
+	 * @since 1.2
+	 */
+	public static final String API_BASE_PATH = "/api/v1";
 
 	@Bean
 	public OpenAPI customOpenAPI(@Value("${app.meta.api-version}") String appApiVersion) {
@@ -65,20 +78,6 @@ public class SpringdocConfig {
 	            .version(appApiVersion)
 	            .termsOfService("https://solarnetwork.net/legal.html"));
 	    // @formatter:on
-	}
-
-	@Bean
-	public OpenApiCustomizer sortTagsAndPaths() {
-		return (api) -> {
-			if ( api.getTags() != null ) {
-				api.setTags(api.getTags().stream().sorted(new SwaggerUtils.ApiTagSorter()).toList());
-			}
-			if ( api.getPaths() != null ) {
-				api.setPaths(api.getPaths().entrySet().stream().sorted(new SwaggerUtils.PathsSorter())
-						.collect(toMap(e -> e.getKey(), e -> e.getValue(), (l, _) -> l, Paths::new)));
-			}
-
-		};
 	}
 
 	/**
@@ -95,20 +94,8 @@ public class SpringdocConfig {
 	}
 
 	/**
-	 * Declare the SolarNetwork security token security scheme, and require it
-	 * on every operation of a {@code /sec/} path.
-	 *
-	 * @return the customizer
-	 * @since 1.2
-	 */
-	@Bean
-	public OpenApiCustomizer tokenSecurityCustomizer() {
-		return SwaggerUtils::addTokenSecurity;
-	}
-
-	/**
-	 * Adapt parameters, paths, and response media types for use by clients such
-	 * as Swagger UI.
+	 * Customize the paths, parameters, responses and security of the document,
+	 * for use by clients such as Swagger UI.
 	 *
 	 * <p>
 	 * The steps run in a fixed order, as Springdoc does not order customizers:
@@ -121,20 +108,43 @@ public class SpringdocConfig {
 	 * <li>explode object query parameters, like {@code criteria}, into one
 	 * parameter per property</li>
 	 * <li>replace wildcard response media types with
-	 * {@link #RESPONSE_MEDIA_TYPES}</li>
+	 * {@link #RESPONSE_MEDIA_TYPES}, plus any an operation adds</li>
+	 * <li>declare the SolarNetwork security token security scheme, and require
+	 * it on every operation of a {@code /sec/} path</li>
+	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
+	 * under a server URL with an {@code access} variable to choose between
+	 * them</li>
+	 * <li>sort the tags and paths</li>
 	 * </ol>
 	 *
+	 * @param contextPath
+	 *        the servlet context path, which becomes the start of the
+	 *        document's relative server URL
 	 * @return the customizer
 	 * @since 1.2
 	 */
 	@Bean
-	public OpenApiCustomizer clientCompatibilityCustomizer() {
+	public OpenApiCustomizer apiCustomizer(
+			@Value("${server.servlet.context-path:}") String contextPath) {
 		return (api) -> {
 			SwaggerUtils.removeTrailingSlashPaths(api);
 			SwaggerUtils.removeIgnoredHeaderParameters(api);
 			SwaggerUtils.explodeObjectQueryParameters(api);
 			SwaggerUtils.replaceWildcardResponseMediaTypes(api, RESPONSE_MEDIA_TYPES);
+			SwaggerUtils.addTokenSecurity(api);
+			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
+			sortTagsAndPaths(api);
 		};
+	}
+
+	private static void sortTagsAndPaths(OpenAPI api) {
+		if ( api.getTags() != null ) {
+			api.setTags(api.getTags().stream().sorted(new SwaggerUtils.ApiTagSorter()).toList());
+		}
+		if ( api.getPaths() != null ) {
+			api.setPaths(api.getPaths().entrySet().stream().sorted(new SwaggerUtils.PathsSorter())
+					.collect(toMap(e -> e.getKey(), e -> e.getValue(), (l, _) -> l, Paths::new)));
+		}
 	}
 
 }

@@ -23,6 +23,8 @@
 package net.solarnetwork.central.query.web.api;
 
 import static net.solarnetwork.central.datum.support.DatumUtils.filterSources;
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.success;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -38,6 +40,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,7 +62,7 @@ import net.solarnetwork.domain.Result;
  * Controller for location-based data.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Controller("v1LocationDatumController")
 @RequestMapping({ "/api/v1/sec/location/datum", "/api/v1/pub/location/datum" })
@@ -123,8 +127,12 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	 * }
 	 * </pre>
 	 * 
+	 * @param req
+	 *        the HTTP request
+	 * @param locationId
+	 *        the location ID
 	 * @param criteria
-	 *        the input command
+	 *        the input command, for the optional source ID and date range
 	 * @return the available sources
 	 */
 	@Operation(operationId = "locationDatumSources", summary = "List location datum available sources",
@@ -132,10 +140,11 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	@ResponseBody
 	@RequestMapping(value = "/sources", method = RequestMethod.GET)
 	public Result<Set<String>> getAvailableSources(final HttpServletRequest req,
+			@RequestParam(name = "locationId") Long locationId,
 			final GeneralReportableIntervalCommand criteria) {
 		return WebUtils.doWithTransientDataAccessExceptionRetry(() -> {
-			Set<String> data = queryBiz.getLocationAvailableSources(criteria.getLocationId(),
-					criteria.getStartDate(), criteria.getEndDate());
+			Set<String> data = queryBiz.getLocationAvailableSources(locationId, criteria.getStartDate(),
+					criteria.getEndDate());
 
 			// support filtering based on sourceId path pattern
 			data = filterSources(data, this.pathMatcher, criteria.getSourceId());
@@ -184,6 +193,8 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	 * @return the {@link ReportableInterval}
 	 */
 	@Operation(operationId = "locationDatumReportableInterval",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List location datum available date range",
 			description = "Get a date range of available location datum for a single location and an optional source ID.")
 	@ResponseBody
@@ -219,6 +230,8 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	}
 
 	@Operation(operationId = "locationDatumList",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List location datum matching filter criteria",
 			description = "Query for location datum that match criteria like location ID, source ID, and date range.",
 			parameters = @Parameter(name = "criteria", description = """
@@ -246,6 +259,8 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 	}
 
 	@Operation(operationId = "locationDatumListMostRecent",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
 			summary = "List the most recently posted location datum matching filter criteria",
 			description = """
 					Query for location datum that match criteria like location ID, source ID, and date range.

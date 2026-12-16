@@ -47,7 +47,7 @@ import net.solarnetwork.central.query.support.StreamDatumFilterValidator;
  * Configuration for Datum Query business configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 public class DatumQueryBizConfig {
@@ -80,7 +80,9 @@ public class DatumQueryBizConfig {
 		private int maxDaysForHourAggregation = 31;
 		private int maxDaysForDayAggregation = 730;
 		private int maxDaysForDayOfWeekAggregation = 3650;
+		private int maxDaysForDayOfYearAggregation = 3650;
 		private int maxDaysForHourOfDayAggregation = 3650;
+		private int maxDaysForHourOfYearAggregation = 3650;
 		private int maxDaysForWeekOfYearAggregation = 3650;
 
 		public int getFilteredResultsLimit() {
@@ -123,12 +125,54 @@ public class DatumQueryBizConfig {
 			this.maxDaysForDayOfWeekAggregation = maxDaysForDayOfWeekAggregation;
 		}
 
+		/**
+		 * Get the maximum number of days for day-of-year aggregation.
+		 *
+		 * @return the maximum days
+		 * @since 1.2
+		 */
+		public int getMaxDaysForDayOfYearAggregation() {
+			return maxDaysForDayOfYearAggregation;
+		}
+
+		/**
+		 * Set the maximum number of days for day-of-year aggregation.
+		 *
+		 * @param maxDaysForDayOfYearAggregation
+		 *        the maximum days to set
+		 * @since 1.2
+		 */
+		public void setMaxDaysForDayOfYearAggregation(int maxDaysForDayOfYearAggregation) {
+			this.maxDaysForDayOfYearAggregation = maxDaysForDayOfYearAggregation;
+		}
+
 		public int getMaxDaysForHourOfDayAggregation() {
 			return maxDaysForHourOfDayAggregation;
 		}
 
 		public void setMaxDaysForHourOfDayAggregation(int maxDaysForHourOfDayAggregation) {
 			this.maxDaysForHourOfDayAggregation = maxDaysForHourOfDayAggregation;
+		}
+
+		/**
+		 * Get the maximum number of days for hour-of-year aggregation.
+		 *
+		 * @return the maximum days
+		 * @since 1.2
+		 */
+		public int getMaxDaysForHourOfYearAggregation() {
+			return maxDaysForHourOfYearAggregation;
+		}
+
+		/**
+		 * Set the maximum number of days for hour-of-year aggregation.
+		 *
+		 * @param maxDaysForHourOfYearAggregation
+		 *        the maximum days to set
+		 * @since 1.2
+		 */
+		public void setMaxDaysForHourOfYearAggregation(int maxDaysForHourOfYearAggregation) {
+			this.maxDaysForHourOfYearAggregation = maxDaysForHourOfYearAggregation;
 		}
 
 		public int getMaxDaysForWeekOfYearAggregation() {
@@ -157,7 +201,9 @@ public class DatumQueryBizConfig {
 		biz.setMaxDaysForHourAggregation(settings.maxDaysForHourAggregation);
 		biz.setMaxDaysForDayAggregation(settings.maxDaysForDayAggregation);
 		biz.setMaxDaysForDayOfWeekAggregation(settings.maxDaysForDayOfWeekAggregation);
+		biz.setMaxDaysForDayOfYearAggregation(settings.maxDaysForDayOfYearAggregation);
 		biz.setMaxDaysForHourOfDayAggregation(settings.maxDaysForHourOfDayAggregation);
+		biz.setMaxDaysForHourOfYearAggregation(settings.maxDaysForHourOfYearAggregation);
 		biz.setMaxDaysForWeekOfYearAggregation(settings.maxDaysForWeekOfYearAggregation);
 		biz.setCriteriaValidator(datumCriteriaValidator);
 		return biz;

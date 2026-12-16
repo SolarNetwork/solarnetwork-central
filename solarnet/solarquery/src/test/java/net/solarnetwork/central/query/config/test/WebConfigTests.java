@@ -45,6 +45,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import net.solarnetwork.central.query.config.SpringdocConfig;
+import net.solarnetwork.central.web.SwaggerUtils;
 import net.solarnetwork.central.query.config.WebConfig;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import tools.jackson.databind.JsonNode;
@@ -192,21 +193,22 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 
 		// @formatter:off
 		then(opSecurity)
-			.as("Secure and public methods documented")
-			.containsKeys("GET /api/v1/sec/nodes", "GET /api/v1/pub/datum/list")
+			.as("Secure-only methods and methods under both access paths documented")
+			.containsKeys("GET /nodes", "GET /datum/list")
 			.allSatisfy((op, security) -> {
-				if ( op.contains("/sec/") ) {
-					then(security)
-						.as("%s requires the token", op)
-						.isEqualTo("[{\"%s\":[]}]".formatted(TOKEN_SECURITY_SCHEME_NAME))
-						;
-				} else {
-					then(security)
-						.as("%s has no security requirement", op)
-						.isNull()
-						;
-				}
+				then(security)
+					.as("%s accepts the token", op)
+					.startsWith("[{\"%s\":[]}".formatted(TOKEN_SECURITY_SCHEME_NAME))
+					;
 			})
+			;
+		then(opSecurity.get("GET /nodes"))
+			.as("Method only under /sec/ requires the token")
+			.isEqualTo("[{\"%s\":[]}]".formatted(TOKEN_SECURITY_SCHEME_NAME))
+			;
+		then(opSecurity.get("GET /datum/list"))
+			.as("Method under /sec/ and /pub/ has the token as optional")
+			.isEqualTo("[{\"%s\":[]},{}]".formatted(TOKEN_SECURITY_SCHEME_NAME))
 			;
 		// @formatter:on
 	}
@@ -237,7 +239,7 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 	@Test
 	public void apiDocs_noTrailingSlashPaths() throws Exception {
 		// GIVEN
-		// several handlers map both "" and "/", like /api/v1/sec/nodes
+		// several handlers map both "" and "/", like /api/v1/sec/nodes, documented as /nodes
 
 		// WHEN
 		JsonNode root = JsonMapper.builder().build().readTree(apiDocsJson());
@@ -246,7 +248,7 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 		// @formatter:off
 		then(root.path("paths").propertyNames())
 			.as("Path mapped with and without a trailing slash documented")
-			.contains("/api/v1/sec/nodes")
+			.contains("/nodes")
 			.as("Trailing slash copies of paths removed")
 			.noneMatch(path -> path.length() > 1 && path.endsWith("/"))
 			;
@@ -286,11 +288,11 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 				}
 			})
 			;
-		then(names(ops.get("GET /api/v1/sec/datum/stream/datum").path("parameters")))
+		then(names(ops.get("GET /datum/stream/datum").path("parameters")))
 			.as("Stream filter properties are query parameters")
 			.contains("sourceId", "sourceIds", "startDate", "endDate")
 			;
-		then(ops.get("GET /api/v1/sec/datum/stream/datum").path("parameters"))
+		then(ops.get("GET /datum/stream/datum").path("parameters"))
 			.filteredOn(p -> "sourceIds".equals(p.path("name").asString()))
 			.singleElement()
 			.as("Array property is a repeated parameter")
@@ -299,13 +301,77 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 				then(p.path("explode").asBoolean()).isTrue();
 			})
 			;
-		then(names(ops.get("GET /api/v1/pub/location").path("parameters")))
+		then(names(ops.get("GET /location").path("parameters")))
 			.as("Nested object properties are query parameters with dotted names")
 			.contains("location.country", "location.name")
 			;
 		then(root.path("components").path("schemas").propertyNames())
 			.as("Schemas used only by exploded parameters removed")
 			.doesNotContain("StreamDatumFilter", "AggregateGeneralNodeDatumFilter", "SortDescriptor")
+			;
+		// @formatter:on
+	}
+
+	private static List<String> serverUrls(JsonNode servers) {
+		List<String> result = new ArrayList<>();
+		for ( JsonNode s : servers ) {
+			result.add(s.path("url").asString());
+		}
+		return result;
+	}
+
+	@Test
+	public void apiDocs_accessPaths() throws Exception {
+		// WHEN
+		JsonNode root = JsonMapper.builder().build().readTree(apiDocsJson());
+		Map<String, JsonNode> ops = operations(root);
+
+		// THEN
+		// @formatter:off
+		then(root.path("servers"))
+			.as("One server")
+			.hasSize(1)
+			;
+		then(root.path("servers").path(0).path("url").asString())
+			.as("Relative server URL ends in the access variable")
+			.startsWith("/")
+			.endsWith("/api/v1/{access}")
+			;
+		then(root.path("servers").path(0).path("variables").path("access").path("enum").toString())
+			.as("Access variable is sec or pub")
+			.isEqualTo("[\"sec\",\"pub\"]")
+			;
+		then(root.path("paths").propertyNames())
+			.as("Paths documented without the access prefix")
+			.contains("/datum/list", "/whoami", "/config")
+			.noneMatch(path -> path.startsWith("/api/"))
+			;
+		then(ops.get("GET /datum/list").has("servers"))
+			.as("Method under both access paths uses the document's server")
+			.isFalse()
+			;
+		then(ops.get("GET /datum/list").path("operationId").asString())
+			.as("Method under both access paths has the ID without a numeric suffix")
+			.isEqualTo("datumList")
+			;
+		then(serverUrls(ops.get("GET /whoami").path("servers")))
+			.as("Method only under /sec/ has its own secure server")
+			.singleElement()
+			.satisfies(url -> then(url).endsWith("/api/v1/sec"))
+			;
+		then(serverUrls(ops.get("GET /config").path("servers")))
+			.as("Method marked as public has its own servers, public first")
+			.satisfiesExactly(
+					url -> then(url).endsWith("/api/v1/pub"),
+					url -> then(url).endsWith("/api/v1/sec"))
+			;
+		then(ops.get("GET /config").has("x-sn-access"))
+			.as("Access extension removed")
+			.isFalse()
+			;
+		then(ops.values().stream().map(op -> op.path("operationId").asString()).toList())
+			.as("Operation IDs unique")
+			.doesNotHaveDuplicates()
 			;
 		// @formatter:on
 	}
@@ -330,17 +396,49 @@ public class WebConfigTests extends AbstractJUnit5CentralTransactionalTest {
 				}
 			})
 			;
-		then(ops.get("GET /api/v1/sec/datum/list").path("responses").path("200").path("content")
+		then(ops.get("GET /datum/list").path("responses").path("200").path("content")
 				.propertyNames())
-			.as("Result response offers every supported media type, JSON first")
-			.containsExactlyElementsOf(SpringdocConfig.RESPONSE_MEDIA_TYPES)
+			.as("Result response offers every supported media type, JSON first, and CSV last")
+			.startsWith(SpringdocConfig.RESPONSE_MEDIA_TYPES.toArray(String[]::new))
+			.endsWith("text/csv")
+			.hasSize(SpringdocConfig.RESPONSE_MEDIA_TYPES.size() + 1)
 			;
-		then(ops.get("GET /api/v1/sec/datum/stream/datum").path("responses").path("200")
+		then(ops.entrySet().stream()
+				.filter(e -> e.getValue().path("responses").path("200").path("content")
+						.has("text/csv"))
+				.map(Entry::getKey).toList())
+			.as("CSV offered only by the operations that give readable CSV")
+			.containsExactlyInAnyOrder(
+					"GET /datum/list",
+					"GET /datum/mostRecent",
+					"GET /datum/reading",
+					"GET /datum/stream/datum",
+					"GET /datum/stream/reading",
+					"GET /datum/stream/meta/node/ids",
+					"GET /datum/stream/meta/loc/ids",
+					"GET /nodes/sources",
+					"GET /location",
+					"GET /location/datum/list",
+					"GET /location/datum/mostRecent",
+					"GET /range/interval",
+					"GET /location/datum/interval")
+			;
+		then(ops.values())
+			.as("Response media types extension removed")
+			.noneMatch(op -> op.has(SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION))
+			;
+		then(ops.get("GET /location/datum/sources").path("parameters").valueStream()
+				.filter(p -> "locationId".equals(p.path("name").asString()))
+				.map(p -> p.path("required").asBoolean()).toList())
+			.as("Location sources documents one required location ID parameter")
+			.containsExactly(true)
+			;
+		then(ops.get("GET /datum/stream/datum").path("responses").path("200")
 				.path("content").propertyNames())
 			.as("Stream response offers the media types the stream processors support")
 			.containsExactly("application/json", "application/cbor", "text/csv")
 			;
-		then(ops.get("GET /api/v1/sec/datum/stream/datum").path("responses").path("422")
+		then(ops.get("GET /datum/stream/datum").path("responses").path("422")
 				.path("content").propertyNames())
 			.as("Error response offers every supported media type")
 			.containsExactlyElementsOf(SpringdocConfig.RESPONSE_MEDIA_TYPES)
