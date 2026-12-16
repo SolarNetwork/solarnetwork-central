@@ -32,18 +32,27 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.assertj.core.api.BDDAssertions.and;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
@@ -56,8 +65,9 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link SelectObjectStreamMetadata} class.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
+@SuppressWarnings("static-access")
 public class SelectObjectStreamMetadataTests {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
@@ -175,6 +185,55 @@ public class SelectObjectStreamMetadataTests {
 		// THEN
 		assertThat("SQL matches", sql, equalToTextResource(
 				"node-stream-meta-nodes-localDates-minimum.sql", TestSqlResources.class));
+	}
+
+	private void assertLocalDateOnlyPrepared(BasicDatumCriteria filter, LocalDateTime date)
+			throws SQLException {
+		// GIVEN
+		final Connection con = Mockito.mock(Connection.class);
+		final PreparedStatement stmt = Mockito.mock(PreparedStatement.class);
+		final Array nodeIdsArray = Mockito.mock(Array.class);
+		final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+
+		given(con.prepareStatement(anyString(), anyInt(), anyInt(), anyInt())).willReturn(stmt);
+		given(con.createArrayOf(any(), any())).willReturn(nodeIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectObjectStreamMetadata(filter).createPreparedStatement(con);
+
+		// THEN
+		// @formatter:off
+		then(con).should().prepareStatement(sqlCaptor.capture(), anyInt(), anyInt(), anyInt());
+		and.then(sqlCaptor.getValue())
+			.as("SQL has one local date parameter in the stream date range join")
+			.containsOnlyOnce("AT TIME ZONE COALESCE(l.time_zone, 'UTC')")
+			;
+		then(stmt).should().setObject(1, date, Types.TIMESTAMP);
+		then(stmt).should().setArray(2, nodeIdsArray);
+		then(stmt).shouldHaveNoMoreInteractions();
+		and.then(result)
+			.as("Connection statement returned")
+			.isSameAs(stmt)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void prep_streamMeta_nodes_localStartDateOnly() throws SQLException {
+		final LocalDateTime start = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setLocalStartDate(start);
+		assertLocalDateOnlyPrepared(filter, start);
+	}
+
+	@Test
+	public void prep_streamMeta_nodes_localEndDateOnly() throws SQLException {
+		final LocalDateTime end = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS);
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setLocalEndDate(end);
+		assertLocalDateOnlyPrepared(filter, end);
 	}
 
 	@Test

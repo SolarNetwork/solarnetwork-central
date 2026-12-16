@@ -41,7 +41,7 @@ import net.solarnetwork.util.SearchFilter;
  * Generate dynamic SQL for a "find stream metadata" query.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  * @since 3.8
  */
 public final class SelectObjectStreamMetadata implements PreparedStatementCreator, SqlProvider {
@@ -167,7 +167,8 @@ public final class SelectObjectStreamMetadata implements PreparedStatementCreato
 				&& filter.location().getName() != null);
 
 		int p = 0;
-		if ( filter.hasLocalDateRange() ) {
+		// match DatumSqlUtils.joinStreamMetadataDateRangeSql(), which uses either local date
+		if ( filter.hasLocalDate() ) {
 			p = DatumSqlUtils.prepareLocalDateRangeFilter(filter, stmt, p);
 		} else {
 			p = DatumSqlUtils.prepareDateRangeFilter(filter, stmt, p);
