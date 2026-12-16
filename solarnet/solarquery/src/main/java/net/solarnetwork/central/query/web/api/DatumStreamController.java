@@ -85,7 +85,7 @@ import tools.jackson.dataformat.cbor.CBORMapper;
  * Controller for querying datum stream related data.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1DatumStreamController")
 @RequestMapping({ "/api/v1/pub/datum/stream", "/api/v1/sec/datum/stream" })
@@ -124,6 +124,9 @@ public class DatumStreamController {
 	}
 
 	private static final Pattern GZIP_ENCODING = Pattern.compile("\\bgzip\\b", Pattern.CASE_INSENSITIVE);
+
+	/** The CSV media type, as produced by the CSV results processor. */
+	private static final String TEXT_CSV_MEDIA_TYPE = "text/csv";
 
 	private static OutputStream responseOutputStream(HttpServletResponse response,
 			String acceptEncoding) {
@@ -215,7 +218,13 @@ public class DatumStreamController {
 					""", schema = @Schema(implementation = StreamDatumFilter.class),
 					style = ParameterStyle.FORM, explode = Explode.TRUE))
 	@ApiResponse(description = "Streaming list of stream datum", responseCode = "200",
-			content = @Content(schema = @Schema(implementation = StreamDatumResult.class)))
+			content = {
+					@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = StreamDatumResult.class)),
+					@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+							schema = @Schema(implementation = StreamDatumResult.class)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE,
+							schema = @Schema(implementation = StreamDatumResult.class)) })
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/datum", method = RequestMethod.GET)
@@ -286,7 +295,13 @@ public class DatumStreamController {
 	)
 	@ApiResponse(description = "Streaming list of stream datum",
 			responseCode = "200",
-			content = @Content( schema = @Schema(implementation = StreamDatumResult.class)))
+			content = {
+					@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = StreamDatumResult.class)),
+					@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+							schema = @Schema(implementation = StreamDatumResult.class)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE,
+							schema = @Schema(implementation = StreamDatumResult.class)) })
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/reading", method = RequestMethod.GET)

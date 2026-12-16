@@ -23,10 +23,12 @@
 package net.solarnetwork.central.query.config;
 
 import static java.util.stream.Collectors.toMap;
+import java.util.List;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
@@ -41,6 +43,18 @@ import net.solarnetwork.dao.FilterResults;
  */
 @Configuration
 public class SpringdocConfig {
+
+	/**
+	 * The media types the API methods can respond with, in order of preference.
+	 *
+	 * <p>
+	 * Methods that support a different set declare their own.
+	 * </p>
+	 *
+	 * @since 1.2
+	 */
+	public static final List<String> RESPONSE_MEDIA_TYPES = List.of(MediaType.APPLICATION_JSON_VALUE,
+			MediaType.APPLICATION_CBOR_VALUE, MediaType.TEXT_XML_VALUE, "text/csv");
 
 	@Bean
 	public OpenAPI customOpenAPI(@Value("${app.meta.api-version}") String appApiVersion) {
@@ -90,6 +104,37 @@ public class SpringdocConfig {
 	@Bean
 	public OpenApiCustomizer tokenSecurityCustomizer() {
 		return SwaggerUtils::addTokenSecurity;
+	}
+
+	/**
+	 * Adapt parameters, paths, and response media types for use by clients such
+	 * as Swagger UI.
+	 *
+	 * <p>
+	 * The steps run in a fixed order, as Springdoc does not order customizers:
+	 * </p>
+	 *
+	 * <ol>
+	 * <li>remove the trailing-slash copies of paths</li>
+	 * <li>remove header parameters like {@code Accept} that clients cannot
+	 * use</li>
+	 * <li>explode object query parameters, like {@code criteria}, into one
+	 * parameter per property</li>
+	 * <li>replace wildcard response media types with
+	 * {@link #RESPONSE_MEDIA_TYPES}</li>
+	 * </ol>
+	 *
+	 * @return the customizer
+	 * @since 1.2
+	 */
+	@Bean
+	public OpenApiCustomizer clientCompatibilityCustomizer() {
+		return (api) -> {
+			SwaggerUtils.removeTrailingSlashPaths(api);
+			SwaggerUtils.removeIgnoredHeaderParameters(api);
+			SwaggerUtils.explodeObjectQueryParameters(api);
+			SwaggerUtils.replaceWildcardResponseMediaTypes(api, RESPONSE_MEDIA_TYPES);
+		};
 	}
 
 }
