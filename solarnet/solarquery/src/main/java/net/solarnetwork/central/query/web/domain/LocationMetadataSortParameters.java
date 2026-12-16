@@ -48,7 +48,7 @@ public interface LocationMetadataSortParameters extends SortParameters {
 	 */
 	@Override
 	@Schema(description = ApiDocs.SORT_KEY_DESCRIPTION + " " + ApiDocs.SORT_NOTE,
-			allowableValues = { "loc", "source", "stream" })
+			allowableValues = { "created", "location", "source", "updated" })
 	String getSort0Key();
 
 	/**
@@ -58,7 +58,8 @@ public interface LocationMetadataSortParameters extends SortParameters {
 	 */
 	@Override
 	@Schema(description = "A second property name to sort the results by, "
-			+ "after `sorts[0].sortKey`.", allowableValues = { "loc", "source", "stream" })
+			+ "after `sorts[0].sortKey`.",
+			allowableValues = { "created", "location", "source", "updated" })
 	String getSort1Key();
 
 }

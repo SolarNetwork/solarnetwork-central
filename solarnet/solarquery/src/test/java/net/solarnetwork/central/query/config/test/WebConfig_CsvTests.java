@@ -29,9 +29,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -40,6 +43,7 @@ import org.springframework.mock.http.MockHttpOutputMessage;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatum;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
+import net.solarnetwork.central.datum.domain.NodeSourcePK;
 import net.solarnetwork.central.datum.domain.ReportingGeneralLocationDatum;
 import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatum;
 import net.solarnetwork.central.query.config.WebConfig;
@@ -128,6 +132,29 @@ public class WebConfig_CsvTests {
 		then(lines)
 			.as("Datum written with its sample properties as columns")
 			.containsExactly(header, row)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodeSourcesCsv() throws Exception {
+		// GIVEN
+		SimpleCsvHttpMessageConverter csv = new SimpleCsvHttpMessageConverter();
+		csv.setPropertySerializerRegistrar(new WebConfig().propertySerializerRegistrar());
+		MockHttpOutputMessage out = new MockHttpOutputMessage();
+		Set<NodeSourcePK> sources = new LinkedHashSet<>(
+				List.of(new NodeSourcePK(1L, "/m"), new NodeSourcePK(2L, "/m/2")));
+
+		// WHEN
+		csv.write(success(sources), MediaType.parseMediaType("text/csv"), out);
+
+		// THEN
+		List<String> lines = Arrays.stream(out.getBodyAsString(StandardCharsets.UTF_8).split("\r?\n"))
+				.filter(Predicate.not(String::isEmpty)).toList();
+		// @formatter:off
+		then(lines)
+			.as("Node sources written without the key's internal id and objectId properties")
+			.containsExactly("nodeId,sourceId", "1,/m", "2,/m/2")
 			;
 		// @formatter:on
 	}

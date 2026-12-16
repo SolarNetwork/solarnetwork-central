@@ -59,7 +59,7 @@ import net.solarnetwork.util.SearchFilter;
  * </ol>
  * 
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public final class SelectSolarNodeMetadata
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -164,12 +164,14 @@ public final class SelectSolarNodeMetadata
 			return;
 		}
 		final var order = new StringBuilder();
-		int idx = 2;
+		int idx = 0;
 		if ( filter.hasSorts() ) {
+			// unknown sort keys are ignored
 			idx = orderBySorts(filter.sorts(), SORT_KEY_MAPPING, order);
 		}
 		if ( order.isEmpty() ) {
 			order.append(", nm.node_id");
+			idx = 2;
 		}
 		buf.append("\nORDER BY ").append(order.substring(idx));
 	}

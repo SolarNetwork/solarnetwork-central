@@ -82,7 +82,7 @@ import tools.jackson.databind.ObjectMapper;
  * DAO-based implementation of {@link DatumMetadataBiz}.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 
@@ -225,10 +225,8 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 		BasicDatumCriteria criteria = requireNonNullArgument(
 				DatumUtils.criteriaFromFilter(filter, sortDescriptors, offset, max), "criteria");
 		criteria.setObjectKind(ObjectDatumKind.Location);
-		Iterable<ObjectDatumStreamMetadata> data = metaDao.findDatumStreamMetadata(criteria);
-		List<GeneralLocationDatumMetadataFilterMatch> matches = stream(data.spliterator(), false)
-				.map(DatumUtils::toGeneralLocationDatumMetadataMatch).collect(toList());
-		return new BasicFilterResults<>(matches, (long) matches.size(), 0L, matches.size());
+		return metaDao.findFilteredDatumStreamMetadata(criteria,
+				meta -> nonnull(DatumUtils.toGeneralLocationDatumMetadataMatch(meta), "match"));
 	}
 
 	private <T extends ObjectSourcePK> Set<T> findMetadataForMetadataFilter(

@@ -65,6 +65,7 @@ import io.github.bucket4j.distributed.proxy.ProxyManager;
 import net.solarnetwork.central.datum.support.GeneralDatumMapPropertySerializer;
 import net.solarnetwork.central.datum.support.GeneralLocationDatumMapPropertySerializer;
 import net.solarnetwork.central.datum.support.GeneralNodeDatumMapPropertySerializer;
+import net.solarnetwork.central.datum.support.NodeSourcePKMapPropertySerializer;
 import net.solarnetwork.central.support.DelegatingParser;
 import net.solarnetwork.central.support.InstantFormatter;
 import net.solarnetwork.central.web.PingController;
@@ -192,6 +193,8 @@ public class WebConfig implements WebMvcConfigurer {
 		classSerializers.put("net.solarnetwork.central.datum.domain.ReportingGeneralLocationDatum",
 				locationDatumMapSerializer);
 		classSerializers.put("net.solarnetwork.domain.datum.GeneralDatum", generalDatumMapSerializer);
+		classSerializers.put("net.solarnetwork.central.datum.domain.NodeSourcePK",
+				new NodeSourcePKMapPropertySerializer());
 		classSerializers.put("net.solarnetwork.central.datum.v2.domain.ObjectDatum",
 				generalDatumMapSerializer);
 		reg.setClassSerializers(classSerializers);

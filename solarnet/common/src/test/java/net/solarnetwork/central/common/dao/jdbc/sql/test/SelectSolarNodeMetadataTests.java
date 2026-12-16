@@ -38,6 +38,7 @@ import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,12 +50,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.SqlProvider;
 import net.solarnetwork.central.common.dao.BasicCoreCriteria;
 import net.solarnetwork.central.common.dao.jdbc.sql.SelectSolarNodeMetadata;
+import net.solarnetwork.domain.SimpleSortDescriptor;
 
 /**
  * Test cases for the {@link SelectSolarNodeMetadata} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -93,6 +95,50 @@ public class SelectSolarNodeMetadataTests {
 			.as("Metadata is not restricted without token criteria")
 			.isEqualToIgnoringWhitespace(getResourceAsString(
 					"select-node-meta-nodes.sql", TestSqlResources.class, SQL_COMMENT))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodes_sql_unknownSortKey() {
+		// GIVEN
+		var filter = new BasicCoreCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSorts(List.of(new SimpleSortDescriptor("source", true)));
+
+		// WHEN
+		String sql = new SelectSolarNodeMetadata(filter).getSql();
+
+		// THEN
+		log.debug("Generated SQL:\n{}", sql);
+		// @formatter:off
+		and.then(sql)
+			.as("Unknown sort key ignored, so default node order used")
+			.isEqualToIgnoringWhitespace(getResourceAsString(
+					"select-node-meta-nodes.sql", TestSqlResources.class, SQL_COMMENT))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodes_sql_unknownAndKnownSortKeys() {
+		// GIVEN
+		var filter = new BasicCoreCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSorts(
+				List.of(new SimpleSortDescriptor("source"), new SimpleSortDescriptor("created", true)));
+
+		// WHEN
+		String sql = new SelectSolarNodeMetadata(filter).getSql();
+
+		// THEN
+		log.debug("Generated SQL:\n{}", sql);
+		// @formatter:off
+		and.then(sql)
+			.as("Unknown sort key ignored, known sort key used")
+			.isEqualToIgnoringWhitespace(getResourceAsString(
+					"select-node-meta-nodes.sql", TestSqlResources.class, SQL_COMMENT)
+					.replace("ORDER BY nm.node_id", "ORDER BY nm.created DESC"))
 			;
 		// @formatter:on
 	}

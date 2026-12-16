@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.LocationIdsParameters;
+import net.solarnetwork.central.web.domain.PagingParameters;
 import net.solarnetwork.central.web.domain.SourceIdsParameters;
 
 /**
@@ -41,10 +42,10 @@ import net.solarnetwork.central.web.domain.SourceIdsParameters;
  */
 @JsonPropertyOrder({ "locationId", "locationIds", "sourceId", "sourceIds", "tags", "location.country",
 		"location.region", "location.stateOrProvince", "location.locality", "location.postalCode",
-		"location.timeZoneId", "sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
-		"sorts[1].descending" })
-public interface LocationMetadataSearchParameters
-		extends LocationIdsParameters, SourceIdsParameters, LocationMetadataSortParameters {
+		"location.timeZoneId", "max", "offset", "sorts[0].sortKey", "sorts[0].descending",
+		"sorts[1].sortKey", "sorts[1].descending" })
+public interface LocationMetadataSearchParameters extends LocationIdsParameters, SourceIdsParameters,
+		PagingParameters, LocationMetadataSortParameters {
 
 	/**
 	 * Get the location ID.
@@ -71,7 +72,8 @@ public interface LocationMetadataSearchParameters
 	 */
 	@Schema(description = """
 			A list of tag values to restrict the results to, such as `day`, `price`, or `weather`.
-			Tags are only applied when a `query` or `location.*` parameter is also given.\s"""
+			Tags alone are not accepted: at least one other search parameter, such as `query`,
+			`locationId`, `sourceId`, or a `location.*` parameter, is also required.\s"""
 			+ ApiDocs.LIST_FORMS)
 	String[] getTags();
 

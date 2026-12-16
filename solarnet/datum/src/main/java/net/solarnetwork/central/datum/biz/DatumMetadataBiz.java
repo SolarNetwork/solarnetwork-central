@@ -47,7 +47,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * API for manipulating general datum metadata.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public interface DatumMetadataBiz {
 
@@ -146,12 +146,22 @@ public interface DatumMetadataBiz {
 	void removeGeneralLocationDatumMetadata(Long locationId, String sourceId);
 
 	/**
-	 * Search for datum metadata.
+	 * Search for location datum metadata.
+	 *
+	 * <p>
+	 * When {@code max} is provided, the total result count is included unless
+	 * the criteria's {@code withoutTotalResultsCount} is {@code true}. When no
+	 * supported sort descriptor is provided, the results are sorted by location
+	 * ID then source ID. Tags (or a metadata filter) are applied only when some
+	 * other criteria are also provided.
+	 * </p>
 	 *
 	 * @param criteria
 	 *        the search criteria
 	 * @param sortDescriptors
-	 *        the optional sort descriptors
+	 *        the optional sort descriptors, supporting the keys {@code loc} or
+	 *        {@code location}, {@code source}, {@code stream}, {@code created},
+	 *        and {@code updated}
 	 * @param offset
 	 *        an optional result offset
 	 * @param max

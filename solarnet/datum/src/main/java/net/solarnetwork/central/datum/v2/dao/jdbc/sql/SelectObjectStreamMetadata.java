@@ -28,11 +28,17 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.SqlProvider;
 import net.solarnetwork.central.datum.v2.dao.ObjectStreamCriteria;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.DatumSqlUtils.MetadataSelectStyle;
+import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
+import net.solarnetwork.dao.jdbc.CommonSqlUtils;
+import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.util.SearchFilter;
@@ -40,18 +46,80 @@ import net.solarnetwork.util.SearchFilter;
 /**
  * Generate dynamic SQL for a "find stream metadata" query.
  *
+ * <p>
+ * Location metadata supports the sort keys {@code loc} or {@code location} (the
+ * location ID), {@code source}, {@code stream}, {@code created}, and
+ * {@code updated}. Unknown sort keys are ignored.
+ * </p>
+ *
+ * <p>
+ * When constructed as {@code paged}, the filter's {@code max} and
+ * {@code offset} are applied, and when no sort key applies the results are
+ * sorted by object ID then source ID. The
+ * {@link #countPreparedStatementCreator()} method provides a query for the
+ * total result count, whether or not {@code paged} is used.
+ * </p>
+ *
  * @author matt
  * @version 2.4
  * @since 3.8
  */
-public final class SelectObjectStreamMetadata implements PreparedStatementCreator, SqlProvider {
+public final class SelectObjectStreamMetadata
+		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
 
 	private static final String SQL_AT_LOCATION_TIME_ZONE = "AT TIME ZONE COALESCE(l.time_zone, 'UTC')";
+
+	/**
+	 * The {@code location} sort key, an alias of
+	 * {@link DatumSqlUtils#SORT_BY_LOCATION}.
+	 *
+	 * @since 2.4
+	 */
+	public static final String SORT_BY_LOCATION_ALIAS = "location";
+
+	/**
+	 * The {@code updated} sort key.
+	 *
+	 * @since 2.4
+	 */
+	public static final String SORT_BY_UPDATED = "updated";
+
+	/** The alias of the metadata table joined to a full-text search query. */
+	private static final String FTS_META_ALIAS = "sm";
+
+	/**
+	 * The location metadata sort key mapping.
+	 *
+	 * <p>
+	 * The {@code created} and {@code updated} columns are qualified by the
+	 * {@code s} metadata table alias, as they are not in the select list.
+	 * </p>
+	 */
+	private static final Map<String, String> LOCATION_METADATA_SORT_KEY_MAPPING = locationMetadataSortKeyMapping(
+			"s");
+
+	/**
+	 * The location metadata sort key mapping for a full-text search query,
+	 * where the {@code created} and {@code updated} columns come from a joined
+	 * metadata table.
+	 */
+	private static final Map<String, String> LOCATION_METADATA_FTS_SORT_KEY_MAPPING = locationMetadataSortKeyMapping(
+			FTS_META_ALIAS);
+
+	private static Map<String, String> locationMetadataSortKeyMapping(String metaAlias) {
+		Map<String, String> map = new LinkedHashMap<>(8);
+		map.putAll(DatumSqlUtils.LOCATION_STREAM_METADATA_SORT_KEY_MAPPING);
+		map.put(SORT_BY_LOCATION_ALIAS, "loc_id");
+		map.put(DatumSqlUtils.SORT_BY_CREATED, metaAlias + ".created");
+		map.put(SORT_BY_UPDATED, metaAlias + ".updated");
+		return Collections.unmodifiableMap(map);
+	}
 
 	private final ObjectStreamCriteria filter;
 	private final ObjectDatumKind kind;
 	private final @Nullable SearchFilter searchFilter;
 	private final MetadataSelectStyle style;
+	private final boolean paged;
 
 	/**
 	 * Constructor.
@@ -101,6 +169,28 @@ public final class SelectObjectStreamMetadata implements PreparedStatementCreato
 	 */
 	public SelectObjectStreamMetadata(ObjectStreamCriteria filter, ObjectDatumKind kind,
 			@Nullable MetadataSelectStyle style) {
+		this(filter, kind, style, false);
+	}
+
+	/**
+	 * Constructor.
+	 *
+	 * @param filter
+	 *        the filter
+	 * @param kind
+	 *        the datum kind
+	 * @param style
+	 *        the select style; if not provided then {@code WithGeography} will
+	 *        be used for location criteria, {@code Full} otherwise
+	 * @param paged
+	 *        {@code true} to apply the filter's {@code max} and {@code offset},
+	 *        and sort by object ID then source ID when no sort key applies
+	 * @throws IllegalArgumentException
+	 *         if {@code filter} or {@code kind} are {@code null}
+	 * @since 2.4
+	 */
+	public SelectObjectStreamMetadata(ObjectStreamCriteria filter, ObjectDatumKind kind,
+			@Nullable MetadataSelectStyle style, boolean paged) {
 		super();
 		this.filter = requireNonNullArgument(filter, "filter");
 		this.kind = requireNonNullArgument(kind, "kind");
@@ -108,18 +198,29 @@ public final class SelectObjectStreamMetadata implements PreparedStatementCreato
 				: filter.hasLocationCriteria() ? MetadataSelectStyle.WithGeography
 						: MetadataSelectStyle.Full);
 		this.searchFilter = filter.toSearchFilter();
+		this.paged = paged;
 	}
 
-	@Override
-	public String getSql() {
-		final boolean withNameFts = (kind == ObjectDatumKind.Location
-				&& style == MetadataSelectStyle.WithGeography && filter.hasLocationCriteria()
-				&& filter.location().getName() != null);
+	private boolean withNameFts() {
+		return (kind == ObjectDatumKind.Location && style == MetadataSelectStyle.WithGeography
+				&& filter.hasLocationCriteria() && filter.location().getName() != null);
+	}
 
-		StringBuilder buf = new StringBuilder();
+	/**
+	 * Generate the core query, without any ordering or pagination.
+	 *
+	 * @param withNameFts
+	 *        {@code true} if the location name full-text search is used
+	 * @param ftsMetaJoin
+	 *        {@code true} to join the metadata table to a full-text search
+	 *        query, to sort by its columns
+	 * @param buf
+	 *        the buffer to append the SQL to
+	 */
+	private void sqlCore(final boolean withNameFts, final boolean ftsMetaJoin, final StringBuilder buf) {
 		int idx;
 		if ( withNameFts ) {
-			buf.append("SELECT * FROM (\n");
+			buf.append(ftsMetaJoin ? "SELECT s.* FROM (\n" : "SELECT * FROM (\n");
 		}
 		if ( kind == ObjectDatumKind.Location ) {
 			idx = DatumSqlUtils.locationMetadataFilterSql(filter, style, filter, "solardatm.da_datm",
@@ -144,27 +245,47 @@ public final class SelectObjectStreamMetadata implements PreparedStatementCreato
 				DatumSqlUtils.metadataSearchFilterSql(searchFilter, buf);
 			}
 			buf.append(") s\n");
+			if ( ftsMetaJoin ) {
+				buf.append("INNER JOIN solardatm.da_loc_datm_meta ").append(FTS_META_ALIAS)
+						.append(" ON ").append(FTS_META_ALIAS).append(".stream_id = s.stream_id\n");
+			}
 		}
+	}
+
+	@Override
+	public String getSql() {
+		final boolean withNameFts = withNameFts();
 
 		StringBuilder order = new StringBuilder();
-		idx = orderBySorts(filter.getSorts(),
+		int idx = orderBySorts(filter.getSorts(),
 				kind == ObjectDatumKind.Location
-						? DatumSqlUtils.LOCATION_STREAM_METADATA_SORT_KEY_MAPPING
+						? (withNameFts ? LOCATION_METADATA_FTS_SORT_KEY_MAPPING
+								: LOCATION_METADATA_SORT_KEY_MAPPING)
 						: DatumSqlUtils.NODE_STREAM_METADATA_SORT_KEY_MAPPING,
 				order);
+		if ( idx < 1 && paged ) {
+			// default to object then source order, so pages are stable
+			order.setLength(0);
+			order.append(kind == ObjectDatumKind.Location ? ", loc_id" : ", node_id");
+			order.append(", source_id");
+			idx = 2;
+		}
+		final boolean ftsMetaJoin = withNameFts && order.indexOf(" " + FTS_META_ALIAS + ".") >= 0;
+
+		StringBuilder buf = new StringBuilder();
+		sqlCore(withNameFts, ftsMetaJoin, buf);
 		if ( idx > 0 ) {
 			buf.append("ORDER BY ");
 			buf.append(order.substring(idx));
 		}
+		if ( paged ) {
+			CommonSqlUtils.limitOffset(filter, buf);
+		}
 		return buf.toString();
 	}
 
-	private PreparedStatement createStatement(Connection con, String sql) throws SQLException {
-		PreparedStatement stmt = con.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY,
-				ResultSet.CONCUR_READ_ONLY, ResultSet.CLOSE_CURSORS_AT_COMMIT);
-		final boolean withNameFts = (kind == ObjectDatumKind.Location
-				&& style == MetadataSelectStyle.WithGeography && filter.hasLocationCriteria()
-				&& filter.location().getName() != null);
+	private int prepareCore(Connection con, PreparedStatement stmt) throws SQLException {
+		final boolean withNameFts = withNameFts();
 
 		int p = 0;
 		// match DatumSqlUtils.joinStreamMetadataDateRangeSql(), which uses either local date
@@ -181,16 +302,51 @@ public final class SelectObjectStreamMetadata implements PreparedStatementCreato
 		if ( withNameFts ) {
 			p = DatumSqlUtils.prepareObjectMetadataFilter(filter, kind, con, stmt, p);
 			if ( searchFilter != null ) {
-				DatumSqlUtils.prepareMetadataSearchFilter(searchFilter, con, stmt, p);
+				p = DatumSqlUtils.prepareMetadataSearchFilter(searchFilter, con, stmt, p);
 			}
 		}
 
-		return stmt;
+		return p;
 	}
 
 	@Override
 	public PreparedStatement createPreparedStatement(Connection con) throws SQLException {
-		return createStatement(con, getSql());
+		PreparedStatement stmt = con.prepareStatement(getSql(), ResultSet.TYPE_FORWARD_ONLY,
+				ResultSet.CONCUR_READ_ONLY, ResultSet.CLOSE_CURSORS_AT_COMMIT);
+		int p = prepareCore(con, stmt);
+		if ( paged ) {
+			CommonJdbcUtils.prepareLimitOffset(filter, stmt, p);
+		}
+		return stmt;
+	}
+
+	/**
+	 * Get a statement creator for the total result count of this query.
+	 *
+	 * @return the statement creator
+	 * @since 2.4
+	 */
+	@Override
+	public PreparedStatementCreator countPreparedStatementCreator() {
+		return new CountPreparedStatementCreator();
+	}
+
+	private final class CountPreparedStatementCreator implements PreparedStatementCreator, SqlProvider {
+
+		@Override
+		public String getSql() {
+			StringBuilder buf = new StringBuilder();
+			sqlCore(withNameFts(), false, buf);
+			return CommonSqlUtils.wrappedCountQuery(buf.toString());
+		}
+
+		@Override
+		public PreparedStatement createPreparedStatement(Connection con) throws SQLException {
+			PreparedStatement stmt = con.prepareStatement(getSql());
+			prepareCore(con, stmt);
+			return stmt;
+		}
+
 	}
 
 }

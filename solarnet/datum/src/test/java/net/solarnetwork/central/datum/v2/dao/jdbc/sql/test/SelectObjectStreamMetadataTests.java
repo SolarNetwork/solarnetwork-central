@@ -24,6 +24,7 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.sql.test;
 
 import static net.solarnetwork.central.test.CommonTestUtils.equalToTextResource;
 import static net.solarnetwork.domain.SimpleSortDescriptor.sorts;
+import static net.solarnetwork.util.ClassUtils.getResourceAsString;
 import static org.easymock.EasyMock.aryEq;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.eq;
@@ -48,6 +49,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.Test;
@@ -55,10 +57,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.SqlProvider;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.DatumSqlUtils.MetadataSelectStyle;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.SelectObjectStreamMetadata;
 import net.solarnetwork.domain.SimpleLocation;
+import net.solarnetwork.domain.SimpleSortDescriptor;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
 /**
@@ -860,6 +864,227 @@ public class SelectObjectStreamMetadataTests {
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		verify(con, stmt, tagsArray1, tagsArray2);
 
+	}
+
+	private static BasicDatumCriteria pagedLocationCriteria() {
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setObjectKind(ObjectDatumKind.Location);
+		filter.setLocationIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setMax(10);
+		filter.setOffset(20L);
+		return filter;
+	}
+
+	private static BasicDatumCriteria pagedLocationFtsCriteria() {
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setObjectKind(ObjectDatumKind.Location);
+		SimpleLocation locFilter = new SimpleLocation();
+		locFilter.setName("Wellington");
+		filter.setLocation(locFilter);
+		filter.setMax(10);
+		return filter;
+	}
+
+	private void thenSqlEqualsResource(String sql, String resource) {
+		log.debug("Generated SQL:\n{}", sql);
+		// @formatter:off
+		and.then(sql)
+			.as("Generated SQL")
+			.isEqualToNormalizingWhitespace(getResourceAsString(resource, TestSqlResources.class))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_loc_streamMeta_paged_defaultOrder() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationCriteria();
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-locsAndSources-paged.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_paged_unknownSortKey() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationCriteria();
+		filter.setSorts(sorts("foo"));
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-locsAndSources-paged.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_paged_sortCreatedUpdated() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationCriteria();
+		filter.setOffset(null);
+		filter.setSorts(
+				List.of(new SimpleSortDescriptor("created", true), new SimpleSortDescriptor("updated")));
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-locsAndSources-sortCreatedUpdated-paged.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_unpaged_noDefaultOrder() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationCriteria();
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-locsAndSources.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_geo_fts_paged_defaultOrder() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationFtsCriteria();
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-geo-fts-paged.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_geo_fts_paged_sortLocationAlias() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationFtsCriteria();
+		filter.setSorts(sorts("location", "source"));
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-geo-fts-paged.sql");
+	}
+
+	@Test
+	public void sql_loc_streamMeta_geo_fts_paged_sortCreated() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationFtsCriteria();
+		filter.setSorts(List.of(new SimpleSortDescriptor("created", true)));
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null, true)
+				.getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-geo-fts-sortCreated-paged.sql");
+	}
+
+	@Test
+	public void sql_node_streamMeta_paged_defaultOrder() {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setMax(10);
+
+		// WHEN
+		String sql = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Node, null, true).getSql();
+
+		// THEN
+		// @formatter:off
+		and.then(sql)
+			.as("Default node then source order, then limit")
+			.endsWith("\nORDER BY node_id, source_id\nLIMIT ?")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void sql_loc_streamMeta_count() {
+		// GIVEN
+		BasicDatumCriteria filter = pagedLocationCriteria();
+		filter.setSorts(List.of(new SimpleSortDescriptor("created", true)));
+
+		// WHEN
+		String sql = ((SqlProvider) new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location,
+				null, true).countPreparedStatementCreator()).getSql();
+
+		// THEN
+		thenSqlEqualsResource(sql, "loc-stream-meta-locsAndSources-count.sql");
+	}
+
+	@Test
+	public void prep_loc_streamMeta_paged() throws SQLException {
+		// GIVEN
+		final BasicDatumCriteria filter = pagedLocationCriteria();
+		final Connection con = Mockito.mock(Connection.class);
+		final PreparedStatement stmt = Mockito.mock(PreparedStatement.class);
+		final Array array = Mockito.mock(Array.class);
+		final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+
+		given(con.prepareStatement(anyString(), anyInt(), anyInt(), anyInt())).willReturn(stmt);
+		given(con.createArrayOf(any(), any())).willReturn(array);
+
+		// WHEN
+		PreparedStatement result = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null,
+				true).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), anyInt(), anyInt(), anyInt());
+		thenSqlEqualsResource(sqlCaptor.getValue(), "loc-stream-meta-locsAndSources-paged.sql");
+		then(stmt).should().setArray(1, array);
+		then(stmt).should().setArray(2, array);
+		then(stmt).should().setInt(3, 10);
+		then(stmt).should().setLong(4, 20L);
+		then(stmt).shouldHaveNoMoreInteractions();
+		// @formatter:off
+		and.then(result)
+			.as("Connection statement returned")
+			.isSameAs(stmt)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void prep_loc_streamMeta_count() throws SQLException {
+		// GIVEN
+		final BasicDatumCriteria filter = pagedLocationCriteria();
+		final Connection con = Mockito.mock(Connection.class);
+		final PreparedStatement stmt = Mockito.mock(PreparedStatement.class);
+		final Array array = Mockito.mock(Array.class);
+		final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+
+		given(con.prepareStatement(anyString())).willReturn(stmt);
+		given(con.createArrayOf(any(), any())).willReturn(array);
+
+		// WHEN
+		PreparedStatement result = new SelectObjectStreamMetadata(filter, ObjectDatumKind.Location, null,
+				true).countPreparedStatementCreator().createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture());
+		thenSqlEqualsResource(sqlCaptor.getValue(), "loc-stream-meta-locsAndSources-count.sql");
+		then(stmt).should().setArray(1, array);
+		then(stmt).should().setArray(2, array);
+		then(stmt).shouldHaveNoMoreInteractions();
+		// @formatter:off
+		and.then(result)
+			.as("Connection statement returned")
+			.isSameAs(stmt)
+			;
+		// @formatter:on
 	}
 
 }
