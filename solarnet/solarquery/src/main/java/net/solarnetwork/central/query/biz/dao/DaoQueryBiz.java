@@ -109,7 +109,7 @@ import net.solarnetwork.domain.datum.PropertyRestrictedObjectDatumStreamMetadata
  * Implementation of {@link QueryBiz}.
  *
  * @author matt
- * @version 4.7
+ * @version 4.8
  */
 @Securable
 public class DaoQueryBiz implements QueryBiz {
@@ -585,6 +585,9 @@ public class DaoQueryBiz implements QueryBiz {
 
 	private AggregateGeneralLocationDatumFilter enforceGeneralAggregateLevel(
 			AggregateGeneralLocationDatumFilter filter) {
+		if ( filter.isMostRecent() ) {
+			return filter;
+		}
 		Aggregation forced = enforceAggregation(filter);
 		if ( forced != null ) {
 			DatumFilterCommand cmd = new DatumFilterCommand(filter, new SolarLocation());
