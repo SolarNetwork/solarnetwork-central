@@ -42,7 +42,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * </p>
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public final class ReportableInterval {
 
@@ -82,8 +82,8 @@ public final class ReportableInterval {
 	 *         if any argument is {@code null}
 	 */
 	public ReportableInterval(Instant startDate, Instant endDate, ZoneId zone) {
-		this(startDate != null && zone != null ? startDate.atZone(zone) : null,
-				endDate != null && zone != null ? endDate.atZone(zone) : null, zone);
+		this(requireNonNullArgument(startDate, "startDate").atZone(requireNonNullArgument(zone, "zone")),
+				requireNonNullArgument(endDate, "endDate").atZone(zone), zone);
 	}
 
 	@Override

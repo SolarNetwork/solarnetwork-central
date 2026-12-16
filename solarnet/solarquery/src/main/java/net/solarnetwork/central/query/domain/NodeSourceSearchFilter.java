@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.domain;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Search filter for node/source based data.
  * 
@@ -30,7 +32,7 @@ package net.solarnetwork.central.query.domain;
  * </p>
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface NodeSourceSearchFilter {
 
@@ -39,6 +41,7 @@ public interface NodeSourceSearchFilter {
 	 * 
 	 * @return the node ID
 	 */
+	@Nullable
 	Long getNodeId();
 
 	/**
@@ -46,6 +49,7 @@ public interface NodeSourceSearchFilter {
 	 * 
 	 * @return the source ID
 	 */
+	@Nullable
 	String getSourceId();
 
 }

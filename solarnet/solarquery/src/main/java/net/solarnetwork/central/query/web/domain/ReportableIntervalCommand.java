@@ -2,40 +2,41 @@
 package net.solarnetwork.central.query.web.domain;
 
 import java.time.LocalDate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * ReportableIntervalCommand object.
  * 
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public final class ReportableIntervalCommand {
 
-	private Long nodeId;
-	private LocalDate start;
-	private LocalDate end;
+	private @Nullable Long nodeId;
+	private @Nullable LocalDate start;
+	private @Nullable LocalDate end;
 
-	public Long getNodeId() {
+	public @Nullable Long getNodeId() {
 		return nodeId;
 	}
 
-	public void setNodeId(Long nodeId) {
+	public void setNodeId(@Nullable Long nodeId) {
 		this.nodeId = nodeId;
 	}
 
-	public LocalDate getStart() {
+	public @Nullable LocalDate getStart() {
 		return start;
 	}
 
-	public void setStart(LocalDate start) {
+	public void setStart(@Nullable LocalDate start) {
 		this.start = start;
 	}
 
-	public LocalDate getEnd() {
+	public @Nullable LocalDate getEnd() {
 		return end;
 	}
 
-	public void setEnd(LocalDate end) {
+	public void setEnd(@Nullable LocalDate end) {
 		this.end = end;
 	}
 
