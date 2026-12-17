@@ -1,5 +1,5 @@
 /* ==================================================================
- * UserSecretInput.java - 22/03/2025 8:41:25 am
+ * UserKeyPairInput.java - 22/03/2025 8:41:25 am
  * 
  * Copyright 2025 SolarNetwork.net Dev Team
  * 
@@ -24,25 +24,41 @@ package net.solarnetwork.central.user.domain;
 
 import org.jspecify.annotations.Nullable;
 import jakarta.validation.constraints.NotBlank;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 
 /**
  * DTO for user key pair entity.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(description = "A key pair to save.")
 public class UserKeyPairInput {
 
+	@Schema(description = """
+			A name for the key pair, unique within the account. Saving a key pair with the name of
+			an existing one replaces it: secrets saved with a different key can then no longer be
+			decrypted.""", example = "c2c/i9n", minLength = 1)
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String key;
 
+	@Schema(description = """
+			The RSA private key, PEM-encoded and unencrypted, in PKCS#1 (`BEGIN RSA PRIVATE KEY`)
+			or PKCS#8 (`BEGIN PRIVATE KEY`) form, as the `openssl genrsa 2048` command prints
+			it.""", example = """
+			-----BEGIN PRIVATE KEY-----
+			MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...
+			-----END PRIVATE KEY-----""", minLength = 1)
 	@NotBlank
 	@Size(max = 16384)
 	private @Nullable String keyPem;
 
+	@Schema(description = """
+			A password to encrypt the key pair with. SolarNetwork stores only a digest of it, in
+			its secret store.""", format = "password", example = "Secret.123", minLength = 1)
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String password;

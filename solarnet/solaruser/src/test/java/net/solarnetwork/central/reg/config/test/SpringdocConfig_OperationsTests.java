@@ -65,7 +65,9 @@ import jakarta.servlet.ServletResponse;
 import net.solarnetwork.central.reg.config.SpringdocConfig;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.central.web.domain.ApiDocs;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -94,6 +96,9 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 
 	@Autowired
 	private MockMvc mvc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -322,6 +327,15 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		return result;
 	}
 
+	/**
+	 * Get an operation's success response: {@code 200}, or {@code 201} for an
+	 * operation that creates something.
+	 */
+	private static JsonNode successResponse(JsonNode op) {
+		JsonNode responses = op.path("responses");
+		return (responses.has("200") ? responses.path("200") : responses.path("201"));
+	}
+
 	@Test
 	public void operations_successExamples() {
 		// THEN
@@ -330,7 +344,7 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.as("Operations documented")
 			.isNotEmpty()
 			.allSatisfy((op, node) -> {
-				JsonNode content = node.path("responses").path("200").path("content");
+				JsonNode content = successResponse(node).path("content");
 				then(content.propertyNames())
 					.as("%s has a success response with content", op)
 					.isNotEmpty()
@@ -387,8 +401,15 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	 * Get the properties of an operation's form request body, if it has one.
 	 */
 	private Map<String, JsonNode> formBodyProperties(JsonNode op) {
-		JsonNode schema = op.path("requestBody").path("content")
-				.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE).path("schema");
+		return bodyProperties(op, MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+	}
+
+	/**
+	 * Get the properties of an operation's request body of a given media type,
+	 * if it has one.
+	 */
+	private Map<String, JsonNode> bodyProperties(JsonNode op, String mediaType) {
+		JsonNode schema = op.path("requestBody").path("content").path(mediaType).path("schema");
 		String ref = schema.path("$ref").asString("");
 		if ( ref.startsWith("#/components/schemas/") ) {
 			schema = root.path("components").path("schemas")
@@ -474,10 +495,54 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		// @formatter:on
 	}
 
+	/**
+	 * Test if the app's JSON mapper sets a property of a handler's request
+	 * body.
+	 */
+	private boolean jsonBinds(HandlerMethod handler, String name) {
+		for ( MethodParameter p : handler.getMethodParameters() ) {
+			if ( !p.hasParameterAnnotation(RequestBody.class) ) {
+				continue;
+			}
+			try {
+				jsonMapper.readerFor(jsonMapper.constructType(p.getGenericParameterType()))
+						.with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+						.readValue("{\"%s\":null}".formatted(name));
+			} catch ( UnrecognizedPropertyException e ) {
+				return false;
+			} catch ( RuntimeException e ) {
+				// the property is known, but null is not a valid value
+			}
+			return true;
+		}
+		return false;
+	}
+
+	@Test
+	public void operations_jsonRequestBodiesBind() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				for ( String name : bodyProperties(node, MediaType.APPLICATION_JSON_VALUE).keySet() ) {
+					then(handlers.getOrDefault(op, List.of()))
+						.as("%s JSON request body property %s binds to the handler's body", op, name)
+						.anySatisfy(h -> then(jsonBinds(h, name)).isTrue())
+						;
+				}
+			})
+			;
+		// @formatter:on
+	}
+
 	private String responseSchema(String op) {
-		return ops.get(op).path("responses").path("200").path("content")
-				.path(MediaType.APPLICATION_JSON_VALUE).path("schema").path("$ref").asString("")
-				.replace("#/components/schemas/", "");
+		return successResponse(ops.get(op)).path("content").path(MediaType.APPLICATION_JSON_VALUE)
+				.path("schema").path("$ref").asString("").replace("#/components/schemas/", "");
 	}
 
 	private List<String> parameterNames(String op) {
@@ -567,6 +632,136 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 				.path("notAfter").path("type").asString(""))
 			.as("Policy expiry is epoch milliseconds")
 			.isEqualTo("integer")
+			;
+		// @formatter:on
+	}
+
+	private String requestSchema(String op) {
+		return ops.get(op).path("requestBody").path("content").path(MediaType.APPLICATION_JSON_VALUE)
+				.path("schema").path("$ref").asString("").replace("#/components/schemas/", "");
+	}
+
+	private JsonNode schema(String name) {
+		return root.path("components").path("schemas").path(name);
+	}
+
+	@Test
+	public void secret_operations() {
+		// THEN
+		// @formatter:off
+		then(parameterNames("GET /user/secrets/key-pair"))
+			.as("Key pair list criteria exploded into the parameters that work")
+			.containsExactly("key", "keys", "max", "offset")
+			;
+		then(parameterNames("GET /user/secrets/secret"))
+			.as("Secret list criteria exploded into the parameters that work")
+			.containsExactly("topic", "topics", "key", "keys", "max", "offset")
+			;
+		then(responseSchema("GET /user/secrets/key-pair"))
+			.as("Key pair list gives a page of key pairs")
+			.isEqualTo("UserKeyPairPagedListResult")
+			;
+		then(responseSchema("GET /user/secrets/secret"))
+			.as("Secret list gives a page of secrets")
+			.isEqualTo("UserSecretPagedListResult")
+			;
+		then(requestSchema("POST /user/secrets/key-pair"))
+			.as("Key pair save takes a key pair input")
+			.isEqualTo("UserKeyPairInput")
+			;
+		then(responseSchema("POST /user/secrets/key-pair"))
+			.as("Key pair save gives the key pair")
+			.isEqualTo("UserKeyPairResult")
+			;
+		then(requestSchema("POST /user/secrets/secret"))
+			.as("Secret save takes a secret input")
+			.isEqualTo("UserSecretInput")
+			;
+		then(responseSchema("POST /user/secrets/secret"))
+			.as("Secret save gives the secret")
+			.isEqualTo("UserSecretResult")
+			;
+		then(List.of(responseSchema("DELETE /user/secrets/key-pair"),
+				responseSchema("DELETE /user/secrets/secret")))
+			.as("Deletes give a result without data")
+			.containsOnly("Result")
+			;
+		then(schema("UserSecretInput").path("properties").propertyNames())
+			.as("Secret value given in one of three forms, not the raw bytes")
+			.containsExactly("topic", "key", "secretValue", "secretBase64", "secretHex")
+			;
+		then(schema("UserSecretInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Secret value forms are not each required")
+			.containsExactlyInAnyOrder("key", "topic")
+			;
+		then(schema("UserKeyPair").path("properties").propertyNames())
+			.as("Key pair has no key data")
+			.containsExactly("userId", "key", "created", "modified")
+			;
+		then(schema("UserSecret").path("properties").propertyNames())
+			.as("Secret has no value")
+			.containsExactly("userId", "topic", "key", "created", "modified")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void flux_operations() {
+		// GIVEN
+		JsonNode create = ops.get("POST /user/flux/agg/pub/settings").path("responses");
+
+		// THEN
+		// @formatter:off
+		then(create.propertyNames())
+			.as("Create has no 200 response")
+			.doesNotContain("200")
+			.as("Create has a 201 response")
+			.contains("201")
+			;
+		then(create.path("201").path("headers").path("Location").path("schema").path("type")
+				.asString(""))
+			.as("Create gives the new settings' path in a Location header")
+			.isEqualTo("string")
+			;
+		then(responseSchema("POST /user/flux/agg/pub/settings"))
+			.as("Create gives the settings")
+			.isEqualTo("FluxAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("GET /user/flux/agg/pub/settings/{configurationId}"),
+				responseSchema("PUT /user/flux/agg/pub/settings/{configurationId}")))
+			.as("View and update give the settings")
+			.containsOnly("FluxAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("GET /user/flux/agg/pub/default-settings"),
+				responseSchema("PUT /user/flux/agg/pub/default-settings")))
+			.as("Default view and save give the default settings")
+			.containsOnly("FluxDefaultAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("DELETE /user/flux/agg/pub/default-settings"),
+				responseSchema("DELETE /user/flux/agg/pub/settings/{configurationId}")))
+			.as("Deletes give a result without data")
+			.containsOnly("Result")
+			;
+		then(responseSchema("GET /user/flux/agg/pub/settings"))
+			.as("List gives a page of settings")
+			.isEqualTo("FluxAggregatePublishSettingsPagedListResult")
+			;
+		then(parameterNames("GET /user/flux/agg/pub/settings"))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "max", "offset")
+			;
+		then(List.of(requestSchema("POST /user/flux/agg/pub/settings"),
+				requestSchema("PUT /user/flux/agg/pub/settings/{configurationId}")))
+			.as("Create and update take a settings input")
+			.containsOnly("FluxAggregatePublishSettingsInput")
+			;
+		then(schema("FluxAggregatePublishSettingsInput").path("properties").propertyNames())
+			.as("Settings input without the form's delimited forms")
+			.containsExactly("nodeIds", "sourceIds", "publish", "retain")
+			;
+		then(requestSchema("PUT /user/flux/agg/pub/default-settings"))
+			.as("Default save takes a default settings input")
+			.isEqualTo("FluxDefaultAggregatePublishSettingsInput")
 			;
 		// @formatter:on
 	}

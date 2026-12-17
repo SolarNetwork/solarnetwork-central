@@ -44,6 +44,15 @@ public final class UserApiDocs {
 	/** The SolarUser API wiki page URL. */
 	public static final String USER_API_URL = ApiDocs.WIKI_URL + "SolarUser-API";
 
+	/** The SolarUser Secrets API wiki page URL. */
+	public static final String SECRETS_API_URL = ApiDocs.WIKI_URL + "SolarUser-Secrets-API";
+
+	/** The SolarUser SolarFlux API wiki page URL. */
+	public static final String FLUX_API_URL = ApiDocs.WIKI_URL + "SolarUser-SolarFlux-API";
+
+	/** The form of a timestamp in a response, in Markdown, to follow "date". */
+	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
+
 	/**
 	 * A note on the limits an actor's own policy puts on the policies it saves,
 	 * in Markdown.

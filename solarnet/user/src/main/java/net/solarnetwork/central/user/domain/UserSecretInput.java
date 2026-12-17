@@ -26,27 +26,40 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 
 /**
  * DTO for user secret entity.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(description = """
+		A secret to save. Give its value, at most 4096 bytes, in one of the `secretValue`,
+		`secretBase64` or `secretHex` properties.""")
+@JsonPropertyOrder({ "topic", "key", "secretValue", "secretBase64", "secretHex" })
 public class UserSecretInput {
 
+	@Schema(description = """
+			A name for the secret, unique within its topic. Saving a secret with the topic and name
+			of an existing one replaces it.""", example = "my-service-password", minLength = 1)
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String key;
 
+	@Schema(description = """
+			The `key` of the key pair to encrypt the secret with. The key pair must already
+			exist.""", example = "c2c/i9n", minLength = 1)
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String topic;
 
+	@Schema(hidden = true)
 	@NotEmpty
 	@Size(max = 4096)
 	private byte @Nullable [] secret;
@@ -125,6 +138,7 @@ public class UserSecretInput {
 	 * @param value
 	 *        the secret value
 	 */
+	@Schema(description = "The secret as text, encoded as UTF-8.", example = "foobar")
 	public final void setSecretValue(@Nullable String value) {
 		secret = (value != null ? value.getBytes(StandardCharsets.UTF_8) : null);
 	}
@@ -135,6 +149,7 @@ public class UserSecretInput {
 	 * @param value
 	 *        the secret value
 	 */
+	@Schema(description = "The secret as Base64-encoded bytes.", example = "Zm9vYmFy")
 	public final void setSecretBase64(@Nullable String value) {
 		secret = (value != null ? Base64.getDecoder().decode(value) : null);
 	}
@@ -145,6 +160,7 @@ public class UserSecretInput {
 	 * @param value
 	 *        the secret value
 	 */
+	@Schema(description = "The secret as hex-encoded bytes.", example = "666f6f626172")
 	public final void setSecretHex(@Nullable String value) {
 		secret = (value != null ? HexFormat.of().parseHex(value) : null);
 	}

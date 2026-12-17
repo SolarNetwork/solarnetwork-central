@@ -40,12 +40,22 @@ import io.swagger.v3.oas.models.info.Info;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
+import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
+import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
+import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
 import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
+import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
+import net.solarnetwork.central.user.datum.flux.domain.UserFluxDefaultAggregatePublishConfiguration;
 import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
 import net.solarnetwork.central.user.domain.UserAuthToken;
+import net.solarnetwork.central.user.domain.UserKeyPair;
+import net.solarnetwork.central.user.domain.UserSecret;
 import net.solarnetwork.central.web.SwaggerUtils;
 import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
@@ -105,7 +115,8 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
-			ConfigurationController.class, UserAuthTokenController.class);
+			ConfigurationController.class, UserAuthTokenController.class,
+			UserFluxSettingsController.class, UserSecretsController.class);
 
 	/**
 	 * The domain types documented by API-only types, as a mapping of domain
@@ -116,9 +127,17 @@ public class SpringdocConfig {
 	 * request body, as response data, or in a list or page of results.
 	 * </p>
 	 */
-	public static final Map<Class<?>, Class<?>> API_TYPES = Map.of(UserAuthToken.class,
-			SecurityTokenResponse.class, GeneratedUserAuthToken.class,
-			GeneratedSecurityTokenResponse.class, SecurityPolicy.class, SecurityPolicyResponse.class);
+	// @formatter:off
+	public static final Map<Class<?>, Class<?>> API_TYPES = Map.of(
+			UserAuthToken.class, SecurityTokenResponse.class,
+			GeneratedUserAuthToken.class, GeneratedSecurityTokenResponse.class,
+			SecurityPolicy.class, SecurityPolicyResponse.class,
+			UserKeyPair.class, UserKeyPairResponse.class,
+			UserSecret.class, UserSecretResponse.class,
+			UserFluxDefaultAggregatePublishConfiguration.class,
+				FluxDefaultAggregatePublishSettingsResponse.class,
+			UserFluxAggregatePublishConfiguration.class, FluxAggregatePublishSettingsResponse.class);
+	// @formatter:on
 
 	static {
 		API_TYPES.forEach((domain, api) -> SpringDocUtils.getConfig().replaceWithClass(domain, api));

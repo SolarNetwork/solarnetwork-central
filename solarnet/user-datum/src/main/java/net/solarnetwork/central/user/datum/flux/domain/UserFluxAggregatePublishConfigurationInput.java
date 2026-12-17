@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.util.StringUtils;
 
@@ -36,16 +37,32 @@ import net.solarnetwork.util.StringUtils;
  * DTO for user SolarFlux aggregate publish configuration.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "FluxAggregatePublishSettingsInput", description = """
+		SolarFlux aggregate datum publish settings for some nodes and sources. All the properties are
+		saved: omitted lists apply the settings to all nodes or all sources, and omitted flags are
+		saved as `false`.""")
 public class UserFluxAggregatePublishConfigurationInput {
 
+	@Schema(description = """
+			The IDs of the nodes to apply the settings to. Omit for all the account's nodes. Saved
+			in ascending order.""", example = "[1, 2]")
 	private Long @Nullable [] nodeIds;
 
+	@Schema(description = """
+			The source IDs to apply the settings to, which must match a datum stream's source ID
+			exactly. Omit for all sources. Saved in ascending order.""",
+			example = "[\"/meter/1\", \"/meter/2\"]")
 	private String @Nullable [] sourceIds;
 
+	@Schema(description = "`true` to publish the aggregate datum of matching streams to SolarFlux.")
 	private boolean publish;
 
+	@Schema(description = """
+			`true` to publish with the MQTT _retain_ flag set, so SolarFlux keeps the last message
+			of each topic and sends it to a client as soon as the client subscribes to that topic.
+			When `false`, a client receives only the messages published after it subscribes.""")
 	private boolean retain;
 
 	/**
@@ -181,6 +198,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 *
 	 * @return the delimited string
 	 */
+	@Schema(hidden = true)
 	public final @Nullable String getNodeIdsValue() {
 		return StringUtils.commaDelimitedStringFromCollection(
 				nodeIds != null ? Arrays.asList(nodeIds) : List.of());
@@ -216,6 +234,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 *
 	 * @return the delimited string
 	 */
+	@Schema(hidden = true)
 	public final @Nullable String getSourceIdsValue() {
 		return StringUtils.commaDelimitedStringFromCollection(
 				sourceIds != null ? Arrays.asList(sourceIds) : List.of());

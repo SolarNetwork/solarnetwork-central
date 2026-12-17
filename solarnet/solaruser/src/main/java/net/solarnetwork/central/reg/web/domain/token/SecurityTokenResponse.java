@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.domain.token;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 
 /**
  * A security token.
@@ -54,8 +55,8 @@ public interface SecurityTokenResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The date the token was created, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` "
-			+ "form in the UTC time zone.", example = "2026-12-17 19:22:04.790981Z")
+	@Schema(description = "The date the token was created, " + UserApiDocs.TIMESTAMP_FORM + ".",
+			example = "2026-12-17 19:22:04.790981Z")
 	String getCreated();
 
 	/**
