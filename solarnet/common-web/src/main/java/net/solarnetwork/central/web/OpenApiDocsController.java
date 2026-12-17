@@ -49,12 +49,12 @@ import io.swagger.v3.oas.annotations.Hidden;
  * </p>
  *
  * <pre>
- * 
+ *
  * {
  * 	&#64;code
  *
  * 	&#64;Controller
- * 	@RequestMapping(OpenApiDocsController.DEFAULT_PATH)
+ * 	&#64;RequestMapping(OpenApiDocsController.DEFAULT_PATH)
  * 	static class MyOpenApiDocsController extends OpenApiDocsController {
  *
  * 		public MyOpenApiDocsController() {
