@@ -60,12 +60,12 @@ import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
 import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatumMatch;
 import net.solarnetwork.central.query.biz.QueryBiz;
 import net.solarnetwork.central.query.web.domain.DatumListParameters;
-import net.solarnetwork.central.query.web.domain.DatumListResultResponse;
 import net.solarnetwork.central.query.web.domain.DatumMostRecentParameters;
+import net.solarnetwork.central.query.web.domain.DatumPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.DatumReadingParameters;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.query.web.domain.QueryApiExamples;
-import net.solarnetwork.central.query.web.domain.ReadingDatumListResultResponse;
+import net.solarnetwork.central.query.web.domain.ReadingDatumPagedListResultResponse;
 import net.solarnetwork.central.web.BaseTransientDataAccessRetryController;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
@@ -79,7 +79,7 @@ import net.solarnetwork.domain.datum.DatumReadingType;
  * Controller for querying datum related data.
  *
  * @author matt
- * @version 3.8
+ * @version 3.9
  */
 @Controller("v1DatumController")
 @RequestMapping({ "/api/v1/sec/datum", "/api/v1/pub/datum" })
@@ -140,7 +140,7 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The matching datum.",
 			content = {
-					@Content(schema = @Schema(implementation = DatumListResultResponse.class),
+					@Content(schema = @Schema(implementation = DatumPagedListResultResponse.class),
 							examples = {
 								@ExampleObject(name = "raw", summary = "Raw datum",
 										value = QueryApiExamples.DATUM_LIST),
@@ -198,7 +198,7 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The most recent datum of each matching source.",
 			content = {
-					@Content(schema = @Schema(implementation = DatumListResultResponse.class),
+					@Content(schema = @Schema(implementation = DatumPagedListResultResponse.class),
 							examples = @ExampleObject(name = "list",
 									summary = "Most recent datum",
 									value = QueryApiExamples.DATUM_MOST_RECENT)),
@@ -271,7 +271,7 @@ public class DatumController extends BaseTransientDataAccessRetryController {
 							+ " The default is `P1M` (one month).") })
 	@ApiResponse(responseCode = "200", description = "The matching readings.",
 			content = {
-					@Content(schema = @Schema(implementation = ReadingDatumListResultResponse.class),
+					@Content(schema = @Schema(implementation = ReadingDatumPagedListResultResponse.class),
 							examples = {
 								@ExampleObject(name = "difference", summary = "Difference reading",
 										value = QueryApiExamples.DATUM_READING),

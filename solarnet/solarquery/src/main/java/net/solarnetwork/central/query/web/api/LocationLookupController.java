@@ -47,7 +47,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.domain.LocationMatch;
 import net.solarnetwork.central.query.biz.QueryBiz;
-import net.solarnetwork.central.query.web.domain.LocationMatchListResultResponse;
+import net.solarnetwork.central.query.web.domain.LocationMatchPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.LocationSearchParameters;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.query.web.domain.QueryApiExamples;
@@ -60,7 +60,7 @@ import net.solarnetwork.domain.Result;
  * Controller for querying location data.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1LocationLookupController")
 @RequestMapping({ "/api/v1/pub/location", "/api/v1/sec/location" })
@@ -121,7 +121,7 @@ public class LocationLookupController {
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The matching locations.",
 			content = {
-					@Content(schema = @Schema(implementation = LocationMatchListResultResponse.class),
+					@Content(schema = @Schema(implementation = LocationMatchPagedListResultResponse.class),
 							examples = @ExampleObject(name = "list", summary = "Locations",
 									value = QueryApiExamples.LOCATIONS)),
 					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,

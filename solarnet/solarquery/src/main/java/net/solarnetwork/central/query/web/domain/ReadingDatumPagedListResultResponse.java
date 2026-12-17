@@ -1,5 +1,5 @@
 /* ==================================================================
- * LocationMatchListResultResponse.java - 16/12/2026 6:10:20 pm
+ * ReadingDatumPagedListResultResponse.java - 16/12/2026 6:10:21 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -27,7 +27,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.web.domain.ResultResponse;
 
 /**
- * A page of locations.
+ * A page of node datum readings.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -36,16 +36,16 @@ import net.solarnetwork.central.web.domain.ResultResponse;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "LocationMatchListResult", description = "A page of locations.")
+@Schema(name = "ReadingDatumPagedListResult", description = "A page of node datum readings.")
 @JsonPropertyOrder({ "success", "code", "message", "data" })
-public interface LocationMatchListResultResponse extends ResultResponse {
+public interface ReadingDatumPagedListResultResponse extends ResultResponse {
 
 	/**
 	 * Get the data.
 	 *
 	 * @return the data
 	 */
-	@Schema(description = "The locations.")
-	LocationMatchPagedResultsResponse getData();
+	@Schema(description = "The readings.")
+	ReadingDatumPagedResultsResponse getData();
 
 }

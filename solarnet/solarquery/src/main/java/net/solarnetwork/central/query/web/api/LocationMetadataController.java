@@ -50,7 +50,7 @@ import net.solarnetwork.central.datum.domain.LocationSourcePK;
 import net.solarnetwork.central.domain.SolarLocation;
 import net.solarnetwork.central.query.web.domain.LocationMetadataSearchParameters;
 import net.solarnetwork.central.query.web.domain.LocationMetadataSortParameters;
-import net.solarnetwork.central.query.web.domain.LocationSourceMetadataListResultResponse;
+import net.solarnetwork.central.query.web.domain.LocationSourceMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
@@ -61,7 +61,7 @@ import net.solarnetwork.domain.Result;
  * Controller for location metadata actions.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1LocationMetadataController")
 @RequestMapping({ "/api/v1/pub/location/meta", "/api/v1/sec/location/meta" })
@@ -131,7 +131,7 @@ public class LocationMetadataController {
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(
 					schema = @Schema(
-							implementation = LocationSourceMetadataListResultResponse.class),
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "query",
 							summary = "Location datum metadata found by a query",
 							value = QueryApiExamples.LOCATION_METADATA_QUERY)))
@@ -191,7 +191,7 @@ public class LocationMetadataController {
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(
 					schema = @Schema(
-							implementation = LocationSourceMetadataListResultResponse.class),
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "list",
 							summary = "Location datum metadata",
 							value = QueryApiExamples.LOCATION_METADATA)))
@@ -242,7 +242,7 @@ public class LocationMetadataController {
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(
 					schema = @Schema(
-							implementation = LocationSourceMetadataListResultResponse.class),
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "source",
 							summary = "Location datum metadata for one source",
 							value = QueryApiExamples.LOCATION_METADATA)))

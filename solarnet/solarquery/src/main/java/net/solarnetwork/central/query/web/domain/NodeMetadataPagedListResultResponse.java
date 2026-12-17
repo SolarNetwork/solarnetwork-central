@@ -1,5 +1,5 @@
 /* ==================================================================
- * NodeMetadataListResultResponse.java - 16/12/2026 6:10:29 pm
+ * NodeMetadataPagedListResultResponse.java - 16/12/2026 6:10:29 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -36,9 +36,9 @@ import net.solarnetwork.central.web.domain.ResultResponse;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "NodeMetadataListResult", description = "A page of node metadata.")
+@Schema(name = "NodeMetadataPagedListResult", description = "A page of node metadata.")
 @JsonPropertyOrder({ "success", "code", "message", "data" })
-public interface NodeMetadataListResultResponse extends ResultResponse {
+public interface NodeMetadataPagedListResultResponse extends ResultResponse {
 
 	/**
 	 * Get the data.

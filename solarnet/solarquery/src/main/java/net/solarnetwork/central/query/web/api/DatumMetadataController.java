@@ -47,7 +47,7 @@ import net.solarnetwork.central.datum.biz.DatumMetadataBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
-import net.solarnetwork.central.query.web.domain.NodeSourceMetadataListResultResponse;
+import net.solarnetwork.central.query.web.domain.NodeSourceMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
@@ -59,7 +59,7 @@ import net.solarnetwork.domain.Result;
  * Controller for datum metadata actions.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1DatumMetadataController")
 @RequestMapping({ "/api/v1/pub/datum/meta/{nodeId}", "/api/v1/sec/datum/meta/{nodeId}" })
@@ -120,7 +120,7 @@ public class DatumMetadataController {
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(
 					schema = @Schema(
-							implementation = NodeSourceMetadataListResultResponse.class),
+							implementation = NodeSourceMetadataPagedListResultResponse.class),
 					examples = {
 						@ExampleObject(name = "list", summary = "Node datum metadata",
 								value = QueryApiExamples.NODE_SOURCE_METADATA),
@@ -174,7 +174,7 @@ public class DatumMetadataController {
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(
 					schema = @Schema(
-							implementation = NodeSourceMetadataListResultResponse.class),
+							implementation = NodeSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "source",
 							summary = "Node datum metadata for one source",
 							value = QueryApiExamples.NODE_SOURCE_METADATA_SOURCE)))

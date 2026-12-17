@@ -1,5 +1,5 @@
 /* ==================================================================
- * DatumListResultResponse.java - 16/12/2026 6:10:18 pm
+ * LocationSourceMetadataPagedListResultResponse.java - 16/12/2026 6:10:26 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -27,7 +27,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.web.domain.ResultResponse;
 
 /**
- * A page of node datum.
+ * A list of location datum source metadata.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -36,16 +36,17 @@ import net.solarnetwork.central.web.domain.ResultResponse;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "DatumListResult", description = "A page of node datum.")
+@Schema(name = "LocationSourceMetadataPagedListResult",
+		description = "A list of location datum source metadata.")
 @JsonPropertyOrder({ "success", "code", "message", "data" })
-public interface DatumListResultResponse extends ResultResponse {
+public interface LocationSourceMetadataPagedListResultResponse extends ResultResponse {
 
 	/**
 	 * Get the data.
 	 *
 	 * @return the data
 	 */
-	@Schema(description = "The datum.")
-	DatumPagedResultsResponse getData();
+	@Schema(description = "The metadata.")
+	LocationSourceMetadataPagedResultsResponse getData();
 
 }

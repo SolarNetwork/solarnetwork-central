@@ -947,7 +947,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 },
                 "examples" : {
                   "raw" : {
@@ -1028,12 +1028,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 }
               },
               "text/csv" : {
@@ -1266,7 +1266,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -1328,12 +1328,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 }
               }
             }
@@ -1552,7 +1552,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "source" : {
@@ -1585,12 +1585,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
                 }
               }
             }
@@ -1941,7 +1941,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -1981,12 +1981,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DatumListResult"
+                  "$ref" : "#/components/schemas/DatumPagedListResult"
                 }
               },
               "text/csv" : {
@@ -2425,7 +2425,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ReadingDatumListResult"
+                  "$ref" : "#/components/schemas/ReadingDatumPagedListResult"
                 },
                 "examples" : {
                   "difference" : {
@@ -2502,12 +2502,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ReadingDatumListResult"
+                  "$ref" : "#/components/schemas/ReadingDatumPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ReadingDatumListResult"
+                  "$ref" : "#/components/schemas/ReadingDatumPagedListResult"
                 }
               },
               "text/csv" : {
@@ -5307,7 +5307,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationMatchListResult"
+                  "$ref" : "#/components/schemas/LocationMatchPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -5331,12 +5331,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationMatchListResult"
+                  "$ref" : "#/components/schemas/LocationMatchPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationMatchListResult"
+                  "$ref" : "#/components/schemas/LocationMatchPagedListResult"
                 }
               },
               "text/csv" : {
@@ -6034,7 +6034,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 },
                 "examples" : {
                   "raw" : {
@@ -6111,12 +6111,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 }
               },
               "text/csv" : {
@@ -6472,7 +6472,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -6501,12 +6501,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationDatumListResult"
+                  "$ref" : "#/components/schemas/LocationDatumPagedListResult"
                 }
               },
               "text/csv" : {
@@ -7111,7 +7111,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "query" : {
@@ -7147,12 +7147,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               }
             }
@@ -7499,7 +7499,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "query" : {
@@ -7535,12 +7535,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               }
             }
@@ -7783,7 +7783,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -7815,12 +7815,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               }
             }
@@ -8062,7 +8062,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 },
                 "examples" : {
                   "source" : {
@@ -8094,12 +8094,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/LocationSourceMetadataListResult"
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
                 }
               }
             }
@@ -8589,7 +8589,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeMetadataPagedListResult"
                 },
                 "examples" : {
                   "list" : {
@@ -8622,12 +8622,12 @@
               },
               "application/cbor" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeMetadataPagedListResult"
                 }
               },
               "text/xml" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/NodeMetadataListResult"
+                  "$ref" : "#/components/schemas/NodeMetadataPagedListResult"
                 }
               }
             }
@@ -11213,7 +11213,7 @@
         },
         "required" : [ "success" ]
       },
-      "NodeMetadataListResult" : {
+      "NodeMetadataPagedListResult" : {
         "type" : "object",
         "description" : "A page of node metadata.",
         "properties" : {
@@ -11308,7 +11308,7 @@
           }
         }
       },
-      "LocationSourceMetadataListResult" : {
+      "LocationSourceMetadataPagedListResult" : {
         "type" : "object",
         "description" : "A list of location datum source metadata.",
         "properties" : {
@@ -11428,7 +11428,7 @@
           }
         }
       },
-      "LocationDatumListResult" : {
+      "LocationDatumPagedListResult" : {
         "type" : "object",
         "description" : "A page of location datum.",
         "properties" : {
@@ -11521,7 +11521,7 @@
           }
         }
       },
-      "LocationMatchListResult" : {
+      "LocationMatchPagedListResult" : {
         "type" : "object",
         "description" : "A page of locations.",
         "properties" : {
@@ -11663,7 +11663,7 @@
           }
         }
       },
-      "ReadingDatumListResult" : {
+      "ReadingDatumPagedListResult" : {
         "type" : "object",
         "description" : "A page of node datum readings.",
         "properties" : {
@@ -11757,7 +11757,7 @@
           }
         }
       },
-      "DatumListResult" : {
+      "DatumPagedListResult" : {
         "type" : "object",
         "description" : "A page of node datum.",
         "properties" : {
@@ -11848,7 +11848,7 @@
           }
         }
       },
-      "NodeSourceMetadataListResult" : {
+      "NodeSourceMetadataPagedListResult" : {
         "type" : "object",
         "description" : "A page of node datum metadata.",
         "properties" : {

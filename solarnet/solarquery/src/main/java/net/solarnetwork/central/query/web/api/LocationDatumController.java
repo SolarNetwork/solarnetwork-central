@@ -56,8 +56,8 @@ import net.solarnetwork.central.query.biz.QueryBiz;
 import net.solarnetwork.central.query.domain.ReportableInterval;
 import net.solarnetwork.central.query.web.domain.GeneralReportableIntervalCommand;
 import net.solarnetwork.central.query.web.domain.LocationDatumListParameters;
-import net.solarnetwork.central.query.web.domain.LocationDatumListResultResponse;
 import net.solarnetwork.central.query.web.domain.LocationDatumMostRecentParameters;
+import net.solarnetwork.central.query.web.domain.LocationDatumPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.LocationSourceListResultResponse;
 import net.solarnetwork.central.query.web.domain.LocationSourcesParameters;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
@@ -74,7 +74,7 @@ import net.solarnetwork.domain.Result;
  * Controller for location-based data.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @Controller("v1LocationDatumController")
 @RequestMapping({ "/api/v1/sec/location/datum", "/api/v1/pub/location/datum" })
@@ -311,7 +311,7 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The matching datum.",
 			content = {
-					@Content(schema = @Schema(implementation = LocationDatumListResultResponse.class),
+					@Content(schema = @Schema(implementation = LocationDatumPagedListResultResponse.class),
 							examples = {
 								@ExampleObject(name = "raw", summary = "Raw location datum",
 										value = QueryApiExamples.LOCATION_DATUM_LIST),
@@ -362,7 +362,7 @@ public class LocationDatumController extends BaseTransientDataAccessRetryControl
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The most recent datum of each matching source.",
 			content = {
-					@Content(schema = @Schema(implementation = LocationDatumListResultResponse.class),
+					@Content(schema = @Schema(implementation = LocationDatumPagedListResultResponse.class),
 							examples = @ExampleObject(name = "list",
 									summary = "Most recent location datum",
 									value = QueryApiExamples.LOCATION_DATUM_MOST_RECENT)),

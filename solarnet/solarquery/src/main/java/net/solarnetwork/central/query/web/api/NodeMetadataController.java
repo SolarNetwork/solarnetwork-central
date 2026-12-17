@@ -50,7 +50,7 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.query.web.domain.NodeMetadataListParameters;
-import net.solarnetwork.central.query.web.domain.NodeMetadataListResultResponse;
+import net.solarnetwork.central.query.web.domain.NodeMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.NodeMetadataResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.query.web.domain.QueryApiExamples;
@@ -64,7 +64,7 @@ import net.solarnetwork.domain.Result;
  * Controller for read-only node metadata access.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @Controller("v1NodeMetadataController")
 @RequestMapping({ "/api/v1/pub/nodes/meta", "/api/v1/sec/nodes/meta" })
@@ -117,7 +117,7 @@ public class NodeMetadataController extends BaseTransientDataAccessRetryControll
 							schema = @Schema(implementation = NodeMetadataListParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
-			content = @Content(schema = @Schema(implementation = NodeMetadataListResultResponse.class),
+			content = @Content(schema = @Schema(implementation = NodeMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "list", summary = "Node metadata",
 							value = QueryApiExamples.NODE_METADATA_LIST)))
 	// @formatter:on
