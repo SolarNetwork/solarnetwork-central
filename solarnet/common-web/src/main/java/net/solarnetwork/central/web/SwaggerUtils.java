@@ -39,7 +39,6 @@ import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.fasterxml.jackson.databind.JsonNode;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ClassInfoList;
@@ -73,6 +72,7 @@ import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.ErrorResponse;
 import net.solarnetwork.central.web.support.RateLimitingFilter;
 import net.solarnetwork.dao.FilterResults;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Swagger documentation utilities.
@@ -99,7 +99,7 @@ import net.solarnetwork.dao.FilterResults;
  * }</pre>
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public class SwaggerUtils {
 
@@ -430,6 +430,12 @@ public class SwaggerUtils {
 	 * </p>
 	 *
 	 * <p>
+	 * A document with no paths at all, such as one whose operations are not yet
+	 * documented, also gets the server with the {@link #ACCESS_SERVER_VARIABLE}
+	 * variable, in place of any it has. Since version 1.5.
+	 * </p>
+	 *
+	 * <p>
 	 * This method should run after any method that relies on the full paths,
 	 * such as {@link #addTokenSecurity(OpenAPI)}, and before paths are sorted.
 	 * </p>
@@ -445,12 +451,13 @@ public class SwaggerUtils {
 	 * @since 1.4
 	 */
 	public static void mergeAccessPaths(OpenAPI api, String serverUrl, String basePath) {
-		final Paths paths = api.getPaths();
-		if ( paths == null || paths.isEmpty() ) {
-			return;
-		}
 		final String rootUrl = Strings.CS.removeEnd(serverUrl, "/");
 		final String baseUrl = rootUrl + basePath;
+		final Paths paths = api.getPaths();
+		if ( paths == null || paths.isEmpty() ) {
+			setAccessServer(api, baseUrl);
+			return;
+		}
 		final String securePrefix = basePath + '/' + SECURE_PATH_SEGMENT + '/';
 		final String publicPrefix = basePath + '/' + PUBLIC_PATH_SEGMENT + '/';
 
@@ -506,7 +513,20 @@ public class SwaggerUtils {
 			result.addPathItem(e.getKey(), withServers(e.getValue(), List.of(rootServer)));
 		}
 		api.setPaths(result);
+		setAccessServer(api, baseUrl);
+	}
 
+	/**
+	 * Set the document's only server to one with the
+	 * {@link #ACCESS_SERVER_VARIABLE} variable.
+	 *
+	 * @param api
+	 *        the API to update
+	 * @param baseUrl
+	 *        the URL of the base path, under which are the {@code sec} and
+	 *        {@code pub} paths
+	 */
+	private static void setAccessServer(OpenAPI api, String baseUrl) {
 		// @formatter:off
 		api.setServers(new ArrayList<>(List.of(new Server()
 				.url(baseUrl + "/{" + ACCESS_SERVER_VARIABLE + '}')
@@ -1242,8 +1262,8 @@ public class SwaggerUtils {
 	private static void collectSchemaRefs(JsonNode node, Set<String> refs) {
 		if ( node.isObject() ) {
 			for ( Entry<String, JsonNode> e : node.properties() ) {
-				if ( "$ref".equals(e.getKey()) && e.getValue().isTextual() ) {
-					String name = schemaRefName(e.getValue().asText());
+				if ( "$ref".equals(e.getKey()) && e.getValue().isString() ) {
+					String name = schemaRefName(e.getValue().asString());
 					if ( name != null ) {
 						refs.add(name);
 					}

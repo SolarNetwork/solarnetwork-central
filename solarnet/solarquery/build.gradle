@@ -32,8 +32,8 @@ dependencies {
 	implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${myBatisStarterVersion}"
 	// OpenAPI annotations and models, for the document the tests generate; not needed at runtime
 	// (the models are needed to compile against the SwaggerUtils constants the annotations use)
-	compileOnly "io.swagger.core.v3:swagger-annotations-jakarta:${swaggerVersion}"
-	compileOnly "io.swagger.core.v3:swagger-models-jakarta:${swaggerVersion}"
+	compileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	compileOnly "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 	
 	// Utilities
 	implementation "com.bucket4j:bucket4j_jdk17-core:${bucket4jVersion}"

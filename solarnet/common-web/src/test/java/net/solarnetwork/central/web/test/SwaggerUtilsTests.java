@@ -66,7 +66,7 @@ import net.solarnetwork.central.web.SwaggerUtils;
  * Test cases for the {@link SwaggerUtils} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class SwaggerUtilsTests {
 
@@ -498,6 +498,35 @@ public class SwaggerUtilsTests {
 		then(api.getPaths().get("/ping").getGet().getServers())
 			.as("Operation servers unchanged without access paths")
 			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void mergeAccessPaths_noPaths() {
+		// GIVEN
+		OpenAPI api = new OpenAPI()
+				.servers(new ArrayList<>(List.of(new Server().url("http://localhost"))))
+				.paths(new Paths());
+
+		// WHEN
+		SwaggerUtils.mergeAccessPaths(api, "/ctx/", "/api/v1");
+
+		// THEN
+		// @formatter:off
+		then(serverUrls(api.getServers()))
+			.as("Generated server replaced by the access server, though no paths to merge")
+			.containsExactly("/ctx/api/v1/{access}")
+			;
+		then(api.getServers().getFirst().getVariables().get(ACCESS_SERVER_VARIABLE))
+			.as("Access variable defaults to secure")
+			.returns("sec", from(ServerVariable::getDefault))
+			.as("Access variable offers secure then public")
+			.returns(List.of("sec", "pub"), from(ServerVariable::getEnum))
+			;
+		then(api.getPaths())
+			.as("Paths still empty")
+			.isEmpty()
 			;
 		// @formatter:on
 	}
