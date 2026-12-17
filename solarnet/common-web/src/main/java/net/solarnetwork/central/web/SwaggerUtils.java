@@ -26,14 +26,21 @@ import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.StringUtils.compareComponentsIgnoreCase;
 import static org.apache.commons.lang3.StringUtils.splitByCharacterTypeCamelCase;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
@@ -61,6 +68,7 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
@@ -70,6 +78,9 @@ import io.swagger.v3.oas.models.servers.ServerVariables;
 import io.swagger.v3.oas.models.tags.Tag;
 import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.ErrorResponse;
+import net.solarnetwork.central.web.domain.PagedResultsResponse;
+import net.solarnetwork.central.web.domain.ResultResponse;
+import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.central.web.support.RateLimitingFilter;
 import net.solarnetwork.dao.FilterResults;
 import tools.jackson.databind.JsonNode;
@@ -289,6 +300,27 @@ public class SwaggerUtils {
 
 	/** The prefix of a component schema reference. */
 	private static final String SCHEMA_REF_PREFIX = "#/components/schemas/";
+
+	private static final String RESULT_SCHEMA_NAME = "Result";
+
+	private static final String FILTER_RESULTS_SCHEMA_PREFIX = "FilterResults";
+
+	private static final String PAGED_RESULTS_SUFFIX = "PagedResults";
+
+	private static final String PAGED_LIST_RESULT_SUFFIX = "PagedListResult";
+
+	private static final String LIST_RESULT_SUFFIX = "ListResult";
+
+	private static final String VOID_TYPE_NAME = "Void";
+
+	private static final String SUCCESS_PROPERTY = "success";
+
+	private static final String DATA_PROPERTY = "data";
+
+	private static final String RESULTS_PROPERTY = "results";
+
+	private static final Pattern COLLECTION_NAME_PATTERN = Pattern
+			.compile("^(?:Iterable|List|Collection|Set)(.+)$");
 
 	/** The deepest nesting of object properties to explode. */
 	private static final int MAX_EXPLODE_DEPTH = 4;
@@ -1274,6 +1306,342 @@ public class SwaggerUtils {
 		} else if ( node.isArray() ) {
 			for ( JsonNode n : node ) {
 				collectSchemaRefs(n, refs);
+			}
+		}
+	}
+
+	/**
+	 * Rename the generic envelope schemas springdoc generates, after the type
+	 * of their data.
+	 *
+	 * <p>
+	 * springdoc names the schema of a generic type by joining the type names,
+	 * such as {@code ResultFilterResultsUserAuthTokenString} for
+	 * {@code Result<FilterResults<UserAuthToken, String>>}. This method renames
+	 * each envelope after the schema its data refers to:
+	 * </p>
+	 *
+	 * <ul>
+	 * <li>{@code Result<X>} becomes {@code XResult}</li>
+	 * <li>{@code Result<List<X>>}, or another collection, becomes
+	 * {@code XListResult}</li>
+	 * <li>{@code FilterResults<X, K>} becomes {@code XPagedResults}</li>
+	 * <li>{@code Result<FilterResults<X, K>>} becomes
+	 * {@code XPagedListResult}</li>
+	 * <li>{@code Result<Void>} becomes {@code Result}</li>
+	 * <li>any other {@code Result<X>} without a schema reference, such as
+	 * {@code Result<Object>}, keeps its joined name in reverse, such as
+	 * {@code ObjectResult}</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * The {@code success}, {@code code} and {@code message} properties, and the
+	 * paging properties, take their descriptions from {@link ResultResponse}
+	 * and {@link PagedResultsResponse}. The {@code errors} property is removed,
+	 * as only error responses include it. Every reference in the document is
+	 * updated. Envelopes that come out the same share one name. An envelope
+	 * whose new name is taken by a different schema keeps its name, and a
+	 * warning is logged.
+	 * </p>
+	 *
+	 * <p>
+	 * The data of each envelope must already be typed, which for
+	 * {@code FilterResults} and {@code Iterable} data needs the
+	 * {@link IterableModelConverter}. This method should run after
+	 * {@link #describeErrorResponses(OpenAPI)}.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 * @return the renamed schemas, as a mapping of old to new names
+	 * @since 1.5
+	 */
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	public static Map<String, String> renameEnvelopeSchemas(OpenAPI api) {
+		if ( api.getComponents() == null || api.getComponents().getSchemas() == null ) {
+			return Map.of();
+		}
+		final boolean openapi31 = (api.getSpecVersion() == SpecVersion.V31);
+		final Map<String, Schema> schemas = api.getComponents().getSchemas();
+		final Map<String, String> renames = new LinkedHashMap<>(16);
+		final Map<String, Schema> renamed = new LinkedHashMap<>(16);
+		final Map<String, String> pageItemNames = new HashMap<>(8);
+		Map<String, Schema> resultProperties = null;
+		Map<String, Schema> pagedResultsProperties = null;
+
+		// FilterResults<X, K> to XPagedResults
+		for ( Entry<String, Schema> e : schemas.entrySet() ) {
+			final String name = e.getKey();
+			final Schema s = e.getValue();
+			if ( !name.startsWith(FILTER_RESULTS_SCHEMA_PREFIX) || s.getProperties() == null
+					|| !(s.getProperties().get(RESULTS_PROPERTY) instanceof Schema results) ) {
+				continue;
+			}
+			final String itemName = (results.getItems() != null
+					? schemaRefName(results.getItems().get$ref())
+					: null);
+			if ( itemName == null ) {
+				log.warn("Envelope schema [{}] not renamed: its results refer to no schema", name);
+				continue;
+			}
+			if ( pagedResultsProperties == null ) {
+				pagedResultsProperties = schemaProperties(PagedResultsResponse.class, openapi31);
+			}
+			final Map<String, Schema> props = clonedProperties(pagedResultsProperties, openapi31);
+			if ( results.getDescription() == null ) {
+				results.setDescription("The results.");
+			}
+			props.put(RESULTS_PROPERTY, results);
+			s.setProperties(props);
+			s.setDescription("A page of `" + itemName + "` results.");
+			if ( renameSchema(schemas, renames, renamed, name, itemName + PAGED_RESULTS_SUFFIX, s) ) {
+				pageItemNames.put(name, itemName);
+			}
+		}
+
+		// Result<X> to XResult, XListResult, XPagedListResult
+		for ( Entry<String, Schema> e : schemas.entrySet() ) {
+			final String name = e.getKey();
+			final Schema s = e.getValue();
+			if ( !name.startsWith(RESULT_SCHEMA_NAME) || name.equals(RESULT_SCHEMA_NAME)
+					|| s.getProperties() == null || !s.getProperties().containsKey(SUCCESS_PROPERTY) ) {
+				continue;
+			}
+			if ( resultProperties == null ) {
+				resultProperties = schemaProperties(ResultResponse.class, openapi31);
+			}
+			final String javaName = name.substring(RESULT_SCHEMA_NAME.length());
+			Schema data = (Schema) s.getProperties().get(DATA_PROPERTY);
+			final String dataRef = (data != null ? schemaRefName(data.get$ref()) : null);
+			final String newName;
+			final String description;
+			if ( dataRef != null && pageItemNames.containsKey(dataRef) ) {
+				final String itemName = pageItemNames.get(dataRef);
+				newName = itemName + PAGED_LIST_RESULT_SUFFIX;
+				description = "A response whose `data` is a page of `" + itemName + "` results.";
+			} else if ( dataRef != null ) {
+				newName = dataRef + RESULT_SCHEMA_NAME;
+				description = "A response whose `data` is a `" + dataRef + "`.";
+			} else if ( data != null && data.getItems() != null ) {
+				String itemName = schemaRefName(data.getItems().get$ref());
+				if ( itemName == null ) {
+					Matcher m = COLLECTION_NAME_PATTERN.matcher(javaName);
+					itemName = (m.matches() ? m.group(1) : javaName);
+				}
+				newName = itemName + LIST_RESULT_SUFFIX;
+				description = "A response whose `data` is a list of `" + itemName + "`.";
+			} else if ( VOID_TYPE_NAME.equals(javaName) ) {
+				data = null;
+				newName = RESULT_SCHEMA_NAME;
+				description = null;
+			} else {
+				newName = javaName + RESULT_SCHEMA_NAME;
+				description = "A response whose `data` is a `" + javaName + "`.";
+			}
+			final Map<String, Schema> props = clonedProperties(resultProperties, openapi31);
+			if ( data != null ) {
+				props.put(DATA_PROPERTY, data);
+			}
+			s.setProperties(props);
+			s.setRequired(new ArrayList<>(List.of(SUCCESS_PROPERTY)));
+			s.setDescription(description != null ? description : resultDescription(openapi31));
+			renameSchema(schemas, renames, renamed, name, newName, s);
+		}
+
+		if ( renames.isEmpty() ) {
+			return renames;
+		}
+		final Map<String, Schema> result = new TreeMap<>();
+		for ( Entry<String, Schema> e : schemas.entrySet() ) {
+			if ( !renames.containsKey(e.getKey()) ) {
+				result.put(e.getKey(), e.getValue());
+			}
+		}
+		result.putAll(renamed);
+		api.getComponents().setSchemas(result);
+		renameSchemaRefs(api, renames);
+		return renames;
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static boolean renameSchema(Map<String, Schema> schemas, Map<String, String> renames,
+			Map<String, Schema> renamed, String oldName, String newName, Schema schema) {
+		Schema existing = renamed.get(newName);
+		if ( existing == null && !renames.containsKey(newName) ) {
+			existing = schemas.get(newName);
+		}
+		if ( existing == null ) {
+			renames.put(oldName, newName);
+			renamed.put(newName, schema);
+			return true;
+		}
+		if ( Json31.mapper().valueToTree(existing).equals(Json31.mapper().valueToTree(schema)) ) {
+			// same as the schema already given that name, so share it
+			renames.put(oldName, newName);
+			return true;
+		}
+		log.warn("Envelope schema [{}] not renamed: [{}] is already a different schema", oldName,
+				newName);
+		return false;
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static Map<String, Schema> schemaProperties(Class<?> type, boolean openapi31) {
+		final Map<String, Schema> result = new LinkedHashMap<>(4);
+		for ( Schema s : ModelConverters.getInstance(openapi31).readAll(new AnnotatedType(type))
+				.values() ) {
+			if ( s.getProperties() != null ) {
+				result.putAll(s.getProperties());
+			}
+		}
+		return result;
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static Map<String, Schema> clonedProperties(Map<String, Schema> properties,
+			boolean openapi31) {
+		final Map<String, Schema> result = new LinkedHashMap<>(properties.size() + 1);
+		for ( Entry<String, Schema> e : properties.entrySet() ) {
+			result.put(e.getKey(), AnnotationsUtils.clone(e.getValue(), openapi31));
+		}
+		return result;
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static @Nullable String resultDescription(boolean openapi31) {
+		for ( Schema s : ModelConverters.getInstance(openapi31)
+				.readAll(new AnnotatedType(ResultResponse.class)).values() ) {
+			if ( s.getDescription() != null ) {
+				return s.getDescription();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Update every schema reference in a document to renamed schemas.
+	 *
+	 * @param api
+	 *        the API to update
+	 * @param renames
+	 *        the renamed schemas, as a mapping of old to new names
+	 */
+	@SuppressWarnings("rawtypes")
+	private static void renameSchemaRefs(OpenAPI api, Map<String, String> renames) {
+		final Set<Schema> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+		final Components components = api.getComponents();
+		if ( components != null ) {
+			if ( components.getSchemas() != null ) {
+				for ( Schema s : components.getSchemas().values() ) {
+					renameSchemaRefs(s, renames, seen);
+				}
+			}
+			if ( components.getResponses() != null ) {
+				for ( ApiResponse r : components.getResponses().values() ) {
+					renameSchemaRefs(r, renames, seen);
+				}
+			}
+			if ( components.getParameters() != null ) {
+				for ( Parameter p : components.getParameters().values() ) {
+					renameSchemaRefs(p, renames, seen);
+				}
+			}
+			if ( components.getRequestBodies() != null ) {
+				for ( RequestBody b : components.getRequestBodies().values() ) {
+					renameSchemaRefs(b.getContent(), renames, seen);
+				}
+			}
+			if ( components.getHeaders() != null ) {
+				for ( Header h : components.getHeaders().values() ) {
+					renameSchemaRefs(h.getSchema(), renames, seen);
+				}
+			}
+		}
+		if ( api.getPaths() == null ) {
+			return;
+		}
+		for ( PathItem item : api.getPaths().values() ) {
+			if ( item.getParameters() != null ) {
+				for ( Parameter p : item.getParameters() ) {
+					renameSchemaRefs(p, renames, seen);
+				}
+			}
+			for ( Operation op : item.readOperations() ) {
+				if ( op.getParameters() != null ) {
+					for ( Parameter p : op.getParameters() ) {
+						renameSchemaRefs(p, renames, seen);
+					}
+				}
+				if ( op.getRequestBody() != null ) {
+					renameSchemaRefs(op.getRequestBody().getContent(), renames, seen);
+				}
+				if ( op.getResponses() != null ) {
+					for ( ApiResponse r : op.getResponses().values() ) {
+						renameSchemaRefs(r, renames, seen);
+					}
+				}
+			}
+		}
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static void renameSchemaRefs(Parameter p, Map<String, String> renames, Set<Schema> seen) {
+		renameSchemaRefs(p.getSchema(), renames, seen);
+		renameSchemaRefs(p.getContent(), renames, seen);
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static void renameSchemaRefs(ApiResponse r, Map<String, String> renames, Set<Schema> seen) {
+		renameSchemaRefs(r.getContent(), renames, seen);
+		if ( r.getHeaders() != null ) {
+			for ( Header h : r.getHeaders().values() ) {
+				renameSchemaRefs(h.getSchema(), renames, seen);
+			}
+		}
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static void renameSchemaRefs(@Nullable Content content, Map<String, String> renames,
+			Set<Schema> seen) {
+		if ( content == null ) {
+			return;
+		}
+		for ( MediaType mt : content.values() ) {
+			renameSchemaRefs(mt.getSchema(), renames, seen);
+		}
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static void renameSchemaRefs(@Nullable Schema s, Map<String, String> renames,
+			Set<Schema> seen) {
+		if ( s == null || !seen.add(s) ) {
+			return;
+		}
+		final String ref = schemaRefName(s.get$ref());
+		if ( ref != null && renames.containsKey(ref) ) {
+			s.set$ref(SCHEMA_REF_PREFIX + renames.get(ref));
+		}
+		if ( s.getProperties() != null ) {
+			for ( Object p : s.getProperties().values() ) {
+				renameSchemaRefs((Schema) p, renames, seen);
+			}
+		}
+		if ( s.getPatternProperties() != null ) {
+			for ( Object p : s.getPatternProperties().values() ) {
+				renameSchemaRefs((Schema) p, renames, seen);
+			}
+		}
+		if ( s.getAdditionalProperties() instanceof Schema a ) {
+			renameSchemaRefs(a, renames, seen);
+		}
+		renameSchemaRefs(s.getItems(), renames, seen);
+		renameSchemaRefs(s.getNot(), renames, seen);
+		for ( List<Schema> l : Arrays.asList(s.getAllOf(), s.getAnyOf(), s.getOneOf(),
+				s.getPrefixItems()) ) {
+			if ( l != null ) {
+				for ( Schema x : l ) {
+					renameSchemaRefs(x, renames, seen);
+				}
 			}
 		}
 	}

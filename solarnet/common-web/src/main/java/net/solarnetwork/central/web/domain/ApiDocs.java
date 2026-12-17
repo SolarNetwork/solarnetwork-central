@@ -31,7 +31,7 @@ package net.solarnetwork.central.web.domain;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class ApiDocs {
 
@@ -120,6 +120,16 @@ public final class ApiDocs {
 	public static final String MAX_DESCRIPTION = """
 			A positive integer for the maximum number of results to return. The server might
 			limit the number of returned results and ignore this value if it is too large.""";
+
+	/**
+	 * The {@code orderBy} parameter description, without the keys, in Markdown.
+	 *
+	 * @since 1.1
+	 */
+	public static final String ORDER_BY_DESCRIPTION = """
+			A comma-delimited list of sort keys to sort the results by. Add `~` to the end of a key
+			to sort by it in descending order. See [order by parameter](""" + SOLARNET_GLOBAL_OBJECTS_URL
+			+ "#order-by-parameter).";
 
 	/** The sort key description, without the keys, in Markdown. */
 	public static final String SORT_KEY_DESCRIPTION = "The name of a property to sort the results by.";

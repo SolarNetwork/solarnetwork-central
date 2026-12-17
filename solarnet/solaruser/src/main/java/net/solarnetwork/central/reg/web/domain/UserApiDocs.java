@@ -45,6 +45,15 @@ public final class UserApiDocs {
 	public static final String USER_API_URL = ApiDocs.WIKI_URL + "SolarUser-API";
 
 	/**
+	 * A note on the limits an actor's own policy puts on the policies it saves,
+	 * in Markdown.
+	 */
+	public static final String TOKEN_POLICY_LIMITS_NOTE = """
+			If the token making the request has a policy with a `notAfter` date, the saved policy's
+			`notAfter` is set to that date when it is missing or later. If the token making the
+			request has `refreshAllowed` set to `false`, so does the saved policy.""";
+
+	/**
 	 * The API description, in Markdown.
 	 *
 	 * <p>
@@ -59,10 +68,11 @@ public final class UserApiDocs {
 
 			## Access paths
 
-			API methods are offered under a `/sec` path, and must be signed with a user security
+			API methods are offered under a `/sec` path, and must be signed with a `User` security
 			token: see [SolarNet API authentication](%1$sSolarNet-API-authentication-scheme-V2). A
-			few methods are also offered under a `/pub` path, which needs no token: each of those is
-			listed once here, and the `access` server variable chooses the path.
+			`ReadNodeData` token gets a `403` response. A few methods are also offered under a `/pub`
+			path, which needs no token: each of those is listed once here, and the `access` server
+			variable chooses the path.
 
 			## Request formats
 

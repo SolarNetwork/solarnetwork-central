@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1088,6 +1089,191 @@ public class SwaggerUtilsTests {
 			.isNull()
 			;
 		// @formatter:on
+	}
+
+	private static Schema<?> ref(String name) {
+		return new Schema<>().$ref("#/components/schemas/" + name);
+	}
+
+	@SuppressWarnings("rawtypes")
+	private static Schema<?> envelope(Schema data) {
+		ObjectSchema s = new ObjectSchema();
+		s.addProperty("success", new Schema<>().types(Set.of("boolean")));
+		s.addProperty("code", new StringSchema());
+		s.addProperty("message", new StringSchema());
+		s.addProperty("errors", new ArraySchema().items(ref("ErrorDetail")));
+		if ( data != null ) {
+			s.addProperty("data", data);
+		}
+		return s;
+	}
+
+	private static Schema<?> page(String itemName) {
+		ObjectSchema s = new ObjectSchema();
+		s.addProperty("returnedResultCount", new IntegerSchema());
+		s.addProperty("totalResults", new IntegerSchema());
+		s.addProperty("startingOffset", new IntegerSchema());
+		s.addProperty("results", new ArraySchema().items(ref(itemName)));
+		return s;
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	@Test
+	public void renameEnvelopeSchemas() {
+		// GIVEN
+		// @formatter:off
+		Map<String, Schema> schemas = new LinkedHashMap<>();
+		schemas.put("Thing", new ObjectSchema().addProperty("name", new StringSchema()));
+		schemas.put("FilterResultsThingLong", page("Thing"));
+		schemas.put("ResultFilterResultsThingLong", envelope(ref("FilterResultsThingLong")));
+		schemas.put("ResultThing", envelope(ref("Thing")));
+		schemas.put("ResultListThing", envelope(new ArraySchema().items(ref("Thing"))));
+		schemas.put("ResultIterableThing", envelope(new ArraySchema().items(ref("Thing"))));
+		schemas.put("ResultCollectionLong", envelope(new ArraySchema().items(new IntegerSchema())));
+		schemas.put("ResultVoid", envelope(new Schema<>()));
+		schemas.put("ResultObject", envelope(new Schema<>()));
+		schemas.put("Holder", new ObjectSchema().addProperty("thing", ref("ResultThing")));
+		OpenAPI api = new OpenAPI().specVersion(SpecVersion.V31)
+				.components(new Components().schemas(schemas))
+				.paths(new Paths()
+					.addPathItem("/a", new PathItem().get(new Operation().responses(new ApiResponses()
+						.addApiResponse("200", refResponse("OK", "ResultFilterResultsThingLong",
+								"application/json", "text/xml")))))
+					.addPathItem("/b", new PathItem().post(new Operation()
+						.requestBody(new io.swagger.v3.oas.models.parameters.RequestBody()
+								.content(new Content().addMediaType("application/json",
+										new MediaType().schema(ref("Holder")))))
+						.responses(new ApiResponses()
+							.addApiResponse("200", refResponse("OK", "ResultVoid", "application/json"))
+							.addApiResponse("201", refResponse("Created", "ResultListThing",
+									"application/json"))))));
+		// @formatter:on
+
+		// WHEN
+		Map<String, String> result = SwaggerUtils.renameEnvelopeSchemas(api);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Renames returned")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					"FilterResultsThingLong", "ThingPagedResults",
+					"ResultFilterResultsThingLong", "ThingPagedListResult",
+					"ResultThing", "ThingResult",
+					"ResultListThing", "ThingListResult",
+					"ResultIterableThing", "ThingListResult",
+					"ResultCollectionLong", "LongListResult",
+					"ResultVoid", "Result",
+					"ResultObject", "ObjectResult"))
+			;
+		Map<String, Schema> renamed = api.getComponents().getSchemas();
+		then(renamed)
+			.as("Envelopes renamed, the same ones shared, other schemas kept")
+			.containsOnlyKeys("Thing", "Holder", "ThingPagedResults", "ThingPagedListResult",
+					"ThingResult", "ThingListResult", "LongListResult", "Result", "ObjectResult")
+			;
+		then(renamed.get("ThingPagedListResult"))
+			.as("Paged list result has the result properties without errors, and its data")
+			.returns(List.of("success"), from(Schema::getRequired))
+			.extracting(s -> List.copyOf(s.getProperties().keySet()))
+			.isEqualTo(List.of("success", "code", "message", "data"))
+			;
+		then(((Schema) renamed.get("ThingPagedListResult").getProperties().get("success"))
+				.getDescription())
+			.as("Result properties described")
+			.isEqualTo("Indicates if the request was processed successfully.")
+			;
+		then((Schema) renamed.get("ThingPagedListResult").getProperties().get("data"))
+			.as("Data refers to the renamed page")
+			.returns("#/components/schemas/ThingPagedResults", from(Schema::get$ref))
+			;
+		then(renamed.get("ThingPagedResults"))
+			.as("Page described after its items")
+			.returns("A page of `Thing` results.", from(Schema::getDescription))
+			.extracting(s -> List.copyOf(s.getProperties().keySet()))
+			.isEqualTo(List.of("totalResults", "startingOffset", "returnedResultCount", "results"))
+			;
+		then(((Schema) renamed.get("ThingPagedResults").getProperties().get("totalResults"))
+				.getDescription())
+			.as("Paging properties described")
+			.isEqualTo("The total number of results available, if known.")
+			;
+		then(renamed.get("Result").getProperties())
+			.as("Void result has no data")
+			.containsOnlyKeys("success", "code", "message")
+			;
+		then((Schema) renamed.get("Holder").getProperties().get("thing"))
+			.as("Reference in a component schema renamed")
+			.returns("#/components/schemas/ThingResult", from(Schema::get$ref))
+			;
+		then(api.getPaths().get("/a").getGet().getResponses().get("200").getContent())
+			.as("References in every response media type renamed")
+			.allSatisfy((type, mt) -> {
+				then(mt.getSchema().get$ref())
+					.as("%s schema", type)
+					.isEqualTo("#/components/schemas/ThingPagedListResult");
+			})
+			;
+		then(api.getPaths().get("/b").getPost().getResponses())
+			.as("References in each response renamed")
+			.extractingByKeys("200", "201")
+			.extracting(r -> r.getContent().get("application/json").getSchema().get$ref())
+			.containsExactly("#/components/schemas/Result", "#/components/schemas/ThingListResult")
+			;
+		// @formatter:on
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	@Test
+	public void renameEnvelopeSchemas_nameTaken() {
+		// GIVEN
+		// @formatter:off
+		Map<String, Schema> schemas = new LinkedHashMap<>();
+		schemas.put("Thing", new ObjectSchema().addProperty("name", new StringSchema()));
+		schemas.put("ThingResult", new ObjectSchema().addProperty("outcome", new StringSchema()));
+		schemas.put("ResultThing", envelope(ref("Thing")));
+		OpenAPI api = new OpenAPI().specVersion(SpecVersion.V31)
+				.components(new Components().schemas(schemas))
+				.paths(new Paths().addPathItem("/a", new PathItem().get(new Operation()
+						.responses(new ApiResponses().addApiResponse("200",
+								refResponse("OK", "ResultThing", "application/json"))))));
+		// @formatter:on
+
+		// WHEN
+		Map<String, String> result = SwaggerUtils.renameEnvelopeSchemas(api);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Nothing renamed")
+			.isEmpty()
+			;
+		then(api.getComponents().getSchemas())
+			.as("Envelope keeps its name when another schema has the new one")
+			.containsOnlyKeys("Thing", "ThingResult", "ResultThing")
+			;
+		then(api.getComponents().getSchemas().get("ThingResult").getProperties())
+			.as("Other schema unchanged")
+			.containsOnlyKeys("outcome")
+			;
+		then(api.getPaths().get("/a").getGet().getResponses().get("200").getContent()
+				.get("application/json").getSchema().get$ref())
+			.as("Reference unchanged")
+			.isEqualTo("#/components/schemas/ResultThing")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void renameEnvelopeSchemas_noSchemas() {
+		// GIVEN
+		OpenAPI api = new OpenAPI().specVersion(SpecVersion.V31);
+
+		// WHEN
+		Map<String, String> result = SwaggerUtils.renameEnvelopeSchemas(api);
+
+		// THEN
+		then(result).as("Nothing renamed").isEmpty();
 	}
 
 }

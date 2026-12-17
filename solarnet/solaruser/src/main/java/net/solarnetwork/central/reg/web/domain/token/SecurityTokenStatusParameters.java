@@ -1,5 +1,5 @@
 /* ==================================================================
- * AuthenticationResponse.java - 16/12/2026 6:10:33 pm
+ * SecurityTokenStatusParameters.java - 18/12/2026 10:59:20 am
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,13 +20,13 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.reg.web.domain.token;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The authenticated actor of a request.
+ * A security token status to set.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -35,33 +35,26 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "Authentication", description = "The authenticated actor of a request.")
-@JsonPropertyOrder({ "userId", "token", "tokenType" })
-public interface AuthenticationResponse {
+@Schema(name = "SecurityTokenStatusParameters", description = "A security token status to set.")
+@JsonPropertyOrder({ "tokenId", "status" })
+public interface SecurityTokenStatusParameters {
 
 	/**
-	 * Get the user ID.
+	 * Get the token ID.
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The SolarNetwork account ID that owns the token.", example = "123")
-	Long getUserId();
+	@Schema(description = "The ID of the token to update.", requiredMode = Schema.RequiredMode.REQUIRED,
+			example = "5Bt7IkWw42jw_peVVrbR")
+	String getTokenId();
 
 	/**
-	 * Get the token.
+	 * Get the status.
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The security token authorized on the request.",
-			example = "abcdefghijklmnopqrst")
-	String getToken();
-
-	/**
-	 * Get the token type.
-	 *
-	 * @return the value
-	 */
-	@Schema(description = "The type of the token.", allowableValues = { "ReadNodeData", "User" })
-	String getTokenType();
+	@Schema(description = "The status to set.", requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = { "Active", "Disabled" })
+	String getStatus();
 
 }

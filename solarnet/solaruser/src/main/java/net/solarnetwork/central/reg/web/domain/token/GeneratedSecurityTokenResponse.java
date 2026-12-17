@@ -1,5 +1,5 @@
 /* ==================================================================
- * AppConfigurationResponse.java - 16/12/2026 6:10:37 pm
+ * GeneratedSecurityTokenResponse.java - 18/12/2026 10:52:40 am
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,13 +20,13 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.reg.web.domain.token;
 
-import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The application configuration.
+ * A newly generated security token, with its secret.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -35,16 +35,21 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "AppConfiguration", description = "The application configuration.")
-public interface AppConfigurationResponse {
+@Schema(name = "GeneratedSecurityToken",
+		description = "A newly generated security token, with its secret.")
+@JsonPropertyOrder({ "id", "authSecret", "created", "userId", "name", "description", "status", "type",
+		"expired", "policy" })
+public interface GeneratedSecurityTokenResponse extends SecurityTokenResponse {
 
 	/**
-	 * Get the service URLs.
+	 * Get the token secret.
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The URLs of related services, keyed by service "
-			+ "name. A URL may contain a `{nodeId}` placeholder, " + "to be replaced by a node ID.")
-	Map<String, String> getServiceUrls();
+	@Schema(description = """
+			The token secret. It is returned only here, when the token is generated: store it
+			somewhere safe, as no SolarNetwork API returns it again.""",
+			example = "dA8PH2yjmE3QpTVaxbw9VS6Z")
+	String getAuthSecret();
 
 }

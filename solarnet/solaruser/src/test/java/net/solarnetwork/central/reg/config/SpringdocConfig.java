@@ -24,9 +24,11 @@ package net.solarnetwork.central.reg.config;
 
 import static java.util.stream.Collectors.toMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.filters.GlobalOpenApiMethodFilter;
+import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,9 +37,19 @@ import io.swagger.v3.oas.models.ExternalDocumentation;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
+import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
+import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
+import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
+import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
+import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
+import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
+import net.solarnetwork.central.user.domain.UserAuthToken;
 import net.solarnetwork.central.web.SwaggerUtils;
+import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.domain.SecurityPolicy;
 
 /**
  * Configuration for Springdoc OpenAPI v3 generation.
@@ -92,7 +104,25 @@ public class SpringdocConfig {
 	 * methods of other controllers are left out of the document.
 	 * </p>
 	 */
-	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of();
+	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
+			ConfigurationController.class, UserAuthTokenController.class);
+
+	/**
+	 * The domain types documented by API-only types, as a mapping of domain
+	 * type to API type.
+	 *
+	 * <p>
+	 * Each domain type is documented as its API type wherever it appears: as a
+	 * request body, as response data, or in a list or page of results.
+	 * </p>
+	 */
+	public static final Map<Class<?>, Class<?>> API_TYPES = Map.of(UserAuthToken.class,
+			SecurityTokenResponse.class, GeneratedUserAuthToken.class,
+			GeneratedSecurityTokenResponse.class, SecurityPolicy.class, SecurityPolicyResponse.class);
+
+	static {
+		API_TYPES.forEach((domain, api) -> SpringDocUtils.getConfig().replaceWithClass(domain, api));
+	}
 
 	@Bean
 	public OpenAPI customOpenAPI(@Value("${app.meta.api-version}") String appApiVersion) {
@@ -120,16 +150,18 @@ public class SpringdocConfig {
 	}
 
 	/**
-	 * Customize OpenAPI {@link FilterResults} component {@code results}
-	 * properties into array schemas of the appropriate item type.
+	 * Resolve {@code Iterable} types, such as the results of
+	 * {@link FilterResults}, as arrays of their item type.
 	 *
-	 * @return the customizer
+	 * <p>
+	 * Springdoc registers {@code ModelConverter} beans with swagger-core.
+	 * </p>
+	 *
+	 * @return the converter
 	 */
 	@Bean
-	public OpenApiCustomizer filterResultsComponentCustomizer() {
-		return (api) -> {
-			SwaggerUtils.fixupFilterResultsSchemas(api);
-		};
+	public IterableModelConverter iterableModelConverter() {
+		return new IterableModelConverter();
 	}
 
 	/**
@@ -154,6 +186,9 @@ public class SpringdocConfig {
 	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
 	 * under a server URL with an {@code access} variable to choose between
 	 * them</li>
+	 * <li>rename the generic envelope schemas, such as
+	 * {@code ResultFilterResultsUserAuthTokenString}, after the type of their
+	 * data, such as {@code UserAuthTokenPagedListResult}</li>
 	 * <li>sort the tags and paths</li>
 	 * </ol>
 	 *
@@ -173,6 +208,7 @@ public class SpringdocConfig {
 			SwaggerUtils.describeErrorResponses(api);
 			SwaggerUtils.addTokenSecurity(api);
 			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
+			SwaggerUtils.renameEnvelopeSchemas(api);
 			sortTagsAndPaths(api);
 		};
 	}

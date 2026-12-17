@@ -41,17 +41,17 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.biz.AppConfigurationBiz;
 import net.solarnetwork.central.domain.AppConfiguration;
-import net.solarnetwork.central.query.web.domain.AppConfigurationResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
-import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.AppConfigurationResultResponse;
 import net.solarnetwork.domain.Result;
 
 /**
  * REST controller for configuration API.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @RestController("v1ConfigurationController")
 @RequestMapping(value = { "/api/v1/pub/config", "/api/v1/sec/config" })
@@ -92,7 +92,7 @@ public class ConfigurationController {
 			content = @Content(schema = @Schema(implementation = AppConfigurationResultResponse.class),
 					examples = @ExampleObject(name = "config",
 							summary = "Application configuration",
-							value = QueryApiExamples.APP_CONFIGURATION)))
+							value = ApiExamples.APP_CONFIGURATION)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "", method = RequestMethod.GET)

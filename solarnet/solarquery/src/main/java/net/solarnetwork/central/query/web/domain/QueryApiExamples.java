@@ -31,7 +31,7 @@ package net.solarnetwork.central.query.web.domain;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class QueryApiExamples {
 
@@ -863,37 +863,12 @@ public final class QueryApiExamples {
 			  }
 			}""";
 
-	/** An authentication check example. */
-	public static final String AUTHENTICATION = """
-			{
-			  "success": true,
-			  "data": {
-			    "userId": 1,
-			    "token": "abcdefghijklmnopqrst",
-			    "tokenType": "User"
-			  }
-			}""";
-
 	/** A refreshed signing key example. */
 	public static final String SIGNING_KEY = """
 			{
 			  "success": true,
 			  "data": {
 			    "key": "22dd38b0a4c4bfc66968dd2bc153174fc1a58a03dd7d5957a9c8702d2e790ade"
-			  }
-			}""";
-
-	/** An application configuration example. */
-	public static final String APP_CONFIGURATION = """
-			{
-			  "success": true,
-			  "data": {
-			    "serviceUrls": {
-			      "solaruser": "https://data.solarnetwork.net/solaruser",
-			      "solarquery": "https://data.solarnetwork.net/solarquery",
-			      "solarin-mqtt": "mqtts://queue.solarnetwork.net:8883",
-			      "node-dataview": "https://go.solarnetwork.net/sview/index.html?nodeId={nodeId}"
-			    }
 			  }
 			}""";
 

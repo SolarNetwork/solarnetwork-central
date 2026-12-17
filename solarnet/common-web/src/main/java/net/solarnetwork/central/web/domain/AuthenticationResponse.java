@@ -1,5 +1,5 @@
 /* ==================================================================
- * AuthenticationResultResponse.java - 16/12/2026 6:10:34 pm
+ * AuthenticationResponse.java - 16/12/2026 6:10:33 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,11 +20,10 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.ResultResponse;
 
 /**
  * The authenticated actor of a request.
@@ -36,16 +35,33 @@ import net.solarnetwork.central.web.domain.ResultResponse;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "AuthenticationResult", description = "The authenticated actor of a request.")
-@JsonPropertyOrder({ "success", "code", "message", "data" })
-public interface AuthenticationResultResponse extends ResultResponse {
+@Schema(name = "Authentication", description = "The authenticated actor of a request.")
+@JsonPropertyOrder({ "userId", "token", "tokenType" })
+public interface AuthenticationResponse {
 
 	/**
-	 * Get the data.
+	 * Get the user ID.
 	 *
-	 * @return the data
+	 * @return the value
 	 */
-	@Schema(description = "The actor.")
-	AuthenticationResponse getData();
+	@Schema(description = "The SolarNetwork account ID that owns the token.", example = "123")
+	Long getUserId();
+
+	/**
+	 * Get the token.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "The security token authorized on the request.",
+			example = "abcdefghijklmnopqrst")
+	String getToken();
+
+	/**
+	 * Get the token type.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "The type of the token.", allowableValues = { "ReadNodeData", "User" })
+	String getTokenType();
 
 }

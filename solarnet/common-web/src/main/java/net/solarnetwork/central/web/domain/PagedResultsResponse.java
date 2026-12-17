@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.web.domain;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -37,8 +38,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@JsonPropertyOrder({ "totalResults", "startingOffset", "returnedResultCount" })
 public interface PagedResultsResponse {
 
 	/**
