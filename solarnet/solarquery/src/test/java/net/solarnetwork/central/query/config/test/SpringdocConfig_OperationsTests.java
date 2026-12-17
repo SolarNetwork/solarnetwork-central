@@ -96,7 +96,7 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	@BeforeEach
 	public void setup() throws Exception {
 		// @formatter:off
-		String json = mvc.perform(get("/api-docs")
+		String json = mvc.perform(get("/api-docs/generated")
 				.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isOk())
 			.andReturn()

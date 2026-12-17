@@ -26,9 +26,14 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+	// Bean Validation, which springdoc used to bring in
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${myBatisStarterVersion}"
-	implementation "org.springdoc:springdoc-openapi-starter-webmvc-api:${springdocStarterVersion}"
+	// OpenAPI annotations and models, for the document the tests generate; not needed at runtime
+	// (the models are needed to compile against the SwaggerUtils constants the annotations use)
+	compileOnly "io.swagger.core.v3:swagger-annotations-jakarta:${swaggerVersion}"
+	compileOnly "io.swagger.core.v3:swagger-models-jakarta:${swaggerVersion}"
 	
 	// Utilities
 	implementation "com.bucket4j:bucket4j_jdk17-core:${bucket4jVersion}"
@@ -46,6 +51,12 @@ dependencies {
 	testImplementation testFixtures(project(':solarnet-datum'))
     testImplementation "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${myBatisStarterVersion}"
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation "org.springdoc:springdoc-openapi-starter-webmvc-api:${springdocStarterVersion}"
+}
+
+test {
+	// -Popenapi.update=true rewrites src/main/resources/openapi/api-docs.json (see the README)
+	systemProperty 'openapi.update', findProperty('openapi.update') ?: 'false'
 }
 
 bootJar {

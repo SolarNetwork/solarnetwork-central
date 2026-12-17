@@ -39,7 +39,15 @@ import net.solarnetwork.dao.FilterResults;
 
 /**
  * Configuration for Springdoc OpenAPI v3 generation.
- * 
+ *
+ * <p>
+ * Springdoc runs in the tests only, where it generates the OpenAPI document at
+ * {@code /api-docs/generated} (set in the tests'
+ * {@code config/application.yml}). {@code WebConfig_OpenApiDocsTests} keeps the
+ * copy the app serves, {@code src/main/resources/openapi/api-docs.json}, the
+ * same as that document.
+ * </p>
+ *
  * @author matt
  * @version 1.2
  */
