@@ -2,6 +2,7 @@ app:
   meta:
     name: SolarUser
     key: user
+    api-version: "1.0.0"
   billing:
     delivery-timeout-secs: 60
     preview:

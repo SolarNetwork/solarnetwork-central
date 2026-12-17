@@ -1,0 +1,34 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "SolarUser Application",
+    "description" : "The SolarUser API provides methods to manage a SolarNetwork account: its nodes, security\ntokens, metadata, and integrations. All dates and times are represented in the Gregorian\ncalendar system. See the [SolarUser API](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API) wiki page for more\ninformation.\n\n## Access paths\n\nAPI methods are offered under a `/sec` path, and must be signed with a user security\ntoken: see [SolarNet API authentication](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2). A\nfew methods are also offered under a `/pub` path, which needs no token: each of those is\nlisted once here, and the `access` server variable chooses the path.\n\n## Request formats\n\nMethods that take a request body accept `application/x-www-form-urlencoded` content,\nunless the method says otherwise. Many accept JSON (`application/json`) instead.\n\n## Response formats\n\nThe response format is chosen with the `Accept` HTTP header: JSON (`application/json`),\nCBOR (`application/cbor`), or XML (`text/xml`). Methods whose results are a list of flat\nrecords also offer CSV (`text/csv`), and some methods offer a different set. Most\nresponses are a [general response object](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#general-response), with `success`,\n`message`, and `data` properties.\n\n## Dates\n\nDates in requests are parsed as described in [date parsing](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-parsing), and\ndates in responses are formatted as described in [date formatting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-formatting).\n\n## Rate limiting\n\nRequests are rate limited. A request over the limit gets a `429` response: see\n[API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting).",
+    "termsOfService" : "https://solarnetwork.net/legal.html",
+    "version" : "1.0.0"
+  },
+  "externalDocs" : {
+    "description" : "SolarUser API",
+    "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API"
+  },
+  "servers" : [ {
+    "url" : "/solaruser/api/v1/{access}",
+    "variables" : {
+      "access" : {
+        "description" : "`sec` for requests signed with a security token, or `pub` for public data without one. Methods available under only one of them, or meant to be called under `pub`, declare their own servers.",
+        "default" : "sec",
+        "enum" : [ "sec", "pub" ]
+      }
+    }
+  } ],
+  "paths" : { },
+  "components" : {
+    "schemas" : { },
+    "securitySchemes" : {
+      "SolarNetworkToken" : {
+        "type" : "http",
+        "description" : "Methods under a `/sec/` path must be signed with a SolarNetwork security token, using either the [SNWS2](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2) scheme in the `Authorization` header, or [HTTP Message Signatures (RFC 9421)](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-Message-Signatures) in the `Signature-Input` and `Signature` headers. Both schemes accept the same token.",
+        "scheme" : "SNWS2"
+      }
+    }
+  }
+}

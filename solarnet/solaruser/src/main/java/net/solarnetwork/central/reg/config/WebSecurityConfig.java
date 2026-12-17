@@ -77,7 +77,7 @@ import tools.jackson.databind.ObjectMapper;
  * Security configuration.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Configuration
 @EnableWebSecurity
@@ -460,6 +460,7 @@ public class WebSecurityConfig {
 										"/js/**",
 										"/js-lib/**",
 										"/ping",
+										"/api-docs/**",
 										"/api/v1/pub/**"
 										).permitAll()
 								.requestMatchers(HttpMethod.POST,

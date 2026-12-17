@@ -1,0 +1,91 @@
+/* ==================================================================
+ * UserApiDocs.java - 18/12/2026 7:30:00 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.domain;
+
+import net.solarnetwork.central.web.domain.ApiDocs;
+
+/**
+ * SolarUser API documentation text and links.
+ *
+ * <p>
+ * These constants can be used in OpenAPI annotations, so wording shared by many
+ * SolarUser API methods is written once.
+ * </p>
+ *
+ * @author matt
+ * @version 1.0
+ */
+public final class UserApiDocs {
+
+	private UserApiDocs() {
+		// not available
+	}
+
+	/** The SolarUser API wiki page URL. */
+	public static final String USER_API_URL = ApiDocs.WIKI_URL + "SolarUser-API";
+
+	/**
+	 * The API description, in Markdown.
+	 *
+	 * <p>
+	 * This is not a constant expression, so annotations cannot use it.
+	 * </p>
+	 */
+	public static final String API_DESCRIPTION = """
+			The SolarUser API provides methods to manage a SolarNetwork account: its nodes, security
+			tokens, metadata, and integrations. All dates and times are represented in the Gregorian
+			calendar system. See the [SolarUser API](%1$sSolarUser-API) wiki page for more
+			information.
+
+			## Access paths
+
+			API methods are offered under a `/sec` path, and must be signed with a user security
+			token: see [SolarNet API authentication](%1$sSolarNet-API-authentication-scheme-V2). A
+			few methods are also offered under a `/pub` path, which needs no token: each of those is
+			listed once here, and the `access` server variable chooses the path.
+
+			## Request formats
+
+			Methods that take a request body accept `application/x-www-form-urlencoded` content,
+			unless the method says otherwise. Many accept JSON (`application/json`) instead.
+
+			## Response formats
+
+			The response format is chosen with the `Accept` HTTP header: JSON (`application/json`),
+			CBOR (`application/cbor`), or XML (`text/xml`). Methods whose results are a list of flat
+			records also offer CSV (`text/csv`), and some methods offer a different set. Most
+			responses are a [general response object](%2$s#general-response), with `success`,
+			`message`, and `data` properties.
+
+			## Dates
+
+			Dates in requests are parsed as described in [date parsing](%2$s#date-parsing), and
+			dates in responses are formatted as described in [date formatting](%2$s#date-formatting).
+
+			## Rate limiting
+
+			Requests are rate limited. A request over the limit gets a `429` response: see
+			[API rate limiting](%1$sSolarNet-API-rate-limiting).""".formatted(ApiDocs.WIKI_URL,
+			ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL);
+
+}
