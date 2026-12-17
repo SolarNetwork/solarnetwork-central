@@ -39,7 +39,7 @@ import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
  * Web test cases for the {@link LocationDatumController}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -67,6 +67,9 @@ public class LocationDatumControllerWebTests extends AbstractJUnit5CentralTransa
 		mvc.perform(get("/api/v1/pub/location/datum/sources")
 				.accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.code", is("VAL.00008")))
+			.andExpect(jsonPath("$.message", is("Missing required parameter [locationId].")))
 			;
 		// @formatter:on
 	}
