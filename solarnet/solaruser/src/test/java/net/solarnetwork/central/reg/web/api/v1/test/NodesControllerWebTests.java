@@ -23,8 +23,12 @@
 package net.solarnetwork.central.reg.web.api.v1.test;
 
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.util.List;
@@ -43,7 +47,7 @@ import net.solarnetwork.central.test.security.WithMockSecurityUser;
  * Web API level integration tests for the {@link NodesController} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -65,6 +69,11 @@ public class NodesControllerWebTests extends AbstractJUnit5CentralTransactionalT
 			setupTestNode(nodeId);
 			setupTestUserNode(TEST_USER_ID, nodeId);
 		}
+	}
+
+	private Long nodeCount() {
+		return jdbcTemplate.queryForObject("SELECT count(*) FROM solaruser.user_node WHERE user_id = ?",
+				Long.class, TEST_USER_ID);
 	}
 
 	private List<Long> archivedNodeIds() {
@@ -168,8 +177,83 @@ public class NodesControllerWebTests extends AbstractJUnit5CentralTransactionalT
 			)
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[*].location", everyItem(is("country"))))
+			.andExpect(jsonPath("$.errors[*].code", containsInAnyOrder("Size", "ValidCountryCode")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void createCert_timeZoneUnknown() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/nodes/create-cert")
+				.param("timeZone", "Pacific/Nowhere")
+				.param("country", "NZ")
+				.param("keystorePassword", "secret.123")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[0].location", is("timeZone")))
+			.andExpect(jsonPath("$.errors[0].code", is("ValidTimeZoneId")))
+			;
+
+		// THEN
+		then(nodeCount())
+			.as("No node created")
+			.isEqualTo(2L)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void createCert_timeZoneOffset() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/nodes/create-cert")
+				.param("timeZone", "+12:00")
+				.param("country", "NZ")
+				.param("keystorePassword", "secret.123")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[0].location", is("timeZone")))
+			.andExpect(jsonPath("$.errors[0].code", is("ValidTimeZoneId")))
+			;
+
+		// THEN
+		then(nodeCount())
+			.as("No node created")
+			.isEqualTo(2L)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void createCert_countryUnknown() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/nodes/create-cert")
+				.param("timeZone", "Pacific/Auckland")
+				.param("country", "ZZ")
+				.param("keystorePassword", "secret.123")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
 			.andExpect(jsonPath("$.errors[0].location", is("country")))
-			.andExpect(jsonPath("$.errors[0].code", is("Size")))
+			.andExpect(jsonPath("$.errors[0].code", is("ValidCountryCode")))
+			;
+
+		// THEN
+		then(nodeCount())
+			.as("No node created")
+			.isEqualTo(2L)
 			;
 		// @formatter:on
 	}
@@ -217,6 +301,24 @@ public class NodesControllerWebTests extends AbstractJUnit5CentralTransactionalT
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success", is(false)))
 			.andExpect(jsonPath("$.errors[0].location", is("password")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void downloadCert_noCertificate_certificateAccept() throws Exception {
+		// GIVEN
+		final String certificateType = "application/x-pkcs12";
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(get("/api/v1/sec/nodes/cert/{nodeId}", NODE_1)
+				.accept(certificateType)
+				)
+			.andExpect(status().isForbidden())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.success", is(false)))
 			;
 		// @formatter:on
 	}

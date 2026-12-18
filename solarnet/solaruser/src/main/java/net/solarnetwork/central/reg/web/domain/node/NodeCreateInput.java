@@ -26,26 +26,31 @@ import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import net.solarnetwork.central.domain.validation.ValidCountryCode;
+import net.solarnetwork.central.domain.validation.ValidTimeZoneId;
 
 /**
  * The details of a node to create with a certificate, from a form.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "NodeCreateInput", description = "The details of a node to create with a certificate.")
 public class NodeCreateInput {
 
-	@Schema(description = "The time zone identifier of the node's location.",
-			example = "Pacific/Auckland")
+	@Schema(description = """
+			The time zone of the node's location, as an IANA time zone region identifier; an offset
+			such as `+12:00` is not accepted.""", example = "Pacific/Auckland")
 	@NotBlank
 	@Size(max = 64)
+	@ValidTimeZoneId(region = true)
 	private @Nullable String timeZone;
 
-	@Schema(description = "The 2-character country code of the node's location.", example = "NZ")
+	@Schema(description = "The 2-letter ISO 3166 country code of the node's location.", example = "NZ")
 	@NotBlank
 	@Size(min = 2, max = 2)
+	@ValidCountryCode
 	private @Nullable String country;
 
 	@Schema(description = """

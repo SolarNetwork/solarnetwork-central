@@ -30,18 +30,24 @@ import jakarta.validation.ConstraintValidatorContext;
  * Validate a time zone ID.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class TimeZoneIdValidator implements ConstraintValidator<ValidTimeZoneId, String> {
 
+	private boolean region;
+
 	@Override
 	public void initialize(final ValidTimeZoneId constraintAnnotation) {
+		region = constraintAnnotation.region();
 	}
 
 	@Override
 	public boolean isValid(final String value, final ConstraintValidatorContext context) {
 		if ( value == null ) {
 			return true;
+		}
+		if ( region ) {
+			return ZoneId.getAvailableZoneIds().contains(value);
 		}
 		try {
 			ZoneId.of(value);

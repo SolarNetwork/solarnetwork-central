@@ -1339,7 +1339,7 @@
       "get" : {
         "tags" : [ "node" ],
         "summary" : "Download a node certificate",
-        "description" : "Download a node's PKCS#12 certificate store, with the node's private key and\ncertificate chain. It is encrypted with the password given when the node's\ncertificate was created, which SolarNetwork does not keep. A node that is not\nthe account's, or has no certificate, gets a `403` response.",
+        "description" : "Download a node's PKCS#12 certificate store, with the node's private key and\ncertificate chain. It is encrypted with the password given when the node's\ncertificate was created, which SolarNetwork does not keep. A node that is not\nthe account's, or has no certificate, gets a `403` response. Errors are JSON\nwhen the `Accept` header allows only the certificate store.",
         "externalDocs" : {
           "description" : "Node certificate download",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#node-certificate-download"
@@ -1804,7 +1804,7 @@
       "post" : {
         "tags" : [ "node" ],
         "summary" : "Create a node with a certificate",
-        "description" : "Create a node with a certificate, without the invitation and association\nprocess. This suits applications that post data to SolarNetwork as a node, and\nso need a node certificate. Download the certificate with the node certificate\ndownload method, using the node ID from the response.\n\nThe node's location is found from the country and time zone, and created if\nthere is none. A time zone identifier that is not known is taken as `GMT`.",
+        "description" : "Create a node with a certificate, without the invitation and association\nprocess. This suits applications that post data to SolarNetwork as a node, and\nso need a node certificate. Download the certificate with the node certificate\ndownload method, using the node ID from the response.\n\nThe node's location is found from the country and time zone, and created if\nthere is none.",
         "externalDocs" : {
           "description" : "Create node certificate",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#create-node-certificate"
@@ -10243,14 +10243,14 @@
         "properties" : {
           "timeZone" : {
             "type" : "string",
-            "description" : "The time zone identifier of the node's location.",
+            "description" : "The time zone of the node's location, as an IANA time zone region identifier; an offset\nsuch as `+12:00` is not accepted.",
             "example" : "Pacific/Auckland",
             "maxLength" : 64,
             "minLength" : 0
           },
           "country" : {
             "type" : "string",
-            "description" : "The 2-character country code of the node's location.",
+            "description" : "The 2-letter ISO 3166 country code of the node's location.",
             "example" : "NZ",
             "maxLength" : 2,
             "minLength" : 2

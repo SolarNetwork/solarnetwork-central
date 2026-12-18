@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ProxyType;
+import org.springframework.context.annotation.Proxyable;
 import org.springframework.validation.Validator;
 import net.solarnetwork.central.biz.NetworkIdentificationBiz;
 import net.solarnetwork.central.biz.dao.DaoUserMetadataBiz;
@@ -55,7 +57,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * Configuration for the registration service.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 public class RegistrationBizConfig implements SolarNetUserConfiguration {
@@ -123,8 +125,21 @@ public class RegistrationBizConfig implements SolarNetUserConfiguration {
 	@Qualifier(USER_AUTH_TOKEN)
 	private Cache<UserStringCompositePK, UserAuthToken> userAuthTokenCache;
 
+	/**
+	 * The registration service.
+	 *
+	 * <p>
+	 * Its proxy implements the service's interfaces, so calls to its
+	 * {@code final} methods reach the service: a class proxy runs them on its
+	 * own, uninitialized, fields. The return type stays the class, as the
+	 * configuration properties bind through its setters.
+	 * </p>
+	 *
+	 * @return the service
+	 */
 	@ConfigurationProperties(prefix = "app.user.reg.biz")
 	@Bean
+	@Proxyable(ProxyType.INTERFACES)
 	public DaoRegistrationBiz registrationBiz() {
 		DaoRegistrationBiz biz = new DaoRegistrationBiz(userDao, userNodeDao, userNodeConfirmationDao,
 				userNodeCertificateDao, solarNodeDao, solarLocationDao, networkIdentificationBiz,

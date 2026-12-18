@@ -97,7 +97,7 @@ import net.solarnetwork.service.CertificateService;
  * Controller for user nodes web service API.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 @GlobalExceptionRestController
 @Controller("v1nodesController")
@@ -302,7 +302,7 @@ public class NodesController {
 					download method, using the node ID from the response.
 
 					The node's location is found from the country and time zone, and created if
-					there is none. A time zone identifier that is not known is taken as `GMT`.""",
+					there is none.""",
 			externalDocs = @ExternalDocumentation(description = "Create node certificate",
 					url = UserApiDocs.USER_API_URL + "#create-node-certificate"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -364,7 +364,8 @@ public class NodesController {
 					Download a node's PKCS#12 certificate store, with the node's private key and
 					certificate chain. It is encrypted with the password given when the node's
 					certificate was created, which SolarNetwork does not keep. A node that is not
-					the account's, or has no certificate, gets a `403` response.""",
+					the account's, or has no certificate, gets a `403` response. Errors are JSON
+					when the `Accept` header allows only the certificate store.""",
 			externalDocs = @ExternalDocumentation(description = "Node certificate download",
 					url = UserApiDocs.USER_API_URL + "#node-certificate-download"),
 			parameters = @Parameter(name = "nodeId", description = "The ID of the node.",
