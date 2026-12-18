@@ -34,9 +34,14 @@ import jakarta.validation.Payload;
 
 /**
  * Valid time zone ID value.
+ *
+ * <p>
+ * Any ID {@link java.time.ZoneId#of(String)} accepts is valid, including
+ * offsets such as {@code +12:00}, unless {@link #region()} is {@code true}.
+ * </p>
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Retention(RUNTIME)
 @Target({ FIELD, METHOD, ANNOTATION_TYPE })
@@ -64,5 +69,21 @@ public @interface ValidTimeZoneId {
 	 * @return the payloads
 	 */
 	Class<? extends Payload>[] payload() default {};
+
+	/**
+	 * Accept only region IDs, such as {@code Pacific/Auckland}.
+	 *
+	 * <p>
+	 * When {@code true}, only an ID of
+	 * {@link java.time.ZoneId#getAvailableZoneIds()} is valid: not an offset
+	 * such as {@code +12:00} or {@code GMT+12:00}, which
+	 * {@link java.util.TimeZone#getTimeZone(String)} does not always know, and
+	 * which Postgres reads with the opposite sign.
+	 * </p>
+	 *
+	 * @return {@code true} to accept only region IDs
+	 * @since 1.1
+	 */
+	boolean region() default false;
 
 }

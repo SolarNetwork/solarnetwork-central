@@ -83,9 +83,9 @@ dependencies {
 	implementation "software.amazon.awssdk:sqs:${awsSdk2Version}"
 	
 	// Swagger support
-	implementation "io.swagger.core.v3:swagger-annotations-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-core-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-models-jakarta:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-core:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 	
 	// Not pushed to extending projects by default
 	compileOnly "net.sf.saxon:Saxon-HE:${saxonVersion}"

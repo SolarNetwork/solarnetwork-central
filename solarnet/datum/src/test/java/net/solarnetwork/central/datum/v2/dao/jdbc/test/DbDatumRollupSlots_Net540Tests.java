@@ -73,7 +73,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDatumRollupSlots_Net540Tests extends BaseDatumJdbcTestSupport {
 

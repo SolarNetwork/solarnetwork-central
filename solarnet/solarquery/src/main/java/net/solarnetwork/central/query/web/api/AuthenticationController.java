@@ -28,19 +28,30 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.security.SecurityActor;
 import net.solarnetwork.central.security.SecurityToken;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.AuthenticationResultResponse;
 import net.solarnetwork.domain.Result;
 
 /**
  * Remote authentication for nodes.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @Controller("v1AuthenticationController")
+@Tag(name = "authentication", description = "Methods to check the authentication of a request.")
 @GlobalExceptionRestController
 public class AuthenticationController {
 
@@ -53,6 +64,20 @@ public class AuthenticationController {
 	 *
 	 * @return a response that details who the authenticated caller is
 	 */
+	// @formatter:off
+	@Operation(operationId = "validate",
+			summary = "Check the authenticated actor",
+			description = """
+					Check who the caller is. This is a convenient way to verify the credentials of a
+					user, or to discover the ID of the token's account owner.""",
+			externalDocs = @ExternalDocumentation(description = "Authentication check",
+					url = QueryApiDocs.QUERY_API_URL + "#authentication-check"))
+	@ApiResponse(responseCode = "200", description = "The authenticated actor.",
+			content = @Content(schema = @Schema(implementation = AuthenticationResultResponse.class),
+					examples = @ExampleObject(name = "actor",
+							summary = "Authenticated actor",
+							value = ApiExamples.AUTHENTICATION)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/api/v1/sec/whoami", method = RequestMethod.GET)
 	public Result<Map<String, ?>> validate() {

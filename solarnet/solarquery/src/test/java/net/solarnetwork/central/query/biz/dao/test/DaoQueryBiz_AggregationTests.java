@@ -25,6 +25,7 @@ package net.solarnetwork.central.query.biz.dao.test;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -34,6 +35,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,20 +56,28 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumDao;
+import net.solarnetwork.central.datum.v2.domain.Datum;
+import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.datum.v2.support.BasicStreamDatumFilteredResultsProcessor;
 import net.solarnetwork.central.query.biz.dao.DaoQueryBiz;
 import net.solarnetwork.domain.datum.Aggregation;
+import net.solarnetwork.domain.datum.ObjectDatumKind;
+import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
 /**
- * Test cases for the aggregation levels {@link DaoQueryBiz} queries the datum
- * DAO with.
+ * Test cases for the aggregation level {@link DaoQueryBiz} enforces on
+ * aggregate datum queries, and queries the datum DAO with.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
 public class DaoQueryBiz_AggregationTests {
+
+	private static final Long TEST_NODE_ID = 1L;
+	private static final Long TEST_LOC_ID = 2L;
+	private static final String TEST_SOURCE_ID = "test.source";
 
 	@Mock
 	private DatumEntityDao datumDao;
@@ -87,6 +99,11 @@ public class DaoQueryBiz_AggregationTests {
 	@BeforeEach
 	public void setup() {
 		biz = new DaoQueryBiz(datumDao, metaDao, readingDao, nodeOwnershipDao);
+	}
+
+	private static BasicObjectDatumStreamFilterResults<Datum, DatumPK> emptyResults() {
+		return new BasicObjectDatumStreamFilterResults<>(Map.<UUID, ObjectDatumStreamMetadata> of(),
+				List.<Datum> of());
 	}
 
 	/**
@@ -212,6 +229,113 @@ public class DaoQueryBiz_AggregationTests {
 			.isInstanceOfSatisfying(MaterializedViewCriteria.class, c -> and.then(c.isRecalculateAggregate())
 					.as("Recalculation is not requested")
 					.isFalse())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void location_mostRecent_hour_noDates() {
+		// GIVEN
+		given(datumDao.findFiltered(any())).willReturn(emptyResults());
+
+		// WHEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setLocationId(TEST_LOC_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setAggregate(Aggregation.Hour);
+		filter.setMostRecent(true);
+		biz.findAggregateGeneralLocationDatum(filter, null, null, null);
+
+		// THEN
+		then(datumDao).should().findFiltered(criteriaCaptor.capture());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue())
+			.as("Query is for location streams")
+			.returns(ObjectDatumKind.Location, from(DatumCriteria::getObjectKind))
+			.as("Query is for most recent")
+			.returns(true, from(DatumCriteria::isMostRecent))
+			.as("Requested aggregation kept for most recent query without dates")
+			.returns(Aggregation.Hour, from(DatumCriteria::getAggregation))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void location_hour_noDates() {
+		// GIVEN
+		given(datumDao.findFiltered(any())).willReturn(emptyResults());
+
+		// WHEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setLocationId(TEST_LOC_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setAggregate(Aggregation.Hour);
+		biz.findAggregateGeneralLocationDatum(filter, null, null, null);
+
+		// THEN
+		then(datumDao).should().findFiltered(criteriaCaptor.capture());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue())
+			.as("Query is for location streams")
+			.returns(ObjectDatumKind.Location, from(DatumCriteria::getObjectKind))
+			.as("Query is not for most recent")
+			.returns(false, from(DatumCriteria::isMostRecent))
+			.as("Aggregation forced to Day for query without dates")
+			.returns(Aggregation.Day, from(DatumCriteria::getAggregation))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void location_mostRecent_hour_longDateRange() {
+		// GIVEN
+		given(datumDao.findFiltered(any())).willReturn(emptyResults());
+
+		// WHEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setLocationId(TEST_LOC_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setAggregate(Aggregation.Hour);
+		filter.setMostRecent(true);
+		filter.setEndDate(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		filter.setStartDate(filter.getEndDate().minus(1000, ChronoUnit.DAYS));
+		biz.findAggregateGeneralLocationDatum(filter, null, null, null);
+
+		// THEN
+		then(datumDao).should().findFiltered(criteriaCaptor.capture());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue())
+			.as("Query is for most recent")
+			.returns(true, from(DatumCriteria::isMostRecent))
+			.as("Requested aggregation kept for most recent query over a long date range")
+			.returns(Aggregation.Hour, from(DatumCriteria::getAggregation))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void node_mostRecent_hour_noDates() {
+		// GIVEN
+		given(datumDao.findFiltered(any())).willReturn(emptyResults());
+
+		// WHEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setAggregate(Aggregation.Hour);
+		filter.setMostRecent(true);
+		biz.findFilteredAggregateGeneralNodeDatum(filter, null, null, null);
+
+		// THEN
+		then(datumDao).should().findFiltered(criteriaCaptor.capture());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue())
+			.as("Query is for node streams")
+			.returns(ObjectDatumKind.Node, from(DatumCriteria::getObjectKind))
+			.as("Query is for most recent")
+			.returns(true, from(DatumCriteria::isMostRecent))
+			.as("Requested aggregation kept for most recent query without dates")
+			.returns(Aggregation.Hour, from(DatumCriteria::getAggregation))
 			;
 		// @formatter:on
 	}

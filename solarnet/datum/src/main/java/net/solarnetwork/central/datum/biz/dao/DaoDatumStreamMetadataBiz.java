@@ -47,7 +47,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * DAO-based implementation of {@link DatumStreamMetadataBiz}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 2.0
  */
 public class DaoDatumStreamMetadataBiz implements DatumStreamMetadataBiz {
@@ -92,7 +92,9 @@ public class DaoDatumStreamMetadataBiz implements DatumStreamMetadataBiz {
 		if ( c == null ) {
 			c = new BasicDatumCriteria();
 		}
-		c.setObjectKind(ObjectDatumKind.Node);
+		if ( c.getObjectKind() == null ) {
+			c.setObjectKind(ObjectDatumKind.Node);
+		}
 		restrictCriteriaToActor(actor, c);
 		Iterable<ObjectDatumStreamMetadata> results = metaDao.findDatumStreamMetadata(c);
 		return toList(results);

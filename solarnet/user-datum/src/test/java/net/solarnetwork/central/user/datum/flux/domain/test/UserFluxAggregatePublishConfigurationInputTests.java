@@ -27,7 +27,13 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import java.time.Instant;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfigurationInput;
 
@@ -35,9 +41,118 @@ import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishC
  * Test cases for the {@link UserFluxAggregatePublishConfigurationInput} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class UserFluxAggregatePublishConfigurationInputTests {
+
+	private Validator validator;
+
+	@BeforeEach
+	public void setup() {
+		validator = Validation.buildDefaultValidatorFactory().getValidator();
+	}
+
+	private static UserFluxAggregatePublishConfigurationInput validInput() {
+		UserFluxAggregatePublishConfigurationInput input = new UserFluxAggregatePublishConfigurationInput();
+		input.setNodeIds(new Long[] { 1L, 2L });
+		input.setSourceIds(new String[] { "a", "b" });
+		input.setPublish(true);
+		return input;
+	}
+
+	private static Set<String> violationPaths(
+			Set<ConstraintViolation<UserFluxAggregatePublishConfigurationInput>> violations) {
+		// the property and element index, without the container element name
+		return violations.stream().map(v -> v.getPropertyPath().toString().replaceAll("\\..*", ""))
+				.collect(Collectors.toSet());
+	}
+
+	@Test
+	public void validate() {
+		// WHEN
+		var result = validator.validate(validInput());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Valid input has no violations")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void validate_noLists() {
+		// GIVEN
+		UserFluxAggregatePublishConfigurationInput input = validInput();
+		input.setNodeIds(null);
+		input.setSourceIds(null);
+
+		// WHEN
+		var result = validator.validate(input);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Omitted lists are valid, for all nodes and sources")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void validate_sourceIdTooLong() {
+		// GIVEN
+		UserFluxAggregatePublishConfigurationInput input = validInput();
+		input.setSourceIds(new String[] { "a", "x".repeat(65) });
+
+		// WHEN
+		var result = validator.validate(input);
+
+		// THEN
+		// @formatter:off
+		then(violationPaths(result))
+			.as("Source ID longer than 64 characters is a violation")
+			.containsExactly("sourceIds[1]")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void validate_sourceIdBlank() {
+		// GIVEN
+		UserFluxAggregatePublishConfigurationInput input = validInput();
+		input.setSourceIds(new String[] { " " });
+
+		// WHEN
+		var result = validator.validate(input);
+
+		// THEN
+		// @formatter:off
+		then(violationPaths(result))
+			.as("Blank source ID is a violation")
+			.containsExactly("sourceIds[0]")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void validate_nodeIdNull() {
+		// GIVEN
+		UserFluxAggregatePublishConfigurationInput input = validInput();
+		input.setNodeIds(new Long[] { 1L, null });
+
+		// WHEN
+		var result = validator.validate(input);
+
+		// THEN
+		// @formatter:off
+		then(violationPaths(result))
+			.as("Null node ID is a violation")
+			.containsExactly("nodeIds[1]")
+			;
+		// @formatter:on
+	}
 
 	@Test
 	public void toEntity() {

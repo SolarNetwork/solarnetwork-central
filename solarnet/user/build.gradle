@@ -34,6 +34,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${myBatisStarterVersion}"
+
+	// OpenAPI annotations on the API input classes, not needed at run time; on the compile
+	// classpath of modules that use those classes, to avoid javac's missing annotation warnings
+	compileOnlyApi "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	testCompileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
 	
 	// JCache
 	implementation 'javax.cache:cache-api'

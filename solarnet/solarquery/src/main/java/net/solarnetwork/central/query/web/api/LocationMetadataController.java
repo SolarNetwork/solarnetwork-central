@@ -32,20 +32,27 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.datum.biz.DatumMetadataBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.LocationSourcePK;
-import net.solarnetwork.central.domain.PaginationFilter;
 import net.solarnetwork.central.domain.SolarLocation;
-import net.solarnetwork.central.query.domain.LocationDatumMetadataSearchFilter;
+import net.solarnetwork.central.query.web.domain.LocationMetadataSearchParameters;
+import net.solarnetwork.central.query.web.domain.LocationMetadataSortParameters;
+import net.solarnetwork.central.query.web.domain.LocationSourceMetadataPagedListResultResponse;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
@@ -54,11 +61,13 @@ import net.solarnetwork.domain.Result;
  * Controller for location metadata actions.
  *
  * @author matt
- * @version 2.1
+ * @version 2.3
  */
 @Controller("v1LocationMetadataController")
 @RequestMapping({ "/api/v1/pub/location/meta", "/api/v1/sec/location/meta" })
-@Tag(name = "location-meta", description = "Methods to query location datum stream metadata.")
+@Tag(name = "location-meta", description = """
+		Methods to query location datum metadata: metadata associated with a specific source ID
+		of a specific location ID.""")
 @GlobalExceptionRestController
 public class LocationMetadataController {
 
@@ -92,15 +101,41 @@ public class LocationMetadataController {
 	 * @return the results
 	 * @since 1.2
 	 */
+	// @formatter:off
 	@Operation(operationId = "locationDatumMetadataList",
-			summary = "List location datum stream metadata matching search criteria",
+			summary = "Find location datum metadata",
+			description = """
+					Find location datum metadata, with the details of each location, by location,
+					source, tags, or text. Location datum metadata is used for things like identifying
+					locations with weather data. Multiple parameters are logically `AND`-ed together.
+					The same method is also available at `/location/meta/query`.
+
+					At least one `query`, `locationId`, `locationIds`, `sourceId`, `sourceIds`, or
+					`location.*` parameter is required, otherwise a 422 error is returned. `tags` alone
+					are not enough: they are applied only along with one of those parameters.
+
+					The results are paged, returning at most 1,000 results, also when `max` is not
+					given. They are sorted by location ID then source ID unless sort parameters are
+					given.""",
+			externalDocs = @ExternalDocumentation(description = "Find location datum metadata",
+					url = QueryApiDocs.QUERY_API_URL + "#find-location-datum-metadata"),
 			parameters = {
 					@Parameter(name = "query", in = ParameterIn.QUERY, required = false,
-							description = "A general text matching criteria."),
-					@Parameter(name = "criteria", description = """
-							The search and pagination criteria, such as location and source IDs.""",
-							schema = @Schema(implementation = LocationDatumMetadataSearchFilter.class),
+							description = """
+									An optional general text-based query to search for, matching
+									words that start with the given text in the location or in
+									the metadata."""),
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = LocationMetadataSearchParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching metadata.",
+			content = @Content(
+					schema = @Schema(
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
+					examples = @ExampleObject(name = "query",
+							summary = "Location datum metadata found by a query",
+							value = QueryApiExamples.LOCATION_METADATA_QUERY)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/", "/query" }, method = RequestMethod.GET)
 	public Result<FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK>> findGeneralLocations(
@@ -136,17 +171,31 @@ public class LocationMetadataController {
 	 *        any sort or limit criteria
 	 * @return the results
 	 */
+	// @formatter:off
 	@Operation(operationId = "locationDatumMetadataListForLocation",
-			summary = "List location datum stream metadata for a location",
+			summary = "List location datum metadata",
+			description = """
+					List the metadata of all the datum sources of a location, or of one source when
+					`sourceId` is given.""",
+			externalDocs = @ExternalDocumentation(description = "List location datum metadata",
+					url = QueryApiDocs.QUERY_API_URL + "#list-location-datum-metadata"),
 			parameters = {
 					@Parameter(name = "locationId", in = ParameterIn.PATH,
-							description = "The location ID to list metadata for."),
+							description = "The location ID to get metadata for."),
 					@Parameter(name = "sourceId", in = ParameterIn.QUERY, required = false,
-							description = "The source ID to restrict results to."),
-					@Parameter(name = "criteria", description = """
-							The search and pagination criteria, such as location and source IDs.""",
-							schema = @Schema(implementation = PaginationFilter.class),
+							description = "An optional source ID to get the metadata for.",
+							example = "/weather/1"),
+					@Parameter(name = "criteria", description = "The sort criteria.",
+							schema = @Schema(implementation = LocationMetadataSortParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching metadata.",
+			content = @Content(
+					schema = @Schema(
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
+					examples = @ExampleObject(name = "list",
+							summary = "Location datum metadata",
+							value = QueryApiExamples.LOCATION_METADATA)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/{locationId}", method = RequestMethod.GET)
 	public Result<FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK>> findMetadataForLocation(
@@ -170,19 +219,34 @@ public class LocationMetadataController {
 	 *             {@link #findMetadataForLocation(Long, String, DatumFilterCommand)}
 	 *             instead
 	 */
-	@Operation(operationId = "datumMetadataListForLocationSource", deprecated = true,
-			summary = "List location datum stream metadata for a location and source",
+	// @formatter:off
+	@Operation(operationId = "datumMetadataListForLocationSource",
+			deprecated = true,
+			summary = "Get location datum metadata",
 			description = """
-					This API accepts the source ID as a URL path parameter, but source IDs often contain slash
-					delimiters, making them unsuitable for URL paths. Instead, provide the source ID as a
-					`sourceId` query parameter.""",
+					Get the metadata of a location datum source.
+
+					**Deprecated:** a source ID that contains `/` characters cannot be used in a URL
+					path. Use the list location datum metadata method with a `sourceId` query parameter
+					instead, for example `/location/meta/123?sourceId=/weather/1`.""",
+			externalDocs = @ExternalDocumentation(description = "Get location datum metadata",
+					url = QueryApiDocs.QUERY_API_URL + "#get-location-datum-metadata"),
 			parameters = {
 					@Parameter(name = "locationId", in = ParameterIn.PATH,
-							description = "The location ID."),
-					@Parameter(name = "sourceId", in = ParameterIn.PATH, description = "The source ID."),
-					@Parameter(name = "criteria", description = "The pagination criteria.",
-							schema = @Schema(implementation = PaginationFilter.class),
+							description = "The location ID to get metadata for."),
+					@Parameter(name = "sourceId", in = ParameterIn.PATH,
+							description = "The source ID to get metadata for."),
+					@Parameter(name = "criteria", description = "The sort criteria.",
+							schema = @Schema(implementation = LocationMetadataSortParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching metadata.",
+			content = @Content(
+					schema = @Schema(
+							implementation = LocationSourceMetadataPagedListResultResponse.class),
+					examples = @ExampleObject(name = "source",
+							summary = "Location datum metadata for one source",
+							value = QueryApiExamples.LOCATION_METADATA)))
+	// @formatter:on
 	@Deprecated
 	@ResponseBody
 	@RequestMapping(value = { "/{locationId}/{sourceId}" }, method = RequestMethod.GET)

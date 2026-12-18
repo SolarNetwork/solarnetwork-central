@@ -34,6 +34,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,13 +47,14 @@ import net.solarnetwork.central.test.CommonTestUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicSecurityPolicy;
+import net.solarnetwork.domain.SimpleSortDescriptor;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 
 /**
  * Test cases for the {@link JdbcUserMetadataDao} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcUserMetadataDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -162,6 +164,32 @@ public class JdbcUserMetadataDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 			.returns(1L, from(r -> r.getTotalResults()))
 			.as("Returned results same as list size")
 			.returns(1, from(r -> r.getReturnedResultCount()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_unknownSortKey() {
+		// GIVEN
+		storeNew();
+
+		Long userId2 = insertUser(jdbcTemplate, "bar@example.com");
+		UserMetadataEntity user2Meta = getTestInstance(userId2);
+		dao.save(user2Meta);
+
+		// WHEN
+		BasicUserMetadataFilter criteria = new BasicUserMetadataFilter();
+		criteria.setUserIds(new Long[] { userId2, userId });
+		FilterResults<UserMetadataEntity, Long> results = dao.findFiltered(criteria,
+				List.of(new SimpleSortDescriptor("node", true)), null, null);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Unknown sort key ignored, so results in default user order")
+			.extracting(UserMetadataEntity::getUserId)
+			.containsExactlyInAnyOrder(userId, userId2)
+			.isSorted()
 			;
 		// @formatter:on
 	}

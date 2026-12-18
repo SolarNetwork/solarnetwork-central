@@ -110,7 +110,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * </p>
  *
  * @author matt
- * @version 1.11
+ * @version 1.12
  * @since 3.8
  */
 public final class SelectDatum
@@ -127,7 +127,7 @@ public final class SelectDatum
 	 * The database function that computes minute-level aggregates for many
 	 * streams.
 	 *
-	 * @since 1.11
+	 * @since 1.12
 	 */
 	public static final String SLOTS_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span_slots";
 
@@ -135,14 +135,14 @@ public final class SelectDatum
 	 * The database function that computes minute-level aggregates for one
 	 * stream, or for a local date range.
 	 *
-	 * @since 1.11
+	 * @since 1.12
 	 */
 	public static final String SLOTS_STREAM_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span_slots_stream";
 
 	/**
 	 * The database function that computes an hourly aggregate from the datum.
 	 *
-	 * @since 1.11
+	 * @since 1.12
 	 */
 	public static final String HOUR_FUNCTION_NAME = "solardatm.rollup_datm_for_time_span";
 
@@ -467,7 +467,7 @@ public final class SelectDatum
 	 * @return {@code true} if the local dates are used
 	 */
 	private boolean useLocalDates() {
-		return (isDateRangeFunction() || isDateOrLocalDateRangeRequired() ? filter.hasLocalDateRange()
+		return ((isDateRangeFunction() || isDateOrLocalDateRangeRequired()) ? filter.hasLocalDateRange()
 				: filter.hasLocalDate());
 	}
 

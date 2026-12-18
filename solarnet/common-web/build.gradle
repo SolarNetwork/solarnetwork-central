@@ -38,9 +38,9 @@ dependencies {
 	implementation "org.greenbytes.http:structured-fields:${structuredFieldsVersion}"
 	
 	// Swagger support
-	implementation "io.swagger.core.v3:swagger-annotations-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-core-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-models-jakarta:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-core:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 	
 	// Web
 	implementation 'jakarta.servlet:jakarta.servlet-api'
