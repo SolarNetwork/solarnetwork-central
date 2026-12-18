@@ -467,7 +467,7 @@ public final class SelectDatum
 	 * @return {@code true} if the local dates are used
 	 */
 	private boolean useLocalDates() {
-		return (isDateRangeFunction() || isDateOrLocalDateRangeRequired() ? filter.hasLocalDateRange()
+		return ((isDateRangeFunction() || isDateOrLocalDateRangeRequired()) ? filter.hasLocalDateRange()
 				: filter.hasLocalDate());
 	}
 
