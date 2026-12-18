@@ -49,14 +49,14 @@ import net.solarnetwork.central.biz.SolarNodeMetadataBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
-import net.solarnetwork.central.query.web.domain.NodeMetadataListParameters;
 import net.solarnetwork.central.query.web.domain.NodeMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.NodeMetadataResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
-import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.BaseTransientDataAccessRetryController;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.NodeMetadataListParameters;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -119,7 +119,7 @@ public class NodeMetadataController extends BaseTransientDataAccessRetryControll
 	@ApiResponse(responseCode = "200", description = "The matching metadata.",
 			content = @Content(schema = @Schema(implementation = NodeMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "list", summary = "Node metadata",
-							value = QueryApiExamples.NODE_METADATA_LIST)))
+							value = ApiExamples.NODE_METADATA_LIST)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET)
@@ -156,7 +156,7 @@ public class NodeMetadataController extends BaseTransientDataAccessRetryControll
 	@ApiResponse(responseCode = "200", description = "The metadata of the node.",
 			content = @Content(schema = @Schema(implementation = NodeMetadataResultResponse.class),
 					examples = @ExampleObject(name = "view", summary = "Node metadata",
-							value = QueryApiExamples.NODE_METADATA)))
+							value = ApiExamples.NODE_METADATA)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "/{nodeId}" }, method = RequestMethod.GET)

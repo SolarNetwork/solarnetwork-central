@@ -22,9 +22,12 @@
 
 package net.solarnetwork.central.reg.config;
 
+import static java.util.Map.entry;
 import static java.util.stream.Collectors.toMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.filters.GlobalOpenApiMethodFilter;
@@ -35,16 +38,36 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import io.swagger.v3.oas.models.ExternalDocumentation;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import net.solarnetwork.central.domain.SolarLocation;
+import net.solarnetwork.central.domain.SolarNode;
+import net.solarnetwork.central.domain.SolarNodeMetadata;
+import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
+import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
+import net.solarnetwork.central.reg.web.api.v1.NodesController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
+import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.node.SolarLocationResponse;
+import net.solarnetwork.central.reg.web.domain.node.SolarNodeResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeCertificateResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeConfirmationResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeInfoResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeTransferResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
 import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
@@ -53,13 +76,21 @@ import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxDefaultAggregatePublishConfiguration;
 import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
+import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.central.user.domain.UserAuthToken;
 import net.solarnetwork.central.user.domain.UserKeyPair;
+import net.solarnetwork.central.user.domain.UserNode;
+import net.solarnetwork.central.user.domain.UserNodeCertificate;
+import net.solarnetwork.central.user.domain.UserNodeConfirmation;
+import net.solarnetwork.central.user.domain.UserNodeInfo;
+import net.solarnetwork.central.user.domain.UserNodeTransfer;
 import net.solarnetwork.central.user.domain.UserSecret;
 import net.solarnetwork.central.web.SwaggerUtils;
+import net.solarnetwork.central.web.domain.NodeMetadataResponse;
 import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 
 /**
  * Configuration for Springdoc OpenAPI v3 generation.
@@ -115,8 +146,9 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
-			ConfigurationController.class, UserAuthTokenController.class,
-			UserFluxSettingsController.class, UserSecretsController.class);
+			ConfigurationController.class, NewNodeController.class, NodeMetadataController.class,
+			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
+			UserSecretsController.class);
 
 	/**
 	 * The domain types documented by API-only types, as a mapping of domain
@@ -128,15 +160,26 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	// @formatter:off
-	public static final Map<Class<?>, Class<?>> API_TYPES = Map.of(
-			UserAuthToken.class, SecurityTokenResponse.class,
-			GeneratedUserAuthToken.class, GeneratedSecurityTokenResponse.class,
-			SecurityPolicy.class, SecurityPolicyResponse.class,
-			UserKeyPair.class, UserKeyPairResponse.class,
-			UserSecret.class, UserSecretResponse.class,
-			UserFluxDefaultAggregatePublishConfiguration.class,
-				FluxDefaultAggregatePublishSettingsResponse.class,
-			UserFluxAggregatePublishConfiguration.class, FluxAggregatePublishSettingsResponse.class);
+	public static final Map<Class<?>, Class<?>> API_TYPES = Map.ofEntries(
+			entry(UserAuthToken.class, SecurityTokenResponse.class),
+			entry(GeneratedUserAuthToken.class, GeneratedSecurityTokenResponse.class),
+			entry(SecurityPolicy.class, SecurityPolicyResponse.class),
+			entry(UserKeyPair.class, UserKeyPairResponse.class),
+			entry(UserSecret.class, UserSecretResponse.class),
+			entry(UserFluxDefaultAggregatePublishConfiguration.class,
+				FluxDefaultAggregatePublishSettingsResponse.class),
+			entry(UserFluxAggregatePublishConfiguration.class,
+				FluxAggregatePublishSettingsResponse.class),
+			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
+			entry(SolarLocation.class, SolarLocationResponse.class),
+			entry(SolarNode.class, SolarNodeResponse.class),
+			entry(SolarNodeMetadata.class, NodeMetadataResponse.class),
+			entry(User.class, UserResponse.class),
+			entry(UserNode.class, UserNodeResponse.class),
+			entry(UserNodeCertificate.class, UserNodeCertificateResponse.class),
+			entry(UserNodeConfirmation.class, UserNodeConfirmationResponse.class),
+			entry(UserNodeInfo.class, UserNodeInfoResponse.class),
+			entry(UserNodeTransfer.class, UserNodeTransferResponse.class));
 	// @formatter:on
 
 	static {
@@ -193,6 +236,8 @@ public class SpringdocConfig {
 	 *
 	 * <ol>
 	 * <li>remove the trailing-slash copies of paths</li>
+	 * <li>write the {@link #FORMAT_EXTENSION_PATHS}, such as
+	 * {@code /associate.*}, with a {@code format} path parameter instead</li>
 	 * <li>remove header parameters like {@code Accept} that clients cannot
 	 * use</li>
 	 * <li>explode object query parameters, like {@code criteria}, into one
@@ -200,6 +245,9 @@ public class SpringdocConfig {
 	 * <li>replace wildcard response media types with
 	 * {@link #RESPONSE_MEDIA_TYPES}, plus any an operation adds</li>
 	 * <li>describe the error responses, with one error schema</li>
+	 * <li>replace the error responses of the paths outside
+	 * {@link #API_BASE_PATH} with a {@code 403} response with no body, as the
+	 * API's error handling does not cover their controllers</li>
 	 * <li>declare the SolarNetwork security token security scheme, and require
 	 * it on every operation of a {@code /sec/} path</li>
 	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
@@ -221,15 +269,105 @@ public class SpringdocConfig {
 			@Value("${server.servlet.context-path:}") String contextPath) {
 		return (api) -> {
 			SwaggerUtils.removeTrailingSlashPaths(api);
+			formatExtensionPaths(api);
 			SwaggerUtils.removeIgnoredHeaderParameters(api);
 			SwaggerUtils.explodeObjectQueryParameters(api);
 			SwaggerUtils.replaceWildcardResponseMediaTypes(api, RESPONSE_MEDIA_TYPES);
 			SwaggerUtils.describeErrorResponses(api);
+			describeNonApiErrorResponses(api);
 			SwaggerUtils.addTokenSecurity(api);
 			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
 			SwaggerUtils.renameEnvelopeSchemas(api);
 			sortTagsAndPaths(api);
 		};
+	}
+
+	/**
+	 * The name of the path parameter that stands for a {@code .*} extension
+	 * pattern.
+	 */
+	public static final String FORMAT_PATH_PARAMETER = "format";
+
+	/**
+	 * The paths that end with a {@code .*} extension pattern, which chooses the
+	 * response format, with the extensions each accepts.
+	 */
+	public static final Map<String, List<String>> FORMAT_EXTENSION_PATHS = Map.of("/associate.*",
+			List.of("json", "xml"));
+
+	/**
+	 * Write each of the {@link #FORMAT_EXTENSION_PATHS}, such as
+	 * {@code /associate.*}, as {@code /associate.{format}}, with a
+	 * {@link #FORMAT_PATH_PARAMETER} path parameter on each of its operations.
+	 *
+	 * <p>
+	 * Springdoc drops path parameters that are not in the path, so an operation
+	 * cannot declare this one itself.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 */
+	private static void formatExtensionPaths(OpenAPI api) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		final Map<String, PathItem> result = new LinkedHashMap<>(paths.size());
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			String path = e.getKey();
+			final List<String> formats = FORMAT_EXTENSION_PATHS.get(path);
+			if ( formats != null ) {
+				path = path.substring(0, path.length() - 1) + '{' + FORMAT_PATH_PARAMETER + '}';
+				for ( Operation op : e.getValue().readOperations() ) {
+					// @formatter:off
+					op.addParametersItem(new Parameter()
+							.name(FORMAT_PATH_PARAMETER)
+							.in("path")
+							.required(true)
+							.description("The response format, which the path's extension chooses.")
+							.schema(new StringSchema()._enum(formats)));
+					// @formatter:on
+				}
+			}
+			result.put(path, e.getValue());
+		}
+		paths.clear();
+		paths.putAll(result);
+	}
+
+	/**
+	 * Replace the error responses of the operations outside the
+	 * {@link #API_BASE_PATH} with a {@code 403} response with no body.
+	 *
+	 * <p>
+	 * The API's error handling, which gives the error responses described for
+	 * every operation, does not cover the controllers of these paths.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 */
+	private static void describeNonApiErrorResponses(OpenAPI api) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			if ( e.getKey().startsWith(API_BASE_PATH + '/') ) {
+				continue;
+			}
+			for ( Operation op : e.getValue().readOperations() ) {
+				if ( op.getResponses() == null ) {
+					continue;
+				}
+				op.getResponses().keySet()
+						.removeIf(code -> code.startsWith("4") || code.startsWith("5"));
+				op.getResponses().addApiResponse("403", new ApiResponse().description("""
+						The request was refused, as the description explains. The response has no
+						body."""));
+			}
+		}
 	}
 
 	private static void sortTagsAndPaths(OpenAPI api) {

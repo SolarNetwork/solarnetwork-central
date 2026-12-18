@@ -5,4 +5,4 @@
 # at /api-docs (see the README).
 springdoc:
   api-docs.path: "/api-docs/generated"
-  paths-to-match: "/api/**"
+  paths-to-match: "/api/**,/associate.*"

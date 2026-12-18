@@ -797,53 +797,6 @@ public final class QueryApiExamples {
 			  }
 			}""";
 
-	/** A node metadata list example. */
-	public static final String NODE_METADATA_LIST = """
-			{
-			  "success": true,
-			  "data": {
-			    "totalResults": 1,
-			    "startingOffset": 0,
-			    "returnedResultCount": 1,
-			    "results": [
-			      {
-			        "nodeId": 901,
-			        "created": "2026-12-16 09:00:00.123Z",
-			        "updated": "2026-12-16 09:05:00.456Z",
-			        "m": {
-			          "name": "E2E node"
-			        },
-			        "pm": {
-			          "site": {
-			            "area": "north"
-			          }
-			        },
-			        "t": ["e2e"]
-			      }
-			    ]
-			  }
-			}""";
-
-	/** A node metadata example. */
-	public static final String NODE_METADATA = """
-			{
-			  "success": true,
-			  "data": {
-			    "nodeId": 901,
-			    "created": "2026-12-16 09:00:00.123Z",
-			    "updated": "2026-12-16 09:05:00.456Z",
-			    "m": {
-			      "name": "E2E node"
-			    },
-			    "pm": {
-			      "site": {
-			        "area": "north"
-			      }
-			    },
-			    "t": ["e2e"]
-			  }
-			}""";
-
 	/** A user metadata example. */
 	public static final String USER_METADATA = """
 			{

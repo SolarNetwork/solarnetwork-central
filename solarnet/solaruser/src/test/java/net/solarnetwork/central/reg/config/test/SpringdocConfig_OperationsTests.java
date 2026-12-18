@@ -92,6 +92,13 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	 */
 	private static final Pattern API_PATH = Pattern.compile("^/api/v1/(?:pub|sec)(/.*?)/?$");
 
+	/**
+	 * The documented paths of the handlers outside the API paths, by their
+	 * mapping pattern.
+	 */
+	private static final Map<String, String> NON_API_PATHS = Map.of("/associate.*",
+			"/associate.{format}");
+
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 	@Autowired
@@ -135,7 +142,8 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 
 	/**
 	 * Map each "METHOD /path" of the API to its handler methods, with paths
-	 * relative to the access server URL.
+	 * relative to the access server URL, and the {@link #NON_API_PATHS} as
+	 * documented.
 	 *
 	 * <p>
 	 * A path and method can have more than one handler, chosen by request
@@ -149,12 +157,17 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			Set<RequestMethod> methods = e.getKey().getMethodsCondition().getMethods();
 			for ( String pattern : e.getKey().getPatternValues() ) {
 				Matcher m = API_PATH.matcher(pattern);
-				if ( !m.matches() ) {
+				final String path;
+				if ( m.matches() ) {
+					path = m.group(1);
+				} else if ( NON_API_PATHS.containsKey(pattern) ) {
+					path = NON_API_PATHS.get(pattern);
+				} else {
 					continue;
 				}
 				for ( RequestMethod method : (methods.isEmpty() ? Set.of(RequestMethod.GET)
 						: methods) ) {
-					List<HandlerMethod> list = result.computeIfAbsent(method.name() + " " + m.group(1),
+					List<HandlerMethod> list = result.computeIfAbsent(method.name() + " " + path,
 							_ -> new ArrayList<>(2));
 					if ( !list.contains(e.getValue()) ) {
 						list.add(e.getValue());
@@ -349,6 +362,11 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 					.as("%s has a success response with content", op)
 					.isNotEmpty()
 					;
+				if ( content.valueStream().allMatch(mt -> "binary".equals(
+						mt.path("schema").path("format").asString(""))) ) {
+					// a file download, such as a certificate store
+					return;
+				}
 				then(examples(content.path(MediaType.APPLICATION_JSON_VALUE)))
 					.as("%s success response has a JSON example", op)
 					.isNotEmpty()
@@ -364,7 +382,7 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 					if ( !mt.getKey().contains("json") && !mt.getKey().equals("text/csv") ) {
 						then(examples(mt.getValue()))
 							.as("%s success response %s has no JSON example", op, mt.getKey())
-							.isEmpty()
+							.allSatisfy(ex -> then(ex.isContainer()).isFalse())
 							;
 					}
 				}
@@ -643,6 +661,163 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 
 	private JsonNode schema(String name) {
 		return root.path("components").path("schemas").path(name);
+	}
+
+	private String formSchema(String op) {
+		return ops.get(op).path("requestBody").path("content")
+				.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE).path("schema").path("$ref")
+				.asString("").replace("#/components/schemas/", "");
+	}
+
+	@Test
+	public void node_operations() {
+		// GIVEN
+		JsonNode download = successResponse(ops.get("GET /nodes/cert/{nodeId}"));
+
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /nodes"))
+			.as("List gives a page of nodes")
+			.isEqualTo("UserNodePagedListResult")
+			;
+		then(responseSchema("GET /nodes/archived"))
+			.as("Archived list gives a list of nodes")
+			.isEqualTo("UserNodeListResult")
+			;
+		then(responseSchema("GET /nodes/pending"))
+			.as("Pending list gives a page of invitations")
+			.isEqualTo("UserNodeConfirmationPagedListResult")
+			;
+		then(responseSchema("GET /nodes/find"))
+			.as("Find gives a page of node information")
+			.isEqualTo("UserNodeInfoPagedListResult")
+			;
+		then(parameterNames("GET /nodes/find"))
+			.as("Find criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "name", "names", "locationId", "locationIds",
+					"location.country", "location.timeZoneId", "orderBy", "max", "offset")
+			;
+		then(formSchema("POST /nodes/archived"))
+			.as("Archived update takes a form")
+			.isEqualTo("NodeArchivedStatusInput")
+			;
+		then(formSchema("POST /nodes/create-cert"))
+			.as("Create takes a form")
+			.isEqualTo("NodeCreateInput")
+			;
+		then(responseSchema("POST /nodes/create-cert"))
+			.as("Create gives the node")
+			.isEqualTo("UserNodeResult")
+			;
+		then(download.path("content").propertyNames())
+			.as("Download gives only a PKCS#12 store")
+			.containsExactly("application/x-pkcs12")
+			;
+		then(download.path("content").path("application/x-pkcs12").path("schema").path("format")
+				.asString(""))
+			.as("Download is binary")
+			.isEqualTo("binary")
+			;
+		then(download.path("headers").propertyNames())
+			.as("Download suggests a file name")
+			.contains("Content-Disposition")
+			;
+		then(List.of(formSchema("POST /nodes/cert/{nodeId}"),
+				formSchema("POST /nodes/cert/renew/{nodeId}")))
+			.as("Certificate view and renew take the password in a form")
+			.containsOnly("NodeCertificatePasswordInput")
+			;
+		then(List.of(responseSchema("POST /nodes/cert/{nodeId}"),
+				responseSchema("POST /nodes/cert/renew/{nodeId}")))
+			.as("Certificate view and renew give the details without a result envelope")
+			.containsOnly("UserNodeCertificateDetails")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodeMetadata_operations() {
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /nodes/meta"))
+			.as("List gives a page of metadata")
+			.isEqualTo("NodeMetadataPagedListResult")
+			;
+		then(parameterNames("GET /nodes/meta"))
+			.as("List criteria as SolarQuery's")
+			.containsExactly("nodeId", "nodeIds", "metadataFilter", "max", "offset",
+					"sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
+					"sorts[1].descending")
+			;
+		then(responseSchema("GET /nodes/meta/{nodeId}"))
+			.as("View gives the metadata")
+			.isEqualTo("NodeMetadataResult")
+			;
+		then(List.of(requestSchema("POST /nodes/meta/{nodeId}"),
+				requestSchema("PUT /nodes/meta/{nodeId}")))
+			.as("Add and store take general metadata")
+			.containsOnly("GeneralMetadata")
+			;
+		then(List.of(responseSchema("POST /nodes/meta/{nodeId}"),
+				responseSchema("PUT /nodes/meta/{nodeId}"),
+				responseSchema("DELETE /nodes/meta/{nodeId}")))
+			.as("Writes give a result without data")
+			.containsOnly("Result")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void node_associate() {
+		// GIVEN
+		JsonNode op = ops.get("POST /associate.{format}");
+
+		// THEN
+		// @formatter:off
+		then(op)
+			.as("Associate documented with a format path parameter")
+			.isNotNull()
+			;
+		then(ops.keySet())
+			.as("Associate documented once, and the certificate call left out")
+			.filteredOn(k -> k.contains("associate") || k.contains("/cert."))
+			.containsExactly("POST /associate.{format}")
+			;
+		then(op.path("servers").valueStream().map(s -> s.path("url").asString()).toList())
+			.as("Associate served from the context path")
+			.containsExactly("/solaruser")
+			;
+		then(op.has("security"))
+			.as("Associate needs no token")
+			.isFalse()
+			;
+		then(op.path("parameters").valueStream()
+				.filter(p -> "format".equals(p.path("name").asString())).toList())
+			.as("Format chooses JSON or XML")
+			.singleElement()
+			.satisfies(p -> {
+				then(p.path("in").asString()).isEqualTo("path");
+				then(p.path("schema").path("enum").valueStream().map(JsonNode::asString).toList())
+					.containsExactly("json", "xml");
+			})
+			;
+		then(formSchema("POST /associate.{format}"))
+			.as("Associate takes a form")
+			.isEqualTo("NodeAssociationParameters")
+			;
+		then(schema("NodeAssociationParameters").path("properties").propertyNames())
+			.as("Associate form has only the invitation fields")
+			.containsExactly("username", "confirmationKey", "keystorePassword")
+			;
+		then(successResponse(op).path("content").propertyNames())
+			.as("Associate responds with JSON or XML")
+			.containsExactly(MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_XML_VALUE)
+			;
+		then(responseSchema("POST /associate.{format}"))
+			.as("Associate JSON response has a result property")
+			.isEqualTo("NodeAssociationResult")
+			;
+		// @formatter:on
 	}
 
 	@Test

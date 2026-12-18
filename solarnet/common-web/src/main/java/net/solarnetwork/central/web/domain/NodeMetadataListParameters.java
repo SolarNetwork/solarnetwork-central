@@ -20,14 +20,10 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.ApiDocs;
-import net.solarnetwork.central.web.domain.NodeIdsParameters;
-import net.solarnetwork.central.web.domain.PagingParameters;
-import net.solarnetwork.central.web.domain.SortParameters;
 
 /**
  * The query parameters of the node metadata list method.

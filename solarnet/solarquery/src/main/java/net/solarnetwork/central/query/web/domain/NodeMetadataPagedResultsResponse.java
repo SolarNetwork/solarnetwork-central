@@ -24,6 +24,7 @@ package net.solarnetwork.central.query.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.web.domain.NodeMetadataResponse;
 import net.solarnetwork.central.web.domain.PagedResultsResponse;
 
 /**
@@ -34,7 +35,7 @@ import net.solarnetwork.central.web.domain.PagedResultsResponse;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Schema(name = "NodeMetadataPagedResults", description = "A page of node metadata.")
 @JsonPropertyOrder({ "totalResults", "startingOffset", "returnedResultCount", "results" })
