@@ -54,23 +54,29 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.context.request.WebRequest;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.ValidationException;
-import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.StreamDatumFilter;
 import net.solarnetwork.central.datum.domain.StreamDatumFilterCommand;
 import net.solarnetwork.central.query.biz.QueryBiz;
 import net.solarnetwork.central.query.config.JsonConfig;
-import net.solarnetwork.central.query.domain.StreamDatumResult;
+import net.solarnetwork.central.query.web.domain.DatumStreamListParameters;
+import net.solarnetwork.central.query.web.domain.DatumStreamReadingParameters;
+import net.solarnetwork.central.query.web.domain.DatumStreamResultResponse;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.codec.CsvStreamDatumFilteredResultsProcessor;
 import net.solarnetwork.codec.jackson.ObjectMapperStreamDatumFilteredResultsProcessor;
 import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
@@ -85,7 +91,7 @@ import tools.jackson.dataformat.cbor.CBORMapper;
  * Controller for querying datum stream related data.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1DatumStreamController")
 @RequestMapping({ "/api/v1/pub/datum/stream", "/api/v1/sec/datum/stream" })
@@ -124,6 +130,9 @@ public class DatumStreamController {
 	}
 
 	private static final Pattern GZIP_ENCODING = Pattern.compile("\\bgzip\\b", Pattern.CASE_INSENSITIVE);
+
+	/** The CSV media type, as produced by the CSV results processor. */
+	private static final String TEXT_CSV_MEDIA_TYPE = "text/csv";
 
 	private static OutputStream responseOutputStream(HttpServletResponse response,
 			String acceptEncoding) {
@@ -207,15 +216,47 @@ public class DatumStreamController {
 	 */
 	// @formatter:off
 	@Operation(operationId = "datumStreamList",
-			summary = "List node stream datum matching filter criteria",
+			summary = "List stream datum",
 			description = """
-					Query for node stream datum that match criteria like node ID, source ID, and date range.""",
-			parameters = @Parameter(name = "criteria", description = """
-					The search criteria. A maximum result count will be enforced.
-					""", schema = @Schema(implementation = StreamDatumFilter.class),
+					Query for raw or aggregate datum by time, node, source, or stream. The datum
+					are returned in the compact datum stream form: the metadata of each stream once
+					in `meta`, then each datum as an array of values without property names in
+					`data`.
+
+					""" + QueryApiDocs.STREAM_MEDIA_NOTE + """
+
+
+					**Notes:**
+
+					*\s""" + ApiDocs.DATE_STYLE_NOTE + """
+
+					* Virtual IDs need an `aggregation`: a `combiningType` without one gives a `422`
+					  error.
+					* The `*Minute` aggregations are limited to a time range of 840 hours (5 weeks),
+					  and give a `422` error for a longer range.
+					""",
+			externalDocs = @ExternalDocumentation(description = "Datum stream datum list",
+					url = QueryApiDocs.STREAM_API_URL + "#datum-stream-datum-list"),
+			parameters = @Parameter(name = "criteria", description = "The search criteria.",
+					schema = @Schema(implementation = DatumStreamListParameters.class),
 					style = ParameterStyle.FORM, explode = Explode.TRUE))
-	@ApiResponse(description = "Streaming list of stream datum", responseCode = "200",
-			content = @Content(schema = @Schema(implementation = StreamDatumResult.class)))
+	@ApiResponse(description = "The matching datum.", responseCode = "200",
+			content = {
+					@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = DatumStreamResultResponse.class),
+							examples = {
+								@ExampleObject(name = "raw", summary = "Raw datum",
+										value = QueryApiExamples.STREAM_DATUM_LIST),
+								@ExampleObject(name = "aggregate", summary = "Day aggregate datum",
+										value = QueryApiExamples.STREAM_DATUM_LIST_AGGREGATE) }),
+					@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+							schema = @Schema(implementation = DatumStreamResultResponse.class)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE,
+							schema = @Schema(type = "string", description = """
+									The datum as CSV, one row per datum, with a column for each
+									property of all the streams."""),
+							examples = @ExampleObject(name = "raw", summary = "Raw datum",
+									value = QueryApiExamples.STREAM_DATUM_LIST_CSV)) })
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/datum", method = RequestMethod.GET)
@@ -269,24 +310,53 @@ public class DatumStreamController {
 	 */
 	// @formatter:off
 	@Operation(operationId = "readingDatumStreamList",
-			summary = "List node reading style stream datum matching filter criteria",
+			summary = "List stream readings",
 			description = """
-					Query for node stream datum that match criteria like node ID, source ID, and date range,
-					returning reading style results.
+					Query for datum readings: either derived values at specific dates, or the
+					difference between datum at two dates, such as how much energy a meter measured
+					over a month. The results are returned in the compact datum stream form, like
+					the stream datum list method.
+
+					""" + QueryApiDocs.STREAM_MEDIA_NOTE + """
+
+
+					**Notes:**
+
+					*\s""" + ApiDocs.DATE_STYLE_NOTE + """
+
+					* With an `aggregation`, a result for each aggregate period between the start
+					  and end dates is returned _per stream_. For example, a range of `2000-01-01`
+					  to `2001-01-01` with `Month` aggregation returns 12 results per stream, each
+					  with the reading values for just that month.
+					*\s""" + QueryApiDocs.READING_NOTES + """
 					""",
-			parameters = { 
-					@Parameter(name = "criteria", description = """
-						The search criteria. A maximum result count will be enforced.
-						""", schema = @Schema(
-								implementation = AggregateGeneralNodeDatumFilter.class),
-								style = ParameterStyle.FORM, explode = Explode.TRUE),
-					@Parameter(name = "readingType", description = "The desired reading type."),
-					@Parameter(name = "tolerance", description = "The reading tolerance, used by some reading types."),
-			}
-	)
-	@ApiResponse(description = "Streaming list of stream datum",
-			responseCode = "200",
-			content = @Content( schema = @Schema(implementation = StreamDatumResult.class)))
+			externalDocs = @ExternalDocumentation(description = "Datum stream reading list",
+					url = QueryApiDocs.STREAM_API_URL + "#datum-stream-reading-list"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = DatumStreamReadingParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE),
+					@Parameter(name = "readingType",
+							description = QueryApiDocs.READING_TYPE_DESCRIPTION),
+					@Parameter(name = "tolerance", description = QueryApiDocs.TOLERANCE_DESCRIPTION
+							+ " The default is `P1M` (one month).") })
+	@ApiResponse(description = "The matching readings.", responseCode = "200",
+			content = {
+					@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = DatumStreamResultResponse.class),
+							examples = @ExampleObject(name = "difference",
+									summary = "Difference reading",
+									value = QueryApiExamples.STREAM_READING_LIST)),
+					@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+							schema = @Schema(implementation = DatumStreamResultResponse.class)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE,
+							schema = @Schema(type = "string", description = """
+									The readings as CSV, one row per reading, with columns for
+									the start and end dates and each property of all the
+									streams."""),
+							examples = @ExampleObject(name = "difference",
+									summary = "Difference reading",
+									value = QueryApiExamples.STREAM_READING_LIST_CSV)) })
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/reading", method = RequestMethod.GET)

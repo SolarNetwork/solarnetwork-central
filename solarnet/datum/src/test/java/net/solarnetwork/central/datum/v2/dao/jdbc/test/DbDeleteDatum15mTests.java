@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
@@ -66,7 +67,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 
@@ -237,27 +238,34 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "Asia/Kolkata", "Asia/Kathmandu" })
-	public void slotsDeletedWithHourlyRowsOnSessionZoneHours(String zone) {
+	@CsvSource({ "Asia/Kolkata, 2020-06-01T05:00:00Z, 2020-06-01T06:00:00Z",
+			"Asia/Kathmandu, 2020-06-01T05:00:00Z, 2020-06-01T05:00:00Z" })
+	public void slotsDeletedWithHourlyRowsOnSessionZoneHours(String zone, Instant firstWholeHour,
+			Instant lastWholeHour) {
 		// GIVEN
 		final ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 9, 0, 0, 0, ZoneId.of(zone));
 		final UUID streamId = setupProcessedStream("UTC", zone, start, 5);
 		final List<Instant> hoursBefore = hourlyRowHours();
 		final Map<Instant, String> slotLocations = slotRowLocations(streamId);
 
-		// the hourly rows deleted are those starting from the stream's 11:00 to before its 12:00
-		final Instant wholeFrom = start.plusHours(2).toInstant();
-		final Instant wholeTo = start.plusHours(3).toInstant();
+		// the range is from the stream's 10:30 to its 12:30; the hourly rows deleted are those of the
+		// UTC hours that lie wholly within it, which do not start on the stream's hours
+		final ZonedDateTime from = start.plusHours(1).plusMinutes(30);
+		final ZonedDateTime to = start.plusHours(3).plusMinutes(30);
 		final List<Instant> deletedHours = hoursBefore.stream()
-				.filter(h -> !h.isBefore(wholeFrom) && h.isBefore(wholeTo)).toList();
+				.filter(h -> !h.isBefore(from.toInstant()) && !h.plus(1, HOURS).isAfter(to.toInstant()))
+				.toList();
+		final List<Instant> wholeHours = new ArrayList<>(2);
+		for ( Instant h = firstWholeHour; !h.isAfter(lastWholeHour); h = h.plus(1, HOURS) ) {
+			wholeHours.add(h);
+		}
 		final List<Instant> keptHours = new ArrayList<>(hoursBefore);
 		keptHours.removeAll(deletedHours);
 		final Map<Instant, String> keptLocations = new LinkedHashMap<>(slotLocations);
 		keptLocations.keySet().removeIf(slot -> deletedHours.contains(slot.truncatedTo(HOURS)));
 
 		// WHEN
-		final long deleted = deleteDatum(streamId, start.plusHours(1).plusMinutes(30),
-				start.plusHours(3).plusMinutes(30), zone);
+		final long deleted = deleteDatum(streamId, from, to, zone);
 
 		// THEN
 		jdbcTemplate.update("""
@@ -274,19 +282,19 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 			.hasSize(20)
 			;
 		then(deletedHours)
-			.as("One UTC hour starts within the stream's whole hours")
-			.containsExactly(Instant.parse("2020-06-01T06:00:00Z"))
+			.as("The UTC hours that lie wholly within the range")
+			.containsExactlyElementsOf(wholeHours)
 			;
 		then(deleted)
 			.as("Datum from 10:30 to 12:30 deleted")
 			.isEqualTo(24L)
 			;
 		then(hourlyRowHours())
-			.as("Only that hourly row deleted")
+			.as("Only those hourly rows deleted")
 			.isEqualTo(keptHours)
 			;
 		then(slotRowLocations(streamId))
-			.as("The slots of that hour deleted, all others left as they were")
+			.as("The slots of those hours deleted, all others left as they were")
 			.isEqualTo(keptLocations)
 			;
 		then(staleHours)
@@ -299,8 +307,6 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 		processStaleHours();
 
 		// THEN
-		// in Asia/Kathmandu the 05:00 UTC hour loses all its datum but is neither deleted nor marked
-		// stale, so it keeps its hourly row, and with it its slots
 		final Map<Instant, String> unvisitedLocations = new LinkedHashMap<>(keptLocations);
 		unvisitedLocations.keySet().removeIf(slot -> staleHours.contains(slot.truncatedTo(HOURS)));
 		final Map<Instant, String> afterLocations = slotRowLocations(streamId);
@@ -333,6 +339,17 @@ public class DbDeleteDatum15mTests extends BaseDatumJdbcTestSupport {
 		then(differ)
 			.as("The hours marked stale have the slots computed for them")
 			.isZero()
+			;
+		then(hourlyRowHours())
+			.as("The only hourly rows left within the range are of hours computed again, as for the "
+					+ "reading up to a datum at the end of the range")
+			.filteredOn(h -> !h.isBefore(from.toInstant()) && !h.plus(1, HOURS).isAfter(to.toInstant()))
+			.allMatch(staleHours::contains)
+			;
+		then(slotRowLocations(streamId).keySet())
+			.as("The only 15 minute rows left within the range are of hours computed again")
+			.filteredOn(s -> !s.isBefore(from.toInstant()) && !s.plusSeconds(900).isAfter(to.toInstant()))
+			.allMatch(s -> staleHours.contains(s.truncatedTo(HOURS)))
 			;
 		// @formatter:on
 	}

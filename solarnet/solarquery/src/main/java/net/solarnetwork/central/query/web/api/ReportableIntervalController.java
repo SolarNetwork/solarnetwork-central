@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.query.web.api;
 
+import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXTENSION;
+import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.domain.Result.success;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -34,11 +36,17 @@ import org.springframework.util.PathMatcher;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.solarnetwork.central.datum.biz.DatumMetadataBiz;
@@ -46,10 +54,14 @@ import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
 import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.query.biz.QueryBiz;
-import net.solarnetwork.central.query.domain.NodeSourceMetadataSearchFilter;
-import net.solarnetwork.central.query.domain.NodeSourceSearchFilter;
 import net.solarnetwork.central.query.domain.ReportableInterval;
 import net.solarnetwork.central.query.web.domain.GeneralReportableIntervalCommand;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
+import net.solarnetwork.central.query.web.domain.ReportableIntervalParameters;
+import net.solarnetwork.central.query.web.domain.ReportableIntervalResultResponse;
+import net.solarnetwork.central.query.web.domain.ReportableSourcesParameters;
+import net.solarnetwork.central.query.web.domain.SourceListResultResponse;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.domain.Result;
@@ -63,11 +75,12 @@ import net.solarnetwork.domain.Result;
  * </p>
  *
  * @author matt
- * @version 3.3
+ * @version 3.4
  */
 @Controller("v1ReportableIntervalController")
 @RequestMapping({ "/api/v1/sec/range", "/api/v1/pub/range" })
-@Tag(name = "range", description = "Methods to query datum stream ranges.")
+@Tag(name = "range", description = """
+		Methods to query the time span and source IDs of the available data of nodes.""")
 @GlobalExceptionRestController
 public class ReportableIntervalController {
 
@@ -153,12 +166,35 @@ public class ReportableIntervalController {
 	 *        the input command
 	 * @return the {@link ReportableInterval}
 	 */
+	// @formatter:off
 	@Operation(operationId = "datumStreamTimeRangeView",
-			summary = "List the time range covered by one or more node datum streams",
-			parameters = { @Parameter(name = "criteria", description = """
-					The search criteria, including the node ID and an optional source ID.""",
-					schema = @Schema(implementation = NodeSourceSearchFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE) })
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
+			summary = "Get the reportable interval",
+			description = """
+					Get the span of time that data is available for, for a node or one of its sources.
+					Use either the UTC `startDate` and `endDate` parameters or the `localStartDate` and
+					`localEndDate` parameters, not both. Omit the dates to get the complete time span
+					available. Without data, the response has no `data`.""",
+			externalDocs = @ExternalDocumentation(description = "Reportable interval",
+					url = QueryApiDocs.QUERY_API_URL + "#reportable-interval"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = ReportableIntervalParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The time span of the matching data.",
+			content = {
+					@Content(schema = @Schema(implementation = ReportableIntervalResultResponse.class),
+							examples = @ExampleObject(name = "interval",
+									summary = "Reportable interval",
+									value = QueryApiExamples.REPORTABLE_INTERVAL)),
+					@Content(mediaType = TEXT_CSV_MEDIA_TYPE_VALUE,
+							schema = @Schema(type = "string", description = """
+									The time span as CSV, with one row."""),
+							examples = @ExampleObject(name = "interval",
+									summary = "Reportable interval",
+									value = QueryApiExamples.REPORTABLE_INTERVAL_CSV)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/interval", method = RequestMethod.GET)
 	public Result<ReportableInterval> getReportableInterval(final HttpServletRequest req,
@@ -217,13 +253,31 @@ public class ReportableIntervalController {
 	 *        the criteria
 	 * @return the found source IDs
 	 */
+	// @formatter:off
 	@Operation(operationId = "datumStreamSourceList",
-			summary = "List the sources available on one or more node datum streams",
-			parameters = { @Parameter(name = "criteria",
-					description = """
-							The search criteria, including the node ID and an optional source ID and date range.""",
-					schema = @Schema(implementation = NodeSourceMetadataSearchFilter.class),
-					style = ParameterStyle.FORM, explode = Explode.TRUE) })
+			summary = "List reportable sources",
+			description = """
+					List the source IDs of a node or set of nodes, or the source IDs that match a datum
+					metadata filter. A `nodeId` or `nodeIds` value is required.
+
+					This method is like the node sources method, but needs node IDs and supports fewer
+					criteria. The response is an array of source ID strings when a single node ID is
+					given and `withNodeIds` is not `true`; otherwise it is an array of objects with
+					`nodeId` and `sourceId` properties.""",
+			externalDocs = @ExternalDocumentation(description = "Reportable sources",
+					url = QueryApiDocs.QUERY_API_URL + "#reportable-sources"),
+			parameters = {
+					@Parameter(name = "criteria", description = "The search criteria.",
+							schema = @Schema(implementation = ReportableSourcesParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching sources.",
+			content = @Content(schema = @Schema(implementation = SourceListResultResponse.class),
+					examples = {
+						@ExampleObject(name = "node", summary = "Sources of one node",
+								value = QueryApiExamples.SOURCES),
+						@ExampleObject(name = "nodes", summary = "Sources of several nodes",
+								value = QueryApiExamples.NODE_SOURCES) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/sources", method = RequestMethod.GET)
 	public Result<Set<?>> findAvailableSources(final HttpServletRequest req,

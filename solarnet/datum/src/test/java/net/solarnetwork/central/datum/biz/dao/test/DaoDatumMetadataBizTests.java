@@ -39,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.easymock.IAnswer;
@@ -72,7 +73,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link DaoDatumMetadataBiz} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DaoDatumMetadataBizTests {
 
@@ -316,16 +317,21 @@ public class DaoDatumMetadataBizTests {
 	public void findGeneralLocationDatumMetadata() {
 		// GIVEN
 		Capture<ObjectStreamCriteria> criteriaCaptor = new Capture<>();
+		Capture<Function<ObjectDatumStreamMetadata, GeneralLocationDatumMetadataFilterMatch>> mapperCaptor = new Capture<>();
 		ObjectDatumStreamMetadata meta = BasicObjectDatumStreamMetadata.emptyMeta(UUID.randomUUID(),
 				"UTC", ObjectDatumKind.Location, 1L, TEST_SOURCE_ID);
-		expect(metaDao.findDatumStreamMetadata(capture(criteriaCaptor))).andReturn(singleton(meta));
+		expect(metaDao
+				.<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> findFilteredDatumStreamMetadata(
+						capture(criteriaCaptor), capture(mapperCaptor)))
+								.andAnswer(() -> new BasicFilterResults<>(
+										List.of(mapperCaptor.getValue().apply(meta)), 1L, 0L, 1));
 
 		// WHEN
 		replayAll();
 		DatumFilterCommand filter = new DatumFilterCommand();
 		filter.setSourceId(TEST_SOURCE_ID);
 		FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> r = biz
-				.findGeneralLocationDatumMetadata(filter, null, null, null);
+				.findGeneralLocationDatumMetadata(filter, null, 0L, 10);
 
 		// THEN
 		verifyAll();
@@ -333,6 +339,9 @@ public class DaoDatumMetadataBizTests {
 				equalTo(filter.getSourceId()));
 		assertThat("Location type passed to DAO", criteriaCaptor.getValue().getObjectKind(),
 				equalTo(ObjectDatumKind.Location));
+		assertThat("Offset passed to DAO", criteriaCaptor.getValue().getOffset(), equalTo(0L));
+		assertThat("Max passed to DAO", criteriaCaptor.getValue().getMax(), equalTo(10));
+		assertThat("Total results from DAO", r.getTotalResults(), equalTo(1L));
 		assertThat("Result converted", r.getReturnedResultCount(), equalTo(1));
 		GeneralLocationDatumMetadataFilterMatch match = r.iterator().next();
 		assertThat("Result source ID", match.getId(),

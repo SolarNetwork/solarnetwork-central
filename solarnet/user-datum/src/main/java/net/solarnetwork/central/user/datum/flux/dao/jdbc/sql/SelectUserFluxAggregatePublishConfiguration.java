@@ -24,7 +24,6 @@ package net.solarnetwork.central.user.datum.flux.dao.jdbc.sql;
 
 import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareArrayParameter;
 import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareOptimizedArrayParameter;
-import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereArrayColContains;
 import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereOptimizedArrayContains;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -45,7 +44,7 @@ import net.solarnetwork.util.ObjectUtils;
  * Select {@link UserFluxAggregatePublishConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectUserFluxAggregatePublishConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -135,11 +134,18 @@ public final class SelectUserFluxAggregatePublishConfiguration
 			if ( filter.hasUserCriteria() ) {
 				idx += whereOptimizedArrayContains(filter.getUserIds(), "user_id", where);
 			}
+			// match settings with any of the given node or source IDs
 			if ( filter.hasNodeCriteria() ) {
-				idx += whereArrayColContains(filter.getNodeIds(), "node_ids", where);
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
+				where.append("\tAND node_ids && ?\n");
+				idx++;
 			}
 			if ( filter.hasSourceCriteria() ) {
-				idx += whereArrayColContains(filter.getSourceIds(), "source_ids", where);
+				// cast the parameter to the column type, as there is no varchar[] && text[]
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
+				//        (might need to use source_ids::text[] then)
+				where.append("\tAND source_ids && ?::character varying[]\n");
+				idx++;
 			}
 		}
 		if ( idx > 0 ) {

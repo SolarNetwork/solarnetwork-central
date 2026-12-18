@@ -22,28 +22,40 @@
 
 package net.solarnetwork.central.query.web.api;
 
+import static net.solarnetwork.central.web.SwaggerUtils.ACCESS_EXTENSION;
+import static net.solarnetwork.central.web.SwaggerUtils.PUBLIC_PATH_SEGMENT;
 import static net.solarnetwork.domain.Result.success;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.extensions.Extension;
+import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.biz.AppConfigurationBiz;
 import net.solarnetwork.central.domain.AppConfiguration;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.AppConfigurationResultResponse;
 import net.solarnetwork.domain.Result;
 
 /**
  * REST controller for configuration API.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.3
  */
 @RestController("v1ConfigurationController")
 @RequestMapping(value = { "/api/v1/pub/config", "/api/v1/sec/config" })
-@Tag(name = "config", description = "Methods to discover application settings.")
+@Tag(name = "config", description = "Methods to discover application settings, such as service URLs.")
 @GlobalExceptionRestController
 public class ConfigurationController {
 
@@ -66,8 +78,22 @@ public class ConfigurationController {
 	 * 
 	 * @return the app configuration response
 	 */
-	@Operation(summary = "View the application configuration",
-			description = "Show the application configuration, including service URLs.")
+	// @formatter:off
+	@Operation(operationId = "getAppConfiguration",
+			extensions = @Extension(properties = @ExtensionProperty(
+					name = ACCESS_EXTENSION, value = PUBLIC_PATH_SEGMENT)),
+			summary = "View the application configuration",
+			description = """
+					Get the application configuration, including the URLs of related SolarNetwork
+					services. It does not need authentication, so the `/pub` path is the usual one.""",
+			externalDocs = @ExternalDocumentation(description = "Application configuration",
+					url = QueryApiDocs.QUERY_API_URL + "#application-configuration"))
+	@ApiResponse(responseCode = "200", description = "The application configuration.",
+			content = @Content(schema = @Schema(implementation = AppConfigurationResultResponse.class),
+					examples = @ExampleObject(name = "config",
+							summary = "Application configuration",
+							value = ApiExamples.APP_CONFIGURATION)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "", method = RequestMethod.GET)
 	public Result<AppConfiguration> getAppConfiguration() {

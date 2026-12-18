@@ -54,6 +54,10 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.webflow:spring-webflow:4.0.0'
 	implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${myBatisStarterVersion}"
+	// OpenAPI annotations and models, for the document the tests generate; not needed at runtime
+	// (the models are needed to compile against the SwaggerUtils constants the annotations use)
+	compileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	compileOnly "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 
 	// Template support
 	implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
@@ -102,6 +106,12 @@ dependencies {
 	testImplementation testFixtures(project(':solarnet-user-oscp'))
     testImplementation "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${myBatisStarterVersion}"
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation "org.springdoc:springdoc-openapi-starter-webmvc-api:${springdocStarterVersion}"
+}
+
+test {
+	// -Popenapi.update=true rewrites src/main/resources/openapi/api-docs.json (see the README)
+	systemProperty 'openapi.update', findProperty('openapi.update') ?: 'false'
 }
 
 bootJar {

@@ -25,21 +25,27 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 import static java.time.Instant.now;
 import static java.time.temporal.ChronoUnit.HOURS;
 import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAggregateDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAuditDatum;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.groups.Tuple.tuple;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.CallableStatementCreator;
 import org.springframework.jdbc.core.SqlReturnResultSet;
@@ -62,7 +68,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * database procedure.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 
@@ -130,6 +136,17 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 		return List.of();
 	}
 
+	private List<Tuple> auditCounts(String table, UUID streamId) {
+		return jdbcTemplate.query("""
+				SELECT (ts_start AT TIME ZONE ?::text)::date, datum_count, datum_hourly_count
+				FROM solardatm.%s
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""".formatted(table),
+				(rs, _) -> tuple(rs.getObject(1, LocalDate.class), rs.getInt(2), rs.getInt(3)), TEST_TZ,
+				streamId.toString());
+	}
+
 	@Test
 	public void deleteDatumAddStaleRow() {
 		// GIVEN
@@ -158,6 +175,96 @@ public class DbDeleteDatumByIdTests extends BaseDatumJdbcTestSupport {
 		then(staleRows)
 			.as("Stale row inserted")
 			.containsExactly(new StaleAggregateDatumEntity(streamId, tsToDelete.truncatedTo(HOURS), Aggregation.Hour, now()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatumAddStaleRow_nodeAndSource() {
+		// GIVEN
+		final int rowCount = 10;
+		final long step = 1000;
+		ZonedDateTime ts1 = ZonedDateTime.of(2018, 6, 22, 15, 05, 0, 0, ZoneId.of(TEST_TZ));
+		Map<NodeSourcePK, ObjectDatumStreamMetadata> metas = populateTestData(ts1.toInstant(), rowCount,
+				step, nodeId, TEST_SOURCE_ID);
+		UUID streamId = metas.values().iterator().next().getStreamId();
+		processStaleAggregateDatum(log, jdbcTemplate);
+
+		// WHEN
+		// by node and source, so the function looks the stream ID up
+		Instant tsToDelete = ts1.plusSeconds(CommonTestUtils.RNG.nextLong(rowCount)).toInstant();
+		List<ObjectDatumId> result = deleteDatum(userId, tsToDelete, null, nodeId, TEST_SOURCE_ID, true);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Returned deleted datum row identifier, with the stream ID looked up")
+			.containsExactly(ObjectDatumId.nodeId(streamId, nodeId, TEST_SOURCE_ID, tsToDelete, Aggregation.None))
+			;
+		// @formatter:on
+
+		List<StaleAggregateDatum> staleRows = DatumDbUtils.listStaleAggregateDatum(jdbcTemplate,
+				Aggregation.Hour);
+		// @formatter:off
+		then(staleRows)
+			.as("Stale row inserted for the stream looked up")
+			.containsExactly(new StaleAggregateDatumEntity(streamId, tsToDelete.truncatedTo(HOURS), Aggregation.Hour, now()))
+			;
+		// @formatter:on
+	}
+
+	@Disabled("""
+			A day left with no datum keeps its raw count, and its hourly count when no hourly row is
+			left: the audit leaves a day that its calc functions return no row for as it is""")
+	@Test
+	public void deleteDatum_emptiedDay_auditCountsZeroed() {
+		// GIVEN
+		// a datum every hour over two days
+		final ZonedDateTime start = ZonedDateTime.of(2026, 2, 9, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = populateTestData(start.toInstant(), 48, Duration.ofHours(1).toMillis(),
+				nodeId, TEST_SOURCE_ID).values().iterator().next().getStreamId();
+		processStaleAggregateDatum(log, jdbcTemplate);
+		processStaleAuditDatum(log, jdbcTemplate);
+
+		final LocalDate day1 = start.toLocalDate();
+		final LocalDate day2 = day1.plusDays(1);
+
+		// @formatter:off
+		then(auditCounts("aud_datm_daily", streamId))
+			.as("Each day audited with its datum and hourly rows")
+			.containsExactly(
+					tuple(day1, 24, 24),
+					tuple(day2, 24, 24))
+			;
+		// @formatter:on
+
+		// WHEN
+		// delete every datum of the second day, tracking the stale hours, then process the stale
+		// aggregates and audits
+		for ( int h = 24; h < 48; h++ ) {
+			deleteDatum(userId, start.plusHours(h).toInstant(), streamId, null, null, true);
+		}
+		processStaleAggregateDatum(log, jdbcTemplate);
+		processStaleAuditDatum(log, jdbcTemplate);
+
+		// THEN
+		// @formatter:off
+		then(jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM solardatm.agg_datm_hourly
+				WHERE stream_id = ?::uuid AND ts_start >= ?
+				""", Long.class, streamId.toString(), Timestamp.from(start.plusDays(1).toInstant())))
+			.as("No hourly rows left in the emptied day")
+			.isZero()
+			;
+		then(auditCounts("aud_datm_daily", streamId))
+			.as("The emptied day counts neither datum nor hourly rows")
+			.containsExactly(
+					tuple(day1, 24, 24),
+					tuple(day2, 0, 0))
+			;
+		then(auditCounts("aud_datm_monthly", streamId))
+			.as("The month counts only the rows left")
+			.containsExactly(tuple(day1.withDayOfMonth(1), 24, 24))
 			;
 		// @formatter:on
 	}

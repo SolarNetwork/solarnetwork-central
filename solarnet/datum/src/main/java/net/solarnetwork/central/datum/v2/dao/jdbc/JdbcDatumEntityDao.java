@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.cache.Cache;
 import javax.sql.DataSource;
@@ -133,6 +134,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.dao.jdbc.JdbcDatumBulkLoadingContextSupport;
 import net.solarnetwork.domain.Location;
 import net.solarnetwork.domain.SortDescriptor;
+import net.solarnetwork.domain.Unique;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.DatumPropertiesStatistics;
 import net.solarnetwork.domain.datum.DatumReadingType;
@@ -149,7 +151,7 @@ import net.solarnetwork.util.StringLongMapping;
  * {@link JdbcOperations} based implementation of {@link DatumEntityDao}.
  *
  * @author matt
- * @version 3.5
+ * @version 3.7
  * @since 3.8
  */
 public class JdbcDatumEntityDao
@@ -525,7 +527,8 @@ public class JdbcDatumEntityDao
 
 		Set<ObjectDatumId> result = new LinkedHashSet<>(fullySpecedIds.size());
 
-		var sql = new DeleteDatumById(userId, fullySpecedIds, false);
+		// track stale rows, so the aggregates and audits of the deleted datum are computed again
+		var sql = new DeleteDatumById(userId, fullySpecedIds, true);
 
 		jdbcTemplate.execute(sql, (PreparedStatement ps) -> {
 			for ( int i = 0, len = sql.getBatchSize(); i < len; i++ ) {
@@ -594,21 +597,35 @@ public class JdbcDatumEntityDao
 		return findDatumStreamMetadataInternal(filter);
 	}
 
+	private static RowMapper<ObjectDatumStreamMetadata> metadataRowMapper(ObjectStreamCriteria filter,
+			ObjectDatumKind kind) {
+		if ( filter.hasLocationCriteria() ) {
+			return (kind == ObjectDatumKind.Location
+					? ObjectDatumStreamMetadataGeoRowMapper.LOCATION_INSTANCE
+					: ObjectDatumStreamMetadataGeoRowMapper.NODE_INSTANCE);
+		}
+		return (kind == ObjectDatumKind.Location ? ObjectDatumStreamMetadataRowMapper.LOCATION_INSTANCE
+				: ObjectDatumStreamMetadataRowMapper.NODE_INSTANCE);
+	}
+
 	private List<ObjectDatumStreamMetadata> findDatumStreamMetadataInternal(
 			ObjectStreamCriteria filter) {
 		ObjectDatumKind kind = filter.effectiveObjectKind();
-		RowMapper<ObjectDatumStreamMetadata> mapper;
-		if ( filter.hasLocationCriteria() ) {
-			mapper = (kind == ObjectDatumKind.Location
-					? ObjectDatumStreamMetadataGeoRowMapper.LOCATION_INSTANCE
-					: ObjectDatumStreamMetadataGeoRowMapper.NODE_INSTANCE);
-		} else {
-			mapper = (kind == ObjectDatumKind.Location
-					? ObjectDatumStreamMetadataRowMapper.LOCATION_INSTANCE
-					: ObjectDatumStreamMetadataRowMapper.NODE_INSTANCE);
-		}
+		RowMapper<ObjectDatumStreamMetadata> mapper = metadataRowMapper(filter, kind);
 		PreparedStatementCreator sql = new SelectObjectStreamMetadata(filter, kind);
 		return jdbcTemplate.query(sql, mapper);
+	}
+
+	@Override
+	public <M extends Unique<K>, K extends Comparable<K>> FilterResults<M, K> findFilteredDatumStreamMetadata(
+			ObjectStreamCriteria filter, Function<ObjectDatumStreamMetadata, M> mapper) {
+		requireNonNullArgument(filter, "filter");
+		requireNonNullArgument(mapper, "mapper");
+		final ObjectDatumKind kind = filter.effectiveObjectKind();
+		final RowMapper<ObjectDatumStreamMetadata> metaMapper = metadataRowMapper(filter, kind);
+		final PreparedStatementCreator sql = new SelectObjectStreamMetadata(filter, kind, null, true);
+		return executeFilterQuery(jdbcTemplate, filter, sql,
+				(rs, rowNum) -> mapper.apply(metaMapper.mapRow(rs, rowNum)));
 	}
 
 	@Override

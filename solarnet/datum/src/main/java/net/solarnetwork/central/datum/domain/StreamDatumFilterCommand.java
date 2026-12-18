@@ -56,7 +56,7 @@ import net.solarnetwork.util.StringUtils;
  * Implementation of {@link StreamDatumFilter}.
  *
  * @author matt
- * @version 1.7
+ * @version 1.8
  * @since 1.3
  */
 @JsonPropertyOrder({ "streamIds", "kind", "objectIds", "sourceIds", "userIds", "aggregation",
@@ -1015,6 +1015,32 @@ public class StreamDatumFilterCommand extends BaseFilterSupport
 	@Override
 	public final String @Nullable [] getPropertyNames() {
 		return propertyNames;
+	}
+
+	@JsonIgnore
+	@Override
+	public final @Nullable String getPropertyName() {
+		return StreamDatumFilter.super.getPropertyName();
+	}
+
+	/**
+	 * Set a single property name.
+	 *
+	 * <p>
+	 * This is a convenience method for requests that use a single property name
+	 * at a time. The name is still stored on the {@code propertyNames} array,
+	 * as the first value. Calling this method replaces any existing
+	 * {@code propertyNames} value with a new array containing just the name
+	 * passed into this method.
+	 * </p>
+	 *
+	 * @param name
+	 *        the name to set
+	 * @since 1.8
+	 */
+	@JsonSetter
+	public final void setPropertyName(@Nullable String name) {
+		setPropertyNames(name == null ? null : new String[] { name });
 	}
 
 	/**

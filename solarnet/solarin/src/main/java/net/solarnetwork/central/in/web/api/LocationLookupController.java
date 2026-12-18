@@ -49,7 +49,7 @@ import net.solarnetwork.domain.Result;
  * Controller for querying location data.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 @Controller("v1LocationLookupController")
 @RequestMapping({ "/solarin/api/v1/pub/location", "/solarin/api/v1/sec/location" })
@@ -140,6 +140,8 @@ public class LocationLookupController {
 		DatumFilterCommand criteria = new DatumFilterCommand();
 		criteria.setLocationId(locationId);
 		criteria.setSourceId(sourceId);
+		// only the first match is used, so skip counting the total
+		criteria.setWithoutTotalResultsCount(true);
 		FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> results = dataCollectorBiz
 				.findGeneralLocationDatumMetadata(criteria, null, 0L, 1);
 		if ( results.getReturnedResultCount() < 1 ) {

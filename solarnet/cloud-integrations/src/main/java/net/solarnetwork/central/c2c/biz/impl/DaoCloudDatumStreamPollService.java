@@ -53,6 +53,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.support.PeriodicTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
@@ -108,7 +109,7 @@ import net.solarnetwork.util.StringNaturalSortComparator;
  * DAO based implementation of {@link CloudDatumStreamPollService}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class DaoCloudDatumStreamPollService implements CloudDatumStreamPollService,
 		ServiceLifecycleObserver, CloudIntegrationsUserEvents, DatumImportUserEvents {
@@ -289,8 +290,10 @@ public class DaoCloudDatumStreamPollService implements CloudDatumStreamPollServi
 				return executeTask();
 			} catch ( Exception e ) {
 				Throwable t = e;
+				boolean lockNotAcquired = (e instanceof CannotAcquireLockException);
 				while ( t.getCause() != null ) {
 					t = t.getCause();
+					lockNotAcquired |= (t instanceof CannotAcquireLockException);
 				}
 				try {
 					if ( log.isDebugEnabled() || !(e instanceof RemoteServiceException) ) {
@@ -311,9 +314,11 @@ public class DaoCloudDatumStreamPollService implements CloudDatumStreamPollServi
 					var oldState = taskInfo.getState();
 					taskInfo.setMessage(errMsg);
 					taskInfo.putServiceProps(errData);
-					if ( t instanceof RestClientResponseException || t instanceof IOException ) {
+					if ( t instanceof RestClientResponseException || t instanceof IOException
+							|| lockNotAcquired ) {
 						if ( errorCount < requeueErrorCountMaximum ) {
-							// reset back to queued to try again if HTTP client or IO error
+							// reset back to queued to try again if HTTP client or IO error, or
+							// a lock (such as to authorize an OAuth client) was not acquired
 							log.info(
 									"Resetting datum stream {} poll task by changing state from {} to {} after error: {}",
 									taskInfo.id().ident(), oldState, Queued, e.toString());

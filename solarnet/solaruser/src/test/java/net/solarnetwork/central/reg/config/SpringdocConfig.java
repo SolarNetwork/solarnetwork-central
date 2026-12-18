@@ -1,0 +1,383 @@
+/* ==================================================================
+ * SpringdocConfig.java - 18/12/2026 7:45:00 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.config;
+
+import static java.util.Map.entry;
+import static java.util.stream.Collectors.toMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.filters.GlobalOpenApiMethodFilter;
+import org.springdoc.core.utils.SpringDocUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import io.swagger.v3.oas.models.ExternalDocumentation;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import net.solarnetwork.central.domain.SolarLocation;
+import net.solarnetwork.central.domain.SolarNode;
+import net.solarnetwork.central.domain.SolarNodeMetadata;
+import net.solarnetwork.central.reg.web.NewNodeController;
+import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
+import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
+import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
+import net.solarnetwork.central.reg.web.api.v1.NodesController;
+import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
+import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
+import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
+import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.node.SolarLocationResponse;
+import net.solarnetwork.central.reg.web.domain.node.SolarNodeResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeCertificateResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeConfirmationResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeInfoResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserNodeTransferResponse;
+import net.solarnetwork.central.reg.web.domain.node.UserResponse;
+import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
+import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
+import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
+import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
+import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
+import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
+import net.solarnetwork.central.user.datum.flux.domain.UserFluxDefaultAggregatePublishConfiguration;
+import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
+import net.solarnetwork.central.user.domain.User;
+import net.solarnetwork.central.user.domain.UserAuthToken;
+import net.solarnetwork.central.user.domain.UserKeyPair;
+import net.solarnetwork.central.user.domain.UserNode;
+import net.solarnetwork.central.user.domain.UserNodeCertificate;
+import net.solarnetwork.central.user.domain.UserNodeConfirmation;
+import net.solarnetwork.central.user.domain.UserNodeInfo;
+import net.solarnetwork.central.user.domain.UserNodeTransfer;
+import net.solarnetwork.central.user.domain.UserSecret;
+import net.solarnetwork.central.web.SwaggerUtils;
+import net.solarnetwork.central.web.domain.NodeMetadataResponse;
+import net.solarnetwork.central.web.support.IterableModelConverter;
+import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.GeneralDatumMetadata;
+
+/**
+ * Configuration for Springdoc OpenAPI v3 generation.
+ *
+ * <p>
+ * Springdoc runs in the tests only, where it generates the OpenAPI document at
+ * {@code /api-docs/generated} (set in the tests'
+ * {@code config/application.yml}), from the API paths only: the {@code /api/**}
+ * paths, not the paths of the browser UI. {@code WebConfig_OpenApiDocsTests}
+ * keeps the copy the app serves,
+ * {@code src/main/resources/openapi/api-docs.json}, the same as that document.
+ * </p>
+ *
+ * <p>
+ * The document includes only the controllers in
+ * {@link #DOCUMENTED_CONTROLLERS}, so it grows a controller at a time as each
+ * one's documentation is reviewed.
+ * </p>
+ *
+ * @author matt
+ * @version 1.0
+ */
+@Configuration
+public class SpringdocConfig {
+
+	/**
+	 * The media types the API methods can respond with, in order of preference.
+	 *
+	 * <p>
+	 * Methods that support a different set declare their own. CSV is left out,
+	 * because only some methods give readable CSV: those add it with the
+	 * {@link SwaggerUtils#RESPONSE_MEDIA_TYPES_EXTENSION} extension.
+	 * </p>
+	 */
+	public static final List<String> RESPONSE_MEDIA_TYPES = List.of(MediaType.APPLICATION_JSON_VALUE,
+			MediaType.APPLICATION_CBOR_VALUE, MediaType.TEXT_XML_VALUE);
+
+	/**
+	 * The path of the API methods, under the context path.
+	 *
+	 * <p>
+	 * The methods are under the {@code sec} and {@code pub} paths below it.
+	 * </p>
+	 */
+	public static final String API_BASE_PATH = "/api/v1";
+
+	/**
+	 * The controllers whose API methods are documented.
+	 *
+	 * <p>
+	 * Each controller is added once its documentation has been reviewed. The
+	 * methods of other controllers are left out of the document.
+	 * </p>
+	 */
+	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
+			ConfigurationController.class, NewNodeController.class, NodeMetadataController.class,
+			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
+			UserSecretsController.class);
+
+	/**
+	 * The domain types documented by API-only types, as a mapping of domain
+	 * type to API type.
+	 *
+	 * <p>
+	 * Each domain type is documented as its API type wherever it appears: as a
+	 * request body, as response data, or in a list or page of results.
+	 * </p>
+	 */
+	// @formatter:off
+	public static final Map<Class<?>, Class<?>> API_TYPES = Map.ofEntries(
+			entry(UserAuthToken.class, SecurityTokenResponse.class),
+			entry(GeneratedUserAuthToken.class, GeneratedSecurityTokenResponse.class),
+			entry(SecurityPolicy.class, SecurityPolicyResponse.class),
+			entry(UserKeyPair.class, UserKeyPairResponse.class),
+			entry(UserSecret.class, UserSecretResponse.class),
+			entry(UserFluxDefaultAggregatePublishConfiguration.class,
+				FluxDefaultAggregatePublishSettingsResponse.class),
+			entry(UserFluxAggregatePublishConfiguration.class,
+				FluxAggregatePublishSettingsResponse.class),
+			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
+			entry(SolarLocation.class, SolarLocationResponse.class),
+			entry(SolarNode.class, SolarNodeResponse.class),
+			entry(SolarNodeMetadata.class, NodeMetadataResponse.class),
+			entry(User.class, UserResponse.class),
+			entry(UserNode.class, UserNodeResponse.class),
+			entry(UserNodeCertificate.class, UserNodeCertificateResponse.class),
+			entry(UserNodeConfirmation.class, UserNodeConfirmationResponse.class),
+			entry(UserNodeInfo.class, UserNodeInfoResponse.class),
+			entry(UserNodeTransfer.class, UserNodeTransferResponse.class));
+	// @formatter:on
+
+	static {
+		API_TYPES.forEach((domain, api) -> SpringDocUtils.getConfig().replaceWithClass(domain, api));
+	}
+
+	@Bean
+	public OpenAPI customOpenAPI(@Value("${app.meta.api-version}") String appApiVersion) {
+		// @formatter:off
+	    return new OpenAPI()
+	        .info(new Info()
+	            .title("SolarUser Application")
+	            .description(UserApiDocs.API_DESCRIPTION)
+	            .version(appApiVersion)
+	            .termsOfService("https://solarnetwork.net/legal.html"))
+	        .externalDocs(new ExternalDocumentation()
+	            .description("SolarUser API")
+	            .url(UserApiDocs.USER_API_URL));
+	    // @formatter:on
+	}
+
+	/**
+	 * Include only the methods of the {@link #DOCUMENTED_CONTROLLERS}.
+	 *
+	 * @return the filter
+	 */
+	@Bean
+	public GlobalOpenApiMethodFilter documentedControllersMethodFilter() {
+		return (method) -> DOCUMENTED_CONTROLLERS.contains(method.getDeclaringClass());
+	}
+
+	/**
+	 * Resolve {@code Iterable} types, such as the results of
+	 * {@link FilterResults}, as arrays of their item type.
+	 *
+	 * <p>
+	 * Springdoc registers {@code ModelConverter} beans with swagger-core.
+	 * </p>
+	 *
+	 * @return the converter
+	 */
+	@Bean
+	public IterableModelConverter iterableModelConverter() {
+		return new IterableModelConverter();
+	}
+
+	/**
+	 * Customize the paths, parameters, responses and security of the document,
+	 * for use by clients such as API explorer sites.
+	 *
+	 * <p>
+	 * The steps run in a fixed order, as Springdoc does not order customizers:
+	 * </p>
+	 *
+	 * <ol>
+	 * <li>remove the trailing-slash copies of paths</li>
+	 * <li>write the {@link #FORMAT_EXTENSION_PATHS}, such as
+	 * {@code /associate.*}, with a {@code format} path parameter instead</li>
+	 * <li>remove header parameters like {@code Accept} that clients cannot
+	 * use</li>
+	 * <li>explode object query parameters, like {@code criteria}, into one
+	 * parameter per property</li>
+	 * <li>replace wildcard response media types with
+	 * {@link #RESPONSE_MEDIA_TYPES}, plus any an operation adds</li>
+	 * <li>describe the error responses, with one error schema</li>
+	 * <li>replace the error responses of the paths outside
+	 * {@link #API_BASE_PATH} with a {@code 403} response with no body, as the
+	 * API's error handling does not cover their controllers</li>
+	 * <li>declare the SolarNetwork security token security scheme, and require
+	 * it on every operation of a {@code /sec/} path</li>
+	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
+	 * under a server URL with an {@code access} variable to choose between
+	 * them</li>
+	 * <li>rename the generic envelope schemas, such as
+	 * {@code ResultFilterResultsUserAuthTokenString}, after the type of their
+	 * data, such as {@code UserAuthTokenPagedListResult}</li>
+	 * <li>sort the tags and paths</li>
+	 * </ol>
+	 *
+	 * @param contextPath
+	 *        the servlet context path, which becomes the start of the
+	 *        document's relative server URL
+	 * @return the customizer
+	 */
+	@Bean
+	public OpenApiCustomizer apiCustomizer(
+			@Value("${server.servlet.context-path:}") String contextPath) {
+		return (api) -> {
+			SwaggerUtils.removeTrailingSlashPaths(api);
+			formatExtensionPaths(api);
+			SwaggerUtils.removeIgnoredHeaderParameters(api);
+			SwaggerUtils.explodeObjectQueryParameters(api);
+			SwaggerUtils.replaceWildcardResponseMediaTypes(api, RESPONSE_MEDIA_TYPES);
+			SwaggerUtils.describeErrorResponses(api);
+			describeNonApiErrorResponses(api);
+			SwaggerUtils.addTokenSecurity(api);
+			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
+			SwaggerUtils.renameEnvelopeSchemas(api);
+			sortTagsAndPaths(api);
+		};
+	}
+
+	/**
+	 * The name of the path parameter that stands for a {@code .*} extension
+	 * pattern.
+	 */
+	public static final String FORMAT_PATH_PARAMETER = "format";
+
+	/**
+	 * The paths that end with a {@code .*} extension pattern, which chooses the
+	 * response format, with the extensions each accepts.
+	 */
+	public static final Map<String, List<String>> FORMAT_EXTENSION_PATHS = Map.of("/associate.*",
+			List.of("json", "xml"));
+
+	/**
+	 * Write each of the {@link #FORMAT_EXTENSION_PATHS}, such as
+	 * {@code /associate.*}, as {@code /associate.{format}}, with a
+	 * {@link #FORMAT_PATH_PARAMETER} path parameter on each of its operations.
+	 *
+	 * <p>
+	 * Springdoc drops path parameters that are not in the path, so an operation
+	 * cannot declare this one itself.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 */
+	private static void formatExtensionPaths(OpenAPI api) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		final Map<String, PathItem> result = new LinkedHashMap<>(paths.size());
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			String path = e.getKey();
+			final List<String> formats = FORMAT_EXTENSION_PATHS.get(path);
+			if ( formats != null ) {
+				path = path.substring(0, path.length() - 1) + '{' + FORMAT_PATH_PARAMETER + '}';
+				for ( Operation op : e.getValue().readOperations() ) {
+					// @formatter:off
+					op.addParametersItem(new Parameter()
+							.name(FORMAT_PATH_PARAMETER)
+							.in("path")
+							.required(true)
+							.description("The response format, which the path's extension chooses.")
+							.schema(new StringSchema()._enum(formats)));
+					// @formatter:on
+				}
+			}
+			result.put(path, e.getValue());
+		}
+		paths.clear();
+		paths.putAll(result);
+	}
+
+	/**
+	 * Replace the error responses of the operations outside the
+	 * {@link #API_BASE_PATH} with a {@code 403} response with no body.
+	 *
+	 * <p>
+	 * The API's error handling, which gives the error responses described for
+	 * every operation, does not cover the controllers of these paths.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 */
+	private static void describeNonApiErrorResponses(OpenAPI api) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		for ( Entry<String, PathItem> e : paths.entrySet() ) {
+			if ( e.getKey().startsWith(API_BASE_PATH + '/') ) {
+				continue;
+			}
+			for ( Operation op : e.getValue().readOperations() ) {
+				if ( op.getResponses() == null ) {
+					continue;
+				}
+				op.getResponses().keySet()
+						.removeIf(code -> code.startsWith("4") || code.startsWith("5"));
+				op.getResponses().addApiResponse("403", new ApiResponse().description("""
+						The request was refused, as the description explains. The response has no
+						body."""));
+			}
+		}
+	}
+
+	private static void sortTagsAndPaths(OpenAPI api) {
+		if ( api.getTags() != null ) {
+			api.setTags(api.getTags().stream().sorted(new SwaggerUtils.ApiTagSorter()).toList());
+		}
+		if ( api.getPaths() != null ) {
+			api.setPaths(api.getPaths().entrySet().stream().sorted(new SwaggerUtils.PathsSorter())
+					.collect(toMap(e -> e.getKey(), e -> e.getValue(), (l, _) -> l, Paths::new)));
+		}
+	}
+
+}

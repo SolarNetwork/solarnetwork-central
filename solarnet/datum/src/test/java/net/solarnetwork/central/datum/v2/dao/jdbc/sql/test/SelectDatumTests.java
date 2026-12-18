@@ -82,7 +82,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link SelectDatum} class.
  *
  * @author matt
- * @version 1.6
+ * @version 1.7
  */
 @ParameterizedClass
 @ValueSource(booleans = { false, true }) // for aliased or not

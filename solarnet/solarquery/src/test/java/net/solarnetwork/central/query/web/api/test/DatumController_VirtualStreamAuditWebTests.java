@@ -62,6 +62,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
+import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcQueryAuditor;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.query.web.api.DatumController;
 import net.solarnetwork.central.query.web.api.DatumStreamController;
@@ -82,11 +83,13 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * <p>
  * The auditor writes on its own connection in its own thread, so it can only
  * see committed data. These tests are therefore not transactional, and remove
- * the data they commit when finished.
+ * the data they commit when finished. They stop the auditor's writer first, so
+ * a count it is writing cannot add rows after they have been removed, leaving
+ * them for other tests to find.
  * </p>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 // use a separate persistent cache directory, as other test contexts lock the default one;
 // enable the query cache, as in production
@@ -125,6 +128,9 @@ public class DatumController_VirtualStreamAuditWebTests extends AbstractJUnit5Ce
 
 	@Autowired
 	private MockMvc mvc;
+
+	@Autowired
+	private JdbcQueryAuditor queryAuditor;
 
 	private Long node(Long userId, boolean requiresAuth) {
 		final Long result = insertNode(jdbcTemplate, locId);
@@ -165,6 +171,9 @@ public class DatumController_VirtualStreamAuditWebTests extends AbstractJUnit5Ce
 
 	@BeforeEach
 	public void setup() {
+		// cleanup() stopped the writer after the previous test
+		queryAuditor.enableWriting();
+
 		locId = insertLocation(jdbcTemplate, TEST_LOC_COUNTRY, TEST_TZ);
 		final Long userId = user();
 		final Long victimUserId = user();
@@ -184,8 +193,13 @@ public class DatumController_VirtualStreamAuditWebTests extends AbstractJUnit5Ce
 
 	@AfterEach
 	public void cleanup() {
+		// stop the writer before removing anything: a count it is writing can find a stream before
+		// it is removed, and commit its audit rows after they have been removed
+		queryAuditor.disableWriting();
+
 		for ( UUID streamId : streamIds ) {
-			// metadata first: the auditor may still flush, and adds no rows without a stream to find
+			// counts the writer has not written yet are written in a later test, and add no rows
+			// once the stream metadata is gone
 			jdbcTemplate.update("DELETE FROM solardatm.da_datm_meta WHERE stream_id = ?", streamId);
 			jdbcTemplate.update("DELETE FROM solardatm.agg_datm_hourly WHERE stream_id = ?", streamId);
 			jdbcTemplate.update("DELETE FROM solardatm.aud_stale_datm WHERE stream_id = ?", streamId);

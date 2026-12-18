@@ -154,9 +154,6 @@ spring:
     date-time: iso
     time: iso
 
-springdoc:
-  api-docs.path: "/api-docs"
-
 server:
   compression:
     enabled: true

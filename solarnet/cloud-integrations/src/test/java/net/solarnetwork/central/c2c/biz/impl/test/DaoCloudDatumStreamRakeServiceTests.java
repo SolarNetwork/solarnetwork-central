@@ -50,6 +50,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,6 +77,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
@@ -1621,6 +1623,88 @@ public class DaoCloudDatumStreamRakeServiceTests implements CloudIntegrationsUse
 					CONFIG_SUB_ID_DATA_KEY, task.getConfigId(),
 					ERROR_COUNT_DATA_KEY, 1L,
 					MESSAGE_DATA_KEY, ex.getMessage()
+				), from(CloudDatumStreamRakeTaskEntity::getServiceProperties))
+			;
+
+		// @formatter:on
+	}
+
+	@Test
+	public void executeTask_lockNotAcquired() throws Exception {
+		// GIVEN
+		// submit task
+		var future = new CompletableFuture<CloudDatumStreamRakeTaskEntity>();
+		given(executor.submit(argThat((Callable<CloudDatumStreamRakeTaskEntity> call) -> {
+			try {
+				future.complete(call.call());
+			} catch ( Exception e ) {
+				future.completeExceptionally(e);
+			}
+			return true;
+		}))).willReturn(future);
+
+		final Instant sod = clock.instant().truncatedTo(ChronoUnit.DAYS);
+
+		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), TEST_DATUM_STREAM_SERVICE_IDENTIFIER,
+				ObjectDatumKind.Node);
+		datumStream.setDatumStreamMappingId(randomLong());
+		datumStream.setSchedule("0 0/5 * * * *");
+		datumStream.setObjectId(randomLong());
+		datumStream.setSourceId(randomString());
+
+		// look up datum stream associated with task
+		given(datumStreamDao.get(datumStream.getId())).willReturn(datumStream);
+
+		// verify node ownership
+		final var nodeOwner = new BasicSolarNodeOwnership(datumStream.getObjectId(), TEST_USER_ID, "NZ",
+				UTC, true, false);
+		given(nodeOwnershipDao.ownershipForNodeId(datumStream.getObjectId())).willReturn(nodeOwner);
+
+		// load poll task to check its start date
+		final CloudDatumStreamPollTaskEntity pollTask = new CloudDatumStreamPollTaskEntity(
+				datumStream.getId(), Claimed, clock.instant(), clock.instant().truncatedTo(HOURS));
+		given(pollTaskDao.get(datumStream.getId())).willReturn(pollTask);
+
+		// update task state to "processing"
+		given(taskDao.updateTaskState(datumStream.getId(), Executing, Claimed)).willReturn(true);
+
+		// query for data associated with service configured on datum stream; but fail to
+		// acquire a lock (such as to authorize an OAuth client)
+		final String lockExceptionMessage = randomString();
+		final var ex = new CannotAcquireLockException("Lock not acquired",
+				new SQLException(lockExceptionMessage));
+		given(datumStreamService.datum(same(datumStream), any())).willThrow(ex);
+
+		// WHEN
+		var task = new CloudDatumStreamRakeTaskEntity(datumStream.getId(), now(),
+				datumStream.getConfigId(), Claimed, sod, Period.ofDays(1));
+
+		Future<CloudDatumStreamRakeTaskEntity> result = service.executeTask(task);
+		thenExceptionOfType(ExecutionException.class).isThrownBy(() -> {
+			result.get(1, TimeUnit.MINUTES);
+		}).withCause(ex);
+
+		// THEN
+		// @formatter:off
+		then(taskDao).should().updateTask(taskCaptor.capture(), eq(Executing));
+		and.then(taskCaptor.getValue())
+			.as("Task to update is copy of given task")
+			.isNotSameAs(task)
+			.as("Task to update has same ID as given task")
+			.isEqualTo(task)
+			.as("Update task state to Queued to run again")
+			.returns(Queued, from(CloudDatumStreamRakeTaskEntity::getState))
+			.as("Task execute date pushed by one hour")
+			.returns(clock.instant().truncatedTo(MINUTES).plus(1, HOURS), from(CloudDatumStreamRakeTaskEntity::getExecuteAt))
+			.as("Message generated for failed execution")
+			.returns("Error executing rake task.", from(CloudDatumStreamRakeTaskEntity::getMessage))
+			.as("Service properties generated for failed execution")
+			.returns(Map.of(
+					CONFIG_ID_DATA_KEY, task.getDatumStreamId(),
+					CONFIG_SUB_ID_DATA_KEY, task.getConfigId(),
+					ERROR_COUNT_DATA_KEY, 1L,
+					MESSAGE_DATA_KEY, lockExceptionMessage
 				), from(CloudDatumStreamRakeTaskEntity::getServiceProperties))
 			;
 

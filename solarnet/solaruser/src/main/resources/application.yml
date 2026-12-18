@@ -2,6 +2,7 @@ app:
   meta:
     name: SolarUser
     key: user
+    api-version: "1.0.0"
   billing:
     delivery-timeout-secs: 60
     preview:
@@ -233,6 +234,9 @@ app:
     shutdown-max-wait: "10s"
   oauth:
     client:
+      authorization:
+        lock-sql: "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
+        lock-timeout: "90s"
       registration-cache:
         ttl: 120
         heap-max-entries: 1000

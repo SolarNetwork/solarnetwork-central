@@ -23,9 +23,13 @@
 package net.solarnetwork.central.datum.v2.dao;
 
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.datum.domain.ObjectSourcePK;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
+import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.OptimizedQueryCriteria;
+import net.solarnetwork.domain.Unique;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
@@ -33,7 +37,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * DAO API for datum stream metadata.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  * @since 2.8
  */
 public interface DatumStreamMetadataDao {
@@ -81,6 +85,38 @@ public interface DatumStreamMetadataDao {
 	 * @return the matching results, never {@code null}
 	 */
 	Iterable<ObjectDatumStreamMetadata> findDatumStreamMetadata(ObjectStreamCriteria filter);
+
+	/**
+	 * Find a page of object datum stream metadata for a given search filter.
+	 *
+	 * <p>
+	 * Unlike {@link #findDatumStreamMetadata(ObjectStreamCriteria)}, this
+	 * applies the filter's {@code max} and {@code offset} values, and when
+	 * {@code max} is provided the total result count is included, unless the
+	 * filter is an {@link OptimizedQueryCriteria} whose
+	 * {@code withoutTotalResultsCount} is {@code true}. When no supported sort
+	 * key is provided, the results are sorted by object ID then source ID.
+	 * </p>
+	 *
+	 * <p>
+	 * The {@link ObjectStreamCriteria#getObjectKind()} determines the type of
+	 * metadata returned. If not specified, {@link ObjectDatumKind#Node} will be
+	 * assumed.
+	 * </p>
+	 *
+	 * @param <M>
+	 *        the result type
+	 * @param <K>
+	 *        the result key type
+	 * @param filter
+	 *        the search filter
+	 * @param mapper
+	 *        a function to map each metadata into a result
+	 * @return the results, never {@code null}
+	 * @since 3.1
+	 */
+	<M extends Unique<K>, K extends Comparable<K>> FilterResults<M, K> findFilteredDatumStreamMetadata(
+			ObjectStreamCriteria filter, Function<ObjectDatumStreamMetadata, M> mapper);
 
 	/**
 	 * Find all available object datum stream metadata IDs for a given search
