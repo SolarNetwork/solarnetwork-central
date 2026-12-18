@@ -136,11 +136,14 @@ public final class SelectUserFluxAggregatePublishConfiguration
 			}
 			// match settings with any of the given node or source IDs
 			if ( filter.hasNodeCriteria() ) {
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
 				where.append("\tAND node_ids && ?\n");
 				idx++;
 			}
 			if ( filter.hasSourceCriteria() ) {
 				// cast the parameter to the column type, as there is no varchar[] && text[]
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
+				//        (might need to use source_ids::text[] then)
 				where.append("\tAND source_ids && ?::character varying[]\n");
 				idx++;
 			}
