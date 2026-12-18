@@ -23,6 +23,7 @@
 package net.solarnetwork.central.reg.web.api.v1;
 
 import static net.solarnetwork.central.datum.v2.support.DatumUtils.criteriaFromFilter;
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.central.security.SecurityUtils.getCurrentActorUserId;
 import static net.solarnetwork.central.web.WebUtils.uriWithoutHost;
 import static net.solarnetwork.domain.Result.success;
@@ -200,7 +201,8 @@ public class UserFluxSettingsController {
 			summary = "List aggregate datum publish settings",
 			description = """
 					List the SolarFlux aggregate datum publish settings of the account that match
-					optional search criteria, sorted by ID.""",
+					optional search criteria, sorted by ID. When both node and source criteria are
+					given, settings must match both.""",
 			externalDocs = @ExternalDocumentation(description = "Aggregate datum publish settings list",
 					url = UserApiDocs.FLUX_API_URL + "#aggregate-datum-publish-settings-list"),
 			parameters = {
@@ -269,8 +271,8 @@ public class UserFluxSettingsController {
 	@Operation(operationId = "fluxSettingsView",
 			summary = "View aggregate datum publish settings",
 			description = """
-					View SolarFlux aggregate datum publish settings. When no settings of the account
-					have the ID, the response has no `data`.""",
+					View SolarFlux aggregate datum publish settings. Settings that do not exist, or
+					belong to another account, get a `403` response.""",
 			externalDocs = @ExternalDocumentation(description = "Aggregate datum publish settings view",
 					url = UserApiDocs.FLUX_API_URL + "#aggregate-datum-publish-settings-view"))
 	@ApiResponse(responseCode = "200", description = "The settings.", useReturnTypeSchema = true,
@@ -283,7 +285,7 @@ public class UserFluxSettingsController {
 					example = "1") @PathVariable Long configurationId) {
 		var result = userFluxBiz.aggregatePublishConfigurationForUser(getCurrentActorUserId(),
 				configurationId);
-		return success(result);
+		return success(requireNonNullObject(result, configurationId));
 	}
 
 	/**
@@ -300,7 +302,8 @@ public class UserFluxSettingsController {
 			summary = "Update aggregate datum publish settings",
 			description = """
 					Replace SolarFlux aggregate datum publish settings with the complete settings
-					given.""",
+					given. Settings that do not exist, or belong to another account, get a `403`
+					response.""",
 			externalDocs = @ExternalDocumentation(
 					description = "Aggregate datum publish settings update",
 					url = UserApiDocs.FLUX_API_URL + "#aggregate-datum-publish-settings-update"))

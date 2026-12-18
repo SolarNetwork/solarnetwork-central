@@ -58,7 +58,7 @@ import net.solarnetwork.dao.Entity;
  * class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcUserFluxAggregatePublishConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -790,6 +790,88 @@ public class JdbcUserFluxAggregatePublishConfigurationDaoTests extends AbstractJ
 			.isNotNull()
 			.as("Only user 1 results returned, in ID order")
 			.containsExactly(conf1.copyWithId(id1), conf2.copyWithId(id2))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create settings for the test user.
+	 */
+	private UserFluxAggregatePublishConfiguration createConf(Long[] nodeIds, String[] sourceIds) {
+		UserFluxAggregatePublishConfiguration conf = newUserFluxAggregatePublishConfiguration(userId,
+				nodeIds, sourceIds, true, false);
+		return conf.copyWithId(dao.create(userId, conf));
+	}
+
+	@Test
+	public void findFiltered_nodeIds_matchAny() {
+		// GIVEN
+		final Long n1 = randomLong();
+		final Long n2 = randomLong();
+		final Long n3 = randomLong();
+		final var conf1 = createConf(new Long[] { n1, n2 }, null);
+		final var conf2 = createConf(new Long[] { n2, n3 }, null);
+		createConf(null, null);
+		createConf(new Long[] { randomLong() }, null);
+
+		// WHEN
+		var filter = new BasicFluxConfigurationFilter();
+		filter.setUserId(userId);
+		filter.setNodeIds(new Long[] { n1, n3 });
+		var result = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Settings with any of the given node IDs returned, in ID order")
+			.containsExactly(conf1, conf2)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_sourceIds_matchAny() {
+		// GIVEN
+		final var conf1 = createConf(null, new String[] { "a", "b" });
+		final var conf2 = createConf(null, new String[] { "b", "c" });
+		createConf(null, null);
+		createConf(null, new String[] { "d" });
+
+		// WHEN
+		var filter = new BasicFluxConfigurationFilter();
+		filter.setUserId(userId);
+		filter.setSourceIds(new String[] { "a", "c" });
+		var result = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Settings with any of the given source IDs returned, in ID order")
+			.containsExactly(conf1, conf2)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_nodeAndSource() {
+		// GIVEN
+		final Long n1 = randomLong();
+		final var conf1 = createConf(new Long[] { n1 }, new String[] { "a", "b" });
+		createConf(new Long[] { n1 }, new String[] { "c" });
+		createConf(new Long[] { randomLong() }, new String[] { "a" });
+
+		// WHEN
+		var filter = new BasicFluxConfigurationFilter();
+		filter.setUserId(userId);
+		filter.setNodeId(n1);
+		filter.setSourceId("a");
+		var result = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Only settings matching both the node and source criteria returned")
+			.containsExactly(conf1)
 			;
 		// @formatter:on
 	}

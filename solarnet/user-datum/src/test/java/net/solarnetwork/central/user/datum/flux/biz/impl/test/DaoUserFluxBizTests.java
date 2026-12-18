@@ -26,11 +26,13 @@ import static java.util.Arrays.asList;
 import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -43,6 +45,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.datum.flux.biz.impl.DaoUserFluxBiz;
 import net.solarnetwork.central.user.datum.flux.dao.BasicFluxConfigurationFilter;
 import net.solarnetwork.central.user.datum.flux.dao.UserFluxAggregatePublishConfigurationDao;
@@ -59,7 +62,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link DaoUserFluxBiz} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -99,6 +102,11 @@ public class DaoUserFluxBizTests {
 
 		given(defaultAggPublishConfDao.save(any())).willReturn(userId);
 
+		// the saved entity, as created earlier
+		final var saved = new UserFluxDefaultAggregatePublishConfiguration(userId,
+				clock.instant().minusSeconds(60));
+		given(defaultAggPublishConfDao.get(userId)).willReturn(saved);
+
 		// WHEN
 		var input = new UserFluxDefaultAggregatePublishConfigurationInput();
 		input.setPublish(true);
@@ -107,12 +115,9 @@ public class DaoUserFluxBizTests {
 				.saveDefaultAggregatePublishConfiguration(userId, input);
 
 		// THEN
-		then(defaultAggPublishConfDao).should().save(result);
-
 		// @formatter:off
-		and.then(result)
-			.as("Entity returned")
-			.isNotNull()
+		then(defaultAggPublishConfDao).should().save(defaultAggPublishConfCaptor.capture());
+		and.then(defaultAggPublishConfCaptor.getValue())
 			.as("ID is user ID")
 			.returns(userId, from(UserFluxDefaultAggregatePublishConfiguration::getId))
 			.as("Creation date 'now' from clock")
@@ -123,6 +128,10 @@ public class DaoUserFluxBizTests {
 			.returns(true, UserFluxDefaultAggregatePublishConfiguration::isPublish)
 			.as("Retain from input")
 			.returns(true, UserFluxDefaultAggregatePublishConfiguration::isRetain)
+			;
+		and.then(result)
+			.as("Saved entity returned from DAO")
+			.isSameAs(saved)
 			;
 		// @formatter:on
 	}
@@ -191,20 +200,65 @@ public class DaoUserFluxBizTests {
 		// @formatter:on
 	}
 
-	@Test
-	public void saveAggregatePublishConfiguration() {
-		// GIVEN
-		final Long userId = randomLong();
-		final UserLongCompositePK pk = new UserLongCompositePK(userId, randomLong());
-
-		given(aggPublishConfDao.create(eq(userId), any())).willReturn(pk);
-
-		// WHEN
+	private static UserFluxAggregatePublishConfigurationInput newInput() {
 		var input = new UserFluxAggregatePublishConfigurationInput();
 		input.setNodeIds(new Long[] { 1L, 2L });
 		input.setSourceIds(new String[] { "a", "b" });
 		input.setPublish(true);
 		input.setRetain(true);
+		return input;
+	}
+
+	@Test
+	public void saveAggregatePublishConfiguration_create() {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserLongCompositePK id = unassignedEntityIdKey(userId);
+		final UserLongCompositePK pk = new UserLongCompositePK(userId, randomLong());
+
+		given(aggPublishConfDao.create(eq(userId), any())).willReturn(pk);
+
+		final var saved = new UserFluxAggregatePublishConfiguration(pk, clock.instant());
+		given(aggPublishConfDao.get(pk)).willReturn(saved);
+
+		// WHEN
+		var input = newInput();
+		UserFluxAggregatePublishConfiguration result = service.saveAggregatePublishConfiguration(id,
+				input);
+
+		// THEN
+		// @formatter:off
+		then(aggPublishConfDao).should().create(eq(userId), aggPublishConfCaptor.capture());
+		then(aggPublishConfDao).should(never()).get(id);
+
+		and.then(aggPublishConfCaptor.getValue())
+			.as("Entity passed to DAO is derived from input passed to service with unassigned entity ID")
+			.returns(true, from(e -> e.isSameAs(input.toEntity(id, clock.instant()))))
+			;
+
+		and.then(result)
+			.as("Saved entity returned from DAO")
+			.isSameAs(saved)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveAggregatePublishConfiguration_update() {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserLongCompositePK pk = new UserLongCompositePK(userId, randomLong());
+
+		// the existing entity, then the saved entity, which keeps the existing creation date
+		final var existing = new UserFluxAggregatePublishConfiguration(pk,
+				clock.instant().minusSeconds(60));
+		final var saved = new UserFluxAggregatePublishConfiguration(pk, existing.getCreated());
+		given(aggPublishConfDao.get(pk)).willReturn(existing, saved);
+
+		given(aggPublishConfDao.create(eq(userId), any())).willReturn(pk);
+
+		// WHEN
+		var input = newInput();
 		UserFluxAggregatePublishConfiguration result = service.saveAggregatePublishConfiguration(pk,
 				input);
 
@@ -213,18 +267,42 @@ public class DaoUserFluxBizTests {
 		then(aggPublishConfDao).should().create(eq(userId), aggPublishConfCaptor.capture());
 
 		and.then(aggPublishConfCaptor.getValue())
-			.as("Entity passed to DAO is derived from input passed to service with unassigned entity ID")
-			.returns(true, from(e -> e.isSameAs(input.toEntity(unassignedEntityIdKey(userId), clock.instant()))))
-			;
-		
-		and.then(result)
-			.as("Entity returned")
-			.isNotNull()
-			.as("Result is derived from input with primary key returned from DAO")
+			.as("Entity passed to DAO is derived from input passed to service")
 			.returns(true, from(e -> e.isSameAs(input.toEntity(pk, clock.instant()))))
+			.as("Entity passed to DAO has the given ID")
+			.returns(pk, from(UserFluxAggregatePublishConfiguration::getId))
+			;
+
+		and.then(result)
+			.as("Saved entity returned from DAO")
+			.isSameAs(saved)
 			;
 		// @formatter:on
+	}
 
+	@Test
+	public void saveAggregatePublishConfiguration_update_unknown() {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserLongCompositePK pk = new UserLongCompositePK(userId, randomLong());
+
+		given(aggPublishConfDao.get(pk)).willReturn(null);
+
+		// WHEN
+		var input = newInput();
+		Throwable t = catchThrowable(() -> service.saveAggregatePublishConfiguration(pk, input));
+
+		// THEN
+		// @formatter:off
+		and.then(t)
+			.as("Updating settings that do not exist is not authorized")
+			.isInstanceOf(AuthorizationException.class)
+			.extracting(e -> ((AuthorizationException) e).getReason())
+			.as("Reason is unknown object")
+			.isEqualTo(AuthorizationException.Reason.UNKNOWN_OBJECT)
+			;
+		then(aggPublishConfDao).should(never()).create(any(), any());
+		// @formatter:on
 	}
 
 	@Test

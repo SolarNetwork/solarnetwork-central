@@ -56,7 +56,7 @@ public interface FluxAggregatePublishSettingsFindParameters extends PagingParame
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of node IDs that the settings' node IDs must all include. "
+	@Schema(description = "A list of node IDs, any of which the settings' node IDs must include. "
 			+ "Settings that apply to all nodes do not match. " + ApiDocs.LIST_FORMS)
 	Long[] getNodeIds();
 
@@ -74,8 +74,8 @@ public interface FluxAggregatePublishSettingsFindParameters extends PagingParame
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of source IDs that the settings' source IDs must all include. "
-			+ "Settings that apply to all sources do not match. " + ApiDocs.LIST_FORMS)
+	@Schema(description = "A list of source IDs, any of which the settings' source IDs must "
+			+ "include. Settings that apply to all sources do not match. " + ApiDocs.LIST_FORMS)
 	String[] getSourceIds();
 
 }

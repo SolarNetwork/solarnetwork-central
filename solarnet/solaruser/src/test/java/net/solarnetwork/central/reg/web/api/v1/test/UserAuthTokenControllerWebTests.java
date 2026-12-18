@@ -70,7 +70,7 @@ import net.solarnetwork.security.Snws2AuthorizationBuilder;
  * class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -1228,6 +1228,56 @@ public class UserAuthTokenControllerWebTests extends AbstractJUnit5CentralTransa
 			.as("Actor's own expiry kept when replacing its policy with one without an expiry")
 			.isNotNull()
 			.returns(notAfter, from(SecurityPolicy::getNotAfter))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateInfo_tokenIdMissing() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/user/auth-tokens/info")
+				.param("name", "Name")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[0].location").value("tokenId"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateInfo_nameTooLong() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/user/auth-tokens/info")
+				.param("tokenId", randomString())
+				.param("name", "x".repeat(129))
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[0].location").value("name"))
+			.andExpect(jsonPath("$.errors[0].code").value("Size"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateStatus_statusMissing() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/user/auth-tokens/status")
+				.param("tokenId", randomString())
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[0].location").value("status"))
 			;
 		// @formatter:on
 	}

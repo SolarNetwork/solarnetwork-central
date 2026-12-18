@@ -37,7 +37,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * SolarFlux aggregate datum stream publish configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonPropertyOrder({ "userId", "id", "created", "modified", "nodeIds", "sourceIds", "publish",
 		"retain" })
@@ -148,7 +148,8 @@ public class UserFluxAggregatePublishConfiguration
 	 * Get the source IDs.
 	 *
 	 * <p>
-	 * Source ID Ant-style patterns are allowed.
+	 * Source IDs must match a datum stream's source ID exactly: patterns are
+	 * not supported.
 	 * </p>
 	 *
 	 * @return the source IDs
@@ -161,7 +162,7 @@ public class UserFluxAggregatePublishConfiguration
 	 * Set the source IDs.
 	 *
 	 * @param sourceIds
-	 *        the source IDs or source ID Ant-style patterns to set
+	 *        the source IDs to set
 	 */
 	public final void setSourceIds(String @Nullable [] sourceIds) {
 		this.sourceIds = sourceIds;

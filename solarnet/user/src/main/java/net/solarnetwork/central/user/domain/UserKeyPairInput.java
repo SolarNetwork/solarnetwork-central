@@ -40,7 +40,7 @@ public class UserKeyPairInput {
 	@Schema(description = """
 			A name for the key pair, unique within the account. Saving a key pair with the name of
 			an existing one replaces it: secrets saved with a different key can then no longer be
-			decrypted.""", example = "c2c/i9n", minLength = 1)
+			decrypted.""", example = "c2c/i9n")
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String key;
@@ -51,14 +51,14 @@ public class UserKeyPairInput {
 			it.""", example = """
 			-----BEGIN PRIVATE KEY-----
 			MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...
-			-----END PRIVATE KEY-----""", minLength = 1)
+			-----END PRIVATE KEY-----""")
 	@NotBlank
 	@Size(max = 16384)
 	private @Nullable String keyPem;
 
 	@Schema(description = """
 			A password to encrypt the key pair with. SolarNetwork stores only a digest of it, in
-			its secret store.""", format = "password", example = "Secret.123", minLength = 1)
+			its secret store.""", format = "password", example = "Secret.123")
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String password;

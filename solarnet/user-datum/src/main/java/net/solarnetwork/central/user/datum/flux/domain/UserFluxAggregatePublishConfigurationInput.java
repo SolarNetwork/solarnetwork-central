@@ -30,11 +30,20 @@ import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.util.StringUtils;
 
 /**
  * DTO for user SolarFlux aggregate publish configuration.
+ *
+ * <p>
+ * The node and source IDs are held as lists, so that their elements can be
+ * validated: a constraint on an array's element type also applies to the field
+ * itself.
+ * </p>
  * 
  * @author matt
  * @version 1.1
@@ -48,13 +57,13 @@ public class UserFluxAggregatePublishConfigurationInput {
 	@Schema(description = """
 			The IDs of the nodes to apply the settings to. Omit for all the account's nodes. Saved
 			in ascending order.""", example = "[1, 2]")
-	private Long @Nullable [] nodeIds;
+	private @Nullable List<@NotNull Long> nodeIds;
 
 	@Schema(description = """
 			The source IDs to apply the settings to, which must match a datum stream's source ID
 			exactly. Omit for all sources. Saved in ascending order.""",
 			example = "[\"/meter/1\", \"/meter/2\"]")
-	private String @Nullable [] sourceIds;
+	private @Nullable List<@NotBlank @Size(max = 64) String> sourceIds;
 
 	@Schema(description = "`true` to publish the aggregate datum of matching streams to SolarFlux.")
 	private boolean publish;
@@ -97,15 +106,13 @@ public class UserFluxAggregatePublishConfigurationInput {
 		requireNonNullArgument(conf, "conf");
 		conf.setModified(conf.getCreated());
 		conf.setEnabled(true);
-		if ( nodeIds != null && nodeIds.length > 0 ) {
-			Long[] sorted = new Long[nodeIds.length];
-			System.arraycopy(nodeIds, 0, sorted, 0, nodeIds.length);
+		if ( nodeIds != null && !nodeIds.isEmpty() ) {
+			Long[] sorted = nodeIds.toArray(Long[]::new);
 			Arrays.sort(sorted);
 			conf.setNodeIds(sorted);
 		}
-		if ( sourceIds != null && sourceIds.length > 0 ) {
-			String[] sorted = new String[sourceIds.length];
-			System.arraycopy(sourceIds, 0, sorted, 0, sourceIds.length);
+		if ( sourceIds != null && !sourceIds.isEmpty() ) {
+			String[] sorted = sourceIds.toArray(String[]::new);
 			Arrays.sort(sorted);
 			conf.setSourceIds(sorted);
 		}
@@ -119,7 +126,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 * @return the node IDs, or {@code null} for any node
 	 */
 	public final Long @Nullable [] getNodeIds() {
-		return nodeIds;
+		return (nodeIds != null ? nodeIds.toArray(Long[]::new) : null);
 	}
 
 	/**
@@ -129,30 +136,31 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 *        the node IDs to set
 	 */
 	public final void setNodeIds(Long @Nullable [] nodeIds) {
-		this.nodeIds = nodeIds;
+		this.nodeIds = (nodeIds != null ? Arrays.asList(nodeIds) : null);
 	}
 
 	/**
 	 * Get the source IDs.
 	 * 
 	 * <p>
-	 * Source ID Ant-style patterns are allowed.
+	 * Source IDs must match a datum stream's source ID exactly: patterns are
+	 * not supported.
 	 * </p>
 	 * 
 	 * @return the source IDs
 	 */
 	public final String @Nullable [] getSourceIds() {
-		return sourceIds;
+		return (sourceIds != null ? sourceIds.toArray(String[]::new) : null);
 	}
 
 	/**
 	 * Set the source IDs.
 	 * 
 	 * @param sourceIds
-	 *        the source IDs or source ID Ant-style patterns to set
+	 *        the source IDs to set
 	 */
 	public final void setSourceIds(String @Nullable [] sourceIds) {
-		this.sourceIds = sourceIds;
+		this.sourceIds = (sourceIds != null ? Arrays.asList(sourceIds) : null);
 	}
 
 	/**
@@ -200,8 +208,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 */
 	@Schema(hidden = true)
 	public final @Nullable String getNodeIdsValue() {
-		return StringUtils.commaDelimitedStringFromCollection(
-				nodeIds != null ? Arrays.asList(nodeIds) : List.of());
+		return StringUtils.commaDelimitedStringFromCollection(nodeIds != null ? nodeIds : List.of());
 	}
 
 	/**
@@ -236,8 +243,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 	 */
 	@Schema(hidden = true)
 	public final @Nullable String getSourceIdsValue() {
-		return StringUtils.commaDelimitedStringFromCollection(
-				sourceIds != null ? Arrays.asList(sourceIds) : List.of());
+		return StringUtils.commaDelimitedStringFromCollection(sourceIds != null ? sourceIds : List.of());
 	}
 
 	/**

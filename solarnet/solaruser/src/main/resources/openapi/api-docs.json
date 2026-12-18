@@ -1319,7 +1319,7 @@
           "content" : {
             "application/x-www-form-urlencoded" : {
               "schema" : {
-                "$ref" : "#/components/schemas/SecurityTokenInfoParameters"
+                "$ref" : "#/components/schemas/SecurityTokenInfoInput"
               }
             }
           },
@@ -2066,7 +2066,7 @@
           "content" : {
             "application/x-www-form-urlencoded" : {
               "schema" : {
-                "$ref" : "#/components/schemas/SecurityTokenStatusParameters"
+                "$ref" : "#/components/schemas/SecurityTokenStatusInput"
               }
             }
           },
@@ -2977,7 +2977,7 @@
       "get" : {
         "tags" : [ "solarflux" ],
         "summary" : "List aggregate datum publish settings",
-        "description" : "List the SolarFlux aggregate datum publish settings of the account that match\noptional search criteria, sorted by ID.",
+        "description" : "List the SolarFlux aggregate datum publish settings of the account that match\noptional search criteria, sorted by ID. When both node and source criteria are\ngiven, settings must match both.",
         "externalDocs" : {
           "description" : "Aggregate datum publish settings list",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-SolarFlux-API#aggregate-datum-publish-settings-list"
@@ -2994,7 +2994,7 @@
         }, {
           "name" : "nodeIds",
           "in" : "query",
-          "description" : "A list of node IDs that the settings' node IDs must all include. Settings that apply to all nodes do not match. Give a comma-delimited list, or repeat the parameter.",
+          "description" : "A list of node IDs, any of which the settings' node IDs must include. Settings that apply to all nodes do not match. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {
@@ -3014,7 +3014,7 @@
         }, {
           "name" : "sourceIds",
           "in" : "query",
-          "description" : "A list of source IDs that the settings' source IDs must all include. Settings that apply to all sources do not match. Give a comma-delimited list, or repeat the parameter.",
+          "description" : "A list of source IDs, any of which the settings' source IDs must include. Settings that apply to all sources do not match. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {
@@ -3536,7 +3536,7 @@
       "get" : {
         "tags" : [ "solarflux" ],
         "summary" : "View aggregate datum publish settings",
-        "description" : "View SolarFlux aggregate datum publish settings. When no settings of the account\nhave the ID, the response has no `data`.",
+        "description" : "View SolarFlux aggregate datum publish settings. Settings that do not exist, or\nbelong to another account, get a `403` response.",
         "externalDocs" : {
           "description" : "Aggregate datum publish settings view",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-SolarFlux-API#aggregate-datum-publish-settings-view"
@@ -3773,7 +3773,7 @@
       "put" : {
         "tags" : [ "solarflux" ],
         "summary" : "Update aggregate datum publish settings",
-        "description" : "Replace SolarFlux aggregate datum publish settings with the complete settings\ngiven.",
+        "description" : "Replace SolarFlux aggregate datum publish settings with the complete settings\ngiven. Settings that do not exist, or belong to another account, get a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Aggregate datum publish settings update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-SolarFlux-API#aggregate-datum-publish-settings-update"
@@ -6208,7 +6208,9 @@
             "description" : "The source IDs to apply the settings to, which must match a datum stream's source ID\nexactly. Omit for all sources. Saved in ascending order.",
             "example" : [ "/meter/1", "/meter/2" ],
             "items" : {
-              "type" : "string"
+              "type" : "string",
+              "maxLength" : 64,
+              "minLength" : 0
             }
           },
           "publish" : {
@@ -6578,24 +6580,30 @@
           }
         }
       },
-      "SecurityTokenInfoParameters" : {
+      "SecurityTokenInfoInput" : {
         "type" : "object",
         "description" : "Security token information to update.",
         "properties" : {
           "tokenId" : {
             "type" : "string",
             "description" : "The ID of the token to update.",
-            "example" : "5Bt7IkWw42jw_peVVrbR"
+            "example" : "5Bt7IkWw42jw_peVVrbR",
+            "maxLength" : 20,
+            "minLength" : 0
           },
           "name" : {
             "type" : "string",
             "description" : "The name to set. If not given, or blank, the token's name is removed.",
-            "example" : "Dashboard"
+            "example" : "Dashboard",
+            "maxLength" : 128,
+            "minLength" : 0
           },
           "description" : {
             "type" : "string",
             "description" : "The description to set. If not given, or blank, the token's description is\nremoved.",
-            "example" : "Read-only access for the office dashboard."
+            "example" : "Read-only access for the office dashboard.",
+            "maxLength" : 512,
+            "minLength" : 0
           }
         },
         "required" : [ "tokenId" ]
@@ -6700,18 +6708,20 @@
         },
         "required" : [ "success" ]
       },
-      "SecurityTokenStatusParameters" : {
+      "SecurityTokenStatusInput" : {
         "type" : "object",
         "description" : "A security token status to set.",
         "properties" : {
           "tokenId" : {
             "type" : "string",
             "description" : "The ID of the token to update.",
-            "example" : "5Bt7IkWw42jw_peVVrbR"
+            "example" : "5Bt7IkWw42jw_peVVrbR",
+            "maxLength" : 20,
+            "minLength" : 0
           },
           "status" : {
             "type" : "string",
-            "description" : "The status to set.",
+            "description" : "The status to set. A `Disabled` token cannot be used until it is made `Active` again.",
             "enum" : [ "Active", "Disabled" ]
           }
         },

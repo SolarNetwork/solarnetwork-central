@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.user.datum.flux.biz.impl;
 
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Clock;
 import java.time.Instant;
@@ -44,7 +46,7 @@ import net.solarnetwork.dao.FilterResults;
  * DAO implementation of {@link UserFluxBiz}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DaoUserFluxBiz implements UserFluxBiz {
 
@@ -93,7 +95,8 @@ public class DaoUserFluxBiz implements UserFluxBiz {
 		requireNonNullArgument(input, "input");
 		var conf = input.toEntity(userId, clock.instant());
 		defaultAggPublishConfDao.save(conf);
-		return conf;
+		return nonnull(defaultAggPublishConfDao.get(userId),
+				"UserFluxDefaultAggregatePublishConfiguration");
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -119,10 +122,14 @@ public class DaoUserFluxBiz implements UserFluxBiz {
 	public UserFluxAggregatePublishConfiguration saveAggregatePublishConfiguration(
 			UserLongCompositePK id, UserFluxAggregatePublishConfigurationInput input) {
 		requireNonNullArgument(requireNonNullArgument(id, "id").getUserId(), "id.userId");
-		UserFluxAggregatePublishConfiguration conf = requireNonNullArgument(input, "input").toEntity(id,
-				clock.instant());
+		requireNonNullArgument(input, "input");
+		if ( id.entityIdIsAssigned() ) {
+			// update only: the DAO would otherwise create settings with the given ID
+			requireNonNullObject(aggPublishConfDao.get(id), id);
+		}
+		UserFluxAggregatePublishConfiguration conf = input.toEntity(id, clock.instant());
 		UserLongCompositePK pk = aggPublishConfDao.create(id.getUserId(), conf);
-		return conf.copyWithId(pk);
+		return nonnull(aggPublishConfDao.get(pk), "UserFluxAggregatePublishConfiguration");
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

@@ -47,14 +47,14 @@ public class UserSecretInput {
 
 	@Schema(description = """
 			A name for the secret, unique within its topic. Saving a secret with the topic and name
-			of an existing one replaces it.""", example = "my-service-password", minLength = 1)
+			of an existing one replaces it.""", example = "my-service-password")
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String key;
 
 	@Schema(description = """
 			The `key` of the key pair to encrypt the secret with. The key pair must already
-			exist.""", example = "c2c/i9n", minLength = 1)
+			exist.""", example = "c2c/i9n")
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String topic;

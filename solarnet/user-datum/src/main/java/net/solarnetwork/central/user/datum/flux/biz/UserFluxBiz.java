@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.datum.flux.biz;
 
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.datum.flux.dao.UserFluxAggregatePublishConfigurationFilter;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfigurationInput;
@@ -35,7 +36,7 @@ import net.solarnetwork.dao.FilterResults;
  * Service API for SolarUser SolarFlux support.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserFluxBiz {
 
@@ -77,7 +78,13 @@ public interface UserFluxBiz {
 			Long userId);
 
 	/**
-	 * Save a datum input configuration for a user.
+	 * Save an aggregate publish configuration for a user.
+	 *
+	 * <p>
+	 * If the entity ID component of {@code id} is not assigned, a new
+	 * configuration is created. Otherwise the existing configuration with that
+	 * ID is updated.
+	 * </p>
 	 *
 	 * @param id
 	 *        the ID of the configuration to save; at a minimum the user ID
@@ -87,6 +94,9 @@ public interface UserFluxBiz {
 	 * @return the saved configuration
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         entity ID is assigned but no such configuration exists
 	 */
 	UserFluxAggregatePublishConfiguration saveAggregatePublishConfiguration(UserLongCompositePK id,
 			UserFluxAggregatePublishConfigurationInput input);

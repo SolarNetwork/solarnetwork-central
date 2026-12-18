@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.api.v1;
 
 import static net.solarnetwork.central.security.SecurityUtils.getActorUserId;
 import static net.solarnetwork.domain.Result.success;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -47,9 +49,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenApiExamples;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenFindParameters;
-import net.solarnetwork.central.reg.web.domain.token.SecurityTokenInfoParameters;
-import net.solarnetwork.central.reg.web.domain.token.SecurityTokenStatusParameters;
-import net.solarnetwork.central.security.SecurityTokenStatus;
+import net.solarnetwork.central.reg.web.domain.token.SecurityTokenInfoInput;
+import net.solarnetwork.central.reg.web.domain.token.SecurityTokenStatusInput;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.user.biz.UserBiz;
 import net.solarnetwork.central.user.dao.BasicUserAuthTokenFilter;
@@ -196,12 +197,8 @@ public class UserAuthTokenController {
 	 *
 	 * @param principal
 	 *        the actor
-	 * @param tokenId
-	 *        the ID of the token to update
-	 * @param name
-	 *        the name to set
-	 * @param description
-	 *        the description to set
+	 * @param input
+	 *        the token ID, and the name and description to set
 	 * @return the result
 	 * @since 2.1
 	 */
@@ -215,7 +212,7 @@ public class UserAuthTokenController {
 					url = UserApiDocs.USER_API_URL + "#security-token-update-info"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 			content = @Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
-					schema = @Schema(implementation = SecurityTokenInfoParameters.class)))
+					schema = @Schema(implementation = SecurityTokenInfoInput.class)))
 	@ApiResponse(responseCode = "200", description = "The token was updated.",
 			content = @Content(schema = @Schema(implementation = ResultResponse.class),
 					examples = @ExampleObject(name = "success", summary = "Success",
@@ -223,11 +220,11 @@ public class UserAuthTokenController {
 	// @formatter:on
 	@RequestMapping(value = "/info", method = RequestMethod.POST)
 	public Result<Object> update(Principal principal,
-			@Parameter(hidden = true) @RequestParam("tokenId") String tokenId,
-			@Parameter(hidden = true) @RequestParam(value = "name", required = false) String name,
-			@Parameter(hidden = true) @RequestParam(value = "description",
-					required = false) String description) {
+			@Parameter(hidden = true) @Valid SecurityTokenInfoInput input) {
 		final Long actorUserId = getActorUserId(principal);
+		final String tokenId = nonnull(input.getTokenId(), "tokenId");
+		final String name = input.getName();
+		final String description = input.getDescription();
 		UserAuthToken info = new UserAuthToken(tokenId, actorUserId);
 		info.setName(name != null && !name.isBlank() ? name : null);
 		info.setDescription(description != null && !description.isBlank() ? description : null);
@@ -355,10 +352,8 @@ public class UserAuthTokenController {
 	 *
 	 * @param principal
 	 *        The active user.
-	 * @param tokenId
-	 *        The ID of the token to delete.
-	 * @param status
-	 *        The status to set.
+	 * @param input
+	 *        The ID of the token to update, and the status to set.
 	 * @return Success response indicator.
 	 */
 	// @formatter:off
@@ -372,7 +367,7 @@ public class UserAuthTokenController {
 					url = UserApiDocs.USER_API_URL + "#security-token-update-status"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 			content = @Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
-					schema = @Schema(implementation = SecurityTokenStatusParameters.class)))
+					schema = @Schema(implementation = SecurityTokenStatusInput.class)))
 	@ApiResponse(responseCode = "200", description = "The token was updated.",
 			content = @Content(schema = @Schema(implementation = ResultResponse.class),
 					examples = @ExampleObject(name = "success", summary = "Success",
@@ -380,10 +375,10 @@ public class UserAuthTokenController {
 	// @formatter:on
 	@RequestMapping(value = "/status", method = RequestMethod.POST)
 	public Result<Object> changeStatus(Principal principal,
-			@Parameter(hidden = true) @RequestParam("tokenId") String tokenId,
-			@Parameter(hidden = true) @RequestParam("status") SecurityTokenStatus status) {
+			@Parameter(hidden = true) @Valid SecurityTokenStatusInput input) {
 		final Long actorUserId = getActorUserId(principal);
-		userBiz.updateUserAuthTokenStatus(actorUserId, tokenId, status);
+		userBiz.updateUserAuthTokenStatus(actorUserId, nonnull(input.getTokenId(), "tokenId"),
+				nonnull(input.getStatus(), "status"));
 		return success();
 	}
 
