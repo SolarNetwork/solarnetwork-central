@@ -195,8 +195,6 @@ public class NodeUsage extends BasicLongEntity
 		builder.append(costs.getOscpCapacityCost());
 		builder.append(", dnp3DataPointsCost=");
 		builder.append(costs.getDnp3DataPointsCost());
-		builder.append(", dnp3DataPointsCost=");
-		builder.append(costs.getDnp3DataPointsCost());
 		builder.append(", oauthClientCredentialsCost=");
 		builder.append(costs.getOauthClientCredentialsCost());
 		builder.append(", cloudIntegrationsDataCost=");
