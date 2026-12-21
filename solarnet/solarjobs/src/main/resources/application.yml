@@ -4,9 +4,33 @@ app:
     key: jobs
   billing:
     delivery-timeout-secs: 60
+    gnucash:
+      schema: "public"
+      customer-id-template: "SN_%d"
+      create-customers: true
+      time-zone: "Pacific/Auckland"
+      due-period: "P1M"
+      itemized: true
+      credit-note-taxable: false
+      lock-timeout-secs: 30
+      currencies:
+        NZD:
+          receivable-account: "Assets:Accounts Receivable"
+          income-account: "Income:Subscription"
+          payment-account: "Assets:Kiwibank Business"
+          tax-table: "GST (Sales)"
+          summary-description: "Posted Datum Metrics"
+        USD:
+          receivable-account: "Assets:Accounts Receivable USD"
+          income-account: "Income:Subscription USD"
+          payment-account: "Assets:Suspense USD"
+          tax-table: "GST Zero (Sales)"
+          summary-description: "USD Posted Datum Metrics"
     invoice:
       mail.from: "accounts@localhost"
       html-template-cache:
+        ttl: 3600
+      consolidated-html-template-cache:
         ttl: 3600
   cache:
     persistence.path: "var/cache"
@@ -104,6 +128,7 @@ app:
         requeue-error-count-maximum: 50
   datasource:
     hikari:
+      poolName: "Main_Pool"
       minimumIdle: 1
       connectionTimeout: 30000
       idleTimeout: 600000
@@ -112,6 +137,18 @@ app:
     url: "jdbc:postgresql://localhost/solarnetwork_unittest"
     username: "solartest"
     password: "solartest"
+    initialize: false
+  datasource-gnucash:
+    hikari:
+      poolName: "Gnucash_Pool"
+      minimumIdle: 0
+      connectionTimeout: 30000
+      idleTimeout: 600000
+      maxLifetime: 1800000
+      readOnly: false
+    url-example: "jdbc:postgresql://localhost/gnucash"
+    username: "gnucash"
+    password: "gnucash"
     initialize: false
   datum:
     export:
@@ -181,11 +218,12 @@ app:
         maximum-iterations: 1000
         maximum-wait-ms: 2400000
         parallelism: 1
+        retry-delay: "5m"
         schedule: "20 2/5 * * * *"
       invoice-gen:
         maximum-wait-ms: 240000
         parallelism: 1
-        schedule: "0 20 4,20 5,10,15,20 * *"
+        schedule: "0 20 4,20 2,7,12,17 * *"
     c2c:
       ds-poll:
         maximum-iterations: 10
@@ -397,8 +435,12 @@ app:
     flush-delay: 10000
     connection-recovery-delay: 15000
     stat-log-update-count: 500
+    shutdown-max-wait: "10s"
   oauth:
     client:
+      authorization:
+        lock-sql: "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
+        lock-timeout: "90s"
       registration-cache:
         ttl: 120
         heap-max-entries: 1000
@@ -521,6 +563,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 1
       write-concurrency: 2
       read-max-message-count: 10
@@ -566,6 +609,12 @@ app:
       continue-removing-threshold: 50
     eviction-jitter: "15s"
     table-name: "solarcommon.bucket"
+  web.security:
+    token:
+      http-signatures:
+        # SolarJobs exposes an internal management API only, so RFC 9421 HTTP message
+        # signatures are not accepted here; SolarQuery and SolarUser accept them.
+        enabled: false
   versioned-messages-cache:
       ttl: 600
 

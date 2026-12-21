@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -67,7 +68,7 @@ import net.solarnetwork.util.StringUtils;
  * Controller for user alerts.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @GlobalServiceController
 @RequestMapping("/u/sec/alerts")
@@ -231,11 +232,13 @@ public class UserAlertController extends ControllerSupport {
 					// convert ageMinutes to age (seconds)
 					Object v = model.getOptions().get("ageMinutes");
 					double minutes = 1;
-					try {
-						minutes = Double.parseDouble(v.toString());
-					} catch ( NumberFormatException e ) {
-						// ignore
-						log.warn("Alert option ageMinutes is not a number, setting to 1: [{}]", v);
+					if ( v != null ) {
+						try {
+							minutes = Double.parseDouble(v.toString());
+						} catch ( NumberFormatException e ) {
+							// ignore
+							log.warn("Alert option ageMinutes is not a number, setting to 1: [{}]", v);
+						}
 					}
 					options.put(UserAlertOptions.AGE_THRESHOLD, Math.round(minutes * 60.0));
 				} else if ( UserAlertOptions.EMAIL_TOS.equalsIgnoreCase(me.getKey()) ) {
@@ -293,7 +296,7 @@ public class UserAlertController extends ControllerSupport {
 		return success(alert);
 	}
 
-	private void populateUsefulAlertOptions(UserAlert alert, Locale locale) {
+	private void populateUsefulAlertOptions(@Nullable UserAlert alert, Locale locale) {
 		if ( alert == null ) {
 			return;
 		}
@@ -304,10 +307,14 @@ public class UserAlertController extends ControllerSupport {
 			if ( locale != null ) {
 				fmt = fmt.withLocale(locale);
 			}
-			alert.getOptions().put("situationDate",
-					fmt.format(alert.getSituation().getCreated().atOffset(ZoneOffset.UTC)));
+			Map<String, Object> options = alert.getOptions();
+			if ( options == null ) {
+				options = new LinkedHashMap<>();
+			}
+			options.put("situationDate",
+					fmt.format(alert.getSituation().created().atOffset(ZoneOffset.UTC)));
 			if ( alert.getSituation().getNotified() != null ) {
-				alert.getOptions().put("situationNotificationDate",
+				options.put("situationNotificationDate",
 						fmt.format(alert.getSituation().getNotified().atOffset(ZoneOffset.UTC)));
 			}
 		}

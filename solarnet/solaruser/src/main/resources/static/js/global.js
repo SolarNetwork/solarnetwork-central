@@ -11,9 +11,11 @@ var SolarReg = {
 	 * @returns {void}
 	 */
 	showAlertBefore: function(el, clazz, msg) {
-	    $('<div class="alert'+(clazz.length > 0 ? ' ' +clazz : '')
-	    		+'"><button type="button" class="close" data-dismiss="alert">\u00d7</button>'
-	    		+msg +'</div>').insertBefore(el);
+	    $('<div class="alert alert-dismissible'+(clazz.length > 0 ? ' ' +clazz : '')
+	    		+'">' +msg
+	    		+'<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>')
+	    	.find('.btn-close').attr('aria-label', (SolarReg.i18n && SolarReg.i18n.closeLabel) || 'Close').end()
+	    	.insertBefore(el);
 	},
 
 	solarUserURL: function(relativeURL) {
@@ -89,7 +91,7 @@ SolarReg.findByIdentifier = function findByIdentifier(array, identifier) {
 SolarReg.findByName = function findByName(array, name) {
 	if ( name && array ) {
 		for ( const el of array ) {
-			if ( el.name === identifier ) {
+			if ( el.name === name ) {
 				return el;
 			}
 		}
@@ -262,6 +264,11 @@ SolarReg.deleteServiceConfiguration = function deleteServiceConfiguration(delete
 /**
  * Update counter elements with a `listCount` class with the count of items in an array.
  *
+ * The counters are searched for in the closest `section` of the container, unless the container
+ * is nested within an item of another list (a `.list-container` element), in which case they are
+ * searched for in that item only. Counters within list items and templates are left alone, as
+ * those belong to nested lists.
+ *
  * @param {jQuery} container the element to search for `.listCount` elements in
  * @param {Array.<Object>} configurations the array whose lenght to use
  */
@@ -269,8 +276,13 @@ SolarReg.deleteServiceConfiguration = function deleteServiceConfiguration(delete
 	if ( !container ) {
 		return;
 	}
-	container.closest('section').find('.listCount').text(
-		Array.isArray(configurations) ? configurations.length : 0);
+	const outerList = container.parent().closest('.list-container');
+	const scope = (outerList.length > 0
+		? container.parentsUntil(outerList).addBack().first() // the item holding the container
+		: container.closest('section'));
+	scope.find('.listCount')
+		.not(scope.find('.list-container, .template').find('.listCount'))
+		.text(Array.isArray(configurations) ? configurations.length : 0);
 };
 
 /**
@@ -300,7 +312,7 @@ SolarReg.extractResponseMessage = function extractResponseMessage(xhr, statusTex
 	}
 	if ( !result ) {
 		try {
-			json = JSON.parse(xhr.responseText);
+			const json = JSON.parse(xhr.responseText);
 			result = SolarReg.formatResponseMessage(json);
 		} catch (ex) {
 			// ignore
@@ -391,7 +403,8 @@ $(document).ready(function() {
 		$(this).removeData('modal');
 	});
 
-	$('[data-toggle="tooltip"]').tooltip();
+	// delegate from the body so tooltips also work on elements cloned from templates
+	$('body').tooltip({selector: '[data-bs-toggle="tooltip"]'});
 
 	/* ==================
 	   Global i18n
@@ -418,11 +431,17 @@ $(document).ready(function() {
 			}
 			}
 	}).on('copied', function handleCopyResult(_event, message) {
-		$(this).attr('title', message)
-			.tooltip('fixTitle')
-			.tooltip('show')
-			.attr('title', SolarReg.i18n.copyTooltip)
-			.tooltip('fixTitle');
+		const btn = this,
+			tip = bootstrap.Tooltip.getOrCreateInstance(btn);
+		// show the result now, then go back to the normal tooltip once this one hides
+		$(btn).one('hidden.bs.tooltip', function() {
+			tip.setContent({'.tooltip-inner': SolarReg.i18n.copyTooltip});
+		});
+		tip.setContent({'.tooltip-inner': message});
+		if ( !btn.hasAttribute('aria-describedby') ) {
+			// not already showing from a hover
+			tip.show();
+		}
 	});
 
 }).ajaxComplete(function(_event, xhr, _ajaxOptions) {

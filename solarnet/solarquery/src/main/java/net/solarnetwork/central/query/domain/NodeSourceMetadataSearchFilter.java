@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.query.domain;
 
+import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.datum.v2.dao.StreamAliasCriteria;
 import net.solarnetwork.central.domain.DateRangeFilter;
 import net.solarnetwork.central.domain.MetadataFilter;
@@ -34,7 +35,7 @@ import net.solarnetwork.central.domain.MetadataFilter;
  * </p>
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface NodeSourceMetadataSearchFilter
 		extends NodeSourceSearchFilter, DateRangeFilter, MetadataFilter, StreamAliasCriteria {
@@ -44,7 +45,7 @@ public interface NodeSourceMetadataSearchFilter
 	 * 
 	 * @return the node IDs
 	 */
-	Long[] getNodeIds();
+	Long @Nullable [] getNodeIds();
 
 	/**
 	 * Get the flag to include node IDs in the result.

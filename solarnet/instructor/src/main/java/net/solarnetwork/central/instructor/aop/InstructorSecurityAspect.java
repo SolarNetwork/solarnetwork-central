@@ -24,9 +24,10 @@ package net.solarnetwork.central.instructor.aop;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
-import java.util.List;
 import java.util.Set;
+import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.annotation.Pointcut;
@@ -44,7 +45,7 @@ import net.solarnetwork.central.security.AuthorizationSupport;
  * Security aspect for {@link InstructorBiz}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.4
  */
 @Aspect
 @Component
@@ -66,14 +67,6 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 		this.nodeInstructionDao = requireNonNullArgument(nodeInstructionDao, "nodeInstructionDao");
 	}
 
-	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.get*ForNode(..)) && args(nodeId)")
-	public void instructionsForNode(Long nodeId) {
-	}
-
-	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.get*ForNodes(..)) && args(nodeIds)")
-	public void instructionsForNodes(Set<Long> nodeIds) {
-	}
-
 	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.queueInstruction(..)) && args(nodeId,..)")
 	public void queueInstruction(Long nodeId) {
 	}
@@ -84,10 +77,6 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 
 	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.getInstruction(..)) && args(instructionId,..)")
 	public void viewInstruction(Long instructionId) {
-	}
-
-	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.getInstructions(..)) && args(instructionIds,..)")
-	public void viewInstructions(Set<Long> instructionIds) {
 	}
 
 	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.*.updateInstructionState(..)) && args(instructionId,..)")
@@ -102,6 +91,10 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 	public void updateInstructionsForUser(Long userId) {
 	}
 
+	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.InstructorBiz.update*ForUser(..)) && args(userId,filter,..)")
+	public void updateInstructionsForUserFilter(Long userId, InstructionFilter filter) {
+	}
+
 	@Pointcut("execution(* net.solarnetwork.central.instructor.biz.InstructorBiz.findFilteredNodeInstructions(..)) && args(filter,..)")
 	public void findFilteredInstructions(InstructionFilter filter) {
 	}
@@ -112,7 +105,7 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 	 * @param nodeId
 	 *        the ID of the node to verify
 	 */
-	@Before(value = "instructionsForNode(nodeId) || queueInstruction(nodeId)", argNames = "nodeId")
+	@Before(value = "queueInstruction(nodeId)", argNames = "nodeId")
 	public void instructionsForNodeCheck(Long nodeId) {
 		if ( nodeId == null ) {
 			return;
@@ -126,7 +119,7 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 	 * @param nodeIds
 	 *        the IDs of the nodes to verify
 	 */
-	@Before(value = "instructionsForNodes(nodeIds) || queueInstructions(nodeIds)", argNames = "nodeIds")
+	@Before(value = "queueInstructions(nodeIds)", argNames = "nodeIds")
 	public void instructionsForNodesCheck(Set<Long> nodeIds) {
 		if ( nodeIds == null ) {
 			return;
@@ -184,27 +177,6 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Allow the current user (or current node) access to viewing instructions
-	 * by IDs.
-	 *
-	 * @param instructionIds
-	 *        the instruction IDs
-	 * @param instructions
-	 *        the instructions
-	 */
-	@AfterReturning(pointcut = "viewInstructions(instructionIds)", returning = "instructions",
-			argNames = "instructionIds,instructions")
-	public void viewInstructionsAccessCheck(@Nullable Set<Long> instructionIds,
-			@Nullable List<NodeInstruction> instructions) {
-		if ( instructionIds == null || instructions == null ) {
-			return;
-		}
-		for ( NodeInstruction instr : instructions ) {
-			viewInstructionAccessCheck(instr.getNodeId(), instr);
-		}
-	}
-
-	/**
 	 * Allow the current user (or current node) access to updating instructions
 	 * by ID.
 	 *
@@ -256,6 +228,34 @@ public class InstructorSecurityAspect extends AuthorizationSupport {
 			return;
 		}
 		requireUserWriteAccess(userId);
+	}
+
+	/**
+	 * Restrict the instructions updated in a user's account to the nodes of the
+	 * active security policy.
+	 *
+	 * @param pjp
+	 *        the join point
+	 * @param userId
+	 *        the user ID
+	 * @param filter
+	 *        the filter of instructions to update
+	 * @return the updated instruction IDs
+	 * @throws Throwable
+	 *         if any error occurs
+	 * @since 2.4
+	 */
+	@SuppressWarnings("ReferenceEquality")
+	@Around(value = "updateInstructionsForUserFilter(userId, filter)", argNames = "pjp,userId,filter")
+	public Object updateInstructionsForUserFilterAccessCheck(ProceedingJoinPoint pjp,
+			@Nullable Long userId, InstructionFilter filter) throws Throwable {
+		final InstructionFilter f = policyEnforcerCheck(filter, true);
+		if ( f == filter ) {
+			return pjp.proceed();
+		}
+		final @Nullable Object[] args = pjp.getArgs();
+		args[1] = f;
+		return pjp.proceed(args);
 	}
 
 }

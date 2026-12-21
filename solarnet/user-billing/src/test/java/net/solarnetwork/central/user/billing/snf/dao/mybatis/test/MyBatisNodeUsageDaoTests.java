@@ -60,7 +60,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.solarnetwork.central.dao.AuditNodeServiceEntity;
-import net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils;
+import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.domain.AuditUserServiceValue;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisNodeUsageDao;
 import net.solarnetwork.central.user.billing.snf.domain.NamedCost;
@@ -300,6 +300,38 @@ public class MyBatisNodeUsageDaoTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("Datum stored cost", usage.getDatumDaysStoredCost(),
 				equalTo(new BigDecimal(usage.getDatumDaysStored())
 						.multiply(tierMap.get(NodeUsage.DATUM_DAYS_STORED_KEY).get(0).getCost())));
+	}
+
+	@Test
+	public void usageForUser_oneNodeOneSource_fifteenMinuteStored() {
+		// GIVEN
+		final LocalDate month = LocalDate.of(2010, 1, 1);
+		final String sourceId = "S1";
+
+		// add 10 days worth of audit data, with 15 minute aggregates stored
+		final int numDays = 10;
+		for ( int dayOffset = 0; dayOffset < numDays; dayOffset++ ) {
+			Instant day = month.plusDays(dayOffset).atStartOfDay(TEST_ZONE).toInstant();
+			addAuditAccumulatingDatumDaily(nodeId, sourceId, day, 1000, 2000, 3000, 4000, 8000L);
+			addAuditDatumDaily(nodeId, sourceId, day, 100, 200, 2_500L, 300, (short) 400, true);
+		}
+
+		debugRows("solardatm.aud_acc_datm_daily", "ts_start");
+
+		// WHEN
+		List<NodeUsage> results = dao.findUsageForAccount(userId, month, month.plusMonths(1));
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Single result returned")
+			.hasSize(1)
+			.element(0)
+			.as("Datum stored includes the 15 minute aggregate counts")
+			.returns(BigInteger.valueOf((1000L + 8000L + 2000L + 3000L + 4000L) * numDays),
+					from(NodeUsage::getDatumDaysStored))
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -1557,7 +1589,7 @@ public class MyBatisNodeUsageDaoTests extends AbstractMyBatisDaoTestSupport {
 							.contains(
 								  forTier(1, "1000000000", new BigDecimal("1000000000").multiply(
 										  tierMap.get(API_DATA_KEY).get(0).getCost()).toString())
-								, forTier(1, "5552500000", new BigDecimal("5552500000").multiply(
+								, forTier(2, "5552500000", new BigDecimal("5552500000").multiply(
 										  tierMap.get(API_DATA_KEY).get(1).getCost()).toString())
 							)
 							;

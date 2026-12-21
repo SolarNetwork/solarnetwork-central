@@ -30,8 +30,8 @@ import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertObjectDatumStreamMetadata;
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntity.datumRecordCounts;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertObjectDatumStreamMetadata;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumTestUtils.assertDatumRecordCounts;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumTestUtils.assertStaleAggregateDatum;
 import static net.solarnetwork.central.datum.v2.domain.ObjectDatumId.nodeId;
@@ -39,6 +39,7 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.allTableData;
 import static net.solarnetwork.central.test.CommonTestUtils.RNG;
 import static net.solarnetwork.domain.datum.Aggregation.Hour;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -67,11 +68,11 @@ import org.junit.jupiter.api.Test;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumMaintenanceDao;
 import net.solarnetwork.central.datum.v2.dao.StaleAggregateDatumEntity;
-import net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
@@ -92,7 +93,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * {@link DatumMaintenanceDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTestSupport {
 
@@ -906,6 +907,54 @@ public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTe
 	}
 
 	@Test
+	public void findDatumRecordCounts_fifteenMinute() {
+		// GIVEN
+		setupTestNode();
+		final ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 1, 0, 0, ZoneId.of(TEST_TZ));
+		for ( int i = 0; i < 3; i++ ) {
+			ZonedDateTime dayStart = start.plusDays(i);
+			populateTestData(dayStart.toInstant().toEpochMilli(), 2, TimeUnit.MINUTES.toMillis(30),
+					TEST_NODE_ID, TEST_SOURCE_ID);
+		}
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate);
+		final Instant end = start.truncatedTo(DAYS).plusDays(2).toInstant();
+		final List<Instant> slots = DatumDbUtils
+				.listAggregateDatum(jdbcTemplate, Aggregation.FifteenMinute).stream()
+				.map(AggregateDatum::getTimestamp).toList();
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId(TEST_SOURCE_ID);
+		filter.setLocalStartDate(start.truncatedTo(DAYS).toLocalDateTime());
+		filter.setLocalEndDate(start.truncatedTo(DAYS).plusDays(2).toLocalDateTime());
+		DatumRecordCounts counts = dao.countDatumRecords(filter);
+
+		// THEN
+		final long slotCount = slots.stream().filter(ts -> ts.isBefore(end)).count();
+		// @formatter:off
+		then(slots)
+			.as("15 minute aggregates stored on all 3 days")
+			.hasSizeGreaterThan((int) slotCount)
+			;
+		then(slotCount)
+			.as("15 minute aggregates stored in the 2 days counted")
+			.isPositive()
+			;
+		then(counts)
+			.as("Counts returned")
+			.isNotNull()
+			.as("Hourly aggregates of the 2 days counted")
+			.returns(2L, from(DatumRecordCounts::getDatumHourlyCount))
+			.as("15 minute aggregates of the hours counted")
+			.returns(slotCount, from(DatumRecordCounts::getDatumFifteenMinuteCount))
+			.as("Total includes the 15 minute aggregates")
+			.returns(4L + 2L + slotCount + 2L, from(DatumRecordCounts::getDatumTotalCount))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void findDatumRecordCounts_exactHours() {
 		// GIVEN
 		setupTestNode();
@@ -1513,6 +1562,98 @@ public class JdbcDatumEntityDao_DatumMaintenanceDaoTests extends BaseDatumJdbcTe
 		then(datumRowsAfter)
 			.as("No rows deleted from database table")
 			.hasSize(datumRowsBefore.size())
+			;
+		// @formatter:on
+	}
+
+	private void processStaleAggregatesAndAudit() {
+		DatumDbUtils.processStaleAggregateDatum(log, jdbcTemplate);
+		DatumDbUtils.processStaleAuditDatum(log, jdbcTemplate);
+	}
+
+	private List<Integer> hourlyDatumCounts(UUID streamId) {
+		// the count statistic of the first instantaneous property: the datum in each hour
+		return jdbcTemplate.queryForList("""
+				SELECT stat_i[1][1]::integer
+				FROM solardatm.agg_datm_hourly
+				WHERE stream_id = ?::uuid
+				ORDER BY ts_start
+				""", Integer.class, streamId.toString());
+	}
+
+	private List<Integer> auditDatumCounts(UUID streamId) {
+		// the datum counts of the daily audit, then the monthly
+		return jdbcTemplate.queryForList("""
+				SELECT n FROM (
+					SELECT 1 AS o, sum(datum_count)::integer AS n
+					FROM solardatm.aud_datm_daily
+					WHERE stream_id = ?::uuid
+					UNION ALL
+					SELECT 2 AS o, sum(datum_count)::integer AS n
+					FROM solardatm.aud_datm_monthly
+					WHERE stream_id = ?::uuid
+				) a
+				ORDER BY o
+				""", Integer.class, streamId.toString(), streamId.toString());
+	}
+
+	@Test
+	public void deleteByIds_aggregatesAndAuditRecounted() {
+		// GIVEN
+		setupTestUser();
+		setupTestNode();
+		setupTestUserNode(TEST_USER_ID, TEST_NODE_ID);
+
+		// a datum every 10 minutes over 3 hours, so 6 in each hour
+		final ZonedDateTime start = ZonedDateTime.of(2018, 11, 1, 0, 0, 0, 0, ZoneId.of(TEST_TZ));
+		final UUID streamId = populateTestData(start.toInstant().toEpochMilli(), 18,
+				TimeUnit.MINUTES.toMillis(10), TEST_NODE_ID, TEST_SOURCE_ID).values().iterator().next()
+						.getStreamId();
+		processStaleAggregatesAndAudit();
+
+		// @formatter:off
+		then(hourlyDatumCounts(streamId))
+			.as("Each hour starts with 6 datum")
+			.containsExactly(6, 6, 6)
+			;
+		then(auditDatumCounts(streamId))
+			.as("The daily and monthly audits start with all 18 datum")
+			.containsExactly(18, 18)
+			;
+		// @formatter:on
+
+		// WHEN
+		// two datum of the second hour by node and source, one of the third hour by stream
+		final Set<ObjectDatumId> idsToDelete = new LinkedHashSet<>(List.of(
+				nodeId(null, TEST_NODE_ID, TEST_SOURCE_ID, start.plusMinutes(80).toInstant(),
+						Aggregation.None),
+				nodeId(null, TEST_NODE_ID, TEST_SOURCE_ID, start.plusMinutes(100).toInstant(),
+						Aggregation.None),
+				nodeId(streamId, null, null, start.plusMinutes(140).toInstant(), Aggregation.None)));
+		final Set<ObjectDatumId> result = dao.deleteForIds(TEST_USER_ID, idsToDelete);
+		final List<StaleAggregateDatum> staleHours = DatumDbUtils.listStaleAggregateDatum(jdbcTemplate,
+				Hour);
+		processStaleAggregatesAndAudit();
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("All IDs deleted")
+			.hasSize(idsToDelete.size())
+			;
+		then(staleHours)
+			.as("The hours of the deleted datum are marked stale")
+			.containsExactlyInAnyOrder(
+					new StaleAggregateDatumEntity(streamId, start.plusHours(1).toInstant(), Hour, now()),
+					new StaleAggregateDatumEntity(streamId, start.plusHours(2).toInstant(), Hour, now()))
+			;
+		then(hourlyDatumCounts(streamId))
+			.as("The hourly aggregates count the datum left")
+			.containsExactly(6, 4, 5)
+			;
+		then(auditDatumCounts(streamId))
+			.as("The daily and monthly audits count the datum left")
+			.containsExactly(15, 15)
 			;
 		// @formatter:on
 	}

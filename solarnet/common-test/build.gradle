@@ -1,11 +1,12 @@
 plugins {
     id 'java-library'
     id 'eclipse'
-	id 'org.springframework.boot' version '4.1.1' apply false
+	id 'org.springframework.boot' version '4.2.0' apply false
 }
 
 apply plugin: 'java-library'
 apply plugin: 'io.spring.dependency-management'
+apply plugin: 'com.diffplug.spotless'
 
 dependencyManagement {
 	imports {
@@ -27,6 +28,7 @@ dependencies {
 	api 'org.junit.jupiter:junit-jupiter-api'
 	api 'org.springframework.boot:spring-boot-starter-jdbc-test'
 	api 'org.springframework.boot:spring-boot-starter-security-test'
+	api 'org.springframework:spring-web'
     api "org.threeten:threeten-extra:${threetenExtraVersion}"
     api libraries.mockito
 }

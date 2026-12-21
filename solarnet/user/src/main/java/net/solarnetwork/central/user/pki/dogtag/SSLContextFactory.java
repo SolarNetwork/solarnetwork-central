@@ -48,9 +48,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
-import org.springframework.http.converter.xml.SourceHttpMessageConverter;
-import org.springframework.web.client.RestOperations;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.service.CertificateException;
 import net.solarnetwork.service.PingTest;
 import net.solarnetwork.service.PingTestResult;
@@ -63,7 +61,7 @@ import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
  * key/trust store.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class SSLContextFactory implements PingTest {
 
@@ -114,12 +112,13 @@ public class SSLContextFactory implements PingTest {
 	}
 
 	/**
-	 * Get a {@link RestOperations} instance configured to use the
+	 * Get a {@link RestClient} instance configured to use the
 	 * {@code SSLContext} returned by {@link #createContext()}.
 	 *
-	 * @return RestOperations
+	 * @return the client
+	 * @since 2.3
 	 */
-	public RestOperations createRestOps() {
+	public RestClient createRestClient() {
 		SSLContext ctx = createContext();
 		String[] protocols = filterByEnabledDisabled(ctx.getSupportedSSLParameters().getProtocols(),
 				enabledProtocols, disabledProtocols);
@@ -137,19 +136,14 @@ public class SSLContextFactory implements PingTest {
 		ClientHttpRequestFactory reqFactory = LoggingHttpRequestInterceptor
 				.requestFactory(new HttpComponentsClientHttpRequestFactory(httpClient));
 
-		RestTemplate restTemplate = new RestTemplate(reqFactory);
+		RestClient.Builder builder = RestClient.builder().requestFactory(reqFactory);
 
 		if ( LoggingHttpRequestInterceptor.supportsLogging(reqFactory) ) {
-			restTemplate.getInterceptors().add(new LoggingHttpRequestInterceptor());
+			builder.requestInterceptor(new LoggingHttpRequestInterceptor());
 		}
 
-		// Spring 6 no longer includes SourceHttpMessageConverter by default, but we rely on that
-		if ( restTemplate.getMessageConverters().stream()
-				.filter(c -> c instanceof SourceHttpMessageConverter<?>).findAny().isEmpty() ) {
-			restTemplate.getMessageConverters().addFirst(new SourceHttpMessageConverter<>());
-		}
-
-		return restTemplate;
+		// DogtagPKIBiz adds the XML Source converter it relies on
+		return builder.build();
 	}
 
 	private KeyStore loadKeyStore() throws GeneralSecurityException {

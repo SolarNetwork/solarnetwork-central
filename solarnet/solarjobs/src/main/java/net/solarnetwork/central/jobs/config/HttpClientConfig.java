@@ -22,15 +22,17 @@
 
 package net.solarnetwork.central.jobs.config;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
 import org.apache.hc.core5.util.Timeout;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,17 +40,17 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
-import net.solarnetwork.central.common.http.ContentLengthTrackingClientHttpRequestInterceptor;
 import net.solarnetwork.central.common.http.HttpClientSettings;
+import net.solarnetwork.central.common.http.InternalAddressFilteringDnsResolver;
 import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
 
 /**
  * HTTP client configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 public class HttpClientConfig {
@@ -67,16 +69,39 @@ public class HttpClientConfig {
 		return config;
 	}
 
+	/**
+	 * Get the connection manager.
+	 *
+	 * <p>
+	 * This application's HTTP client serves features that make requests to
+	 * user-provided URLs, so it refuses to connect to internal addresses unless
+	 * one of those features allows local hosts.
+	 * </p>
+	 *
+	 * @param settings
+	 *        the HTTP client settings
+	 * @param c2cAllowLocalHosts
+	 *        {@code true} if cloud integrations allow local hosts
+	 * @param userInstrAllowLocalHosts
+	 *        {@code true} if user node instructions allow local hosts
+	 * @return the connection manager
+	 */
 	@ConfigurationProperties(prefix = "app.http.client.connections")
 	@Bean
-	public PoolingHttpClientConnectionManager poolingConnectionManager(HttpClientSettings settings) {
+	public PoolingHttpClientConnectionManager poolingConnectionManager(HttpClientSettings settings,
+			@Value("${app.c2c.allow-http-local-hosts:false}") boolean c2cAllowLocalHosts,
+			@Value("${app.user-instr.allow-http-local-hosts:false}") boolean userInstrAllowLocalHosts) {
 		ConnectionConfig config = ConnectionConfig.custom()
 				.setConnectTimeout(Timeout.of(settings.getConnectionKeepAlive()))
 				.setTimeToLive(Timeout.of(settings.getConnectionTimeToLive()))
 				.setSocketTimeout(Timeout.of(settings.getSocketTimeout()))
 				.setValidateAfterInactivity(Timeout.of(settings.getConnectionValidateAfterInactivity()))
 				.build();
-		var poolingConnectionManager = new PoolingHttpClientConnectionManager();
+		DnsResolver dnsResolver = (c2cAllowLocalHosts || userInstrAllowLocalHosts
+				? SystemDefaultDnsResolver.INSTANCE
+				: new InternalAddressFilteringDnsResolver(SystemDefaultDnsResolver.INSTANCE));
+		var poolingConnectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+				.setDnsResolver(dnsResolver).build();
 		poolingConnectionManager.setDefaultConnectionConfig(config);
 		return poolingConnectionManager;
 	}
@@ -103,17 +128,21 @@ public class HttpClientConfig {
 	/**
 	 * Get a REST client for production.
 	 *
+	 * <p>
+	 * This client does not track response lengths: clients that need that, such
+	 * as {@link net.solarnetwork.central.common.http.BasicHttpOperations}, add
+	 * their own tracker.
+	 * </p>
+	 *
 	 * @param reqFactory
 	 *        the request factory
-	 * @return the service
+	 * @return the client
+	 * @since 1.4
 	 */
 	@Profile(SolarNetCommonConfiguration.NOT_HTTP_TRACE)
 	@Bean
-	public RestTemplate restTemplate(ClientHttpRequestFactory reqFactory) {
-		ThreadLocal<AtomicLong> tl = ThreadLocal.withInitial(AtomicLong::new);
-		RestTemplate ops = new RestTemplate(reqFactory);
-		ops.setInterceptors(List.of(new ContentLengthTrackingClientHttpRequestInterceptor(tl)));
-		return ops;
+	public RestClient restClient(ClientHttpRequestFactory reqFactory) {
+		return RestClient.builder().requestFactory(reqFactory).build();
 	}
 
 	/**
@@ -121,16 +150,18 @@ public class HttpClientConfig {
 	 *
 	 * @param reqFactory
 	 *        the request factory
-	 * @return the non-production service
+	 * @return the non-production client
+	 * @since 1.4
 	 */
 	@Profile(SolarNetCommonConfiguration.HTTP_TRACE)
 	@Bean
-	public RestTemplate testingRestTemplate(ClientHttpRequestFactory reqFactory) {
-		ThreadLocal<AtomicLong> tl = ThreadLocal.withInitial(AtomicLong::new);
-		RestTemplate debugTemplate = new RestTemplate(new BufferingClientHttpRequestFactory(reqFactory));
-		debugTemplate.setInterceptors(List.of(new ContentLengthTrackingClientHttpRequestInterceptor(tl),
-				new LoggingHttpRequestInterceptor(true)));
-		return debugTemplate;
+	public RestClient testingRestClient(ClientHttpRequestFactory reqFactory) {
+		// @formatter:off
+		return RestClient.builder()
+				.requestFactory(new BufferingClientHttpRequestFactory(reqFactory))
+				.requestInterceptor(new LoggingHttpRequestInterceptor(true))
+				.build();
+		// @formatter:on
 	}
 
 }

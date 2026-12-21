@@ -22,7 +22,7 @@
 
 package net.solarnetwork.central.common.dao.jdbc;
 
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonJdbcUtils.executeFilterQuery;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.sql.PreparedStatement;
@@ -41,8 +41,8 @@ import net.solarnetwork.central.common.dao.jdbc.sql.InsertUserEvent;
 import net.solarnetwork.central.common.dao.jdbc.sql.SelectUserEvent;
 import net.solarnetwork.central.domain.UserEvent;
 import net.solarnetwork.central.domain.UserUuidPK;
-import net.solarnetwork.central.support.FilteredResultsProcessor;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.SortDescriptor;
 
 /**

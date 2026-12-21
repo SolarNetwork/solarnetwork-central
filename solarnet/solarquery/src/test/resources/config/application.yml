@@ -1,0 +1,6 @@
+# Test-only settings, loaded on top of src/main/resources/application.yml.
+
+# Springdoc generates the OpenAPI document in the tests only, at this path. The app serves the
+# generated copy, src/main/resources/openapi/api-docs.json, at /api-docs (see the README).
+springdoc:
+  api-docs.path: "/api-docs/generated"

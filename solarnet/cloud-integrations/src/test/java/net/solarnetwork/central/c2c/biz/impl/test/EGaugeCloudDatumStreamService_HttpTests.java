@@ -25,9 +25,9 @@ package net.solarnetwork.central.c2c.biz.impl.test;
 import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static net.solarnetwork.central.c2c.biz.impl.EgaugeCloudDatumStreamService.REGISTER_URL_PATH;
-import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestOperationsHelper.AUTH_LOGIN_PATH;
-import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestOperationsHelper.AUTH_UNAUTHORIZED_PATH;
-import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestOperationsHelper.CLOUD_INTEGRATION_SYSTEM_IDENTIFIER;
+import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.AUTH_LOGIN_PATH;
+import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.AUTH_UNAUTHORIZED_PATH;
+import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.CLOUD_INTEGRATION_SYSTEM_IDENTIFIER;
 import static net.solarnetwork.central.c2c.domain.CloudDataValue.dataValue;
 import static net.solarnetwork.central.c2c.domain.CloudDatumStreamValueType.Reference;
 import static net.solarnetwork.central.domain.UserIdentifiableSystem.userIdSystemIdentifier;
@@ -47,6 +47,7 @@ import static org.springframework.http.MediaType.TEXT_HTML_VALUE;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import static org.springframework.web.util.UriComponentsBuilder.fromUriString;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -66,11 +67,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -105,7 +107,7 @@ import okhttp3.mockwebserver.RecordedRequest;
  * class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -161,7 +163,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new EgaugeCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
-				new RestTemplate(), clock, new SecureRandom(), clientAccessTokenDao);
+				RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build(), clock,
+				new SecureRandom(), clientAccessTokenDao);
 		service.setAllowLocalHosts(true);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
@@ -402,7 +405,7 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 					.returns(Instant.ofEpochSecond(1678391100L), from(Datum::getTimestamp))
 					.as("Datum samples from register data")
 					.returns(new DatumSamples(Map.of(
-								"temp", 5.335f
+								"temp", new BigDecimal("5.335")
 							),null , null),
 						Datum::asSampleOperations)
 					;

@@ -45,7 +45,7 @@ import net.solarnetwork.domain.SecurityPolicy;
  * Security enforcing AOP aspect for {@link UserBiz}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @Aspect
 @Component
@@ -124,13 +124,6 @@ public class UserSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Match getting a specific pending user node confirmation.
-	 */
-	@Pointcut("execution(* net.solarnetwork.central.user.biz.UserBiz.getPendingUserNodeConfirmation(..))")
-	public void getPendingUserNodeConfirmation() {
-	}
-
-	/**
 	 * Match getting a user node certificate.
 	 * 
 	 * @param userId
@@ -140,6 +133,69 @@ public class UserSecurityAspect extends AuthorizationSupport {
 	 */
 	@Pointcut("execution(* net.solarnetwork.central.user.biz.UserBiz.getUserNodeCertificate(..)) && args(userId,nodeId)")
 	public void getUserNodeCertificate(Long userId, Long nodeId) {
+	}
+
+	/**
+	 * Match methods that read data for a user ID.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @since 1.1
+	 */
+	@Pointcut("""
+			(execution(* net.solarnetwork.central.user.biz.UserBiz.getUser(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getUserNodes(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.findUserNodeInfos(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getUserNode(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getArchivedUserNodes(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getPendingUserNodeConfirmations(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getUserNodeCertificate(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.getAllUserAuthTokens(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.listUserAuthTokensForUser(..)))
+			&& args(userId,..)
+			""")
+	public void readForUserId(Long userId) {
+	}
+
+	/**
+	 * Match methods that modify data for a user ID.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @since 1.1
+	 */
+	@Pointcut("""
+			(execution(* net.solarnetwork.central.user.biz.UserBiz.updateUserNodeArchivedStatus(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.generateUserAuthToken(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.deleteUserAuthToken(..))
+			|| execution(* net.solarnetwork.central.user.biz.UserBiz.updateUserAuthToken*(..)))
+			&& args(userId,..)
+			""")
+	public void writeForUserId(Long userId) {
+	}
+
+	/**
+	 * Require read access to a user.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @since 1.1
+	 */
+	@Before(value = "readForUserId(userId)", argNames = "userId")
+	public void userIdReadAccessCheck(Long userId) {
+		requireUserReadAccess(userId);
+	}
+
+	/**
+	 * Require write access to a user.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @since 1.1
+	 */
+	@Before(value = "writeForUserId(userId)", argNames = "userId")
+	public void userIdWriteAccessCheck(Long userId) {
+		requireUserWriteAccess(userId);
 	}
 
 	/**
@@ -225,8 +281,8 @@ public class UserSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Enforce node ID policy restrictions when saving a user node.
-	 * 
+	 * Require write access to a user node being saved.
+	 *
 	 * @param userNode
 	 *        the user node
 	 */
@@ -235,7 +291,7 @@ public class UserSecurityAspect extends AuthorizationSupport {
 		if ( userNode == null || userNode.getNode() == null || userNode.getNode().getId() == null ) {
 			return;
 		}
-		requireNodeReadAccess(userNode.getNode().getId());
+		requireNodeWriteAccess(userNode.getNode().getId());
 	}
 
 	/**
@@ -255,26 +311,6 @@ public class UserSecurityAspect extends AuthorizationSupport {
 		for ( Long nodeId : nodeIds ) {
 			requireNodeWriteAccess(nodeId);
 		}
-	}
-
-	/**
-	 * Enforce node ID policy restrictions when requesting a pending user node
-	 * confirmation.
-	 *
-	 * @param pjp
-	 *        the join point
-	 * @return the allowed result
-	 * @throws Throwable
-	 *         if anything goes wrong
-	 */
-	@Around("getPendingUserNodeConfirmation()")
-	public UserNodeConfirmation getPendingUserNodeConfirmationAccessCheck(ProceedingJoinPoint pjp)
-			throws Throwable {
-		UserNodeConfirmation result = (UserNodeConfirmation) pjp.proceed();
-		if ( result != null && result.getId() != null ) {
-			requireNodeReadAccess(result.getNodeId());
-		}
-		return result;
 	}
 
 	/**

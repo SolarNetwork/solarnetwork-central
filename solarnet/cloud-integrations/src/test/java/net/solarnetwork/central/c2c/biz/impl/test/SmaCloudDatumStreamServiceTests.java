@@ -65,8 +65,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
-import static org.springframework.http.HttpStatus.OK;
 import static org.springframework.web.util.UriComponentsBuilder.fromUri;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -95,9 +95,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -106,7 +104,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -140,6 +137,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliary;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.DateRangeCriteria;
 import net.solarnetwork.domain.datum.Datum;
@@ -157,7 +155,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link SmaCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -174,8 +172,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -210,9 +207,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 	@Mock
 	private Cache<String, CloudDataValue[]> systemInventoryCache;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private MutableClock clock = MutableClock.of(Instant.now(), UTC);
 
 	private CloudIntegrationsExpressionService expressionService;
@@ -221,10 +215,11 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new SmaCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
-				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, restOps,
-				oauthClientManager, clock, null);
+				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
+				http.client(), oauthClientManager, clock, null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SmaCloudIntegrationService.class.getName(),
@@ -278,8 +273,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final JsonNode resJson = getObjectFromJSON(utf8StringResource("sma-plants-01.json", getClass()),
 				ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -289,14 +283,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 		then(oauthClientManager).should().authorize(authRequestCaptor.capture());
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list systems")
 			.returns(UriComponentsBuilder.fromUri(SmaCloudIntegrationService.BASE_URI)
-					.path(SmaCloudIntegrationService.LIST_SYSTEMS_PATH).buildAndExpand().toUri(), from(RequestEntity::getUrl))
+					.path(SmaCloudIntegrationService.LIST_SYSTEMS_PATH).buildAndExpand().toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -334,8 +326,8 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 								"postalCode", "00001",
 								"street", "123 Main Street",
 								"c", "US",
-								"lat", 42.38f,
-								"lon", -71.07f,
+								"lat", new BigDecimal("42.380000"),
+								"lon", new BigDecimal("-71.070000"),
 								"startDate", Instant.parse("2021-11-03T00:00:00Z")
 								));
 						expectedMeta.putAll(Map.of(
@@ -371,8 +363,8 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 								"postalCode", "00002",
 								"street", "234 Main Road",
 								"c", "US",
-								"lat", 39.82f,
-								"lon", -75.38f,
+								"lat", new BigDecimal("39.820000"),
+								"lon", new BigDecimal("-75.380000"),
 								"startDate", Instant.parse("2023-10-11T00:00:00Z")
 								));
 						expectedMeta.putAll(Map.of(
@@ -434,8 +426,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final JsonNode resJson = getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
 				ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -454,17 +445,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 			.returns(integration.systemIdentifier(), OAuth2AuthorizeRequest::getClientRegistrationId)
 			;
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list system devices")
 			.returns(UriComponentsBuilder.fromUri(SmaCloudIntegrationService.BASE_URI)
 					.path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 					.queryParam("WithDeactivatedDevices", true)
 					.buildAndExpand(systemId)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -562,8 +551,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("sma-devices-classic-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// look up time zone for deactivatedAt
 		final ZoneId systemTimeZone = ZoneId.of("Europe/Berlin");
@@ -586,17 +574,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 			.returns(integration.systemIdentifier(), OAuth2AuthorizeRequest::getClientRegistrationId)
 			;
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list system devices")
 			.returns(UriComponentsBuilder.fromUri(SmaCloudIntegrationService.BASE_URI)
 					.path(SmaCloudDatumStreamService.CLASSIC_SYSTEM_DEVICES_PATH_TEMPLATE)
 					.queryParam("WithDeactivatedDevices", true)
 					.buildAndExpand(systemId)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -677,8 +663,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final JsonNode resJson = getObjectFromJSON(utf8StringResource("sma-devices-02.json", getClass()),
 				ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// look up time zone for deactivatedAt
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York");
@@ -701,17 +686,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 			.returns(integration.systemIdentifier(), OAuth2AuthorizeRequest::getClientRegistrationId)
 			;
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list system devices")
 			.returns(UriComponentsBuilder.fromUri(SmaCloudIntegrationService.BASE_URI)
 					.path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 					.queryParam("WithDeactivatedDevices", true)
 					.buildAndExpand(systemId)
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -820,8 +803,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("sma-device-measurement-sets-inverter-01.json", getClass()),
 				ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -841,16 +823,14 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 			.returns(integration.systemIdentifier(), OAuth2AuthorizeRequest::getClientRegistrationId)
 			;
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list measurement sets")
 			.returns(UriComponentsBuilder
 					.fromUri(SmaCloudIntegrationService.BASE_URI)
 					.path(SmaCloudDatumStreamService.DEVICE_MEASUREMENT_SETS_PATH_TEMPLATE)
-					.buildAndExpand(deviceId).toUri(), from(RequestEntity::getUrl))
+					.buildAndExpand(deviceId).toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -942,7 +922,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		return "/{systemId}/{deviceId}/%s/%s".formatted(measurementSet.getKey(), measurementName);
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_mappedSourceIds() {
 		// GIVEN
@@ -1047,13 +1026,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		final List<URI> expectedUris = new ArrayList<>();
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		final ResponseEntity<JsonNode> systemDetailsRes = new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK);
+		final JsonNode systemDetailsRes = getObjectFromJSON(
+				utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class);
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		final LocalDate day = LocalDate.parse("2025-03-28");
 		for ( String deviceId : List.of(device1Id, device2Id) ) {
@@ -1066,23 +1044,23 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(
+			responses.add(getObjectFromJSON(
 					utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-01.json",
 							getClass()),
-					JsonNode.class), OK));
+					JsonNode.class));
 
 			expectedUris.add(b
 					.replaceQueryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 							prop2MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop2MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(
+			responses.add(getObjectFromJSON(
 					utf8StringResource("sma-device-data-Day-PowerAc-01.json", getClass()),
-					JsonNode.class), OK));
+					JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(systemDetailsRes,
-				responses.toArray(ResponseEntity[]::new));
+		http.respondJson(systemDetailsRes);
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1096,19 +1074,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -1136,7 +1114,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index1 = 4;
 							final Instant expectedTs1 = LocalDateTime.parse("2025-03-28T07:10:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-									"watts", 46.8f,
+									"watts", new BigDecimal("46.8"),
 									"wh", 4), null, null);
 
 							and.then(invList).element(index1, type(GeneralDatum.class))
@@ -1150,7 +1128,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index2 = 70;
 							final Instant expectedTs2 = LocalDateTime.parse("2025-03-28T12:40:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-									"watts", 4969.9f,
+									"watts", new BigDecimal("4969.9"),
 									"wh", 413), null, null);
 
 							and.then(invList).element(index2, type(GeneralDatum.class))
@@ -1168,7 +1146,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_mappedSourceIds_sameSourceId() {
 		// GIVEN
@@ -1273,13 +1250,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		final List<URI> expectedUris = new ArrayList<>();
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		final ResponseEntity<JsonNode> systemDetailsRes = new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK);
+		final JsonNode systemDetailsRes = getObjectFromJSON(
+				utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class);
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		final LocalDate day = LocalDate.parse("2025-03-28");
 		final List<String> alts = List.of("a", "b");
@@ -1296,22 +1272,23 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
+			responses.add(getObjectFromJSON(utf8StringResource(
 					"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-04%s.json".formatted(alt),
-					getClass()), JsonNode.class), OK));
+					getClass()), JsonNode.class));
 
 			expectedUris.add(b
 					.replaceQueryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 							prop2MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop2MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
-					"sma-device-data-Day-PowerAc-04%s.json".formatted(alt), getClass()), JsonNode.class),
-					OK));
+			responses.add(getObjectFromJSON(
+					utf8StringResource("sma-device-data-Day-PowerAc-04%s.json".formatted(alt),
+							getClass()),
+					JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(systemDetailsRes,
-				responses.toArray(ResponseEntity[]::new));
+		http.respondJson(systemDetailsRes);
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1325,25 +1302,25 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
 		final int datumPerDevice = 79;
 		and.then(result)
-			.as("%d Datum x2 devices @ 50% each parsed from HTTP responses", datumPerDevice)
+			.as("%d Datum x2 devices @ 50%% each parsed from HTTP responses", datumPerDevice)
 			.hasSize(datumPerDevice)
 			.allSatisfy(d -> {
 				and.then(d)
@@ -1365,7 +1342,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index1 = 4;
 							final Instant expectedTs1 = LocalDateTime.parse("2025-03-28T07:10:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-									"watts", 46.8f,
+									"watts", new BigDecimal("46.8"),
 									"wh", 4), null, null);
 
 							and.then(invList).element(index1, type(GeneralDatum.class))
@@ -1379,7 +1356,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index2 = 70;
 							final Instant expectedTs2 = LocalDateTime.parse("2025-03-28T12:40:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-									"watts", 4969.9f,
+									"watts", new BigDecimal("4969.9"),
 									"wh", 413), null, null);
 
 							and.then(invList).element(index2, type(GeneralDatum.class))
@@ -1397,7 +1374,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_mappedSourceIds_sameSourceId_opRangeConstraint() {
 		// GIVEN
@@ -1505,13 +1481,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		final List<URI> expectedUris = new ArrayList<>();
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		final ResponseEntity<JsonNode> systemDetailsRes = new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK);
+		final JsonNode systemDetailsRes = getObjectFromJSON(
+				utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class);
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		final LocalDate day = LocalDate.parse("2025-03-28");
 		final Instant splitTimestamp = day.atTime(11, 0).atZone(systemTimeZone).toInstant();
@@ -1541,22 +1516,23 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
+			responses.add(getObjectFromJSON(utf8StringResource(
 					"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-04%s.json".formatted(alt),
-					getClass()), JsonNode.class), OK));
+					getClass()), JsonNode.class));
 
 			expectedUris.add(b
 					.replaceQueryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 							prop2MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop2MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
-					"sma-device-data-Day-PowerAc-04%s.json".formatted(alt), getClass()), JsonNode.class),
-					OK));
+			responses.add(getObjectFromJSON(
+					utf8StringResource("sma-device-data-Day-PowerAc-04%s.json".formatted(alt),
+							getClass()),
+					JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(systemDetailsRes,
-				responses.toArray(ResponseEntity[]::new));
+		http.respondJson(systemDetailsRes);
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1570,25 +1546,25 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
 		final int datumPerDevice = 79;
 		and.then(result)
-			.as("%d Datum x2 devices @ 50% each parsed from HTTP responses", datumPerDevice)
+			.as("%d Datum x2 devices @ 50%% each parsed from HTTP responses", datumPerDevice)
 			.hasSize(datumPerDevice)
 			.allSatisfy(d -> {
 				and.then(d)
@@ -1610,7 +1586,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index1 = 4;
 							final Instant expectedTs1 = LocalDateTime.parse("2025-03-28T07:10:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-									"watts", 46.8f,
+									"watts", new BigDecimal("46.8"),
 									"wh", 4), null, null);
 
 							and.then(invList).element(index1, type(GeneralDatum.class))
@@ -1624,7 +1600,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							final int index2 = 70;
 							final Instant expectedTs2 = LocalDateTime.parse("2025-03-28T12:40:00").atZone(systemTimeZone).toInstant();
 							final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-									"watts", 4969.9f,
+									"watts", new BigDecimal("4969.9"),
 									"wh", 413), null, null);
 
 							and.then(invList).element(index2, type(GeneralDatum.class))
@@ -1642,7 +1618,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_multiDay_mappedSourceId() {
 		// GIVEN
@@ -1737,13 +1712,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -1761,16 +1735,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource(
 									"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 											.formatted(DAYS.between(startDay, day) + 1),
 									getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1784,19 +1757,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -1843,7 +1816,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_multiDay_mappedSourceId_opRangeConstraint() {
 		// GIVEN
@@ -1929,14 +1901,13 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		// get system zone
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -1961,24 +1932,23 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource(
 									"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 											.formatted(DAYS.between(startDay, day) + 1),
 									getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 			if ( day.isEqual(startDay) ) {
 				// get system devices for data validation
 				expectedUris.add(fromUri(BASE_URI)
 						.path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 						.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-				responses.add(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), OK));
+				responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+						JsonNode.class));
 			}
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1994,19 +1964,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		then(systemInventoryCache).should().put(eq(systemId), any());
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -2041,7 +2011,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_hour_mappedSourceId() {
 		// GIVEN
@@ -2136,13 +2105,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -2160,16 +2128,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource(
 									"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 											.formatted(DAYS.between(startDay, day) + 1),
 									getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -2183,19 +2150,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -2241,7 +2208,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_indexedValue() {
 		// GIVEN
@@ -2329,13 +2295,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -2353,23 +2318,22 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource("sma-device-data-Day-PowerDc-0%d.json"
 									.formatted(DAYS.between(startDay, day) + 1), getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 
 			if ( day.isEqual(startDay) ) {
 				// get system devices for data validation
 				expectedUris.add(fromUri(BASE_URI)
 						.path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 						.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-				responses.add(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), OK));
+				responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+						JsonNode.class));
 			}
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -2383,19 +2347,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -2416,9 +2380,9 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				final int index1 = 0;
 				final Instant expectedTs1 = LocalDateTime.parse("2025-03-01T10:00:00").atZone(systemTimeZone).toInstant();
 				final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-						"dcPower_a", 874.905f,
-						"dcPower_b", 866.89f,
-						"dcPower_c", 780.665f), null, null);
+						"dcPower_a", new BigDecimal("874.905"),
+						"dcPower_b", new BigDecimal("866.89"),
+						"dcPower_c", new BigDecimal("780.665")), null, null);
 
 				and.then(list).element(index1, type(GeneralDatum.class))
 					.as("Datum %d has expected date", index1)
@@ -2431,7 +2395,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_202303() {
 		// GIVEN
@@ -2525,7 +2488,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -2545,11 +2508,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 			String dayJson = utf8StringResource("sma-device-data-Day-PowerDc-02.json", getClass());
 			dayJson = dayJson.replace("2025-03-02", day.plusDays(1).toString()).replace("2025-03-01",
 					day.toString());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(dayJson, JsonNode.class), OK));
+			responses.add(getObjectFromJSON(dayJson, JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -2560,20 +2522,20 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// THEN
 		// @formatter:off
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		final var httpRequests = httpRequestCaptor.getAllValues();
+		final var httpRequests = http.requests();
 		and.then(httpRequests)
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -2594,9 +2556,9 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				final int index1 = 0;
 				final Instant expectedTs1 = givenStartDate;
 				final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-						"dcPower_a", 1.1f,
-						"dcPower_b", 2.2f,
-						"dcPower_c", 3.3f), null, null);
+						"dcPower_a", new BigDecimal("1.1"),
+						"dcPower_b", new BigDecimal("2.2"),
+						"dcPower_c", new BigDecimal("3.3")), null, null);
 
 				and.then(list).element(index1, type(GeneralDatum.class))
 					.as("Datum %d has expected date", index1)
@@ -2607,9 +2569,9 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 				final Instant expectedTs2 = endDay.atStartOfDay(systemTimeZone).toInstant();
 				final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-						"dcPower_a", 0.1f,
-						"dcPower_b", 0.2f,
-						"dcPower_c", 0.3f), null, null);
+						"dcPower_a", new BigDecimal("0.1"),
+						"dcPower_b", new BigDecimal("0.2"),
+						"dcPower_c", new BigDecimal("0.3")), null, null);
 
 				and.then(list).last(type(GeneralDatum.class))
 					.as("Last datum has expected date")
@@ -2622,7 +2584,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_splitDay_mappedSourceId() {
 		// GIVEN
@@ -2717,13 +2678,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -2741,16 +2701,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource(
 									"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 											.formatted(DAYS.between(startDay, day) + 1),
 									getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -2764,19 +2723,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -2823,7 +2782,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_startTimeExactlyOnDayStart() {
 		// GIVEN
@@ -2918,13 +2876,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -2941,14 +2898,13 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(
+			responses.add(getObjectFromJSON(
 					utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 							.formatted(DAYS.between(startDay.minusDays(1), day) + 8), getClass()),
-					JsonNode.class), OK));
+					JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -2962,19 +2918,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -3018,7 +2974,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_multiDay_exceedFilterLimit_mappedSourceId() {
 		// GIVEN
@@ -3113,13 +3068,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -3137,16 +3091,15 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
 			responses
-					.add(new ResponseEntity<>(getObjectFromJSON(
+					.add(getObjectFromJSON(
 							utf8StringResource(
 									"sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-0%d.json"
 											.formatted(DAYS.between(startDay, day) + 1),
 									getClass()),
-							JsonNode.class), OK));
+							JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		service.setMaxFilterTimeRange(Duration.ofDays(3));
@@ -3161,19 +3114,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -3241,7 +3194,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_multiStreamLag_withinTolerance() {
 		// GIVEN
@@ -3336,13 +3288,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range
 
@@ -3357,15 +3308,14 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
+			responses.add(getObjectFromJSON(utf8StringResource(
 					deviceId.equals(device1Id)
 							? "sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-01.json"
 							: "sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-01a.json",
-					getClass()), JsonNode.class), OK));
+					getClass()), JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -3383,19 +3333,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -3451,7 +3401,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_oneZone_multiStreamLag_outsideTolerance() {
 		// GIVEN
@@ -3546,13 +3495,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range
 
@@ -3567,15 +3515,14 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 							prop1MeasuermentSet.shouldReturnEnergyValues())
 					.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey())
 					.toUri());
-			responses.add(new ResponseEntity<>(getObjectFromJSON(utf8StringResource(
+			responses.add(getObjectFromJSON(utf8StringResource(
 					deviceId.equals(device1Id)
 							? "sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-01.json"
 							: "sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-01a.json",
-					getClass()), JsonNode.class), OK));
+					getClass()), JsonNode.class));
 		}
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -3593,19 +3540,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -3658,7 +3605,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_indexedValue_wholeDay() {
 		// GIVEN
@@ -3746,13 +3692,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -3767,20 +3712,16 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-device-data-Day-PowerDc-01.json", getClass()),
-						JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(
+				utf8StringResource("sma-device-data-Day-PowerDc-01.json", getClass()), JsonNode.class));
 
 		// get system devices for data validation
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 				.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -3794,19 +3735,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -3841,9 +3782,9 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				final int index2 = 216;
 				final Instant expectedTs2 = LocalDateTime.parse("2025-03-02T00:00:00").atZone(systemTimeZone).toInstant();
 				final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-						"dcPower_a", 0.1f,
-						"dcPower_b", 0.2f,
-						"dcPower_c", 0.3f), null, null);
+						"dcPower_a", new BigDecimal("0.1"),
+						"dcPower_b", new BigDecimal("0.2"),
+						"dcPower_c", new BigDecimal("0.3")), null, null);
 
 				and.then(list).element(index2, type(GeneralDatum.class))
 					.as("Datum %d has expected date", index2)
@@ -3856,7 +3797,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_invalidData() {
 		// GIVEN
@@ -3945,13 +3885,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -3966,20 +3905,18 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-05.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
 		// get system devices for data validation
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 				.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -3993,19 +3930,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -4175,7 +4112,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_invalidData_customThreshold() {
 		// GIVEN
@@ -4266,13 +4202,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -4287,20 +4222,18 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-05.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
 		// get system devices for data validation
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 				.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -4314,19 +4247,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -4503,7 +4436,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		return Map.ofEntries(entries.toArray(Entry[]::new));
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_timeJump_lookupPrevDatum() {
 		// GIVEN
@@ -4594,13 +4526,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -4615,20 +4546,18 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-05.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
 		// get system devices for data validation
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_DEVICES_PATH_TEMPLATE)
 				.queryParam("WithDeactivatedDevices", true).buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(utf8StringResource("sma-devices-01.json", getClass()),
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant firstDatumTs = LocalDateTime.parse("2025-03-28T06:50:00").atZone(systemTimeZone)
@@ -4656,22 +4585,22 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
 		final Instant failedTs1 = LocalDateTime.parse("2025-03-28T07:05:00").atZone(systemTimeZone).toInstant();
 		final Integer failedValue1 = 101010;
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -4878,7 +4807,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_invalidData_ignoreValidation() {
 		// GIVEN
@@ -4970,13 +4898,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK));
+		responses.add(
+				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class));
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
@@ -4991,13 +4918,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-05.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -5011,19 +4937,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -5098,7 +5024,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_invalidData_timeJumps() {
 		// GIVEN
@@ -5193,7 +5118,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.toArray(CloudDataValue[]::new));
 
 		final List<URI> expectedUris = new ArrayList<>();
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		// HTTP request measurement set data for day
 
@@ -5208,13 +5133,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-06.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(responses.get(0),
-				responses.subList(1, responses.size()).toArray(ResponseEntity[]::new));
+		responses.forEach(http::respondJson);
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -5225,19 +5149,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// THEN
 		// @formatter:off
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -5418,7 +5342,6 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:on
 	}
 
-	@SuppressWarnings("unchecked")
 	@Test
 	public void datum_timeJump_powerEnergyMismatch() {
 		// GIVEN
@@ -5519,13 +5442,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		final List<URI> expectedUris = new ArrayList<>();
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
 				.buildAndExpand(systemId).toUri());
-		final ResponseEntity<JsonNode> systemDetailsRes = new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class),
-				OK);
+		final JsonNode systemDetailsRes = getObjectFromJSON(
+				utf8StringResource("sma-plant-01.json", getClass()), JsonNode.class);
 
 		// HTTP request measurement set data for each day in filter range, per device per measurement set
 
-		final List<ResponseEntity<JsonNode>> responses = new ArrayList<>();
+		final List<JsonNode> responses = new ArrayList<>();
 
 		final LocalDate day = LocalDate.parse("2025-03-28");
 
@@ -5543,22 +5465,20 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 				.queryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop1MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop1MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(getObjectFromJSON(
+		responses.add(getObjectFromJSON(
 				utf8StringResource("sma-device-data-Day-EnergyAndPowerPv-ReturnEnergyValues-07.json",
 						getClass()),
-				JsonNode.class), OK));
+				JsonNode.class));
 
 		expectedUris.add(b
 				.replaceQueryParam(SmaCloudDatumStreamService.RETURN_ENERGY_VALUES_PARAM,
 						prop2MeasuermentSet.shouldReturnEnergyValues())
 				.buildAndExpand(deviceId, prop2MeasuermentSet.getKey(), SmaPeriod.Day.getKey()).toUri());
-		responses.add(new ResponseEntity<>(
-				getObjectFromJSON(utf8StringResource("sma-device-data-Day-PowerAc-07.json", getClass()),
-						JsonNode.class),
-				OK));
+		responses.add(getObjectFromJSON(
+				utf8StringResource("sma-device-data-Day-PowerAc-07.json", getClass()), JsonNode.class));
 
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(systemDetailsRes,
-				responses.toArray(ResponseEntity[]::new));
+		http.respondJson(systemDetailsRes);
+		responses.forEach(http::respondJson);
 
 		// lookup previous datum for first datum in result set
 		final Instant timeGapEndTs = LocalDateTime.parse("2025-03-28T06:50:00").atZone(systemTimeZone)
@@ -5586,19 +5506,19 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// cache system time zone
 		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
 
-		then(restOps).should(times(expectedUris.size())).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("HTTP request includes OAuth Authorization header")
 					.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
 					;
 			})
-			.extracting(RequestEntity::getUrl)
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
@@ -5619,7 +5539,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 						final int index1 = 4;
 						final Instant expectedTs1 = LocalDateTime.parse("2025-03-28T07:10:00").atZone(systemTimeZone).toInstant();
 						final DatumSamples expectedSamples1 = new DatumSamples(Map.of(
-								"watts", 46.8f,
+								"watts", new BigDecimal("46.8"),
 								"wh", 4), null, null);
 
 						and.then(invList).element(index1, type(GeneralDatum.class))
@@ -5632,7 +5552,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 						final int index2 = 70;
 						final Instant expectedTs2 = LocalDateTime.parse("2025-03-28T12:40:00").atZone(systemTimeZone).toInstant();
 						final DatumSamples expectedSamples2 = new DatumSamples(Map.of(
-								"watts", 4969.9f,
+								"watts", new BigDecimal("4969.9"),
 								"wh", 413), null, null);
 
 						and.then(invList).element(index2, type(GeneralDatum.class))

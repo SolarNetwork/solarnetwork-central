@@ -32,10 +32,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.CommonTestUtils.utf8StringResource;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -53,13 +50,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -78,6 +72,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
@@ -89,7 +84,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link OpenWeatherMapDayCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -103,8 +98,7 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -129,9 +123,6 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 	@Mock
 	private ClientAccessTokenDao clientAccessTokenDao;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private CloudIntegrationsExpressionService expressionService;
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
@@ -142,12 +133,13 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new OpenWeatherMapDayCloudDatumStreamService(userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
-				datumStreamPropertyDao, restOps, clock);
+				datumStreamPropertyDao, http.client(), clock);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(OpenWeatherMapDayCloudDatumStreamService.class.getName(),
@@ -200,8 +192,7 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 		// request data
 		final JsonNode dataJson = objectMapper
 				.readTree(utf8StringResource("openweathermap-weather-01.json", getClass()));
-		final var dataRes = new ResponseEntity<JsonNode>(dataJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(dataRes);
+		http.respondJson(dataJson);
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
@@ -211,8 +202,6 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 				.truncatedTo(ChronoUnit.DAYS).toInstant();
 
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		final URI dataUri = UriComponentsBuilder
 			.fromUri(resolveBaseUrl(integration, OpenWeatherMapCloudIntegrationService.BASE_URI))
 			.path(OpenWeatherMapCloudIntegrationService.WEATHER_URL_PATH)
@@ -222,11 +211,11 @@ public class OpenWeatherMapDayCloudDatumStreamServiceTests {
 			.queryParam(OpenWeatherMapCloudIntegrationService.APPID_PARAM, apiKey).buildAndExpand()
 			.toUri();
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
-			.returns(dataUri, from(RequestEntity::getUrl))
+			.returns(dataUri, from(HttpRequest::getURI))
 			;
 
 		and.then(result)

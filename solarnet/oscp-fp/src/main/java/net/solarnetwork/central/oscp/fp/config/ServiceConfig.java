@@ -32,7 +32,7 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
@@ -44,13 +44,13 @@ import net.solarnetwork.central.oscp.dao.FlexibilityProviderDao;
 import net.solarnetwork.central.oscp.domain.DatumPublishEvent;
 import net.solarnetwork.central.oscp.fp.biz.dao.DaoFlexibilityProviderBiz;
 import net.solarnetwork.central.oscp.http.ExternalSystemClient;
-import net.solarnetwork.central.oscp.http.RestOpsExternalSystemClient;
+import net.solarnetwork.central.oscp.http.RestClientExternalSystemClient;
 
 /**
  * Service configuration.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 public class ServiceConfig {
@@ -86,7 +86,7 @@ public class ServiceConfig {
 	private TaskScheduler taskScheduler;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	private TransactionTemplate transactionTemplate;
@@ -99,8 +99,8 @@ public class ServiceConfig {
 	private Consumer<DatumPublishEvent> fluxPublisher;
 
 	@Bean
-	public RestOpsExternalSystemClient externalSystemClient() {
-		var service = new RestOpsExternalSystemClient(restOps, userEventAppenderBiz);
+	public RestClientExternalSystemClient externalSystemClient() {
+		var service = new RestClientExternalSystemClient(restClient, userEventAppenderBiz);
 		service.setOauthClientManager(oauthClientManager);
 		return service;
 	}

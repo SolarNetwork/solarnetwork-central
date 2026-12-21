@@ -57,7 +57,7 @@ import net.solarnetwork.util.ArrayUtils;
  * </p>
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public class NodeUsage extends BasicLongEntity
 		implements InvoiceUsageRecord<Long>, Differentiable<NodeUsage>, NodeUsages {
@@ -1868,7 +1868,7 @@ public class NodeUsage extends BasicLongEntity
 	 * Get the API data.
 	 *
 	 * @return the count
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final BigInteger getApiData() {
 		return apiData;
@@ -1880,7 +1880,7 @@ public class NodeUsage extends BasicLongEntity
 	 * @param apiData
 	 *        the count to set; if {@literal null} then {@literal 0} will be
 	 *        stored
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final void setApiData(BigInteger apiData) {
 		if ( apiData == null ) {
@@ -1893,7 +1893,7 @@ public class NodeUsage extends BasicLongEntity
 	 * Get the cost of API data.
 	 *
 	 * @return the cost
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final BigDecimal getApiDataCost() {
 		return costs.getApiDataCost();
@@ -1904,7 +1904,7 @@ public class NodeUsage extends BasicLongEntity
 	 *
 	 * @param apiDataCost
 	 *        the cost to set
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final void setApiDataCost(BigDecimal apiDataCost) {
 		costs.setApiDataCost(apiDataCost);
@@ -1914,7 +1914,7 @@ public class NodeUsage extends BasicLongEntity
 	 * Get the API data tier cost breakdown.
 	 *
 	 * @return the costs, never {@literal null}
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	@JsonIgnore
 	public final List<NamedCost> getApiDataTiersCostBreakdown() {
@@ -1925,7 +1925,7 @@ public class NodeUsage extends BasicLongEntity
 	 * Get the API data, per tier.
 	 *
 	 * @return the counts
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final BigInteger @Nullable [] getApiDataTiers() {
 		return apiDataTiers;
@@ -1936,7 +1936,7 @@ public class NodeUsage extends BasicLongEntity
 	 *
 	 * @param apiDataTiers
 	 *        the counts to set
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final void setApiDataTiers(BigInteger @Nullable [] apiDataTiers) {
 		this.apiDataTiers = apiDataTiers;
@@ -1947,7 +1947,7 @@ public class NodeUsage extends BasicLongEntity
 	 *
 	 * @param apiDataTiers
 	 *        the counts to set
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public void setApiDataTiersNumeric(BigDecimal @Nullable [] apiDataTiers) {
 		this.apiDataTiers = decimalsToIntegers(apiDataTiers);
@@ -1957,7 +1957,7 @@ public class NodeUsage extends BasicLongEntity
 	 * Get the cost of API data, per tier.
 	 *
 	 * @return the cost
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final BigDecimal @Nullable [] getApiDataCostTiers() {
 		return getTierCostValues(costsTiers, NodeUsageCost::getApiDataCost);
@@ -1968,7 +1968,7 @@ public class NodeUsage extends BasicLongEntity
 	 *
 	 * @param apiDataCostTiers
 	 *        the costs to set
-	 * @since 2.8
+	 * @since 3.1
 	 */
 	public final void setApiDataCostTiers(BigDecimal @Nullable [] apiDataCostTiers) {
 		prepCostsTiers(apiDataCostTiers);

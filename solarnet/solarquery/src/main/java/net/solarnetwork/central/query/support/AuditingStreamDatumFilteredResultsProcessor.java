@@ -35,8 +35,10 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
+import net.solarnetwork.central.datum.domain.CombinedDatumContributors;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
-import net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor;
+import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider;
@@ -52,7 +54,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  * @since 1.2
  */
 public class AuditingStreamDatumFilteredResultsProcessor extends AbstractMap<GeneralNodeDatumPK, Integer>
@@ -65,6 +67,7 @@ public class AuditingStreamDatumFilteredResultsProcessor extends AbstractMap<Gen
 
 	// the following is used to reduce the amount of garbage collected while auditing the response
 	private final Map<UUID, GeneralNodeDatumPK> auditDatumKeys;
+	private final Map<NodeSourcePK, GeneralNodeDatumPK> contributorDatumKeys;
 
 	private ObjectDatumStreamMetadataProvider metadataProvider;
 	private GeneralNodeDatumPK currentKey;
@@ -85,6 +88,7 @@ public class AuditingStreamDatumFilteredResultsProcessor extends AbstractMap<Gen
 		this.delegate = requireNonNullArgument(delegate, "delegate");
 		this.auditor = requireNonNullArgument(auditor, "auditor");
 		this.auditDatumKeys = new HashMap<>(16);
+		this.contributorDatumKeys = new HashMap<>(16);
 		this.auditDate = Instant.now(auditor.getAuditClock());
 		this.keySet = new AbstractSet<>() {
 
@@ -142,7 +146,16 @@ public class AuditingStreamDatumFilteredResultsProcessor extends AbstractMap<Gen
 
 	@Override
 	public void handleResultItem(StreamDatum d) throws IOException {
-		if ( metadataProvider != null && d != null && d.getStreamId() != null ) {
+		final Set<NodeSourcePK> contributors = (d instanceof CombinedDatumContributors c
+				? c.contributors()
+				: null);
+		if ( contributors != null ) {
+			for ( NodeSourcePK stream : contributors ) {
+				currentKey = contributorDatumKeys.computeIfAbsent(stream,
+						s -> new GeneralNodeDatumPK(s.getNodeId(), auditDate, s.getSourceId()));
+				auditor.addNodeDatumAuditResults(this);
+			}
+		} else if ( metadataProvider != null && d != null && d.getStreamId() != null ) {
 			ObjectDatumStreamMetadata meta = metadataProvider.metadataForStreamId(d.getStreamId());
 			if ( meta != null && meta.getKind() == ObjectDatumKind.Node ) {
 				currentKey = auditDatumKeys.computeIfAbsent(d.getStreamId(),

@@ -14,6 +14,7 @@ app:
       disk-max-size-mb: 0
   datasource:
     hikari:
+      poolName: "Main_Pool"
       minimumIdle: 1
       connectionTimeout: 30000
       idleTimeout: 600000
@@ -71,11 +72,18 @@ app:
     max-input-length: 8196
     xslt:
       templates-cache:
-        ttl: 15
+        ttl: 86400
   job.din:
     xslt-templates-cache-prune:
       maximum-wait-ms: 240000
-      schedule: "0 0 1 * * *"
+      schedule: "0 0/15 * * * *"
+  job.inin:
+    xslt-req-templates-cache-prune:
+      maximum-wait-ms: 240000
+      schedule: "0 0/15 * * * *"
+    xslt-res-templates-cache-prune:
+      maximum-wait-ms: 240000
+      schedule: "0 0/15 * * * *"
   mqtt.client:
     io-thread-count: 2
     wire-logging-enabled: false
@@ -141,6 +149,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 0
       write-concurrency: 1
       read-max-message-count: 10
@@ -237,13 +246,13 @@ app:
 debug: true
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true
 
 ---
 spring:
   config.activate.on-profile: "production"
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true

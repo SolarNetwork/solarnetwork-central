@@ -35,7 +35,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpMethod;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.oscp.web.OscpWebUtils;
 import net.solarnetwork.central.scheduler.JobSupport;
 import net.solarnetwork.oscp.sim.cp.dao.CapacityProviderDao;
@@ -46,7 +46,7 @@ import oscp.v20.Heartbeat;
  * Post heartbeat messages to configured systems.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class HeartbeatJob extends JobSupport {
 
@@ -54,7 +54,7 @@ public class HeartbeatJob extends JobSupport {
 
 	private final CapacityProviderDao dao;
 	private final AsyncTaskExecutor taskExecutor;
-	private final RestOperations restOps;
+	private final RestClient restClient;
 
 	/**
 	 * Constructor.
@@ -63,15 +63,14 @@ public class HeartbeatJob extends JobSupport {
 	 *        the DAO
 	 * @param taskExecutor
 	 *        the task executor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 */
-	public HeartbeatJob(CapacityProviderDao dao, AsyncTaskExecutor taskExecutor,
-			RestOperations restOps) {
+	public HeartbeatJob(CapacityProviderDao dao, AsyncTaskExecutor taskExecutor, RestClient restClient) {
 		super("OSCP", "Heartbeat");
 		this.dao = requireNonNullArgument(dao, "dao");
 		this.taskExecutor = requireNonNullArgument(taskExecutor, "taskExecutor");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient");
 		setMaximumWaitMs(1800000L);
 	}
 
@@ -89,7 +88,7 @@ public class HeartbeatJob extends JobSupport {
 			Heartbeat req = new Heartbeat(
 					Instant.now().plusSeconds(conf.getSettings().heartbeatSeconds()));
 			log.info("Sending heartbeat for {} to [{}]: {}", conf.getId(), uri, req);
-			Future<?> f = taskExecutor.submit(new SystemHttpTask<>("Heartbeat", restOps, null,
+			Future<?> f = taskExecutor.submit(new SystemHttpTask<>("Heartbeat", restClient, null,
 					HttpMethod.POST, uri, req, tokenAuthorizer(conf.getOutToken())));
 			try {
 				f.get(10, TimeUnit.SECONDS);

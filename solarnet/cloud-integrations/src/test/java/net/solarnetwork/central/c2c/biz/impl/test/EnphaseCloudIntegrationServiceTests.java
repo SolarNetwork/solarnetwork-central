@@ -22,7 +22,6 @@
 
 package net.solarnetwork.central.c2c.biz.impl.test;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.API_KEY_SETTING;
@@ -43,11 +42,11 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.assertArg;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willDoNothing;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -68,9 +67,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -79,8 +77,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -91,6 +87,7 @@ import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.AuthorizationState;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.domain.HttpRequestInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 import tools.jackson.databind.JsonNode;
@@ -100,7 +97,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link EnphaseCloudIntegrationService} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -114,8 +111,7 @@ public class EnphaseCloudIntegrationServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
@@ -129,12 +125,6 @@ public class EnphaseCloudIntegrationServiceTests {
 	@Captor
 	private ArgumentCaptor<OAuth2AuthorizeRequest> authRequestCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<String>> httpRequestCaptor;
-
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> jsonRequestCaptor;
-
 	private TextEncryptor encryptor = noOpText();
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
@@ -143,8 +133,9 @@ public class EnphaseCloudIntegrationServiceTests {
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		service = new EnphaseCloudIntegrationService(Set.of(datumStreamService), userEventAppenderBiz,
-				encryptor, integrationDao, rng, restOps, oauthClientManager, clock, null);
+				encryptor, integrationDao, rng, http.client(), oauthClientManager, clock, null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(EnphaseCloudIntegrationService.class.getName(),
@@ -168,7 +159,7 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result generated")
@@ -256,8 +247,8 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		given(oauthClientManager.authorize(any())).willReturn(oauthAuthClient);
 
-		final ResponseEntity<String> res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String res = randomString();
+		http.respondJson(res);
 
 		// WHEN
 
@@ -265,14 +256,12 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for systems")
 			.returns(EnphaseCloudIntegrationService.BASE_URI
-					.resolve(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH + "?key=" + apiKey), from(RequestEntity::getUrl))
+					.resolve(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH + "?key=" + apiKey), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -337,9 +326,7 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		given(oauthClientManager.authorize(any())).willReturn(oauthAuthClient);
 
-		given(restOps.exchange(any(), eq(String.class))).willThrow(
-				HttpClientErrorException.create("Too many requests", HttpStatus.TOO_MANY_REQUESTS,
-						"429 TOO_MANY_REQUESTS", new HttpHeaders(), "Too many".getBytes(UTF_8), UTF_8));
+		http.respond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body("Too many"));
 
 		// WHEN
 
@@ -347,14 +334,12 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for systems")
 			.returns(EnphaseCloudIntegrationService.BASE_URI
-					.resolve(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH + "?key=" + apiKey), from(RequestEntity::getUrl))
+					.resolve(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH + "?key=" + apiKey), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))
@@ -471,8 +456,7 @@ public class EnphaseCloudIntegrationServiceTests {
 		// request token
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("enphase-token-01.json", getClass()), ObjectNode.class);
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(new ResponseEntity<JsonNode>(resJson, HttpStatus.OK));
+		http.respondJson(resJson);
 
 		// WHEN
 		Map<String, Object> params = Map.of(AUTHORIZATION_CODE_PARAM, code, AUTHORIZATION_STATE_PARAM,
@@ -481,18 +465,16 @@ public class EnphaseCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(jsonRequestCaptor.capture(), eq(JsonNode.class));
-
 		// confirm basic auth provided
-		and.then(jsonRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is POST")
-			.returns(HttpMethod.POST, from(RequestEntity::getMethod))
+			.returns(HttpMethod.POST, from(HttpRequest::getMethod))
 			.as("Request URI for token")
 			.returns(UriComponentsBuilder.fromUri(EnphaseCloudIntegrationService.BASE_URI)
 					.path(EnphaseCloudIntegrationService.TOKEN_PATH)
 					.queryParam("grant_type", "authorization_code")
 					.queryParam(AUTHORIZATION_CODE_PARAM, code).queryParam(REDIRECT_URI_PARAM, redirectUri)
-					.buildAndExpand().toUri(), from(RequestEntity::getUrl))
+					.buildAndExpand().toUri(), from(HttpRequest::getURI))
 			.satisfies(req -> {
 				final HttpHeaders expected = new HttpHeaders();
 				expected.setBasicAuth(clientId, clientSecret);

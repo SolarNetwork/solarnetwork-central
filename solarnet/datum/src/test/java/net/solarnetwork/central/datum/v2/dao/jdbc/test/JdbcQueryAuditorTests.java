@@ -22,11 +22,9 @@
 
 package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.nullValue;
+import static org.assertj.core.api.BDDAssertions.and;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.Timestamp;
@@ -37,21 +35,30 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.easymock.EasyMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.solarnetwork.central.common.dao.jdbc.JdbcServiceAuditorCount;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilterMatch;
+import net.solarnetwork.central.datum.domain.GeneralNodeDatumMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
+import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatum;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcQueryAuditor;
 import net.solarnetwork.dao.BasicFilterResults;
+import net.solarnetwork.domain.datum.DatumId;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.GeneralDatum;
 import net.solarnetwork.util.StatTracker;
@@ -59,9 +66,16 @@ import net.solarnetwork.util.StatTracker;
 /**
  * Test cases for the {@link JdbcQueryAuditor} class.
  *
+ * <p>
+ * The writing behavior comes from the base auditor class, and is tested with
+ * it; these tests cover how query results are counted and written.
+ * </p>
+ *
  * @author matt
- * @version 2.3
+ * @version 2.6
  */
+@SuppressWarnings("static-access")
+@ExtendWith(MockitoExtension.class)
 public class JdbcQueryAuditorTests {
 
 	private static final Logger log = LoggerFactory.getLogger(JdbcQueryAuditorTests.class);
@@ -70,72 +84,76 @@ public class JdbcQueryAuditorTests {
 	private static final long UPDATE_DELAY = 0;
 	private static final long RECONNECT_DELAY = 300;
 	private static final Long TEST_NODE_ID = -1L;
+	private static final Long TEST_NODE_ID_2 = -2L;
 	private static final String TEST_SOURCE_1 = "test.source.1";
+	private static final String TEST_SOURCE_2 = "test.source.2";
+	private static final Long VIRTUAL_NODE_ID = -100L;
+	private static final String VIRTUAL_SOURCE = "virtual.source";
 
-	private ConcurrentMap<GeneralNodeDatumPK, AtomicInteger> datumCountMap;
+	@Mock
 	private DataSource dataSource;
+
+	@Mock
 	private Connection jdbcConnection;
+
+	@Mock
 	private CallableStatement jdbcStatement;
 
+	private ConcurrentMap<DatumId, AtomicInteger> datumCountMap;
 	private Clock testClock;
+	private StatTracker stats;
 	private JdbcQueryAuditor auditor;
 
 	@BeforeEach
 	public void setup() {
 		testClock = Clock.fixed(Instant.now().truncatedTo(ChronoUnit.HOURS), ZoneOffset.UTC);
-		dataSource = EasyMock.createMock(DataSource.class);
-		jdbcConnection = EasyMock.createMock(Connection.class);
-		jdbcStatement = EasyMock.createMock(CallableStatement.class);
 		datumCountMap = new ConcurrentHashMap<>(8);
-		auditor = new JdbcQueryAuditor(testClock, dataSource, datumCountMap,
-				new StatTracker("QueryAuditor", "", log, 20));
+		stats = new StatTracker("QueryAuditor", "", log, 20);
+		auditor = new JdbcQueryAuditor(testClock, dataSource, datumCountMap, stats);
 		auditor.setFlushDelay(FLUSH_DELAY);
 		auditor.setUpdateDelay(UPDATE_DELAY);
 		auditor.setConnectionRecoveryDelay(RECONNECT_DELAY);
-
-	}
-
-	private void replayAll() {
-		EasyMock.replay(dataSource, jdbcConnection, jdbcStatement);
 	}
 
 	@AfterEach
 	public void teardown() {
-		EasyMock.verify(dataSource, jdbcConnection, jdbcStatement);
+		// stop any writer a test left running
+		auditor.disableWriting();
+		auditor.resetCurrentAuditResults();
 	}
 
-	private void sleep(long ms) {
-		try {
-			Thread.sleep(ms);
-		} catch ( InterruptedException e ) {
-			// ignore
+	/**
+	 * Wait for the writer to start its first flush, so it writes the counts
+	 * added before it started.
+	 */
+	private void awaitFirstFlush() throws InterruptedException {
+		final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while ( stats.get(JdbcServiceAuditorCount.CountsFlushed) < 1 && System.nanoTime() < end ) {
+			Thread.sleep(10);
 		}
 	}
 
-	private void stopAuditingAndWaitForFlush() {
-		auditor.disableWriting();
-		sleep(FLUSH_DELAY * 2);
+	private void givenWriterConnection() throws Exception {
+		given(dataSource.getConnection()).willReturn(jdbcConnection);
+		given(jdbcConnection.prepareCall(JdbcQueryAuditor.DEFAULT_SERVICE_INCREMENT_SQL))
+				.willReturn(jdbcStatement);
 	}
 
-	private static GeneralNodeDatumPK nodeDatumKey(Instant date, Long nodeId, String sourceId) {
-		return new GeneralNodeDatumPK(nodeId, date, sourceId);
+	private static GeneralNodeDatumMatch match(Long nodeId, String sourceId) {
+		return new GeneralNodeDatumMatch(new GeneralNodeDatumPK(nodeId, Instant.now(), sourceId));
+	}
+
+	private static ReportingGeneralNodeDatum combined(Set<NodeSourcePK> contributors) {
+		ReportingGeneralNodeDatum result = new ReportingGeneralNodeDatum(VIRTUAL_NODE_ID, Instant.now(),
+				VIRTUAL_SOURCE);
+		result.setContributors(contributors);
+		return result;
 	}
 
 	@Test
 	public void datumFilterResultsOneNodeAndSourceNoResults() throws Exception {
-		// given
-		expect(dataSource.getConnection()).andReturn(jdbcConnection);
-
-		jdbcConnection.setAutoCommit(true);
-		expectLastCall().anyTimes();
-
-		expect(jdbcConnection.prepareCall(JdbcQueryAuditor.DEFAULT_NODE_SOURCE_INCREMENT_SQL))
-				.andReturn(jdbcStatement);
-
-		jdbcConnection.close();
-
-		// when
-		replayAll();
+		// GIVEN
+		givenWriterConnection();
 
 		DatumFilterCommand filter = new DatumFilterCommand();
 		filter.setNodeId(TEST_NODE_ID);
@@ -144,46 +162,30 @@ public class JdbcQueryAuditorTests {
 		List<GeneralNodeDatumFilterMatch> matches = new ArrayList<>();
 		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
 				matches, 0L, 0L, 0);
+
+		// WHEN
 		auditor.auditNodeDatumFilterResults(filter, results);
 
 		auditor.enableWriting();
-		stopAuditingAndWaitForFlush();
+		awaitFirstFlush();
+		auditor.serviceDidShutdown();
 
-		// then
-		assertMapValueZeroOrMissing(datumCountMap,
-				nodeDatumKey(Instant.now(testClock), TEST_NODE_ID, TEST_SOURCE_1));
-	}
+		// THEN
+		then(jdbcStatement).shouldHaveNoInteractions();
+		then(jdbcConnection).should().close();
 
-	private <K> void assertMapValueZeroOrMissing(Map<K, AtomicInteger> countMap, K key) {
-		AtomicInteger l = countMap.get(key);
-		if ( l != null ) {
-			assertThat("Count for " + key, l.get(), equalTo(0));
-		} else {
-			assertThat("Count for " + key, l, nullValue());
-		}
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("No count added")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 	@Test
 	public void datumFilterResultsOneNodeAndSourceSomeResults() throws Exception {
-		// given
-		expect(dataSource.getConnection()).andReturn(jdbcConnection);
-
-		jdbcConnection.setAutoCommit(true);
-		expectLastCall().anyTimes();
-
-		expect(jdbcConnection.prepareCall(JdbcQueryAuditor.DEFAULT_NODE_SOURCE_INCREMENT_SQL))
-				.andReturn(jdbcStatement);
-
-		jdbcStatement.setObject(1, TEST_NODE_ID);
-		jdbcStatement.setString(2, TEST_SOURCE_1);
-		jdbcStatement.setTimestamp(3, Timestamp.from(Instant.now(testClock)));
-		jdbcStatement.setInt(4, 3);
-		expect(jdbcStatement.execute()).andReturn(false);
-
-		jdbcConnection.close();
-
-		// when
-		replayAll();
+		// GIVEN
+		givenWriterConnection();
 
 		DatumFilterCommand filter = new DatumFilterCommand();
 		filter.setNodeId(TEST_NODE_ID);
@@ -192,44 +194,302 @@ public class JdbcQueryAuditorTests {
 		List<GeneralNodeDatumFilterMatch> matches = new ArrayList<>();
 		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
 				matches, 5L, 0L, 3);
+
+		// WHEN
 		auditor.auditNodeDatumFilterResults(filter, results);
 
 		auditor.enableWriting();
-		stopAuditingAndWaitForFlush();
+		awaitFirstFlush();
+		auditor.serviceDidShutdown();
 
-		// then
-		//assertMapValueZeroOrMissing(datumCountMap, nodeDatumKey(topOfHour, TEST_NODE_ID, TEST_SOURCE_1));
+		// THEN
+		then(jdbcStatement).should().setObject(1, TEST_NODE_ID);
+		then(jdbcStatement).should().setString(2, TEST_SOURCE_1);
+		then(jdbcStatement).should().setTimestamp(3, Timestamp.from(testClock.instant()));
+		then(jdbcStatement).should().setInt(4, 3);
+		then(jdbcStatement).should().execute();
+		then(jdbcConnection).should().close();
+
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Counter removed once flushed")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_manyNodesAndSources() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID_2 });
+		filter.setSourceIds(new String[] { TEST_SOURCE_1, TEST_SOURCE_2 });
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(match(TEST_NODE_ID, TEST_SOURCE_1),
+				match(TEST_NODE_ID, TEST_SOURCE_1), match(TEST_NODE_ID, TEST_SOURCE_2),
+				match(TEST_NODE_ID_2, TEST_SOURCE_1));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 4L, 0L, 4);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Results counted per node and source, at the audit date")
+			.hasSize(3)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(2))
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_2, auditDate),
+					c -> and.then(c).hasValue(1))
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID_2, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(1))
+			;
+		and.then(auditor.currentAuditResults())
+			.as("Current results counted per node and source, at the audit date")
+			.containsOnly(
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID, auditDate, TEST_SOURCE_1), 2),
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID, auditDate, TEST_SOURCE_2), 1),
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID_2, auditDate, TEST_SOURCE_1), 1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_combined() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID_2 });
+		filter.setSourceIds(new String[] { TEST_SOURCE_1, TEST_SOURCE_2 });
+
+		final NodeSourcePK stream1 = new NodeSourcePK(TEST_NODE_ID, TEST_SOURCE_1);
+		final NodeSourcePK stream2 = new NodeSourcePK(TEST_NODE_ID_2, TEST_SOURCE_2);
+		List<GeneralNodeDatumFilterMatch> matches = List.of(combined(Set.of(stream1, stream2)),
+				combined(Set.of(stream1)));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 2L, 0L, 2);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Each result counted once on each contributing stream, and not on its virtual IDs")
+			.hasSize(2)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(2))
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID_2, TEST_SOURCE_2, auditDate),
+					c -> and.then(c).hasValue(1))
+			;
+		and.then(auditor.currentAuditResults())
+			.as("Contributing streams in current results, so cached responses audit them")
+			.containsOnly(
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID, auditDate, TEST_SOURCE_1), 2),
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID_2, auditDate, TEST_SOURCE_2), 1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_combinedWithPlainResults() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID_2 });
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(
+				combined(Set.of(new NodeSourcePK(TEST_NODE_ID, TEST_SOURCE_1))),
+				match(TEST_NODE_ID, TEST_SOURCE_1), match(TEST_NODE_ID_2, TEST_SOURCE_2));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 3L, 0L, 3);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Combined and plain results counted on the same stream are added together")
+			.hasSize(2)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(2))
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID_2, TEST_SOURCE_2, auditDate),
+					c -> and.then(c).hasValue(1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_combinedNoContributors() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID_2 });
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(combined(Set.of()));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 1L, 0L, 1);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("No contributors counts nothing, never the virtual IDs")
+			.isEmpty()
+			;
+		and.then(auditor.currentAuditResults())
+			.as("No contributors in current results")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_plainResultMatchesMappingKey() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID_2 });
+		filter.setSourceIds(new String[] { TEST_SOURCE_1, TEST_SOURCE_2 });
+		filter.setNodeIdMappings(Map.of(TEST_NODE_ID_2, Set.of(TEST_NODE_ID)));
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(match(TEST_NODE_ID_2, TEST_SOURCE_2));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 1L, 0L, 1);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Paths that ignore mappings return real streams, which are counted")
+			.hasSize(1)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID_2, TEST_SOURCE_2, auditDate),
+					c -> and.then(c).hasValue(1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_oneNodeAndSourceWithMapping() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId(TEST_SOURCE_1);
+		filter.setNodeIdMappings(Map.of(-100L, Set.of(TEST_NODE_ID)));
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(match(-100L, TEST_SOURCE_1),
+				match(-100L, TEST_SOURCE_1));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 2L, 0L, 2);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("The single stream selected by the filter is counted, not the virtual ID")
+			.hasSize(1)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(2))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumFilterResults_oneNodeAndSourcePattern() {
+		// GIVEN
+		DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeId(TEST_NODE_ID);
+		filter.setSourceId("test.source.*");
+
+		List<GeneralNodeDatumFilterMatch> matches = List.of(match(TEST_NODE_ID, TEST_SOURCE_1),
+				match(TEST_NODE_ID, TEST_SOURCE_1), match(TEST_NODE_ID, TEST_SOURCE_2));
+		BasicFilterResults<GeneralNodeDatumFilterMatch, GeneralNodeDatumPK> results = new BasicFilterResults<>(
+				matches, 3L, 0L, 3);
+
+		// WHEN
+		auditor.auditNodeDatumFilterResults(filter, results);
+
+		// THEN
+		final Instant auditDate = testClock.instant();
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Results counted per matched source, not the pattern, which is not a stream")
+			.hasSize(2)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, auditDate),
+					c -> and.then(c).hasValue(2))
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_2, auditDate),
+					c -> and.then(c).hasValue(1))
+			;
+		and.then(auditor.currentAuditResults())
+			.as("Current results counted per matched source, for cached responses to audit")
+			.containsOnly(
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID, auditDate, TEST_SOURCE_1), 2),
+					Map.entry(new GeneralNodeDatumPK(TEST_NODE_ID, auditDate, TEST_SOURCE_2), 1))
+			;
+		// @formatter:on
 	}
 
 	@Test
 	public void auditSingleDatum() throws Exception {
 		// GIVEN
-		expect(dataSource.getConnection()).andReturn(jdbcConnection);
+		givenWriterConnection();
 
-		jdbcConnection.setAutoCommit(true);
-		expectLastCall().anyTimes();
-
-		expect(jdbcConnection.prepareCall(JdbcQueryAuditor.DEFAULT_NODE_SOURCE_INCREMENT_SQL))
-				.andReturn(jdbcStatement);
-
-		jdbcStatement.setObject(1, TEST_NODE_ID);
-		jdbcStatement.setString(2, TEST_SOURCE_1);
-		jdbcStatement.setTimestamp(3, Timestamp.from(testClock.instant()));
-		jdbcStatement.setInt(4, 1);
-		expect(jdbcStatement.execute()).andReturn(false);
-
-		jdbcConnection.close();
-
-		// WHEN
-		replayAll();
 		GeneralDatum datum = GeneralDatum.nodeDatum(TEST_NODE_ID, TEST_SOURCE_1, Instant.now(),
 				new DatumSamples());
+
+		// WHEN
 		auditor.auditNodeDatum(datum);
 
 		auditor.enableWriting();
-		stopAuditingAndWaitForFlush();
+		awaitFirstFlush();
+		auditor.serviceDidShutdown();
 
 		// THEN
+		then(jdbcStatement).should().setObject(1, TEST_NODE_ID);
+		then(jdbcStatement).should().setString(2, TEST_SOURCE_1);
+		then(jdbcStatement).should().setTimestamp(3, Timestamp.from(testClock.instant()));
+		then(jdbcStatement).should().setInt(4, 1);
+		then(jdbcStatement).should().execute();
+		then(jdbcConnection).should().close();
+
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Counter removed once flushed")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void addNodeDatumAuditResults_sameCounterAsAuditedDatum() {
+		// GIVEN
+		GeneralDatum datum = GeneralDatum.nodeDatum(TEST_NODE_ID, TEST_SOURCE_1, Instant.now(),
+				new DatumSamples());
+
+		// WHEN
+		auditor.auditNodeDatum(datum);
+		auditor.addNodeDatumAuditResults(
+				Map.of(new GeneralNodeDatumPK(TEST_NODE_ID, testClock.instant(), TEST_SOURCE_1), 2));
+
+		// THEN
+		// @formatter:off
+		and.then(datumCountMap)
+			.as("Added results counted with the audited datum, as they have the same key")
+			.hasSize(1)
+			.hasEntrySatisfying(DatumId.nodeId(TEST_NODE_ID, TEST_SOURCE_1, testClock.instant()),
+					c -> and.then(c).hasValue(3))
+			;
+		// @formatter:on
 	}
 
 }

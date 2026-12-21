@@ -33,18 +33,18 @@ import net.solarnetwork.central.query.domain.NodeSourceMetadataSearchFilter;
  * Command for general reportable interval queries.
  * 
  * @author matt
- * @version 3.3
+ * @version 3.4
  */
 public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearchFilter {
 
-	private Long locationId;
-	private Long[] nodeIds;
-	private String sourceId;
-	private Instant startDate;
-	private LocalDateTime localStartDate;
-	private LocalDateTime localEndDate;
-	private Instant endDate;
-	private String metadataFilter;
+	private @Nullable Long locationId;
+	private Long @Nullable [] nodeIds;
+	private @Nullable String sourceId;
+	private @Nullable Instant startDate;
+	private @Nullable LocalDateTime localStartDate;
+	private @Nullable LocalDateTime localEndDate;
+	private @Nullable Instant endDate;
+	private @Nullable String metadataFilter;
 	private boolean withNodeIds;
 	private @Nullable Boolean includeStreamAliases;
 
@@ -103,7 +103,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        the ID of the node
 	 */
 	@SuppressWarnings("InvalidParam")
-	public void setNodeId(Long nodeId) {
+	public void setNodeId(@Nullable Long nodeId) {
 		this.nodeIds = new Long[] { nodeId };
 	}
 
@@ -118,7 +118,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @return the first node ID
 	 */
 	@Override
-	public Long getNodeId() {
+	public @Nullable Long getNodeId() {
 		return this.nodeIds == null || this.nodeIds.length < 1 ? null : this.nodeIds[0];
 	}
 
@@ -129,7 +129,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @since 1.2
 	 */
 	@Override
-	public Long[] getNodeIds() {
+	public Long @Nullable [] getNodeIds() {
 		return nodeIds;
 	}
 
@@ -140,16 +140,16 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        The node IDs to set.
 	 * @since 1.2
 	 */
-	public void setNodeIds(Long[] nodeIds) {
+	public void setNodeIds(Long @Nullable [] nodeIds) {
 		this.nodeIds = nodeIds;
 	}
 
 	@Override
-	public String getSourceId() {
+	public @Nullable String getSourceId() {
 		return sourceId;
 	}
 
-	public void setSourceId(String sourceId) {
+	public void setSourceId(@Nullable String sourceId) {
 		this.sourceId = sourceId;
 	}
 
@@ -160,7 +160,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @since 1.3
 	 */
 	@Override
-	public Instant getStartDate() {
+	public @Nullable Instant getStartDate() {
 		return startDate;
 	}
 
@@ -171,7 +171,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        the start date to set
 	 * @since 1.3
 	 */
-	public void setStartDate(Instant startDate) {
+	public void setStartDate(@Nullable Instant startDate) {
 		this.startDate = startDate;
 	}
 
@@ -182,7 +182,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @since 1.3
 	 */
 	@Override
-	public Instant getEndDate() {
+	public @Nullable Instant getEndDate() {
 		return endDate;
 	}
 
@@ -193,7 +193,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        the end date to set
 	 * @since 1.3
 	 */
-	public void setEndDate(Instant endDate) {
+	public void setEndDate(@Nullable Instant endDate) {
 		this.endDate = endDate;
 	}
 
@@ -203,7 +203,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @return the local start date
 	 * @since 3.2
 	 */
-	public LocalDateTime getLocalStartDate() {
+	public @Nullable LocalDateTime getLocalStartDate() {
 		return localStartDate;
 	}
 
@@ -214,7 +214,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        the date to set
 	 * @since 3.2
 	 */
-	public void setLocalStartDate(LocalDateTime localStartDate) {
+	public void setLocalStartDate(@Nullable LocalDateTime localStartDate) {
 		this.localStartDate = localStartDate;
 	}
 
@@ -224,7 +224,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @return the local end date
 	 * @since 3.2
 	 */
-	public LocalDateTime getLocalEndDate() {
+	public @Nullable LocalDateTime getLocalEndDate() {
 		return localEndDate;
 	}
 
@@ -235,15 +235,15 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        the date to set
 	 * @since 3.2
 	 */
-	public void setLocalEndDate(LocalDateTime localEndDate) {
+	public void setLocalEndDate(@Nullable LocalDateTime localEndDate) {
 		this.localEndDate = localEndDate;
 	}
 
-	public Long getLocationId() {
+	public @Nullable Long getLocationId() {
 		return locationId;
 	}
 
-	public void setLocationId(Long locationId) {
+	public void setLocationId(@Nullable Long locationId) {
 		this.locationId = locationId;
 	}
 
@@ -254,7 +254,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 * @since 1.2
 	 */
 	@Override
-	public String getMetadataFilter() {
+	public @Nullable String getMetadataFilter() {
 		return metadataFilter;
 	}
 
@@ -265,7 +265,7 @@ public class GeneralReportableIntervalCommand implements NodeSourceMetadataSearc
 	 *        The filter to set.
 	 * @since 1.2
 	 */
-	public void setMetadataFilter(String metadataFilter) {
+	public void setMetadataFilter(@Nullable String metadataFilter) {
 		this.metadataFilter = metadataFilter;
 	}
 

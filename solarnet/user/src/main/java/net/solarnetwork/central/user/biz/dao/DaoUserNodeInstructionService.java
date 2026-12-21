@@ -55,6 +55,7 @@ import javax.cache.Cache;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.support.PeriodicTrigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
@@ -103,7 +104,7 @@ import tools.jackson.databind.ObjectMapper;
  * DAO implementation of {@link UserNodeInstructionService}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DaoUserNodeInstructionService
 		implements UserNodeInstructionService, ServiceLifecycleObserver, UsersUserEvents {
@@ -343,8 +344,10 @@ public class DaoUserNodeInstructionService
 				return executeTask();
 			} catch ( Exception e ) {
 				Throwable t = e;
+				boolean lockNotAcquired = (e instanceof CannotAcquireLockException);
 				while ( t.getCause() != null ) {
 					t = t.getCause();
+					lockNotAcquired |= (t instanceof CannotAcquireLockException);
 				}
 				try {
 					if ( log.isDebugEnabled() || !(e instanceof RemoteServiceException) ) {
@@ -375,8 +378,10 @@ public class DaoUserNodeInstructionService
 					eventData.put(NODE_ID_DATA_KEY, task.getNodeId());
 					eventData.put(MESSAGE_DATA_KEY, dataErrMsg);
 
-					if ( t instanceof RestClientResponseException || t instanceof IOException ) {
-						// reset back to queued to try again if HTTP client or IO error
+					if ( t instanceof RestClientResponseException || t instanceof IOException
+							|| lockNotAcquired ) {
+						// reset back to queued to try again if HTTP client or IO error, or
+						// a lock (such as to authorize an OAuth client) was not acquired
 						log.info(
 								"Resetting instruction task {} by changing state from {} to {} after error: {}",
 								taskIdent, oldState, Queued, e.toString());

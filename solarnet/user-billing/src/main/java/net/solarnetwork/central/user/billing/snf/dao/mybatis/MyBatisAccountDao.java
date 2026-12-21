@@ -29,18 +29,18 @@ import java.util.HashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.dao.mybatis.support.BaseMyBatisGenericDaoSupport;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.AccountDao;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.AccountBalance;
-import net.solarnetwork.central.user.domain.UserLongPK;
 
 /**
  * MyBatis implementation of {@link AccountDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 2.2
  */
-public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, UserLongPK>
+public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, UserLongCompositePK>
 		implements AccountDao {
 
 	/** Query name enumeration. */
@@ -52,6 +52,13 @@ public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, Use
 		/** Get account balance for a user. */
 		GetAccountBalanceForUser("get-AccountBalance-for-user"),
 
+		/**
+		 * Get an account for an account ID.
+		 *
+		 * @since 2.1
+		 */
+		GetForAccountId("get-Account-for-account-id"),
+
 		/** Get an account for a user. */
 		GetForUser("get-Account-for-user"),
 
@@ -61,6 +68,13 @@ public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, Use
 		 * @since 1.1
 		 */
 		GetForUserAtDate("get-Account-for-user-at-date"),
+
+		/**
+		 * Lock an account.
+		 *
+		 * @since 2.2
+		 */
+		LockAccount("lock-Account-for-update"),
 
 		;
 
@@ -84,7 +98,21 @@ public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, Use
 	 * Constructor.
 	 */
 	public MyBatisAccountDao() {
-		super(Account.class, UserLongPK.class);
+		super(Account.class, UserLongCompositePK.class);
+	}
+
+	@Override
+	protected UserLongCompositePK handleInsert(Account entity) {
+		UserLongCompositePK id = super.handleInsert(entity);
+		if ( !id.entityIdIsAssigned() && entity.getConfigId() != null ) {
+			id = new UserLongCompositePK(id.getUserId(), entity.getConfigId());
+		}
+		return id;
+	}
+
+	@Override
+	public @Nullable Account getForAccountId(Long accountId) {
+		return selectFirst(QueryName.GetForAccountId.getQueryName(), accountId);
 	}
 
 	@Override
@@ -112,6 +140,11 @@ public class MyBatisAccountDao extends BaseMyBatisGenericDaoSupport<Account, Use
 		}
 		BigDecimal claimed = selectFirst(QueryName.ClaimCreditFromAccountBalance.getQueryName(), params);
 		return claimed != null ? claimed : BigDecimal.ZERO;
+	}
+
+	@Override
+	public boolean lockAccount(Long accountId) {
+		return selectFirst(QueryName.LockAccount.getQueryName(), accountId) != null;
 	}
 
 }

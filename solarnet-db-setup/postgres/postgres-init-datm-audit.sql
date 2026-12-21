@@ -5,6 +5,10 @@
  * After saving the rollup value for any kind except `M`, a new stale audit datum record will be
  * inserted into the `aud_stale_datm` table for the `M` kind.
  *
+ * For the `0` and `h` kinds, a day that the calc function returns no row for, because no datum
+ * or hourly rows are left in it, as after a delete, has those counts of its existing daily row
+ * reset to 0. No row is added for a day that has none.
+ *
  * @param kind 				the aggregate kind: '0', 'h', 'd', or 'M' for raw, daily, hourly, monthly
  *
  * @see solardatm.calc_audit_datm_raw()
@@ -41,7 +45,7 @@ BEGIN
 
 	IF FOUND THEN
 		-- get stream time zone; will determine if node or location stream
-		SELECT * FROM solardatm.find_metadata_for_stream(stale.stream_id) INTO meta;
+		SELECT * FROM solardatm.find_metadata_for_stream_all(stale.stream_id) INTO meta;
 		tz := COALESCE(meta.time_zone, 'UTC');
 
 		CASE kind
@@ -50,20 +54,42 @@ BEGIN
 				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_count, processed_count)
 				SELECT stream_id, ts_start, datum_count, CURRENT_TIMESTAMP AS processed_count
 				FROM solardatm.calc_audit_datm_raw(
-					stale.stream_id, stale.ts_start, stale.ts_start + interval '1 day')
+					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
 				SET datum_count = EXCLUDED.datum_count,
 					processed_count = EXCLUDED.processed_count;
 
+				IF NOT FOUND THEN
+					-- no datum left in the day: reset the count of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_count = 0, processed_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND datum_count <> 0;
+				END IF;
+
 			WHEN 'h' THEN
-				-- hour data counts
-				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, processed_hourly_count)
-				SELECT stream_id, ts_start, datum_hourly_count, CURRENT_TIMESTAMP AS processed_hourly_count
+				-- hour and 15 minute data counts
+				INSERT INTO solardatm.aud_datm_daily (stream_id, ts_start, datum_hourly_count, datum_15m_count,
+					processed_hourly_count)
+				SELECT stream_id, ts_start, datum_hourly_count, datum_15m_count,
+					CURRENT_TIMESTAMP AS processed_hourly_count
 				FROM solardatm.calc_audit_datm_hourly(
-					stale.stream_id, stale.ts_start, stale.ts_start + interval '1 day')
+					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
 				SET datum_hourly_count = EXCLUDED.datum_hourly_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed_hourly_count = EXCLUDED.processed_hourly_count;
+
+				IF NOT FOUND THEN
+					-- no hourly rows left in the day: reset the counts of an existing row
+					UPDATE solardatm.aud_datm_daily
+					SET datum_hourly_count = 0, datum_15m_count = 0,
+						processed_hourly_count = CURRENT_TIMESTAMP
+					WHERE stream_id = stale.stream_id
+						AND ts_start = stale.ts_start
+						AND (datum_hourly_count <> 0 OR datum_15m_count <> 0);
+				END IF;
 
 			WHEN 'd' THEN
 				-- day data counts, including sum of hourly audit prop_count, datum_q_count, flux_byte_count
@@ -72,7 +98,7 @@ BEGIN
 				SELECT stream_id, ts_start, datum_daily_pres, prop_count, prop_u_count, datum_q_count,
 					flux_byte_count, CURRENT_TIMESTAMP AS processed_io_count
 				FROM solardatm.calc_audit_datm_daily(
-					stale.stream_id, stale.ts_start, stale.ts_start + interval '1 day')
+					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
 				SET datum_daily_pres = EXCLUDED.datum_daily_pres,
 					prop_count = EXCLUDED.prop_count,
@@ -85,10 +111,10 @@ BEGIN
 				-- month data counts
 				INSERT INTO solardatm.aud_datm_monthly (stream_id, ts_start,
 					datum_count, datum_hourly_count, datum_daily_count, datum_monthly_pres,
-					prop_count, prop_u_count, datum_q_count, flux_byte_count, processed)
+					prop_count, prop_u_count, datum_q_count, flux_byte_count, datum_15m_count, processed)
 				SELECT stream_id, ts_start, datum_count, datum_hourly_count, datum_daily_count,
 					datum_monthly_pres, prop_count, prop_u_count, datum_q_count,
-					flux_byte_count, CURRENT_TIMESTAMP AS processed
+					flux_byte_count, datum_15m_count, CURRENT_TIMESTAMP AS processed
 				FROM solardatm.calc_audit_datm_monthly(
 					stale.stream_id, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 month') AT TIME ZONE tz)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
@@ -100,6 +126,7 @@ BEGIN
 					prop_u_count = EXCLUDED.prop_u_count,
 					datum_q_count = EXCLUDED.datum_q_count,
 					flux_byte_count = EXCLUDED.flux_byte_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed = EXCLUDED.processed;
 		END CASE;
 
@@ -116,12 +143,13 @@ BEGIN
 				-- recalculate full accumulated audit counts for today
 				INSERT INTO solardatm.aud_acc_datm_daily (stream_id, ts_start,
 					datum_count, datum_hourly_count, datum_daily_count, datum_monthly_count,
-					processed)
+					datum_15m_count, processed)
 				SELECT stream_id, ts_start,
 					COALESCE(datum_count, 0) AS datum_count,
 					COALESCE(datum_hourly_count, 0) AS datum_hourly_count,
 					COALESCE(datum_daily_count, 0) AS datum_daily_count,
 					COALESCE(datum_monthly_count, 0) AS datum_monthly_count,
+					COALESCE(datum_15m_count, 0) AS datum_15m_count,
 					CURRENT_TIMESTAMP
 				FROM solardatm.calc_audit_datm_acc(stale.stream_id)
 				ON CONFLICT (stream_id, ts_start) DO UPDATE
@@ -129,14 +157,15 @@ BEGIN
 					datum_hourly_count = EXCLUDED.datum_hourly_count,
 					datum_daily_count = EXCLUDED.datum_daily_count,
 					datum_monthly_count = EXCLUDED.datum_monthly_count,
+					datum_15m_count = EXCLUDED.datum_15m_count,
 					processed = EXCLUDED.processed;
 			ELSE
 				-- in case node tz changed, remove record(s) from other zone
 				-- daily records clean 1 day on either side
 				DELETE FROM solardatm.aud_datm_daily
 				WHERE stream_id = stale.stream_id
-					AND ts_start > stale.ts_start - interval '1 day'
-					AND ts_start < stale.ts_start + interval '1 day'
+					AND ts_start > (stale.ts_start AT TIME ZONE tz - interval '1 day') AT TIME ZONE tz
+					AND ts_start < (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz
 					AND ts_start <> stale.ts_start;
 
 				-- recalculate monthly audit based on updated daily values
@@ -216,7 +245,8 @@ $$;
 /**
  * Increment the `solardatm.aud_datm_io` table `datum_q_count` for a stream.
  *
- * @param sid 				the stream ID to update audit datum for
+ * @param node 				the node ID to update audit datum for
+ * @param source 			the source ID to update audit datum for
  * @param ts				ts the query date
  * @param dcount			the datum count to insert, or add to an existing record
  */
@@ -234,8 +264,8 @@ BEGIN
 	-- with constraints and da_datm_meta_node_source_checker trigger we assume
 	-- the following query can only ever return 1 row (i.e. a node/source combo
 	-- is globally unique across da_datm_meta and da_datm_alias)
-	SELECT m.orig_stream_id, COALESCE(l.time_zone, 'UTC')
-	FROM solardatm.da_datm_meta_aliased m
+	SELECT m.stream_id, COALESCE(l.time_zone, 'UTC')
+	FROM solardatm.da_datm_meta_aliased_all m
 	LEFT OUTER JOIN solarnet.sn_node n ON n.node_id = m.node_id
 	LEFT OUTER JOIN solarnet.sn_loc l ON l.id = n.loc_id
 	WHERE m.node_id = node AND m.source_id = source
@@ -449,7 +479,7 @@ BEGIN
 				INSERT INTO solardatm.aud_node_daily (node_id, service, ts_start, cnt, processed)
 				SELECT node_id, service, ts_start, cnt, CURRENT_TIMESTAMP AS processed
 				FROM solardatm.calc_audit_node_daily(
-					stale.node_id, stale.service, stale.ts_start, stale.ts_start + interval '1 day')
+					stale.node_id, stale.service, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (node_id, service, ts_start) DO UPDATE
 				SET cnt = EXCLUDED.cnt, processed = EXCLUDED.processed;
 
@@ -479,8 +509,8 @@ BEGIN
 				DELETE FROM solardatm.aud_node_daily
 				WHERE node_id = stale.node_id
 					AND service = stale.service
-					AND ts_start > stale.ts_start - interval '1 day'
-					AND ts_start < stale.ts_start + interval '1 day'
+					AND ts_start > (stale.ts_start AT TIME ZONE tz - interval '1 day') AT TIME ZONE tz
+					AND ts_start < (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz
 					AND ts_start <> stale.ts_start;
 
 				-- recalculate monthly audit based on updated daily values
@@ -649,7 +679,7 @@ BEGIN
 				INSERT INTO solardatm.aud_user_daily (user_id, service, ts_start, cnt, processed)
 				SELECT user_id, service, ts_start, cnt, CURRENT_TIMESTAMP AS processed
 				FROM solardatm.calc_audit_user_daily(
-					stale.user_id, stale.service, stale.ts_start, stale.ts_start + interval '1 day')
+					stale.user_id, stale.service, stale.ts_start, (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz)
 				ON CONFLICT (user_id, service, ts_start) DO UPDATE
 				SET cnt = EXCLUDED.cnt, processed = EXCLUDED.processed;
 
@@ -679,8 +709,8 @@ BEGIN
 				DELETE FROM solardatm.aud_user_daily
 				WHERE user_id = stale.user_id
 					AND service = stale.service
-					AND ts_start > stale.ts_start - interval '1 day'
-					AND ts_start < stale.ts_start + interval '1 day'
+					AND ts_start > (stale.ts_start AT TIME ZONE tz - interval '1 day') AT TIME ZONE tz
+					AND ts_start < (stale.ts_start AT TIME ZONE tz + interval '1 day') AT TIME ZONE tz
 					AND ts_start <> stale.ts_start;
 
 				-- recalculate monthly audit based on updated daily values

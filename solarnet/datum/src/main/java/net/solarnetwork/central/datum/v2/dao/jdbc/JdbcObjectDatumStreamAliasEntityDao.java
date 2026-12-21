@@ -24,9 +24,9 @@ package net.solarnetwork.central.datum.v2.dao.jdbc;
 
 import static java.time.Instant.EPOCH;
 import static java.util.stream.StreamSupport.stream;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.central.domain.EntityConstants.UNASSIGNED_LONG_ID;
 import static net.solarnetwork.central.domain.EntityConstants.UNASSIGNED_STRING_ID;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Collection;
 import java.util.List;
@@ -50,9 +50,11 @@ import net.solarnetwork.util.UuidGenerator;
  * JDBC implementation of {@link ObjectDatumStreamAliasEntityDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcObjectDatumStreamAliasEntityDao implements ObjectDatumStreamAliasEntityDao {
+
+	private static final String ALIAS_ALLOWED_SQL = "SELECT solardatm.da_datm_alias_allowed(?, ?, ?)";
 
 	private final UuidGenerator uuidGenerator;
 	private final JdbcOperations jdbcOps;
@@ -146,6 +148,14 @@ public class JdbcObjectDatumStreamAliasEntityDao implements ObjectDatumStreamAli
 		requireNonNullArgument(requireNonNullArgument(filter, "filter").getUserId(), "filter.userId");
 		var sql = new DeleteObjectDatumStreamAliasEntity(filter);
 		return jdbcOps.update(sql);
+	}
+
+	@Override
+	public boolean aliasAllowed(Long originalNodeId, String originalSourceId, Long aliasNodeId) {
+		return Boolean.TRUE.equals(jdbcOps.queryForObject(ALIAS_ALLOWED_SQL, Boolean.class,
+				requireNonNullArgument(originalNodeId, "originalNodeId"),
+				requireNonNullArgument(originalSourceId, "originalSourceId"),
+				requireNonNullArgument(aliasNodeId, "aliasNodeId")));
 	}
 
 }

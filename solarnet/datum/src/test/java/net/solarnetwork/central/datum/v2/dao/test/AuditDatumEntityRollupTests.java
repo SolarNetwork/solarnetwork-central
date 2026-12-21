@@ -24,6 +24,8 @@ package net.solarnetwork.central.datum.v2.dao.test;
 
 import static java.time.Instant.EPOCH;
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntityRollup.accumulativeAuditDatumRollup;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
@@ -42,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Test cases for the {@link AuditDatumEntityRollup} class.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class AuditDatumEntityRollupTests {
 
@@ -61,6 +63,59 @@ public class AuditDatumEntityRollupTests {
 		assertThat("JSON", json, equalTo("""
 				{"aggregation":"RunningTotal","datumTotalCount":10,"datumCount":1,"datumHourlyCount":2\
 				,"datumDailyCount":3,"datumMonthlyCount":4}"""));
+	}
+
+	@Test
+	public void jsonPropertyOrder_fifteenMinute() throws Exception {
+		// GIVEN
+		AuditDatumEntityRollup c = accumulativeAuditDatumRollup(null, null, EPOCH, 1L, 2L, 3, 4, 5L);
+
+		// WHEN
+		String json = JsonUtils.getJSONString(c, null);
+
+		// THEN
+		// @formatter:off
+		then(json)
+			.as("15 minute count follows the raw count, and is in the total")
+			.isEqualTo("""
+				{"aggregation":"RunningTotal","datumTotalCount":15,"datumCount":1\
+				,"datumFifteenMinuteCount":5,"datumHourlyCount":2,"datumDailyCount":3\
+				,"datumMonthlyCount":4}""")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void totalCount_fifteenMinute() {
+		// GIVEN
+		AuditDatumEntityRollup c = AuditDatumEntityRollup.monthlyAuditDatumRollup(1L, "a", EPOCH, 1L, 3L,
+				5, 7, 100L, 200L, 300L, 400L, 9L);
+
+		// THEN
+		// @formatter:off
+		then(c)
+			.as("15 minute count stored")
+			.returns(9L, from(AuditDatumEntityRollup::getDatumFifteenMinuteCount))
+			.as("Total count includes the 15 minute count, not the I/O counts")
+			.returns(25L, from(AuditDatumEntityRollup::getDatumTotalCount))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void fifteenMinute_absentFromOlderFactories() {
+		// GIVEN
+		AuditDatumEntityRollup c = accumulativeAuditDatumRollup(null, null, EPOCH, 1L, 3L, 5, 7);
+
+		// THEN
+		// @formatter:off
+		then(c)
+			.as("No 15 minute count")
+			.returns(null, from(AuditDatumEntityRollup::getDatumFifteenMinuteCount))
+			.as("Total count of the other counts")
+			.returns(16L, from(AuditDatumEntityRollup::getDatumTotalCount))
+			;
+		// @formatter:on
 	}
 
 	@Test

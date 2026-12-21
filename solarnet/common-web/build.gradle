@@ -1,13 +1,14 @@
 plugins {
     id 'java-library'
     id 'eclipse'
-	id 'org.springframework.boot' version '4.1.1' apply false
+	id 'org.springframework.boot' version '4.2.0' apply false
 }
 
 apply plugin: 'java-library'
 apply plugin: 'io.spring.dependency-management'
-apply plugin: 'maven-publish'
+apply plugin: 'com.diffplug.spotless'
 apply plugin: 'signing'
+apply plugin: 'com.vanniktech.maven.publish'
 
 dependencyManagement {
 	imports {
@@ -32,11 +33,14 @@ dependencies {
 	// Security
 	implementation 'org.springframework.security:spring-security-core'
 	implementation 'org.springframework.security:spring-security-oauth2-client'
+
+	// HTTP Structured Field Values (RFC 9651), for RFC 9421 HTTP Message Signatures
+	implementation "org.greenbytes.http:structured-fields:${structuredFieldsVersion}"
 	
 	// Swagger support
-	implementation "io.swagger.core.v3:swagger-annotations-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-core-jakarta:${swaggerVersion}"
-	implementation "io.swagger.core.v3:swagger-models-jakarta:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-core:${swaggerVersion}"
+	implementation "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 	
 	// Web
 	implementation 'jakarta.servlet:jakarta.servlet-api'
@@ -60,49 +64,37 @@ jar.manifest {
     attributes('Implementation-Version': version)
 }
 
-publishing {
-	publications {
-		mavenJava(MavenPublication) {
-			from components.java
-			pom {
-				name = project.description
-				description = 'Shared library for all SolarNet web projects.'
-				url = 'https://github.com/SolarNetwork/solarnetwork-central'
-				licenses {
-					license {
-						name = 'GNU General Public License, Version 2.0'
-						url = 'https://opensource.org/licenses/GPL-2.0'
-					}
-				}
-				developers {
-					developer {
-						name = 'SolarNetwork Developers'
-						email = 'code@solarnetwork.net'
-						organization = 'SolarNetwork Foundation'
-						organizationUrl = 'https://solarnetwork.net'
-					}
-				}
-				scm {
-					connection = 'scm:git:https://github.com/SolarNetwork/solarnetwork-central.git'
-					developerConnection = 'scm:git:git@github.com:SolarNetwork/solarnetwork-central.git'
-					url = 'https://github.com/SolarNetwork/solarnetwork-central'
-				}
+mavenPublishing {
+	coordinates(group, project.name, version)
+	publishToMavenCentral()
+	signAllPublications()
+
+	pom {
+		name = project.description
+		description = 'Shared library for all SolarNet web projects.'
+		url = 'https://github.com/SolarNetwork/solarnetwork-central'
+		licenses {
+			license {
+				name = 'GNU General Public License, Version 2.0'
+				url = 'https://opensource.org/licenses/GPL-2.0'
 			}
 		}
-	}
-	repositories {
-		maven {
-			name = "OSSRH"
-			url = "https://oss.sonatype.org/service/local/staging/deploy/maven2"
-			credentials {
-				username = ossrhUsername
-				password = ossrhPassword
+		developers {
+			developer {
+				name = 'SolarNetwork Developers'
+				email = 'code@solarnetwork.net'
+				organization = 'SolarNetwork Foundation'
+				organizationUrl = 'https://solarnetwork.net'
 			}
+		}
+		scm {
+			connection = 'scm:git:https://github.com/SolarNetwork/solarnetwork-central.git'
+			developerConnection = 'scm:git:git@github.com:SolarNetwork/solarnetwork-central.git'
+			url = 'https://github.com/SolarNetwork/solarnetwork-central'
 		}
 	}
 }
 
 signing {
 	useGpgCmd()
-	sign publishing.publications.mavenJava
 }

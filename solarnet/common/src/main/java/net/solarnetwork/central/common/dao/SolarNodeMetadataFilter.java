@@ -27,9 +27,22 @@ import net.solarnetwork.dao.PaginationCriteria;
 /**
  * Filter criteria for node metadata.
  * 
+ * <p>
+ * The {@link SearchFilterCriteria} is applied to the metadata JSON of each
+ * node, using the metadata path syntax, for example {@code (/m/foo=bar)}.
+ * </p>
+ *
+ * <p>
+ * A single token criteria is supported. When provided, results are limited to
+ * the nodes owned by that token's user, the metadata of each result is
+ * restricted to the {@code nodeMetadataPaths} of that token's security policy,
+ * and results whose metadata is restricted to nothing are omitted.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
-public interface SolarNodeMetadataFilter extends NodeCriteria, PaginationCriteria {
+public interface SolarNodeMetadataFilter
+		extends NodeCriteria, SearchFilterCriteria, PaginationCriteria, SecurityTokenCriteria {
 
 }

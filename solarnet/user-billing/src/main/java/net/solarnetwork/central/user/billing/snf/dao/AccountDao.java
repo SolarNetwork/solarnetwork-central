@@ -25,18 +25,35 @@ package net.solarnetwork.central.user.billing.snf.dao;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.AccountBalance;
-import net.solarnetwork.central.user.domain.UserLongPK;
 import net.solarnetwork.dao.GenericDao;
 
 /**
  * DAO API for {@link Account} entities.
  *
  * @author matt
- * @version 1.1
+ * @version 2.2
  */
-public interface AccountDao extends GenericDao<Account, UserLongPK> {
+public interface AccountDao extends GenericDao<Account, UserLongCompositePK> {
+
+	/**
+	 * Get an account for a given account ID.
+	 *
+	 * <p>
+	 * Unlike {@link #get(Comparable)} this method does not restrict the account
+	 * to a specific user, and is meant for internal tasks that only know the
+	 * account ID.
+	 * </p>
+	 *
+	 * @param accountId
+	 *        the ID of the account to get
+	 * @return the account, or {@code null} if not available
+	 * @since 2.1
+	 */
+	@Nullable
+	Account getForAccountId(Long accountId);
 
 	/**
 	 * Get an account for a given user ID.
@@ -87,5 +104,20 @@ public interface AccountDao extends GenericDao<Account, UserLongPK> {
 	 *         requested {@code max} if not enough credit is available
 	 */
 	BigDecimal claimAccountBalanceCredit(Long accountId, BigDecimal max);
+
+	/**
+	 * Lock an account until the end of the current transaction.
+	 *
+	 * <p>
+	 * This should only be invoked within a transaction. Other transactions that
+	 * lock the same account wait for the lock.
+	 * </p>
+	 *
+	 * @param accountId
+	 *        the ID of the account to lock
+	 * @return {@code true} if the account exists and was locked
+	 * @since 2.2
+	 */
+	boolean lockAccount(Long accountId);
 
 }

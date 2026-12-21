@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
@@ -52,10 +52,9 @@ import net.solarnetwork.settings.support.BasicMultiValueSettingSpecifier;
  * {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
-public abstract class BaseSolcastCloudDatumStreamService
-		extends BaseRestOperationsCloudDatumStreamService {
+public abstract class BaseSolcastCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The setting for latitude. */
 	public static final String LATITUDE_SETTING = "lat";
@@ -164,10 +163,10 @@ public abstract class BaseSolcastCloudDatumStreamService
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
-	 * @param restOpsLogger
-	 *        the logger to use with the REST operations
+	 * @param restClient
+	 *        the REST client
+	 * @param restClientLogger
+	 *        the logger to use with the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
@@ -180,10 +179,11 @@ public abstract class BaseSolcastCloudDatumStreamService
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
 			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao,
-			List<SettingSpecifier> settings, RestOperations restOps, Logger restOpsLogger, Clock clock) {
+			List<SettingSpecifier> settings, RestClient restClient, Logger restClientLogger,
+			Clock clock) {
 		super(serviceIdentifier, displayName, clock, userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, settings,
-				new SolcastRestOperationsHelper(clock, restOpsLogger, userEventAppenderBiz, restOps,
+				new SolcastRestClientHelper(clock, restClientLogger, userEventAppenderBiz, restClient,
 						INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SolcastCloudIntegrationService.SECURE_SETTINGS));
 	}

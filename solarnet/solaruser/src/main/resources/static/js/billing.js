@@ -9,7 +9,61 @@ $(document).ready(function() {
 
 	function resetInvoiceDetails(modal) {
 		$(modal).find('table.invoice-items').addClass('hidden').find('tbody').empty();
+		$(modal).find('table.consolidated-accounts').addClass('hidden').find('tbody').empty();
 		$(modal).find('.invoice-items-loading').removeClass('hidden');
+	}
+
+	/**
+	 * Show the consolidated invoice marks of an invoice row or details.
+	 *
+	 * @param {jQuery} el the element with the marks
+	 * @param {Object} invoice the invoice
+	 */
+	function showConsolidatedMarks(el, invoice) {
+		el.find('.consolidated-mark').toggleClass('hidden', !invoice.consolidated);
+		el.find('.consolidated-in').toggleClass('hidden', !invoice.consolidatedInvoiceNumber)
+			.find("[data-tprop='consolidatedInvoiceNumber']").text(invoice.consolidatedInvoiceNumber || '');
+	}
+
+	function populateConsolidatedAccounts(table, invoice) {
+		var accounts = (invoice ? invoice.localizedAccountInvoices : null),
+			haveAccounts = (Array.isArray(accounts) && accounts.length > 0),
+			tbody = table.find('tbody'),
+			templateRow = table.find('tr.template'),
+			i, len, tr;
+		tbody.empty();
+		if ( haveAccounts ) {
+			for ( i = 0, len = accounts.length; i < len; i += 1 ) {
+				tr = templateRow.clone(true);
+				tr.removeClass('template');
+				replaceTemplateProperties(tr, accounts[i]);
+				tbody.append(tr);
+			}
+		}
+		table.toggleClass('hidden', !haveAccounts);
+	}
+
+	function showConsolidatedInvoiceDetails(event) {
+		event.preventDefault();
+
+		var invoice = $(this).closest('tr').data('invoice');
+		console.log('Showing consolidated invoice %o', invoice);
+
+		var modal = $('#consolidated-invoice-details-modal');
+		replaceTemplateProperties(modal.find('.invoice-details'), invoice);
+		modal.find(".invoice-details [data-tprop='localizedAmount']")
+			.toggleClass('text-bg-danger', invoice.balance > 0)
+			.toggleClass('text-bg-success', !(invoice.balance > 0));
+
+		modal.find('a.invoice-render').attr('href', SolarReg.solarUserURL('/sec/billing/consolidated-invoices/' +invoice.id +'/render/pdf'));
+
+		$.getJSON(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/' +invoice.id), function(json) {
+			console.log('Got consolidated invoice detail: %o', json);
+			populateConsolidatedAccounts(modal.find('table.consolidated-accounts'), (json ? json.data : null));
+			modal.find('.invoice-items-loading').addClass('hidden');
+		});
+
+		modal.modal('show');
 	}
 	
 	function replaceTemplateProperties(el, obj, prefix) {
@@ -104,12 +158,15 @@ $(document).ready(function() {
 			if ( invoice.hasOwnProperty(prop) ) {
 				cell = container.find("[data-tprop='" +prop +"']").text(invoice[prop]);
 				if ( prop === 'localizedAmount' ) {
-					cell.toggleClass('label-danger', invoice.balance > 0);
-					cell.toggleClass('label-success', !(invoice.balance > 0));
+					// the balance of a consolidated invoice's account invoice is paid on the consolidated invoice
+					cell.toggleClass('text-bg-secondary', !!invoice.consolidatedInvoiceNumber);
+					cell.toggleClass('text-bg-danger', !invoice.consolidatedInvoiceNumber && invoice.balance > 0);
+					cell.toggleClass('text-bg-success', !invoice.consolidatedInvoiceNumber && !(invoice.balance > 0));
 				}
 			}
 		}
 		
+		showConsolidatedMarks(modal, invoice);
 		modal.find('a.invoice-render').attr('href', SolarReg.solarUserURL('/sec/billing/invoices/' +invoice.id +'/render/pdf'));
 
 		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/' +invoice.id), function(json) {
@@ -134,11 +191,12 @@ $(document).ready(function() {
 					if ( invoice.hasOwnProperty(prop) ) {
 						cell = tr.find("[data-tprop='" +prop +"']");
 						if ( cell.is('a') ) {
-							cell.on('click', showInvoiceDetails);
+							cell.on('click', invoice.consolidated ? showConsolidatedInvoiceDetails : showInvoiceDetails);
 						}
 						cell.text(invoice[prop]);
 					}
 				}
+				showConsolidatedMarks(tr, invoice);
 				tbody.append(tr);
 			}
 		}
@@ -294,6 +352,118 @@ $(document).ready(function() {
 		return haveRows;
 	}
 	
+	/**
+	 * Test if a preview state is final, so the preview will not change.
+	 */
+	function isPreviewFinal(state) {
+		return (state === 'Done' || state === 'Failed');
+	}
+
+	/**
+	 * Poll a preview status URL until the preview is done or failed.
+	 *
+	 * The previews are generated in the background, so each status request
+	 * returns right away; requests are repeated with a growing delay.
+	 */
+	function pollPreviewStatus(url, onStatus) {
+		var delay = 1000,
+			errorCount = 0;
+		function next() {
+			setTimeout(poll, delay);
+			delay = Math.min(delay + 1000, 5000);
+		}
+		function poll() {
+			$.getJSON(url, function(json) {
+				var status = (json && json.data ? json.data : null);
+				errorCount = 0;
+				onStatus(status);
+				if ( status && !isPreviewFinal(status.state) ) {
+					next();
+				}
+			}).fail(function() {
+				// give up after several failed requests in a row
+				errorCount += 1;
+				if ( errorCount < 5 ) {
+					next();
+				}
+			});
+		}
+		poll();
+	}
+
+	/**
+	 * Show the preview state placeholders of an element.
+	 */
+	function showPreviewState(el, state, haveAmount) {
+		var done = (state === 'Done'),
+			failed = (state === 'Failed');
+		el.find('.preview-amount').toggleClass('hidden', !(done && haveAmount));
+		el.find('.preview-loading').toggleClass('hidden', isPreviewFinal(state));
+		el.find('.preview-none').toggleClass('hidden', !(done && !haveAmount));
+		el.find('.preview-failed').toggleClass('hidden', !failed);
+	}
+
+	function enablePreviewPrint(section, enabled) {
+		section.find('a.preview-print').toggleClass('disabled', !enabled)
+			.attr('aria-disabled', enabled ? null : 'true');
+	}
+
+	function renderPreviewInvoiceStatus(section, status) {
+		var state = status.state,
+			haveInvoice = !!(status.invoice && status.invoice.id);
+		section.children('.preview-loading').toggleClass('hidden', isPreviewFinal(state));
+		section.children('.preview-failed').toggleClass('hidden', state !== 'Failed');
+		enablePreviewPrint(section, state === 'Done');
+		if ( state === 'Done' && haveInvoice ) {
+			renderPreviewInvoiceTable(section.find('#upcoming-invoice-table').removeClass('hidden'),
+				{data: status.invoice});
+		}
+		// show while waiting, but hide like before when done without charges
+		return (state !== 'Done' || haveInvoice);
+	}
+
+	function renderPreviewConsolidatedInvoiceStatus(section, status) {
+		var accounts = status.accounts,
+			state = status.state,
+			table = section.find('#upcoming-consolidated-invoice-table'),
+			tbody = table.children('tbody'),
+			rows = tbody.children('tr'),
+			templateRow, tfoot, i, len, account, tr, finished = 0, percent;
+		if ( rows.length !== accounts.length ) {
+			templateRow = table.children('thead').children('tr.template');
+			tbody.empty();
+			for ( i = 0, len = accounts.length; i < len; i += 1 ) {
+				tbody.append(templateRow.clone(true).removeClass('template'));
+			}
+			rows = tbody.children('tr');
+		}
+		for ( i = 0, len = accounts.length; i < len; i += 1 ) {
+			account = accounts[i];
+			tr = rows.eq(i);
+			replaceTemplateProperties(tr, account);
+			showPreviewState(tr, account.state, !!account.localizedAmount);
+			if ( isPreviewFinal(account.state) ) {
+				finished += 1;
+			}
+		}
+
+		tfoot = table.children('tfoot');
+		if ( status.invoice ) {
+			replaceTemplateProperties(tfoot, status.invoice);
+		}
+		showPreviewState(tfoot, state, !!status.invoice);
+
+		percent = Math.round(finished * 100 / accounts.length);
+		section.find('.preview-progress').toggleClass('hidden', isPreviewFinal(state))
+			.attr('aria-valuenow', percent)
+			.children('.progress-bar').css('width', percent + '%');
+		section.children('.preview-failed').toggleClass('hidden', state !== 'Failed');
+		enablePreviewPrint(section, state === 'Done');
+
+		// show while waiting, but hide like before when done without charges
+		return (state !== 'Done' || !!status.invoice);
+	}
+
 	function loadInvoicePage(pageNum) {
 		console.log('Want page %d', pageNum);
 		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=false&offset=' 
@@ -324,20 +494,30 @@ $(document).ready(function() {
 			loadInvoicePage(invoicePagination.page + 1);
 		});
 		
-		// reset invoice details modal on close
-		$('#invoice-details-modal').on('hidden.bs.modal', function(_event) {
+		// reset invoice details modals on close
+		$('#invoice-details-modal, #consolidated-invoice-details-modal').on('hidden.bs.modal', function(_event) {
 			resetInvoiceDetails(this);
 		});
 
+		// get current consolidated usage, for the primary account of linked accounts
+		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/preview/status'), function(status) {
+			console.log('Got preview consolidated invoice status: %o', status);
+			var section = $('#upcoming-consolidated-invoice'),
+				show = !!(status && Array.isArray(status.accounts) && status.accounts.length > 0
+					&& renderPreviewConsolidatedInvoiceStatus(section, status));
+			section.toggleClass('hidden', !show);
+		});
+
 		// get current usage
-		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/preview'), function(json) {
-			console.log('Got preview invoice: %o', json);
-			var havePreview = renderPreviewInvoiceTable('#upcoming-invoice-table', json);
-			$('#upcoming-invoice').toggleClass('hidden', !havePreview);
+		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/invoices/preview/status'), function(status) {
+			console.log('Got preview invoice status: %o', status);
+			var section = $('#upcoming-invoice'),
+				show = !!(status && renderPreviewInvoiceStatus(section, status));
+			section.toggleClass('hidden', !show);
 		});
 		
 		// get unpaid invoices
-		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=true'), function(json) {
+		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=true&includeConsolidated=true'), function(json) {
 			console.log('Got unpaid invoices: %o', json);
 			var haveUnpaid = renderInvoiceTable('#outstanding-invoice-list-table', null, 
 					'.outstandingInvoiceListCount', json);
@@ -346,6 +526,14 @@ $(document).ready(function() {
 		
 		// get all invoices
 		loadInvoicePage(0);
+
+		// get consolidated invoices
+		$.getJSON(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/list'), function(json) {
+			console.log('Got consolidated invoices: %o', json);
+			var haveConsolidated = renderInvoiceTable('#consolidated-invoice-list-table', null,
+					'.consolidatedInvoiceListCount', json);
+			$('#consolidated-invoices').toggleClass('hidden', !haveConsolidated);
+		});
 
 		return false; // break on each()
 	});

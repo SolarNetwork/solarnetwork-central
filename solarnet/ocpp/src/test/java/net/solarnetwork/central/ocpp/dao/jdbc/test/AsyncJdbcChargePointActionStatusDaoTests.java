@@ -44,6 +44,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -62,13 +63,16 @@ import net.solarnetwork.util.StatTracker;
  * Test cases for the {@link AsyncJdbcChargePointActionStatusDao} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
 	private static Long TEST_USER_ID = UUID.randomUUID().getMostSignificantBits();
 	private static Long TEST_CHARGER_ID = UUID.randomUUID().getMostSignificantBits();
 	private static String TEST_CHARGER_IDENT = UUID.randomUUID().toString();
+
+	/** The maximum time to wait for the threaded test to add its updates. */
+	private static final Duration PROCESS_TIMEOUT = Duration.ofSeconds(30);
 
 	@Autowired
 	protected DataSource dataSource;
@@ -142,17 +146,21 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 		}
 	}
 
-	private void thenAssertAllProcessed(long added, long updated, long failed) {
+	private void thenAssertAllProcessed(long added, long failed) {
+		final long processed = statCounter.get(AsyncJdbcChargePointActionStatusCount.UpdatesExecuted)
+				+ statCounter.get(AsyncJdbcChargePointActionStatusCount.UpdatesFailed);
 		then(queue).as("Queue emptied").isEmpty();
 		then(statCounter).as("ResultsAdded stat tracked")
 				.returns(added, (s) -> s.get(AsyncJdbcChargePointActionStatusCount.ResultsAdded))
-				.as("ResultsRemoved stat tracked")
-				.returns(updated + failed,
-						(s) -> s.get(AsyncJdbcChargePointActionStatusCount.ResultsRemoved))
-				.as("UpdatesExecuted stat tracked")
-				.returns(updated, (s) -> s.get(AsyncJdbcChargePointActionStatusCount.UpdatesExecuted))
 				.as("UpdatesFailed stat tracked")
-				.returns(failed, (s) -> s.get(AsyncJdbcChargePointActionStatusCount.UpdatesFailed));
+				.returns(failed, (s) -> s.get(AsyncJdbcChargePointActionStatusCount.UpdatesFailed))
+				.as("Every update written, failed, or replaced by a later one")
+				.returns(added,
+						(s) -> s.get(AsyncJdbcChargePointActionStatusCount.UpdatesExecuted)
+								+ s.get(AsyncJdbcChargePointActionStatusCount.UpdatesFailed)
+								+ s.get(AsyncJdbcChargePointActionStatusCount.ResultsReplaced))
+				.as("ResultsRemoved stat tracked")
+				.returns(processed, (s) -> s.get(AsyncJdbcChargePointActionStatusCount.ResultsRemoved));
 	}
 
 	@Test
@@ -169,7 +177,6 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 		test(() -> {
 			// WHEN
 			dao.updateActionTimestamp(TEST_USER_ID, TEST_CHARGER_IDENT, null, action, messageId, ts);
-			Thread.sleep(200L);
 			dao.shutdownAndWait(Duration.ofSeconds(2));
 
 			// THEN
@@ -183,7 +190,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -219,7 +226,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -253,7 +260,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -289,7 +296,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -326,7 +333,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -365,7 +372,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 			assertThat("Row message ID matches", row.get("msg_id"), is(equalTo(messageId)));
 			assertThat("Row timestamp matches", row.get("ts"), is(equalTo(Timestamp.from(ts))));
 
-			thenAssertAllProcessed(1L, 1L, 0L);
+			thenAssertAllProcessed(1L, 0L);
 		});
 	}
 
@@ -414,16 +421,12 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 					}
 				});
 			}
+			threadPool.shutdown();
 
 			test(() -> {
 				// WHEN
-				while ( queue.peek() != null ) {
-					try {
-						Thread.sleep(Duration.ofSeconds(1));
-					} catch ( InterruptedException e ) {
-						// ignore
-					}
-				}
+				then(threadPool.awaitTermination(PROCESS_TIMEOUT.toSeconds(), TimeUnit.SECONDS))
+						.as("Every update submitted before the queue is examined").isTrue();
 				dao.shutdownAndWait(Duration.ofSeconds(2));
 
 				// THEN
@@ -440,7 +443,7 @@ public class AsyncJdbcChargePointActionStatusDaoTests extends AbstractJUnit5Jdbc
 									chargerToActionToMessageIdMap.get(rowChargerIdent).get(rowAction));
 				}
 
-				thenAssertAllProcessed(taskCount, taskCount, 0L);
+				thenAssertAllProcessed(taskCount, 0L);
 			});
 		} finally {
 			threadPool.shutdownNow();

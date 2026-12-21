@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.jobs.config;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -30,24 +31,30 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.transaction.support.TransactionTemplate;
 import net.solarnetwork.central.scheduler.ManagedJob;
+import net.solarnetwork.central.user.billing.biz.InvoiceConsolidationResolver;
 import net.solarnetwork.central.user.billing.snf.SnfInvoicingSystem;
+import net.solarnetwork.central.user.billing.snf.config.SolarNetUserBillingConfiguration;
 import net.solarnetwork.central.user.billing.snf.dao.AccountDao;
 import net.solarnetwork.central.user.billing.snf.dao.AccountTaskDao;
 import net.solarnetwork.central.user.billing.snf.jobs.AccountTaskJob;
+import net.solarnetwork.central.user.billing.snf.jobs.ConsolidatedInvoiceDeliverer;
+import net.solarnetwork.central.user.billing.snf.jobs.ConsolidatedInvoiceGenerator;
+import net.solarnetwork.central.user.billing.snf.jobs.InvoiceAccountingSyncer;
 import net.solarnetwork.central.user.billing.snf.jobs.InvoiceDeliverer;
 import net.solarnetwork.central.user.billing.snf.jobs.InvoiceGenerationTaskCreator;
 import net.solarnetwork.central.user.billing.snf.jobs.InvoiceGenerationTaskCreatorJob;
 import net.solarnetwork.central.user.billing.snf.jobs.InvoiceGenerator;
+import net.solarnetwork.central.user.billing.snf.jobs.PaymentAccountingSyncer;
 import net.solarnetwork.central.user.dao.UserDao;
 
 /**
  * SNF billing jobs configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("snf-billing")
+@Profile(SolarNetUserBillingConfiguration.SNF_BILLING)
 public class SnfBillingJobsConfig {
 
 	@Autowired
@@ -68,9 +75,15 @@ public class SnfBillingJobsConfig {
 	@Autowired
 	private UserDao userDao;
 
+	@Autowired
+	private InvoiceConsolidationResolver invoiceConsolidationResolver;
+
 	@Bean
-	public InvoiceGenerator invoiceGenerator() {
-		return new InvoiceGenerator(accountDao, accountTaskDao, snfInvoicingSystem);
+	public InvoiceGenerator invoiceGenerator(
+			ObjectProvider<InvoiceAccountingSyncer> invoiceAccountingSyncer) {
+		var generator = new InvoiceGenerator(accountDao, accountTaskDao, snfInvoicingSystem);
+		generator.setSyncInvoicesToAccounting(invoiceAccountingSyncer.getIfAvailable() != null);
+		return generator;
 	}
 
 	@Bean
@@ -78,18 +91,56 @@ public class SnfBillingJobsConfig {
 		return new InvoiceDeliverer(snfInvoicingSystem);
 	}
 
+	/**
+	 * The consolidated invoice generator.
+	 *
+	 * @param invoiceAccountingSyncer
+	 *        the invoice accounting syncer, if available
+	 * @return the generator
+	 * @since 1.2
+	 */
+	@Bean
+	public ConsolidatedInvoiceGenerator consolidatedInvoiceGenerator(
+			ObjectProvider<InvoiceAccountingSyncer> invoiceAccountingSyncer) {
+		var generator = new ConsolidatedInvoiceGenerator(accountDao, accountTaskDao, snfInvoicingSystem,
+				invoiceConsolidationResolver);
+		generator.setSyncInvoicesToAccounting(invoiceAccountingSyncer.getIfAvailable() != null);
+		return generator;
+	}
+
+	/**
+	 * The consolidated invoice deliverer.
+	 *
+	 * @return the deliverer
+	 * @since 1.2
+	 */
+	@Bean
+	public ConsolidatedInvoiceDeliverer consolidatedInvoiceDeliverer() {
+		return new ConsolidatedInvoiceDeliverer(snfInvoicingSystem);
+	}
+
 	@ConfigurationProperties(prefix = "app.job.billing.account-task")
 	@Bean
-	public ManagedJob accountTaskProcessorJob(InvoiceGenerator generator, InvoiceDeliverer deliverer) {
+	public ManagedJob accountTaskProcessorJob(InvoiceGenerator generator, InvoiceDeliverer deliverer,
+			ConsolidatedInvoiceGenerator consolidatedGenerator,
+			ConsolidatedInvoiceDeliverer consolidatedDeliverer,
+			ObjectProvider<InvoiceAccountingSyncer> invoiceAccountingSyncer,
+			ObjectProvider<PaymentAccountingSyncer> paymentAccountingSyncer) {
 		AccountTaskJob job = new AccountTaskJob(transactionTemplate, accountTaskDao, generator,
 				deliverer);
+		job.setSyncInvoiceTaskHandler(invoiceAccountingSyncer.getIfAvailable());
+		job.setSyncPaymentTaskHandler(paymentAccountingSyncer.getIfAvailable());
+		job.setGenerateConsolidatedInvoiceTaskHandler(consolidatedGenerator);
+		job.setDeliverConsolidatedInvoiceTaskHandler(consolidatedDeliverer);
 		job.setParallelTaskExecutor(taskExecutor);
 		return job;
 	}
 
 	@Bean
 	public InvoiceGenerationTaskCreator invoiceGenerationTaskCreator() {
-		return new InvoiceGenerationTaskCreator(userDao, snfInvoicingSystem, accountTaskDao);
+		var creator = new InvoiceGenerationTaskCreator(userDao, snfInvoicingSystem, accountTaskDao);
+		creator.setConsolidationResolver(invoiceConsolidationResolver);
+		return creator;
 	}
 
 	@ConfigurationProperties(prefix = "app.job.billing.invoice-gen")

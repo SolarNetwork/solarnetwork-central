@@ -52,7 +52,7 @@ import net.solarnetwork.central.web.RateLimitExceededException;
  * like {@code X-Forwarded-For} are not read directly, as clients can set them
  * to anything. Behind a proxy, the servlet container must be configured to
  * resolve the remote address from trusted proxies instead, for example with
- * Spring Boot's {@code server.forward-headers-strategy} setting.
+ * Spring Boot's {@code server.request.header.forwarded.strategy} setting.
  * </p>
  *
  * @author matt

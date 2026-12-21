@@ -36,8 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.domain.NodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
-import net.solarnetwork.central.domain.SolarNodeMetadataFilterMatch;
-import net.solarnetwork.central.domain.SolarNodeMetadataMatch;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.SecurityPolicyEnforcer;
@@ -55,7 +53,7 @@ import tools.jackson.databind.module.SimpleModule;
  * Test cases for the {@link SecurityPolicyEnforcer} class.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.4
  */
 public class SecurityPolicyEnforcerTests {
 
@@ -75,6 +73,26 @@ public class SecurityPolicyEnforcerTests {
 		String[] getSourceIds();
 
 		GeneralDatumMetadata getMetadata();
+
+		/**
+		 * A property derived from the node IDs, like the object IDs of a datum
+		 * criteria.
+		 *
+		 * @return the node IDs
+		 */
+		default Long[] getObjectIds() {
+			return getNodeIds();
+		}
+
+		/**
+		 * A test derived from the node IDs.
+		 *
+		 * @return {@literal true} if any node ID available
+		 */
+		default boolean hasNodeCriteria() {
+			Long[] ids = getNodeIds();
+			return (ids != null && ids.length > 0);
+		}
 	}
 
 	public static interface AggregateGeneralNodeDatumFilter extends GeneralNodeDatumFilter {
@@ -656,11 +674,11 @@ public class SecurityPolicyEnforcerTests {
 		GeneralDatumMetadata meta = new GeneralDatumMetadata();
 		meta.putInfoValue("2", "two");
 
-		SolarNodeMetadataMatch src = new SolarNodeMetadataMatch();
+		SolarNodeMetadata src = new SolarNodeMetadata();
 		src.setMeta(meta);
 		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester", src,
 				new AntPathMatcher(), SecurityPolicyMetadataType.Node);
-		SolarNodeMetadataFilterMatch match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
+		NodeMetadata match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
 
 		thenExceptionOfType(AuthorizationException.class).isThrownBy(() -> match.getMetadata());
 	}
@@ -678,11 +696,11 @@ public class SecurityPolicyEnforcerTests {
 
 		GeneralDatumMetadata expected = new GeneralDatumMetadata(null, meta.getPropertyInfo());
 
-		SolarNodeMetadataMatch src = new SolarNodeMetadataMatch();
+		SolarNodeMetadata src = new SolarNodeMetadata();
 		src.setMeta(meta);
 		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester", src,
 				new AntPathMatcher(), SecurityPolicyMetadataType.Node);
-		SolarNodeMetadataFilterMatch match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
+		NodeMetadata match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
 		GeneralDatumMetadata result = match.getMetadata();
 		then(result).as("Restricted metadata").isEqualTo(expected);
 	}
@@ -704,12 +722,12 @@ public class SecurityPolicyEnforcerTests {
 		meta.putInfoValue("foo", "bar", "bam");
 		meta.putInfoValue("meter", "yes");
 
-		SolarNodeMetadataMatch src = new SolarNodeMetadataMatch();
+		SolarNodeMetadata src = new SolarNodeMetadata();
 		src.setNodeId(1L);
 		src.setMeta(meta);
 		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester", src,
 				new AntPathMatcher(), SecurityPolicyMetadataType.Node);
-		SolarNodeMetadataFilterMatch match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
+		NodeMetadata match = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
 
 		ObjectMapper mapper = nodeMetadataObjectMapper();
 		String json = mapper.writeValueAsString(match);
@@ -963,4 +981,95 @@ public class SecurityPolicyEnforcerTests {
 				""", filter.getSourceIds(), is(arrayContaining("/a/1", "/b/1", "/b/2")));
 	}
 
+	/** A filter whose source IDs cannot be read. */
+	public static final class ThrowingDatumFilter implements GeneralNodeDatumFilter {
+
+		@Override
+		public Long getNodeId() {
+			return null;
+		}
+
+		@Override
+		public Long[] getNodeIds() {
+			return null;
+		}
+
+		@Override
+		public String getSourceId() {
+			throw new IllegalStateException("Source IDs not available.");
+		}
+
+		@Override
+		public String[] getSourceIds() {
+			throw new IllegalStateException("Source IDs not available.");
+		}
+
+		@Override
+		public GeneralDatumMetadata getMetadata() {
+			return null;
+		}
+
+	}
+
+	@Test
+	public void verify_errorReadingDelegate() {
+		// GIVEN
+		BasicSecurityPolicy policy = new BasicSecurityPolicy.Builder()
+				.withSourceIds(Set.of(TEST_SOURCE_ID)).build();
+		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester",
+				new ThrowingDatumFilter());
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("An error thrown while verifying a policy denies access")
+			.isThrownBy(enforcer::verify)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void defaultMethod_restrictedToPolicyNodeIds() {
+		// GIVEN
+		BasicSecurityPolicy policy = new BasicSecurityPolicy.Builder().withNodeIds(Set.of(TEST_NODE_ID))
+				.build();
+		DatumFilterCommand cmd = new DatumFilterCommand();
+		cmd.setNodeIds(new Long[] { TEST_NODE_ID, TEST_NODE_ID2 });
+		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester", cmd);
+
+		// WHEN
+		GeneralNodeDatumFilter filter = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
+
+		// THEN
+		// @formatter:off
+		then(filter.getObjectIds())
+			.as("Property derived from the node IDs is restricted to the policy node IDs")
+			.containsExactly(TEST_NODE_ID)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void defaultMethod_filledInFromPolicyNodeIds() {
+		// GIVEN
+		BasicSecurityPolicy policy = new BasicSecurityPolicy.Builder().withNodeIds(Set.of(TEST_NODE_ID))
+				.build();
+		DatumFilterCommand cmd = new DatumFilterCommand();
+		SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy, "Tester", cmd);
+
+		// WHEN
+		GeneralNodeDatumFilter filter = SecurityPolicyEnforcer.createSecurityPolicyProxy(enforcer);
+
+		// THEN
+		// @formatter:off
+		then(filter.getObjectIds())
+			.as("Property derived from the node IDs is filled in from the policy node IDs")
+			.containsExactly(TEST_NODE_ID)
+			;
+		then(filter.hasNodeCriteria())
+			.as("Test derived from the node IDs sees the policy node IDs")
+			.isTrue()
+			;
+		// @formatter:on
+	}
 }

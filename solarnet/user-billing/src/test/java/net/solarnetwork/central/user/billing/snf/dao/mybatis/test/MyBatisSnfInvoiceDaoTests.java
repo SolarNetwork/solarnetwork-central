@@ -30,9 +30,12 @@ import static java.util.Collections.singletonList;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.StreamSupport.stream;
+import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
 import static net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType.Credit;
 import static net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType.Fixed;
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem.newItem;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -43,6 +46,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +55,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.SnfInvoiceDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAccountDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAddressDao;
@@ -63,14 +68,13 @@ import net.solarnetwork.central.user.billing.snf.domain.PaymentType;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceFilter;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem;
-import net.solarnetwork.central.user.domain.UserLongPK;
 import net.solarnetwork.dao.FilterResults;
 
 /**
  * Test cases for the {@link MyBatisSnfInvoiceDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.4
  */
 public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -103,14 +107,14 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void insert() {
 		Address address = addressDao.get(addressDao.save(createTestAddress()));
 		Account account = accountDao.get(accountDao.save(createTestAccount(address)));
-		SnfInvoice entity = new SnfInvoice(account.getId().getId(), account.getUserId(),
+		SnfInvoice entity = new SnfInvoice(account.getAccountId(), account.getUserId(),
 				Instant.ofEpochMilli(System.currentTimeMillis()), LocalDate.of(2019, 12, 1),
 				LocalDate.of(2020, 1, 1), "NZD");
 		entity.setAddress(address);
-		UserLongPK pk = dao.save(entity);
+		UserLongCompositePK pk = dao.save(entity);
 		assertThat("PK created", pk.getId(), notNullValue());
 		getSqlSessionTemplate().flushStatements();
-		last = entity;
+		last = entity.copyWithId(pk);
 	}
 
 	@Test
@@ -161,11 +165,11 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 			LocalDate start, int count) {
 		List<SnfInvoice> result = new ArrayList<>(count);
 		for ( int i = 0; i < count; i++ ) {
-			SnfInvoice invoice = new SnfInvoice(account.getId().getId(), account.getUserId(),
+			SnfInvoice invoice = new SnfInvoice(account.getAccountId(), account.getUserId(),
 					Instant.ofEpochMilli(System.currentTimeMillis()), start.plusMonths(i),
 					start.plusMonths(i + 1), currencyCode);
 			invoice.setAddress(address);
-			UserLongPK invoiceId = dao.save(invoice);
+			UserLongCompositePK invoiceId = dao.save(invoice);
 
 			SnfInvoiceItem item1 = newItem(invoice, Fixed, TEST_PROD_KEY, BigDecimal.ONE,
 					new BigDecimal("1.23"));
@@ -185,11 +189,11 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
 	private SnfInvoice createInvoiceWithCreditUse(Account account, Address address, String currencyCode,
 			LocalDate date, BigDecimal fixed, BigDecimal credit) {
-		SnfInvoice invoice = new SnfInvoice(account.getId().getId(), account.getUserId(),
+		SnfInvoice invoice = new SnfInvoice(account.getAccountId(), account.getUserId(),
 				Instant.ofEpochMilli(System.currentTimeMillis()), date, date.plusMonths(1),
 				currencyCode);
 		invoice.setAddress(address);
-		UserLongPK invoiceId = dao.save(invoice);
+		UserLongCompositePK invoiceId = dao.save(invoice);
 
 		SnfInvoiceItem item1 = newItem(invoice, Fixed, TEST_PROD_KEY, BigDecimal.ONE, fixed);
 		SnfInvoiceItem item2 = newItem(invoice, Credit, AccountBalance.ACCOUNT_CREDIT_KEY,
@@ -203,11 +207,11 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
 	private SnfInvoice createInvoiceWithCreditGrant(Account account, Address address,
 			String currencyCode, LocalDate date, BigDecimal credit) {
-		SnfInvoice invoice = new SnfInvoice(account.getId().getId(), account.getUserId(),
+		SnfInvoice invoice = new SnfInvoice(account.getAccountId(), account.getUserId(),
 				Instant.ofEpochMilli(System.currentTimeMillis()), date, date.plusMonths(1),
 				currencyCode);
 		invoice.setAddress(address);
-		UserLongPK invoiceId = dao.save(invoice);
+		UserLongCompositePK invoiceId = dao.save(invoice);
 
 		SnfInvoiceItem item1 = newItem(invoice, Credit, "account-credit-add", BigDecimal.ONE, credit);
 		itemDao.save(item1);
@@ -220,12 +224,13 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forUser(last.getUserId());
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter, null, null, null);
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter, null,
+				null, null);
 
 		// THEN
 		assertThat("Result returned", result, notNullValue());
@@ -251,8 +256,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		final List<SnfInvoice> expectedInvoices = Stream.concat(Set.of(last).stream(), others.stream())
 				.sorted(Collections.reverseOrder(SnfInvoice.SORT_BY_DATE)).collect(Collectors.toList());
@@ -261,7 +266,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forUser(last.getUserId());
 
 		for ( int offset = 0; offset < 6; offset += 2 ) {
-			final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter, null,
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter, null,
 					(long) offset, 2);
 
 			// THEN
@@ -288,12 +293,13 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter, null, null, null);
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter, null,
+				null, null);
 
 		// THEN
 		assertThat("Result returned", result, notNullValue());
@@ -319,8 +325,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		final List<SnfInvoice> expectedInvoices = Stream.concat(Set.of(last).stream(), others.stream())
 				.sorted(Collections.reverseOrder(SnfInvoice.SORT_BY_DATE)).collect(Collectors.toList());
@@ -329,7 +335,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 
 		for ( int offset = 0; offset < 6; offset += 2 ) {
-			final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter, null,
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter, null,
 					(long) offset, 2);
 
 			// THEN
@@ -356,8 +362,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		final List<SnfInvoice> expectedInvoices = Stream
 				.concat(singleton(last).stream(), others.stream())
@@ -365,7 +371,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
 
 		// THEN
@@ -385,7 +391,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void findLatestAccount_latestInZero() {
 		// GIVEN
 		insert();
-		Account account = accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId()));
+		Account account = accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
 		List<SnfInvoice> others = createMonthlyInvoices(account, last.getAddress(), "NZD",
 				last.getStartDate().plusMonths(1), 3);
 		BigDecimal lastFixed = new BigDecimal("4.56");
@@ -401,7 +407,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
 
 		// THEN
@@ -420,7 +426,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void findLatestAccount_ignoreLatestCreditOnly() {
 		// GIVEN
 		insert();
-		Account account = accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId()));
+		Account account = accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
 		List<SnfInvoice> others = createMonthlyInvoices(account, last.getAddress(), "NZD",
 				last.getStartDate().plusMonths(1), 3);
 		BigDecimal creditAdd = new BigDecimal("-4.56");
@@ -437,7 +443,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 		filter.setIgnoreCreditOnly(true);
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
 
 		// THEN
@@ -452,6 +458,64 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 				equalTo(expectedInvoices.get(0)));
 		assertThat("InvoiceImpl data preserved", invoice.isSameAs(expectedInvoices.get(0)),
 				equalTo(true));
+	}
+
+	@Test
+	public void findForPeriod_ignoreCreditOnly() {
+		// GIVEN
+		insert();
+		final Account account = accountDao
+				.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
+		final List<SnfInvoice> monthly = createMonthlyInvoices(account, last.getAddress(), "NZD",
+				last.getStartDate().plusMonths(1), 3);
+		final SnfInvoice month = monthly.get(1);
+
+		// a credit grant starting in the same month
+		createInvoiceWithCreditGrant(account, last.getAddress(), "NZD", month.getStartDate(),
+				new BigDecimal("-4.56"));
+
+		// WHEN
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		filter.setStartDate(month.getStartDate());
+		filter.setEndDate(month.getEndDate());
+		filter.setIgnoreCreditOnly(true);
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Only the invoice for the month is found, not the credit grant")
+			.extracting(SnfInvoice::getId)
+			.containsExactly(month.getId())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findForPeriod_onlyCreditGrant() {
+		// GIVEN
+		insert();
+		final Account account = accountDao
+				.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
+		final LocalDate month = last.getStartDate().plusMonths(1);
+		createInvoiceWithCreditGrant(account, last.getAddress(), "NZD", month, new BigDecimal("-4.56"));
+
+		// WHEN
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		filter.setStartDate(month);
+		filter.setEndDate(month.plusMonths(1));
+		filter.setIgnoreCreditOnly(true);
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("A credit grant alone is not an invoice for the month")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 	private UUID insertPayment(Long accountId, PaymentType type, BigDecimal amount,
@@ -502,7 +566,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 				invoice.getCurrencyCode());
 
 		// associate payment with invoice
-		insertInvoicePayment(last.getAccountId(), paymentId, invoice.getId().getId(), paymentAmount);
+		insertInvoicePayment(last.getAccountId(), paymentId, invoice.getInvoiceId(), paymentAmount);
 
 		debugRows("solarbill.bill_invoice_item", "inv_id,id");
 		debugRows("solarbill.bill_invoice_payment", "inv_id");
@@ -510,7 +574,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 		filter.setUnpaidOnly(Boolean.TRUE);
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
 
 		// THEN
@@ -527,8 +591,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		insert();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		final List<SnfInvoice> expectedInvoices = Stream
 				.concat(singleton(dao.get(last.getId())).stream(), others.stream())
@@ -546,19 +610,20 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 					invoice.getCurrencyCode());
 
 			// associate payment with invoice
-			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getId().getId(), paymentAmount);
+			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getInvoiceId(), paymentAmount);
 			paymentIds.add(paymentId);
 		}
 
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		filter.setUnpaidOnly(true);
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, 0L, 1);
 
 		// THEN
 		assertThat("Result returned", result, notNullValue());
 		assertThat("Returned result page count", result.getReturnedResultCount(), equalTo(1));
-		assertThat("Total results provided", result.getTotalResults(), equalTo(4L));
+		assertThat("Total results provided", result.getTotalResults(), equalTo(1L));
 
 		List<SnfInvoice> invoices = stream(result.spliterator(), false).collect(toList());
 		assertThat("Returned page results", invoices, hasSize(1));
@@ -573,8 +638,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		final SnfInvoice oldest = insertWithItems();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		// make full payments on all just oldest and next-to-oldest
 		final int expectedCount = 2;
@@ -594,7 +659,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 					invoice.getCurrencyCode());
 
 			// associate payment with invoice
-			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getId().getId(), paymentAmount);
+			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getInvoiceId(), paymentAmount);
 			paymentIds.add(paymentId);
 		}
 
@@ -604,7 +669,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 		filter.setUnpaidOnly(true);
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, null, null);
 
 		// THEN
@@ -628,8 +693,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		final SnfInvoice oldest = insertWithItems();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		// make full payment on oldest, partial payment on 2nd to oldest
 		final int expectedCount = 3;
@@ -649,7 +714,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 					invoice.getCurrencyCode());
 
 			// associate payment with invoice
-			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getId().getId(), paymentAmount);
+			insertInvoicePayment(last.getAccountId(), paymentId, invoice.getInvoiceId(), paymentAmount);
 			paymentIds.add(paymentId);
 		}
 
@@ -659,7 +724,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 		filter.setUnpaidOnly(true);
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, null, null);
 
 		// THEN
@@ -683,8 +748,8 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// GIVEN
 		final SnfInvoice oldest = insertWithItems();
 		List<SnfInvoice> others = createMonthlyInvoices(
-				accountDao.get(new UserLongPK(last.getUserId(), last.getAccountId())), last.getAddress(),
-				"NZD", last.getStartDate().plusMonths(1), 3);
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
 
 		// make full payments on oldest and partial payment on 2nd to oldest, so 3 unpaid
 		final int expectedCount = 3;
@@ -699,11 +764,11 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 				"NZD");
 
 		// associate full payment with first invoice
-		insertInvoicePayment(oldest.getAccountId(), paymentId, oldest.getId().getId(),
+		insertInvoicePayment(oldest.getAccountId(), paymentId, oldest.getInvoiceId(),
 				new BigDecimal("7.02"));
 
 		// associate partial payment with 2nd invoice
-		insertInvoicePayment(oldest.getAccountId(), paymentId, others.get(0).getId().getId(),
+		insertInvoicePayment(oldest.getAccountId(), paymentId, others.get(0).getInvoiceId(),
 				new BigDecimal("7.00"));
 
 		debugRows("solarbill.bill_invoice_item", "inv_id,id");
@@ -712,7 +777,7 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 		// WHEN
 		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
 		filter.setUnpaidOnly(true);
-		final FilterResults<SnfInvoice, UserLongPK> result = dao.findFiltered(filter,
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
 				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, null, null);
 
 		// THEN
@@ -730,4 +795,260 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 					equalTo(true));
 		}
 	}
+
+	private Long insertConsolidatedInvoice(Account primary, LocalDate startDate,
+			SnfInvoice... invoices) {
+		getSqlSessionTemplate().flushStatements();
+		final Long id = jdbcTemplate.queryForObject(
+				"""
+						INSERT INTO solarbill.bill_consol_invoice (acct_id, addr_id, date_start, date_end, currency)
+						VALUES (?, ?, ?, ?, ?)
+						RETURNING id
+						""",
+				Long.class, primary.getAccountId(), primary.getAddress().getAddressId(), startDate,
+				startDate.plusMonths(1), primary.getCurrencyCode());
+		for ( SnfInvoice invoice : invoices ) {
+			jdbcTemplate.update(
+					"INSERT INTO solarbill.bill_consol_invoice_member (consol_id, inv_id) VALUES (?, ?)",
+					id, invoice.getInvoiceId());
+		}
+		return id;
+	}
+
+	@Test
+	public void getByPK_consolidated() {
+		// GIVEN
+		insert();
+		final Account account = accountDao
+				.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
+		final List<SnfInvoice> others = createMonthlyInvoices(account, last.getAddress(), "NZD",
+				last.getStartDate().plusMonths(1), 1);
+		final Long consolidatedId = insertConsolidatedInvoice(account, last.getStartDate(), last);
+
+		// WHEN
+		final SnfInvoice result = dao.get(last.getId());
+		final SnfInvoice other = dao.get(others.getFirst().getId());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Consolidated invoice of an account invoice provided")
+			.returns(consolidatedId, from(SnfInvoice::getConsolidatedInvoiceId))
+			;
+		then(other)
+			.as("No consolidated invoice for an invoice that is not part of one")
+			.returns(null, from(SnfInvoice::getConsolidatedInvoiceId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void filterForAccount_excludeConsolidated() {
+		// GIVEN
+		insert();
+		final Account account = accountDao
+				.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
+		final List<SnfInvoice> others = createMonthlyInvoices(account, last.getAddress(), "NZD",
+				last.getStartDate().plusMonths(1), 3);
+		final SnfInvoice consolidated = others.get(1);
+		insertConsolidatedInvoice(account, consolidated.getStartDate(), consolidated);
+
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		filter.setExcludeConsolidated(true);
+
+		// WHEN
+		final FilterResults<SnfInvoice, UserLongCompositePK> all = dao.findFiltered(filter, null, null,
+				null);
+		final FilterResults<SnfInvoice, UserLongCompositePK> page = dao.findFiltered(filter, null, 0L,
+				10);
+
+		// THEN
+		final List<Long> expected = List.of(others.get(2).getInvoiceId(), others.get(0).getInvoiceId(),
+				last.getInvoiceId());
+		// @formatter:off
+		then(all.getResults())
+			.as("Invoice that is part of a consolidated invoice left out, newest first")
+			.extracting(SnfInvoice::getInvoiceId)
+			.containsExactlyElementsOf(expected)
+			;
+		then(page.getResults())
+			.as("Invoice that is part of a consolidated invoice left out of a page")
+			.extracting(SnfInvoice::getInvoiceId)
+			.containsExactlyElementsOf(expected)
+			;
+		then(page.getTotalResults())
+			.as("Total leaves out the consolidated invoice too")
+			.isEqualTo(3L)
+			;
+		// @formatter:on
+	}
+
+	private Account createAccount(Long userId) {
+		Address address = new Address(null, Instant.ofEpochMilli(System.currentTimeMillis()), userId,
+				"Other Dude", "other@localhost", "NZ", "Pacific/Auckland");
+		address.setLocality("Wellington");
+		address = addressDao.get(addressDao.save(address));
+		Account account = new Account(unassignedEntityIdKey(userId),
+				Instant.ofEpochMilli(System.currentTimeMillis()), "NZD", "en_NZ");
+		account.setAddress(address);
+		return accountDao.get(accountDao.save(account));
+	}
+
+	private void payInFull(SnfInvoice invoice) {
+		final BigDecimal amount = invoice.getTotalAmount();
+		final UUID paymentId = insertPayment(invoice.getAccountId(), PaymentType.Payment, amount,
+				invoice.getCurrencyCode());
+		insertInvoicePayment(invoice.getAccountId(), paymentId, invoice.getInvoiceId(), amount);
+	}
+
+	@Test
+	public void filterForUser_sortDefault_paged_otherUser() {
+		// GIVEN
+		insert();
+		List<SnfInvoice> others = createMonthlyInvoices(
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
+
+		final List<SnfInvoice> expectedInvoices = Stream.concat(Set.of(last).stream(), others.stream())
+				.sorted(Collections.reverseOrder(SnfInvoice.SORT_BY_DATE)).collect(Collectors.toList());
+
+		// another user with invoices in the same months
+		final Account otherAccount = createAccount(TEST_USER_ID - 1);
+		createMonthlyInvoices(otherAccount, otherAccount.getAddress(), "NZD", last.getStartDate(), 4);
+
+		// WHEN
+		SnfInvoiceFilter filter = SnfInvoiceFilter.forUser(last.getUserId());
+
+		for ( int offset = 0; offset < 6; offset += 2 ) {
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter, null,
+					(long) offset, 2);
+
+			// THEN
+			// @formatter:off
+			then(result)
+				.as("Page %d has only the user's invoices, in order", offset / 2)
+				.containsExactlyElementsOf(expectedInvoices.subList(Math.min(offset, 4),
+						Math.min(offset + 2, 4)))
+				;
+			then(result.getTotalResults())
+				.as("Total results counts only the user's invoices")
+				.isEqualTo(4L)
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void findUnpaid_paged() {
+		// GIVEN
+		final SnfInvoice oldest = insertWithItems();
+		List<SnfInvoice> others = createMonthlyInvoices(
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
+
+		// pay the two latest invoices, so the unpaid invoices are not on the first page of all invoices
+		payInFull(others.get(1));
+		payInFull(others.get(2));
+
+		final List<SnfInvoice> expectedInvoices = List.of(others.get(0), oldest);
+
+		// WHEN
+		SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		filter.setUnpaidOnly(true);
+
+		for ( int offset = 0; offset < 3; offset++ ) {
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+					SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, (long) offset, 1);
+
+			// THEN
+			// @formatter:off
+			then(result)
+				.as("Page %d has the unpaid invoice at that offset", offset)
+				.containsExactlyElementsOf(expectedInvoices.subList(Math.min(offset, 2),
+						Math.min(offset + 1, 2)))
+				;
+			then(result.getTotalResults())
+				.as("Total results counts the unpaid invoices")
+				.isEqualTo(2L)
+				;
+			// @formatter:on
+		}
+	}
+
+	private void pay(SnfInvoice invoice, BigDecimal amount) {
+		final UUID paymentId = insertPayment(invoice.getAccountId(), PaymentType.Payment, amount,
+				invoice.getCurrencyCode());
+		insertInvoicePayment(invoice.getAccountId(), paymentId, invoice.getInvoiceId(), amount);
+	}
+
+	@Test
+	public void getByPK_paidAmount() {
+		// GIVEN
+		final SnfInvoice invoice = insertWithItems();
+		pay(invoice, new BigDecimal("2.00"));
+		pay(invoice, new BigDecimal("3.00"));
+
+		// clear the MyBatis cache of the invoice, loaded before the payments were added
+		getSqlSessionTemplate().clearCache();
+
+		// WHEN
+		final SnfInvoice result = dao.get(invoice.getId());
+
+		// THEN
+		// @formatter:off
+		then(result.getPaidAmount())
+			.as("Paid amount is the total of the invoice payments")
+			.isEqualByComparingTo("5.00")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void getByPK_paidAmount_none() {
+		// GIVEN
+		final SnfInvoice invoice = insertWithItems();
+
+		// WHEN
+		final SnfInvoice result = dao.get(invoice.getId());
+
+		// THEN
+		// @formatter:off
+		then(result.getPaidAmount())
+			.as("No paid amount without invoice payments")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void filterForAccount_paidAmount() {
+		// GIVEN
+		final SnfInvoice oldest = insertWithItems();
+		List<SnfInvoice> others = createMonthlyInvoices(
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 2);
+		payInFull(oldest);
+		pay(others.get(0), new BigDecimal("1.50"));
+
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+
+		for ( Integer max : Arrays.asList(null, 10) ) {
+			// WHEN
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+					SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, (max != null ? 0L : null), max);
+
+			// THEN
+			// @formatter:off
+			then(result)
+				.as("All invoices returned, newest first (max %s)", max)
+				.containsExactly(others.get(1), others.get(0), oldest)
+				.extracting(SnfInvoice::getPaidAmount)
+				.as("Paid amount is the total of each invoice's payments (max %s)", max)
+				.usingElementComparator(Comparator.nullsFirst(BigDecimal::compareTo))
+				.containsExactly(null, new BigDecimal("1.50"), oldest.getTotalAmount())
+				;
+			// @formatter:on
+		}
+	}
+
 }

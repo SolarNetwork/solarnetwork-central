@@ -38,7 +38,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * Caching implementation of {@link SolarNodeMetadataDao}.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class CachingSolarNodeMetadataDao
 		extends CachingGenericDao<SolarNodeMetadata, Long, SolarNodeMetadataDao>
@@ -64,12 +64,29 @@ public class CachingSolarNodeMetadataDao
 	@Override
 	public FilterResults<SolarNodeMetadata, Long> findFiltered(SolarNodeMetadataFilter filter,
 			@Nullable List<SortDescriptor> sorts, @Nullable Long offset, @Nullable Integer max) {
-		if ( filter.hasNodeCriteria() && nonnull(filter.getNodeIds(), "nodeIds").length == 1 ) {
-			// use cache when looking for single node ID
+		if ( canCache(filter) ) {
 			SolarNodeMetadata meta = get(nonnull(filter.getNodeId(), "nodeId"));
 			return new BasicFilterResults<>(meta != null ? singletonList(meta) : emptyList());
 		}
 		return delegate.findFiltered(filter, sorts, offset, max);
+	}
+
+	/**
+	 * Test if we can use the cache for a given filter.
+	 * 
+	 * <p>
+	 * Will return {@code true} when looking for single node ID, without any
+	 * metadata search filter, and without any token criteria.
+	 * </p>
+	 * 
+	 * 
+	 * @param filter
+	 *        the filter to test
+	 * @return {@code true} if the cache can be used
+	 */
+	private static boolean canCache(SolarNodeMetadataFilter filter) {
+		return (filter.hasNodeCriteria() && nonnull(filter.getNodeIds(), "nodeIds").length == 1
+				&& !filter.hasSearchFilterCriteria() && !filter.hasTokenCriteria());
 	}
 
 }

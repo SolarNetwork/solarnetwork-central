@@ -22,40 +22,31 @@
 
 package net.solarnetwork.central.datum.v2.dao.jdbc;
 
+import static net.solarnetwork.central.datum.support.DatumUtils.WILDCARD_PATTERN_MATCHER;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
-import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
-import java.sql.CallableStatement;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.SQLTransientException;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.solarnetwork.central.common.dao.jdbc.BaseJdbcDatumIdServiceAuditor;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
+import net.solarnetwork.central.datum.domain.CombinedDatumContributors;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
+import net.solarnetwork.central.datum.domain.NodeSourcePK;
 import net.solarnetwork.central.domain.FilterMatch;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.datum.Datum;
+import net.solarnetwork.domain.datum.DatumId;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
-import net.solarnetwork.service.PingTest;
-import net.solarnetwork.service.PingTestResult;
-import net.solarnetwork.service.ServiceLifecycleObserver;
 import net.solarnetwork.util.StatTracker;
 
 /**
@@ -78,51 +69,33 @@ import net.solarnetwork.util.StatTracker;
  * This class opens and maintains a single JDBC {@link Connection} in a
  * dedicated thread. All database updates are buffered in memory and then
  * flushed to the database after the configured {@code flushDelay}. If the
- * connection is lost, a new connection will be created.
+ * connection is lost, a new connection will be created. When the service is
+ * shut down, any updates not yet flushed are written before it stops.
+ * </p>
+ *
+ * <p>
+ * Counts are keyed by node ID and source ID. A result combined from other
+ * streams counts once on each stream that contributed to it, never on the
+ * virtual IDs it is returned with.
  * </p>
  *
  * @author matt
- * @version 2.4
+ * @version 2.7
  */
-public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycleObserver {
-
-	/** The default value for the {@code updateDelay} property. */
-	public static final long DEFAULT_UPDATE_DELAY = 100;
-
-	/** The default value for the {@code flushDelay} property. */
-	public static final long DEFAULT_FLUSH_DELAY = 10000;
+public class JdbcQueryAuditor extends BaseJdbcDatumIdServiceAuditor implements QueryAuditor {
 
 	/** The default value for the {@code statLogUpdateCount} property. */
 	public static final int DEFAULT_STAT_LOG_UPDATE_COUNT = 500;
 
-	/** The default value for the {@code connectionRecoveryDelay} property. */
-	public static final long DEFAULT_CONNECTION_RECOVERY_DELAY = 15000;
-
-	/** The default value for the {@code nodeSourceIncrementSql} property. */
-	public static final String DEFAULT_NODE_SOURCE_INCREMENT_SQL = "{call solardatm.audit_increment_datum_q_count(?,?,?,?)}";
-
 	/**
-	 * A regular expression that matches if a JDBC statement is a
-	 * {@link CallableStatement}.
+	 * The default value for the {@code serviceIncrementSql} property.
+	 *
+	 * @since 2.5
 	 */
-	public static final Pattern CALLABLE_STATEMENT_REGEX = Pattern.compile("^\\{call\\s.*}",
-			Pattern.CASE_INSENSITIVE);
+	public static final String DEFAULT_SERVICE_INCREMENT_SQL = "{call solardatm.audit_increment_datum_q_count(?,?,?,?)}";
 
 	private static final ThreadLocal<Map<GeneralNodeDatumPK, Integer>> auditResultMap = ThreadLocal
 			.withInitial(HashMap::new);
-
-	private static final Logger log = LoggerFactory.getLogger(JdbcQueryAuditor.class);
-
-	private final Clock clock;
-	private final DataSource dataSource;
-	private final ConcurrentMap<GeneralNodeDatumPK, AtomicInteger> nodeSourceCounters;
-	private final StatTracker stats;
-
-	private @Nullable WriterThread writerThread;
-	private long updateDelay;
-	private long flushDelay;
-	private long connectionRecoveryDelay;
-	private String nodeSourceIncrementSql;
 
 	/**
 	 * Constructor.
@@ -140,14 +113,17 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 	 * @param dataSource
 	 *        the JDBC data source to use
 	 * @param nodeSourceCounters
-	 *        the map to use for tracking counts for node datum
+	 *        the map to use for tracking counts for node datum; the map must
+	 *        perform {@code compute()} atomically, as {@link ConcurrentHashMap}
+	 *        does
 	 * @throws IllegalArgumentException
 	 *         if any parameter is {@code null}
 	 */
 	public JdbcQueryAuditor(DataSource dataSource,
-			ConcurrentMap<GeneralNodeDatumPK, AtomicInteger> nodeSourceCounters) {
+			ConcurrentMap<DatumId, AtomicInteger> nodeSourceCounters) {
 		this(Clock.tick(Clock.systemUTC(), Duration.ofHours(1)), dataSource, nodeSourceCounters,
-				new StatTracker("QueryAuditor", null, log, 1000));
+				new StatTracker("QueryAuditor", null, LoggerFactory.getLogger(JdbcQueryAuditor.class),
+						1000));
 	}
 
 	/**
@@ -159,35 +135,20 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 	 * @param dataSource
 	 *        the JDBC data source to use
 	 * @param nodeSourceCounters
-	 *        the map to use for tracking counts for node datum
+	 *        the map to use for tracking counts for node datum; the map must
+	 *        perform {@code compute()} atomically, as {@link ConcurrentHashMap}
+	 *        does
+	 * @param statCounter
+	 *        the statistics to track
 	 * @throws IllegalArgumentException
 	 *         if any parameter is {@code null}
 	 * @since 2.1
 	 */
 	public JdbcQueryAuditor(Clock clock, DataSource dataSource,
-			ConcurrentMap<GeneralNodeDatumPK, AtomicInteger> nodeSourceCounters,
-			StatTracker statCounter) {
-		super();
-		this.clock = requireNonNullArgument(clock, "clock");
-		this.dataSource = requireNonNullArgument(dataSource, "dataSource");
-		this.nodeSourceCounters = requireNonNullArgument(nodeSourceCounters, "nodeSourceCounters");
-		this.stats = requireNonNullArgument(statCounter, "statCounter");
-		this.connectionRecoveryDelay = DEFAULT_CONNECTION_RECOVERY_DELAY;
-		this.flushDelay = DEFAULT_FLUSH_DELAY;
-		this.updateDelay = DEFAULT_UPDATE_DELAY;
-		this.nodeSourceIncrementSql = DEFAULT_NODE_SOURCE_INCREMENT_SQL;
+			ConcurrentMap<DatumId, AtomicInteger> nodeSourceCounters, StatTracker statCounter) {
+		super(dataSource, nodeSourceCounters, clock, statCounter);
+		setServiceIncrementSql(DEFAULT_SERVICE_INCREMENT_SQL);
 		setStatLogUpdateCount(DEFAULT_STAT_LOG_UPDATE_COUNT);
-	}
-
-	@Override
-	public void serviceDidStartup() {
-		enableWriting();
-
-	}
-
-	@Override
-	public void serviceDidShutdown() {
-		disableWriting();
 	}
 
 	@Override
@@ -209,10 +170,11 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 
 		final Map<GeneralNodeDatumPK, Integer> resultMap = auditResultMap.get();
 
-		// try shortcut for single node + source
+		// try shortcut for single node + source; a source pattern is not a stream so cannot be used
 		Long[] nodeIds = filter.getNodeIds();
 		String[] sourceIds = filter.getSourceIds();
-		if ( nodeIds != null && nodeIds.length == 1 && sourceIds != null && sourceIds.length == 1 ) {
+		if ( nodeIds != null && nodeIds.length == 1 && sourceIds != null && sourceIds.length == 1
+				&& !WILDCARD_PATTERN_MATCHER.isPattern(sourceIds[0]) ) {
 			GeneralNodeDatumPK pk = nodeDatumKey(auditDate, nodeIds[0], sourceIds[0]);
 			addNodeSourceCount(pk, returnedCount);
 			resultMap.put(pk, resultMap.getOrDefault(pk, 0) + returnedCount);
@@ -222,6 +184,17 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 		// coalesce counts by key first to simplify inserts into counters
 		Map<GeneralNodeDatumPK, Integer> counts = new HashMap<>(returnedCount);
 		for ( FilterMatch<GeneralNodeDatumPK> result : results ) {
+			final Set<NodeSourcePK> contributors = (result instanceof CombinedDatumContributors c
+					? c.contributors()
+					: null);
+			if ( contributors != null ) {
+				for ( NodeSourcePK stream : contributors ) {
+					GeneralNodeDatumPK pk = nodeDatumKey(auditDate, stream.getNodeId(),
+							stream.getSourceId());
+					counts.compute(pk, (_, v) -> v == null ? 1 : v + 1);
+				}
+				continue;
+			}
 			GeneralNodeDatumPK id = nonnull(result.getId(), "ID");
 			GeneralNodeDatumPK pk = nodeDatumKey(auditDate, nonnull(id.getNodeId(), "nodeId"),
 					nonnull(id.getSourceId(), "sourceId"));
@@ -261,8 +234,8 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 		if ( datum == null || datum.getKind() != ObjectDatumKind.Node || datum.getSourceId() == null ) {
 			return;
 		}
-		addNodeSourceCount(nodeDatumKey(clock.instant(), nonnull(datum.getObjectId(), "objectId"),
-				nonnull(datum.getSourceId(), "sourceId")), 1);
+		addServiceCount(DatumId.nodeId(nonnull(datum.getObjectId(), "objectId"),
+				nonnull(datum.getSourceId(), "sourceId"), clock.instant()), 1);
 	}
 
 	private static GeneralNodeDatumPK nodeDatumKey(Instant date, Long nodeId, String sourceId) {
@@ -270,299 +243,12 @@ public class JdbcQueryAuditor implements QueryAuditor, PingTest, ServiceLifecycl
 	}
 
 	private void addNodeSourceCount(GeneralNodeDatumPK key, int count) {
-		nodeSourceCounters.computeIfAbsent(key, _ -> new AtomicInteger(0)).addAndGet(count);
-		stats.increment(JdbcQueryAuditorCount.ResultsAdded);
-	}
-
-	private void flushNodeSourceData(PreparedStatement stmt) throws SQLException, InterruptedException {
-		stats.increment(JdbcQueryAuditorCount.CountsFlushed);
-		for ( Iterator<Map.Entry<GeneralNodeDatumPK, AtomicInteger>> itr = nodeSourceCounters.entrySet()
-				.iterator(); itr.hasNext(); ) {
-			Map.Entry<GeneralNodeDatumPK, AtomicInteger> me = itr.next();
-			GeneralNodeDatumPK key = me.getKey();
-			AtomicInteger counter = me.getValue();
-			final int count = counter.getAndSet(0);
-			if ( count < 1 ) {
-				// clean out stale 0 valued counter
-				itr.remove();
-				stats.increment(JdbcQueryAuditorCount.ZeroCountsCleared, true);
-				continue;
-			}
-			try {
-				stmt.setObject(1, key.getNodeId());
-				stmt.setString(2, key.getSourceId());
-				stmt.setTimestamp(3, Timestamp.from(key.getCreated()));
-				stmt.setInt(4, count);
-				stmt.execute();
-				stats.increment(JdbcQueryAuditorCount.UpdatesExecuted);
-				if ( updateDelay > 0 ) {
-					Thread.sleep(updateDelay);
-				}
-			} catch ( SQLException | InterruptedException e ) {
-				stats.increment(JdbcQueryAuditorCount.UpdatesFailed);
-				addNodeSourceCount(key, count);
-				stats.increment(JdbcQueryAuditorCount.ResultsReadded);
-				throw e;
-			} catch ( Exception e ) {
-				stats.increment(JdbcQueryAuditorCount.UpdatesFailed);
-				addNodeSourceCount(key, count);
-				stats.increment(JdbcQueryAuditorCount.ResultsReadded);
-				RuntimeException re;
-				if ( e instanceof RuntimeException runtime ) {
-					re = runtime;
-				} else {
-					re = new RuntimeException("Exception flushing node source audit data", e);
-				}
-				throw re;
-			}
-		}
-	}
-
-	private boolean isCallableStatement(String sql) {
-		Matcher m = CALLABLE_STATEMENT_REGEX.matcher(sql);
-		return m.matches();
-	}
-
-	private class WriterThread extends Thread {
-
-		private final AtomicBoolean keepGoingWithConnection = new AtomicBoolean(true);
-		private final AtomicBoolean keepGoing = new AtomicBoolean(true);
-		private boolean started = false;
-
-		private boolean hasStarted() {
-			return started;
-		}
-
-		private boolean isGoing() {
-			return keepGoing.get();
-		}
-
-		private void reconnect() {
-			keepGoingWithConnection.compareAndSet(true, false);
-		}
-
-		private void exit() {
-			keepGoing.compareAndSet(true, false);
-			keepGoingWithConnection.compareAndSet(true, false);
-		}
-
-		@Override
-		public void run() {
-			stats.increment(JdbcQueryAuditorCount.WriterThreadsStarted);
-			try {
-				while ( keepGoing.get() ) {
-					keepGoingWithConnection.set(true);
-					synchronized ( this ) {
-						started = true;
-						this.notifyAll();
-					}
-					try {
-						keepGoing.compareAndSet(true, execute());
-					} catch ( SQLException | RuntimeException e ) {
-						if ( e instanceof SQLTransientException ) {
-							log.warn("Transient SQL exception with query auditing: {}", e.toString());
-						} else {
-							log.warn("Exception with query auditing: {}", e.getMessage(), e);
-						}
-						// sleep, then try again
-						try {
-							Thread.sleep(connectionRecoveryDelay);
-						} catch ( InterruptedException e2 ) {
-							log.info("Writer thread interrupted: exiting now.");
-							keepGoing.set(false);
-						}
-					}
-				}
-			} finally {
-				stats.increment(JdbcQueryAuditorCount.WriterThreadsEnded);
-			}
-		}
-
-		private Boolean execute() throws SQLException {
-			try (Connection conn = dataSource.getConnection()) {
-				stats.increment(JdbcQueryAuditorCount.ConnectionsCreated);
-				conn.setAutoCommit(true); // we want every execution of our loop to commit immediately
-				PreparedStatement stmt = isCallableStatement(nodeSourceIncrementSql)
-						? conn.prepareCall(nodeSourceIncrementSql)
-						: conn.prepareStatement(nodeSourceIncrementSql);
-				do {
-					try {
-						if ( Thread.interrupted() ) {
-							throw new InterruptedException();
-						}
-						flushNodeSourceData(stmt);
-						Thread.sleep(flushDelay);
-					} catch ( InterruptedException e ) {
-						log.info("Writer thread interrupted: exiting now.");
-						return false;
-					}
-				} while ( keepGoingWithConnection.get() );
-				return true;
-			}
-		}
-
-	}
-
-	/**
-	 * Cause the writing thread to re-connect to the database with a new
-	 * connection.
-	 */
-	public synchronized void reconnectWriter() {
-		if ( writerThread != null && writerThread.isGoing() ) {
-			writerThread.reconnect();
-		}
-	}
-
-	/**
-	 * Enable writing, and wait until the writing thread is going.
-	 */
-	public synchronized void enableWriting() {
-		if ( writerThread == null || !writerThread.isGoing() ) {
-			WriterThread t = new WriterThread();
-			t.setName("JdbcQueryAuditorWriter");
-			this.writerThread = t;
-			synchronized ( t ) {
-				t.start();
-				while ( !t.hasStarted() ) {
-					try {
-						t.wait(5000L);
-					} catch ( InterruptedException e ) {
-						// ignore
-					}
-				}
-			}
-		}
-	}
-
-	/**
-	 * Disable writing.
-	 */
-	public synchronized void disableWriting() {
-		if ( writerThread != null ) {
-			writerThread.exit();
-		}
-	}
-
-	@Override
-	public String getPingTestId() {
-		return getClass().getName();
+		addServiceCount(DatumId.nodeId(key.getNodeId(), key.getSourceId(), key.getCreated()), count);
 	}
 
 	@Override
 	public String getPingTestName() {
 		return "JDBC Query Auditor";
-	}
-
-	@Override
-	public long getPingTestMaximumExecutionMilliseconds() {
-		return 1000;
-	}
-
-	@Override
-	public Result performPingTest() throws Exception {
-		final WriterThread t = this.writerThread;
-		boolean writerRunning = t != null && t.isAlive();
-		Map<String, Long> statMap = stats.allCounts();
-		if ( !writerRunning ) {
-			return new PingTestResult(false,
-					(writerThread == null ? "Writer thread missing." : "Writer thread dead."), statMap);
-		}
-		return new PingTestResult(true, "Writer thread alive.", statMap);
-	}
-
-	/**
-	 * Set the delay, in milliseconds, between flushing cached audit data.
-	 *
-	 * @param flushDelay
-	 *        the delay, in milliseconds; defaults to
-	 *        {@link #DEFAULT_FLUSH_DELAY}
-	 * @throws IllegalArgumentException
-	 *         if {@code flushDelay} is &lt; 0
-	 */
-	public final void setFlushDelay(long flushDelay) {
-		if ( flushDelay < 0 ) {
-			throw new IllegalArgumentException("flushDelay must be >= 0");
-		}
-		this.flushDelay = flushDelay;
-	}
-
-	/**
-	 * Set the delay, in milliseconds, to wait after a JDBC connection error
-	 * before trying to recover and connect again.
-	 *
-	 * @param connectionRecoveryDelay
-	 *        the delay, in milliseconds; defaults t[
-	 *        {@link #DEFAULT_CONNECTION_RECOVERY_DELAY}
-	 * @throws IllegalArgumentException
-	 *         if {@code connectionRecoveryDelay} is &lt; 0
-	 */
-	public final void setConnectionRecoveryDelay(long connectionRecoveryDelay) {
-		if ( connectionRecoveryDelay < 0 ) {
-			throw new IllegalArgumentException("connectionRecoveryDelay must be >= 0");
-		}
-		this.connectionRecoveryDelay = connectionRecoveryDelay;
-	}
-
-	/**
-	 * Set the delay, in milliseconds, to wait after executing JDBC statements
-	 * within a loop before executing another statement.
-	 *
-	 * @param updateDelay
-	 *        the delay, in milliseconds; defaults t[
-	 *        {@link #DEFAULT_UPDATE_DELAY}
-	 * @throws IllegalArgumentException
-	 *         if {@code updateDelay} is &lt; 0
-	 */
-	public final void setUpdateDelay(long updateDelay) {
-		this.updateDelay = updateDelay;
-	}
-
-	/**
-	 * The JDBC statement to execute for incrementing a count for a single date,
-	 * node, and source.
-	 *
-	 * <p>
-	 * The statement must accept the following parameters:
-	 * </p>
-	 *
-	 * <ol>
-	 * <li>long - the node ID</li>
-	 * <li>string - the source ID</li>
-	 * <li>timestamp - the audit date</li>
-	 * <li>integer - the query count</li>
-	 * </ol>
-	 *
-	 * @param sql
-	 *        the SQL statement to use; defaults to
-	 *        {@link #DEFAULT_NODE_SOURCE_INCREMENT_SQL}
-	 */
-	public final void setNodeSourceIncrementSql(String sql) {
-		if ( sql == null ) {
-			throw new IllegalArgumentException("nodeSourceIncrementSql must not be null");
-		}
-		if ( sql.equals(nodeSourceIncrementSql) ) {
-			return;
-		}
-		this.nodeSourceIncrementSql = sql;
-		reconnectWriter();
-	}
-
-	/**
-	 * Set the statistic log update count.
-	 *
-	 * <p>
-	 * Setting this to something greater than {@literal 0} will cause
-	 * {@literal INFO} level statistic log entries to be emitted every
-	 * {@code statLogUpdateCount} records have been updated in the database.
-	 * </p>
-	 *
-	 * @param statLogUpdateCount
-	 *        the update count; defaults to
-	 *        {@link #DEFAULT_STAT_LOG_UPDATE_COUNT}
-	 * @since 1.1
-	 */
-	public final void setStatLogUpdateCount(int statLogUpdateCount) {
-		stats.setLogFrequency(statLogUpdateCount);
 	}
 
 }

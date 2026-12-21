@@ -26,9 +26,9 @@ import static java.sql.ResultSet.CLOSE_CURSORS_AT_COMMIT;
 import static java.sql.ResultSet.CONCUR_READ_ONLY;
 import static java.sql.ResultSet.TYPE_FORWARD_ONLY;
 import static java.util.UUID.randomUUID;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.dao.jdbc.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.util.ClassUtils.getResourceAsString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.mockito.AdditionalMatchers.aryEq;
@@ -57,7 +57,7 @@ import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType;
  * Test cases for the {@link DeleteObjectDatumStreamAliasEntity} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -71,9 +71,6 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 
 	@Mock
 	private Array userIdsArray;
-
-	@Mock
-	private Array userNodeIdsArray;
 
 	@Mock
 	private Array streamIdsArray;
@@ -215,6 +212,26 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 	}
 
 	@Test
+	public void delete_user() throws SQLException {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(randomLong());
+
+		givenPrepareStatement();
+
+		// WHEN
+		final PreparedStatement result = new DeleteObjectDatumStreamAliasEntity(filter)
+				.createPreparedStatement(con);
+
+		// THEN
+		thenShouldPrepareSql("object-datum-stream-alias-delete-user.sql");
+
+		then(stmt).should().setObject(1, filter.getUserId());
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
 	public void delete_user_nodesAndSources() throws SQLException {
 		// GIVEN
 		final var filter = new BasicDatumCriteria();
@@ -226,8 +243,7 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 
 		givenPrepareStatement();
 		// @formatter:off
-		givenCreateSqlArray(filter.getNodeIds(), userNodeIdsArray)
-			.willReturn(aliasNodeIdsArray)
+		givenCreateSqlArray(filter.getNodeIds(), aliasNodeIdsArray)
 			.willReturn(nodeIdsArray)
 			;
 		givenCreateSqlArray(filter.getSourceIds(), aliasSourceIdsArray)
@@ -243,11 +259,10 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 		thenShouldPrepareSql("object-datum-stream-alias-delete-user-nodesAndSources.sql");
 
 		then(stmt).should().setObject(1, filter.getUserId());
-		thenStatementShouldSetAndFreeArray(2, userNodeIdsArray);
-		thenStatementShouldSetAndFreeArray(3, aliasNodeIdsArray);
-		thenStatementShouldSetAndFreeArray(4, nodeIdsArray);
-		thenStatementShouldSetAndFreeArray(5, aliasSourceIdsArray);
-		thenStatementShouldSetAndFreeArray(6, sourceIdsArray);
+		thenStatementShouldSetAndFreeArray(2, aliasNodeIdsArray);
+		thenStatementShouldSetAndFreeArray(3, nodeIdsArray);
+		thenStatementShouldSetAndFreeArray(4, aliasSourceIdsArray);
+		thenStatementShouldSetAndFreeArray(5, sourceIdsArray);
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}
@@ -264,9 +279,7 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 
 		givenPrepareStatement();
 		// @formatter:off
-		givenCreateSqlArray(filter.getNodeIds(), userNodeIdsArray)
-			.willReturn(aliasNodeIdsArray)
-			;
+		givenCreateSqlArray(filter.getNodeIds(), aliasNodeIdsArray);
 		givenCreateSqlArray(filter.getSourceIds(), aliasSourceIdsArray);
 		// @formatter:on
 
@@ -278,9 +291,8 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 		thenShouldPrepareSql("object-datum-stream-alias-delete-user-nodesAndSources-aliasOnly.sql");
 
 		then(stmt).should().setObject(1, filter.getUserId());
-		thenStatementShouldSetAndFreeArray(2, userNodeIdsArray);
-		thenStatementShouldSetAndFreeArray(3, aliasNodeIdsArray);
-		thenStatementShouldSetAndFreeArray(4, aliasSourceIdsArray);
+		thenStatementShouldSetAndFreeArray(2, aliasNodeIdsArray);
+		thenStatementShouldSetAndFreeArray(3, aliasSourceIdsArray);
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}

@@ -29,10 +29,6 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import static org.springframework.web.util.UriComponentsBuilder.fromUri;
 import java.time.Clock;
@@ -42,22 +38,18 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.impl.BaseCloudIntegrationService;
 import net.solarnetwork.central.c2c.biz.solaredge.SolarEdgeV2CloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 
@@ -65,7 +57,7 @@ import net.solarnetwork.domain.Result.ErrorDetail;
  * Test cases for the {@link SolarEdgeV2CloudIntegrationService} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -79,20 +71,17 @@ public class SolarEdgeV2CloudIntegrationServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	private TextEncryptor encryptor = noOpText();
-
-	@Captor
-	private ArgumentCaptor<RequestEntity<String>> httpRequestCaptor;
 
 	private SolarEdgeV2CloudIntegrationService service;
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		service = new SolarEdgeV2CloudIntegrationService(Set.of(datumStreamService),
-				userEventAppenderBiz, encryptor, restOps, Clock.systemUTC());
+				userEventAppenderBiz, encryptor, http.client(), Clock.systemUTC());
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(SolarEdgeV2CloudIntegrationService.class.getName(),
@@ -116,7 +105,7 @@ public class SolarEdgeV2CloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result generated")
@@ -154,8 +143,8 @@ public class SolarEdgeV2CloudIntegrationServiceTests {
 			));
 		// @formatter:on
 
-		final ResponseEntity<String> res = new ResponseEntity<>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String res = randomString();
+		http.respondJson(res);
 
 		// WHEN
 
@@ -163,16 +152,14 @@ public class SolarEdgeV2CloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for data")
 			.returns(fromUri(SolarEdgeV2CloudIntegrationService.BASE_URI)
 					.path(SolarEdgeV2CloudIntegrationService.SITES_LIST_URL)
 					.build()
-					.toUri(), from(RequestEntity::getUrl))
+					.toUri(), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.containsEntry(SolarEdgeV2CloudIntegrationService.API_KEY_HEADER, apiKey)
 			;

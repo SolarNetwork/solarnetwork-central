@@ -5,6 +5,7 @@ app:
   cache.persistence.path: "var/cache"
   datasource:
     hikari:
+      poolName: "Main_Pool"
       minimumIdle: 1
       connectionTimeout: 30000
       idleTimeout: 600000
@@ -80,6 +81,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 1
       write-concurrency: 2
       read-max-message-count: 10
@@ -106,6 +108,8 @@ app:
         write-timeout-seconds: -1
     data-collector:
       node-datum-topic-template: "node/%s/datum"
+      thread-count: 20
+      shutdown-wait: "30s"
       subscribe-qos-level: 1
   task.executor:
     thread-name-prefix: "SolarNet-"
@@ -132,6 +136,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 0
       write-concurrency: 1
       read-max-message-count: 10
@@ -223,13 +228,13 @@ app:
 debug: true
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true
 
 ---
 spring:
   config.activate.on-profile: "production"
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true

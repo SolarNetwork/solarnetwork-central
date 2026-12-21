@@ -22,10 +22,9 @@
 
 package net.solarnetwork.central.user.datum.flux.dao.jdbc.sql;
 
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.prepareArrayParameter;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.prepareOptimizedArrayParameter;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.whereArrayColContains;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.whereOptimizedArrayContains;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareArrayParameter;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareOptimizedArrayParameter;
+import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereOptimizedArrayContains;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -33,18 +32,19 @@ import java.sql.SQLException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.SqlProvider;
-import net.solarnetwork.central.common.dao.jdbc.CountPreparedStatementCreatorProvider;
-import net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.datum.flux.dao.UserFluxAggregatePublishConfigurationFilter;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
+import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
+import net.solarnetwork.dao.jdbc.CommonSqlUtils;
+import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.util.ObjectUtils;
 
 /**
  * Select {@link UserFluxAggregatePublishConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectUserFluxAggregatePublishConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -134,11 +134,18 @@ public final class SelectUserFluxAggregatePublishConfiguration
 			if ( filter.hasUserCriteria() ) {
 				idx += whereOptimizedArrayContains(filter.getUserIds(), "user_id", where);
 			}
+			// match settings with any of the given node or source IDs
 			if ( filter.hasNodeCriteria() ) {
-				idx += whereArrayColContains(filter.getNodeIds(), "node_ids", where);
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
+				where.append("\tAND node_ids && ?\n");
+				idx++;
 			}
 			if ( filter.hasSourceCriteria() ) {
-				idx += whereArrayColContains(filter.getSourceIds(), "source_ids", where);
+				// cast the parameter to the column type, as there is no varchar[] && text[]
+				// FIXME: use CommonSqlUtils.whereArrayColOverlaps when 4.61.2+ released
+				//        (might need to use source_ids::text[] then)
+				where.append("\tAND source_ids && ?::character varying[]\n");
+				idx++;
 			}
 		}
 		if ( idx > 0 ) {
@@ -155,7 +162,7 @@ public final class SelectUserFluxAggregatePublishConfiguration
 		PreparedStatement stmt = con.prepareStatement(getSql(), ResultSet.TYPE_FORWARD_ONLY,
 				ResultSet.CONCUR_READ_ONLY, ResultSet.CLOSE_CURSORS_AT_COMMIT);
 		int p = prepareCore(con, stmt, 0);
-		CommonSqlUtils.prepareLimitOffset(filter, stmt, p);
+		CommonJdbcUtils.prepareLimitOffset(filter, stmt, p);
 		if ( fetchSize > 0 ) {
 			stmt.setFetchSize(fetchSize);
 		}

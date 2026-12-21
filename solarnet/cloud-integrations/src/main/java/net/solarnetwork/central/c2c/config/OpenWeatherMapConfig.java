@@ -35,7 +35,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.core.retry.RetryOperations;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -64,7 +64,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the OpenWeatherMap cloud integration services.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -89,7 +89,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyConfigurationDao;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -130,7 +130,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 	public CloudDatumStreamService openWeatherMapWeatherCloudDatumStreamService() {
 		var service = new OpenWeatherMapWeatherCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -156,7 +156,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 	public CloudDatumStreamService openWeatherMapForecastCloudDatumStreamService() {
 		var service = new OpenWeatherMapForecastCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -182,7 +182,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 	public CloudDatumStreamService openWeatherMapDayCloudDatumStreamService() {
 		var service = new OpenWeatherMapDayCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -208,7 +208,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 	public CloudIntegrationService openWeatherMapCloudIntegrationService(
 			@Qualifier(OPEN_WEATHER_MAP) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new OpenWeatherMapCloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, restOps, Clock.systemUTC());
+				encryptor, restClient, Clock.systemUTC());
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(OpenWeatherMapCloudIntegrationService.class.getName(),

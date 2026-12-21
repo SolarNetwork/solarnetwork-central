@@ -59,7 +59,7 @@ import org.springframework.http.RequestEntity;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -122,9 +122,9 @@ import tools.jackson.databind.JsonNode;
  * however.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
-public class EgaugeCloudDatumStreamService extends BaseRestOperationsCloudDatumStreamService {
+public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.ds.egauge";
@@ -198,8 +198,8 @@ public class EgaugeCloudDatumStreamService extends BaseRestOperationsCloudDatumS
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @param rng
@@ -214,14 +214,13 @@ public class EgaugeCloudDatumStreamService extends BaseRestOperationsCloudDatumS
 			CloudIntegrationConfigurationDao integrationDao,
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
-			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestOperations restOps,
+			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao, RestClient restClient,
 			Clock clock, RandomGenerator rng, ClientAccessTokenDao clientAccessTokenDao) {
 		super(SERVICE_IDENTIFIER, "eGauge Datum Stream Service", clock, userEventAppenderBiz, encryptor,
 				expressionService, integrationDao, datumStreamDao, datumStreamMappingDao,
 				datumStreamPropertyDao, SETTINGS,
-				new EgaugeRestOperationsHelper(
-						LoggerFactory.getLogger(EgaugeCloudDatumStreamService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+				new EgaugeRestClientHelper(LoggerFactory.getLogger(EgaugeCloudDatumStreamService.class),
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, clock, rng, clientAccessTokenDao, integrationDao));
 	}
 
@@ -363,7 +362,7 @@ public class EgaugeCloudDatumStreamService extends BaseRestOperationsCloudDatumS
 
 			final OrderedDatumSamplesBuffer streamBuffer = new OrderedDatumSamplesBuffer();
 
-			restOpsHelper.httpGet("List register data", ds, JsonNode.class,
+			restClientHelper.httpGet("List register data", ds, JsonNode.class,
 					_ -> fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 							.path(REGISTER_URL_PATH).queryParam("raw").queryParam("virtual", "value")
 							.queryParam("reg", queryRegisters).queryParam("time", queryTimeRange)
@@ -384,7 +383,7 @@ public class EgaugeCloudDatumStreamService extends BaseRestOperationsCloudDatumS
 
 	private List<CloudDataValue> deviceRegisters(CloudIntegrationConfiguration integration,
 			CloudDatumStreamConfiguration datumStream, String deviceId) {
-		return restOpsHelper.httpGet("List registers", datumStream, JsonNode.class,
+		return restClientHelper.httpGet("List registers", datumStream, JsonNode.class,
 				_ -> fromUriString(resolveBaseUrl(integration, BASE_URI_TEMPLATE))
 						.path(REGISTER_URL_PATH).buildAndExpand(deviceId).toUri(),
 				(_, res) -> parseDeviceRegisters(deviceId, res.getBody()));

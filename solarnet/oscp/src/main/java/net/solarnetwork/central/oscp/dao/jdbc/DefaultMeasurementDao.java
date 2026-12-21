@@ -33,7 +33,6 @@ import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.TransientDataAccessResourceException;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumDao;
 import net.solarnetwork.central.datum.v2.domain.AggregateDatum;
@@ -48,6 +47,7 @@ import net.solarnetwork.dao.DateRangeCriteria;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.DatumProperties;
 import net.solarnetwork.domain.datum.DatumPropertiesStatistics;
+import net.solarnetwork.domain.datum.DatumReadingType;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider;
@@ -57,7 +57,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * JDBC implementation of {@link MeasurementDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.3
  */
 public class DefaultMeasurementDao implements MeasurementDao {
 
@@ -96,6 +96,9 @@ public class DefaultMeasurementDao implements MeasurementDao {
 		}
 
 		final BasicDatumCriteria filter = new BasicDatumCriteria();
+		// only query nodes owned by the asset's user, in case the asset refers to
+		// another user's node
+		filter.setUserId(asset.getUserId());
 		filter.setNodeId(asset.getNodeId());
 		filter.setSourceId(asset.getSourceId());
 		filter.setStartDate(queryStartDate);
@@ -116,6 +119,9 @@ public class DefaultMeasurementDao implements MeasurementDao {
 			};
 			BasicDatumCriteria f = filter.clone();
 			f.setAggregation(agg);
+			// these measurements are reported to the capacity provider, so compute them from the datum
+			// rather than read stored aggregates, which can be out of date
+			f.setRecalculateAggregate(true);
 			final BasicStreamDatumFilteredResultsProcessor processor = new BasicStreamDatumFilteredResultsProcessor();
 			try {
 				readingDatumDao.findFilteredStream(f, processor, null, null, null);

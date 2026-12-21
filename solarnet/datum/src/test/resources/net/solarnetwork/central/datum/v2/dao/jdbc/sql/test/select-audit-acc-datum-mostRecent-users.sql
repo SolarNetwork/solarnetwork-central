@@ -26,7 +26,8 @@ SELECT datum.ts_start AS aud_ts,
 	NULL::bigint AS aud_datum_flux_byte_count,
 	datum.datum_hourly_count AS aud_datum_hourly_count, 
 	datum.datum_daily_count AS aud_datum_daily_count, 
-	datum.datum_monthly_count AS aud_datum_monthly_count
+	datum.datum_monthly_count AS aud_datum_monthly_count,
+	datum.datum_15m_count AS aud_datum_15m_count
 FROM r
 INNER JOIN solardatm.aud_acc_datm_daily datum ON datum.stream_id = r.stream_id 
 			AND datum.ts_start = r.ts_start

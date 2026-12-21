@@ -25,15 +25,16 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 import static java.lang.String.format;
 import static java.util.Arrays.asList;
 import static java.util.stream.Collectors.joining;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.elementsOf;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertDatumAuxiliary;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertDatumStream;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.loadJsonDatumAndAuxiliaryResource;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.readingWith;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.elementsOf;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertDatumAuxiliary;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertDatumStream;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonDatumAndAuxiliaryResource;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.readingWith;
 import static net.solarnetwork.domain.SimpleSortDescriptor.sorts;
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
 import static net.solarnetwork.domain.datum.DatumPropertiesStatistics.statisticsOf;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -57,24 +58,25 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumEntity;
-import net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.datum.v2.domain.ReadingDatum;
 import net.solarnetwork.central.datum.v2.support.BasicStreamDatumFilteredResultsProcessor;
+import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.DatumProperties;
 import net.solarnetwork.domain.datum.DatumPropertiesStatistics;
+import net.solarnetwork.domain.datum.DatumReadingType;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.StreamDatum;
@@ -83,7 +85,7 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Test cases for stream reading filter results in {@link JdbcDatumEntityDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcDatumEntityDao_StreamingReadingFilterResultsTests extends BaseDatumJdbcTestSupport {
 
@@ -593,4 +595,63 @@ public class JdbcDatumEntityDao_StreamingReadingFilterResultsTests extends BaseD
 						null, propertiesOf(decimalArray("3.6"), decimalArray("39.6"), null, null)));
 	}
 
+	private Long setupNodeUser(Long nodeId) {
+		setupTestLocation();
+		setupTestNode(nodeId);
+		final Long userId = CommonDbTestUtils.insertUser(jdbcTemplate);
+		CommonDbTestUtils.insertUserNode(jdbcTemplate, userId, nodeId);
+		return userId;
+	}
+
+	private List<StreamDatum> diffAt(Long userId) {
+		loadStreamWithAuxiliary("test-datum-02.txt");
+		ZonedDateTime start = ZonedDateTime.of(2020, 6, 1, 12, 0, 0, 0, ZoneOffset.UTC);
+
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setReadingType(DatumReadingType.CalculatedAtDifference);
+		filter.setUserId(userId);
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+		filter.setStartDate(start.toInstant());
+		filter.setEndDate(start.plusHours(1).toInstant());
+		filter.setTimeTolerance(Period.ofDays(7));
+		final BasicStreamDatumFilteredResultsProcessor processor = new BasicStreamDatumFilteredResultsProcessor();
+		execute(filter, processor);
+		return processor.getData();
+	}
+
+	@Test
+	public void diffAt_nodeAndSource_nodeUser() {
+		// GIVEN
+		final Long userId = setupNodeUser(1L);
+
+		// WHEN
+		List<StreamDatum> results = diffAt(userId);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Reading returned for node owned by user")
+			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void diffAt_nodeAndSource_otherUser() {
+		// GIVEN
+		setupNodeUser(1L);
+		final Long otherUserId = CommonDbTestUtils.insertUser(jdbcTemplate);
+
+		// WHEN
+		List<StreamDatum> results = diffAt(otherUserId);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Nothing returned for node not owned by user")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
 }

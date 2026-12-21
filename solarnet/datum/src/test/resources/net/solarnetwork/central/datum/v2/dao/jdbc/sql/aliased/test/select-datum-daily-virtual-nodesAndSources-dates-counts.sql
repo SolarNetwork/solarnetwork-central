@@ -11,10 +11,12 @@ SELECT COUNT(*) FROM (WITH rs AS (
 			END AS source_id
 		, COALESCE(array_position(?, s.source_id::TEXT), 0) AS source_rank
 		, s.names_i
-		, s.names_a, s.orig_stream_id
+		, s.names_a
+		, s.node_id AS rnode_id
+		, s.source_id AS rsource_id, s.orig_stream_id
 	FROM solardatm.da_datm_meta_aliased s
 	WHERE s.node_id = ANY(?)
-		AND s.source_id ~ ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(unnest(?))))
+		AND s.source_id ~* ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(unnest(?))))
 )
 , s AS (
 	SELECT solardatm.virutal_stream_id(node_id, source_id) AS vstream_id
@@ -31,6 +33,8 @@ SELECT COUNT(*) FROM (WITH rs AS (
 		s.source_rank,
 		s.names_i,
 		s.names_a,
+		s.rnode_id,
+		s.rsource_id,
 		datum.ts_start AS ts,
 		datum.data_i,
 		datum.data_a,
@@ -144,4 +148,5 @@ SELECT COUNT(*) FROM (WITH rs AS (
 )
 SELECT datum.*, vs.node_id, vs.source_id
 FROM datum
+INNER JOIN vs ON vs.vstream_id = datum.stream_id
 ) AS q

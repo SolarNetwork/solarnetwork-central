@@ -28,6 +28,8 @@ import static java.util.stream.Collectors.toMap;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType.Fixed;
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem.newItem;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -43,6 +45,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAccountDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAddressDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisPaymentDao;
@@ -50,6 +53,7 @@ import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisSnfInvoiceDa
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisSnfInvoiceItemDao;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.Address;
+import net.solarnetwork.central.user.billing.snf.domain.InvoicePayment;
 import net.solarnetwork.central.user.billing.snf.domain.Payment;
 import net.solarnetwork.central.user.billing.snf.domain.PaymentType;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
@@ -59,7 +63,7 @@ import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem;
  * Test cases for invoice payment DB procedures.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 
@@ -94,7 +98,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 	}
 
 	private SnfInvoice createTestInvoice(Account account, Address address, LocalDate startDate) {
-		SnfInvoice entity = new SnfInvoice(account.getId().getId(), account.getUserId(),
+		SnfInvoice entity = new SnfInvoice(account.getAccountId(), account.getUserId(),
 				Instant.ofEpochMilli(System.currentTimeMillis()), startDate, startDate.plusMonths(1),
 				account.getCurrencyCode());
 		entity.setAddress(address);
@@ -131,7 +135,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				LocalDate.of(2020, 2, 1));
 
 		// create payment
-		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, invoice.getTotalAmount(), account.getCurrencyCode());
 		payment.setExternalKey(randomString());
 		payment.setReference(randomString());
@@ -140,7 +144,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		getSqlSessionTemplate().flushStatements();
 
 		// add one payment, full amount
-		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getInvoiceId(),
 				invoice.getTotalAmount());
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), payment.getAmount());
 
@@ -148,7 +152,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		thenExceptionOfType(DataIntegrityViolationException.class)
 				.as("Should throw DataIntegrigtyViolationException from lack of funds in payment.")
 				.isThrownBy(() -> addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(),
-						invoice.getId().getId(), new BigDecimal("0.01")));
+						invoice.getInvoiceId(), new BigDecimal("0.01")));
 	}
 
 	@Test
@@ -160,7 +164,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		final BigDecimal dollarShortAmount = invoice.getTotalAmount().add(new BigDecimal("-1.00"));
 
 		// create payment
-		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, dollarShortAmount, account.getCurrencyCode());
 		payment.setExternalKey(randomString());
 		payment.setReference(randomString());
@@ -169,12 +173,12 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		getSqlSessionTemplate().flushStatements();
 
 		// add one payment, $1 short amount
-		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getInvoiceId(),
 				dollarShortAmount);
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), payment.getAmount());
 
 		// add 2nd payment, $1 to fully pay invoice
-		Payment payment2 = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment2 = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, new BigDecimal("1.00"), account.getCurrencyCode());
 		payment2.setExternalKey(randomString());
 		payment2.setReference(randomString());
@@ -182,7 +186,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		paymentDao.save(payment2);
 		getSqlSessionTemplate().flushStatements();
 
-		addInvoicePayment(invoice.getAccountId(), payment2.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment2.getId().getUuid(), invoice.getInvoiceId(),
 				payment2.getAmount());
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), invoice.getTotalAmount());
 	}
@@ -194,7 +198,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				LocalDate.of(2020, 2, 1));
 
 		// create payment
-		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, invoice.getTotalAmount(), account.getCurrencyCode());
 		payment.setExternalKey(randomString());
 		payment.setReference(randomString());
@@ -203,7 +207,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		getSqlSessionTemplate().flushStatements();
 
 		// add one payment, full amount
-		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getInvoiceId(),
 				invoice.getTotalAmount());
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), payment.getAmount());
 
@@ -212,7 +216,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				.as("Should throw DataIntegrigtyViolationException from lack of funds in payment.")
 				.isThrownBy(() -> jdbcTemplate.update(
 						"update solarbill.bill_payment SET amount = ? WHERE id = ?::uuid",
-						new BigDecimal("1.11"), payment.getId().getId()));
+						new BigDecimal("1.11"), payment.getId().getUuid()));
 	}
 
 	@Test
@@ -222,7 +226,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				LocalDate.of(2020, 2, 1));
 
 		// create payment
-		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, invoice.getTotalAmount(), account.getCurrencyCode());
 		payment.setExternalKey(randomString());
 		payment.setReference(randomString());
@@ -231,7 +235,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		getSqlSessionTemplate().flushStatements();
 
 		// add one payment, full amount
-		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getInvoiceId(),
 				invoice.getTotalAmount());
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), payment.getAmount());
 
@@ -249,7 +253,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				LocalDate.of(2020, 2, 1));
 
 		// create payment with extra dollar
-		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getId().getId(), now(),
+		Payment payment = new Payment(randomUUID(), account.getUserId(), account.getAccountId(), now(),
 				PaymentType.Payment, invoice.getTotalAmount().add(BigDecimal.ONE),
 				account.getCurrencyCode());
 		payment.setExternalKey(randomString());
@@ -259,7 +263,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		getSqlSessionTemplate().flushStatements();
 
 		// add one payment, full amount
-		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getId().getId(),
+		addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(), invoice.getInvoiceId(),
 				invoice.getTotalAmount());
 		assertAccountBalance(payment.getAccountId(), invoice.getTotalAmount(), payment.getAmount());
 
@@ -267,7 +271,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		thenExceptionOfType(DataIntegrityViolationException.class).as(
 				"Should throw DataIntegrigtyViolationException from paying more than invoice amount.")
 				.isThrownBy(() -> addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(),
-						invoice.getId().getId(), BigDecimal.ONE));
+						invoice.getInvoiceId(), BigDecimal.ONE));
 	}
 
 	private List<Map<String, Object>> addPaymentViaProcedure(Long accountId, Long invoiceId,
@@ -284,7 +288,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				LocalDate.of(2020, 2, 1));
 
 		List<Map<String, Object>> payRows = addPaymentViaProcedure(invoice.getAccountId(),
-				invoice.getId().getId(), invoice.getTotalAmount(), now());
+				invoice.getInvoiceId(), invoice.getTotalAmount(), now());
 		assertThat("Payment row added", payRows, hasSize(1));
 		BigDecimal val = (BigDecimal) payRows.get(0).get("amount");
 		assertThat("Payment for full payment amount", val.compareTo(invoice.getTotalAmount()),
@@ -292,8 +296,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 
 		// now verify invoice payment is present
 		List<Map<String, Object>> invPayRows = jdbcTemplate.queryForList(
-				"select * from solarbill.bill_invoice_payment where inv_id = ?",
-				invoice.getId().getId());
+				"select * from solarbill.bill_invoice_payment where inv_id = ?", invoice.getInvoiceId());
 		assertThat("Invoice payment row added", invPayRows, hasSize(1));
 		val = (BigDecimal) invPayRows.get(0).get("amount");
 		assertThat("Invoice payment for full payment amount", val.compareTo(invoice.getTotalAmount()),
@@ -318,7 +321,7 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		final BigDecimal totalPayment = invoice1.getTotalAmount().add(invoice2.getTotalAmount());
 
 		List<Map<String, Object>> payRows = addInvoicePaymentsViaProcedure(invoice1.getAccountId(),
-				new Long[] { invoice1.getId().getId(), invoice2.getId().getId() }, totalPayment, now());
+				new Long[] { invoice1.getInvoiceId(), invoice2.getInvoiceId() }, totalPayment, now());
 		assertThat("Payment row added", payRows, hasSize(1));
 		BigDecimal val = (BigDecimal) payRows.get(0).get("amount");
 		assertThat("Payment for full payment amount", val.compareTo(totalPayment), equalTo(0));
@@ -330,10 +333,10 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("Invoice payment row added", invPayRows, hasSize(2));
 		Map<Long, Map<String, Object>> invoicePaymentsById = invPayRows.stream()
 				.collect(toMap(e -> (Long) e.get("inv_id"), e -> e));
-		val = (BigDecimal) invoicePaymentsById.get(invoice1.getId().getId()).get("amount");
+		val = (BigDecimal) invoicePaymentsById.get(invoice1.getInvoiceId()).get("amount");
 		assertThat("Invoice payment for full payment amount", val.compareTo(invoice1.getTotalAmount()),
 				equalTo(0));
-		val = (BigDecimal) invoicePaymentsById.get(invoice2.getId().getId()).get("amount");
+		val = (BigDecimal) invoicePaymentsById.get(invoice2.getInvoiceId()).get("amount");
 		assertThat("Invoice payment for full payment amount", val.compareTo(invoice2.getTotalAmount()),
 				equalTo(0));
 	}
@@ -348,15 +351,14 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 		final BigDecimal paymentAmount = invoice.getTotalAmount().subtract(underAmount);
 
 		List<Map<String, Object>> payRows = addInvoicePaymentsViaProcedure(invoice.getAccountId(),
-				new Long[] { invoice.getId().getId() }, paymentAmount, now());
+				new Long[] { invoice.getInvoiceId() }, paymentAmount, now());
 		assertThat("Payment row added", payRows, hasSize(1));
 		BigDecimal val = (BigDecimal) payRows.get(0).get("amount");
 		assertThat("Payment for partial payment amount", val.compareTo(paymentAmount), equalTo(0));
 
 		// now verify invoice payment is present
 		List<Map<String, Object>> invPayRows = jdbcTemplate.queryForList(
-				"select * from solarbill.bill_invoice_payment where inv_id = ?",
-				invoice.getId().getId());
+				"select * from solarbill.bill_invoice_payment where inv_id = ?", invoice.getInvoiceId());
 		assertThat("Invoice payment row added", invPayRows, hasSize(1));
 		val = (BigDecimal) invPayRows.get(0).get("amount");
 		assertThat("Invoice payment for partial payment amount", val.compareTo(paymentAmount),
@@ -364,21 +366,83 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 
 		// now add another partial payment
 		List<Map<String, Object>> payRows2 = addInvoicePaymentsViaProcedure(invoice.getAccountId(),
-				new Long[] { invoice.getId().getId() }, underAmount, now());
+				new Long[] { invoice.getInvoiceId() }, underAmount, now());
 		assertThat("Payment row added", payRows2, hasSize(1));
 		val = (BigDecimal) payRows2.get(0).get("amount");
 		assertThat("Payment 2 for under payment amount", val.compareTo(underAmount), equalTo(0));
 
 		// now verify 2 invoice payments are present
 		invPayRows = jdbcTemplate.queryForList(
-				"select * from solarbill.bill_invoice_payment where inv_id = ?",
-				invoice.getId().getId());
+				"select * from solarbill.bill_invoice_payment where inv_id = ?", invoice.getInvoiceId());
 		assertThat("Invoice payment rows added", invPayRows, hasSize(2));
 		val = (BigDecimal) invPayRows.get(0).get("amount");
 		assertThat("Invoice payment for partial payment amount", val.compareTo(paymentAmount),
 				equalTo(0));
 		val = (BigDecimal) invPayRows.get(1).get("amount");
 		assertThat("Invoice payment 2 for under payment amount", val.compareTo(underAmount), equalTo(0));
+	}
+
+	@Test
+	public void findInvoicePayments() {
+		// GIVEN
+		final SnfInvoice invoice1 = createTestInvoiceWithDefaultItems(account, address,
+				LocalDate.of(2020, 2, 1));
+		final SnfInvoice invoice2 = createTestInvoiceWithDefaultItems(account, address,
+				LocalDate.of(2020, 3, 1));
+		final BigDecimal partial = new BigDecimal("1.00");
+		final List<Map<String, Object>> payRows = addInvoicePaymentsViaProcedure(account.getAccountId(),
+				new Long[] { invoice2.getInvoiceId(), invoice1.getInvoiceId() },
+				invoice1.getTotalAmount().add(partial), now());
+		final UUID paymentId = (UUID) payRows.getFirst().get("id");
+
+		// WHEN
+		List<InvoicePayment> result = paymentDao
+				.findInvoicePayments(new UserUuidPK(account.getUserId(), paymentId));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Invoice payment returned for each invoice paid")
+			.hasSize(2)
+			.allSatisfy(ip -> then(ip)
+				.returns(paymentId, from(InvoicePayment::getPaymentId))
+				.returns(account.getAccountId(), from(InvoicePayment::getAccountId))
+				.returns(account.getUserId(), from(InvoicePayment::getUserId)))
+			.extracting(InvoicePayment::getInvoiceId)
+			.as("Ordered by invoice ID")
+			.containsExactly(invoice1.getInvoiceId(), invoice2.getInvoiceId())
+			;
+		then(result.get(0).getAmount())
+			.as("First invoice paid in full")
+			.isEqualByComparingTo(invoice1.getTotalAmount())
+			;
+		then(result.get(1).getAmount())
+			.as("Rest of payment applied to second invoice")
+			.isEqualByComparingTo(partial)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findInvoicePayments_otherUser() {
+		// GIVEN
+		final SnfInvoice invoice = createTestInvoiceWithDefaultItems(account, address,
+				LocalDate.of(2020, 2, 1));
+		final List<Map<String, Object>> payRows = addInvoicePaymentsViaProcedure(account.getAccountId(),
+				new Long[] { invoice.getInvoiceId() }, invoice.getTotalAmount(), now());
+		final UUID paymentId = (UUID) payRows.getFirst().get("id");
+
+		// WHEN
+		List<InvoicePayment> result = paymentDao
+				.findInvoicePayments(new UserUuidPK(account.getUserId() + 1, paymentId));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No invoice payments for a payment of another user")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 }

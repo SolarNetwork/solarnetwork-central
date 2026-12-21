@@ -42,7 +42,7 @@ import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -71,7 +71,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the eGauge cloud integration services.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -99,7 +99,7 @@ public class EgaugeConfig implements SolarNetCloudIntegrationsConfiguration {
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyConfigurationDao;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -179,7 +179,7 @@ public class EgaugeConfig implements SolarNetCloudIntegrationsConfiguration {
 
 		var service = new EgaugeCloudDatumStreamService(userEventAppender, encryptor, expressionService,
 				integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				Clock.systemUTC(), rng, accessTokenDao);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -206,7 +206,7 @@ public class EgaugeConfig implements SolarNetCloudIntegrationsConfiguration {
 	public CloudIntegrationService egaugeCloudIntegrationService(
 			@Qualifier(EGAUGE) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new EgaugeCloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, restOps);
+				encryptor, restClient);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(EgaugeCloudIntegrationService.class.getName(),

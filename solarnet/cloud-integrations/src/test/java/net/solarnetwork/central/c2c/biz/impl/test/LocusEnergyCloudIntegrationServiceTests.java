@@ -35,7 +35,6 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import java.time.Instant;
@@ -53,9 +52,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -63,7 +60,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AccessToken.TokenType;
-import org.springframework.web.client.RestOperations;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -71,6 +67,7 @@ import net.solarnetwork.central.c2c.biz.impl.BaseCloudIntegrationService;
 import net.solarnetwork.central.c2c.biz.impl.LocusEnergyCloudIntegrationService;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.http.OAuth2Utils;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 
@@ -78,7 +75,7 @@ import net.solarnetwork.domain.Result.ErrorDetail;
  * Test cases for the {@link LocusEnergyCloudIntegrationService}
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -92,17 +89,13 @@ public class LocusEnergyCloudIntegrationServiceTests {
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	@Mock
 	private OAuth2AuthorizedClientManager oauthClientManager;
 
 	@Captor
 	private ArgumentCaptor<OAuth2AuthorizeRequest> authRequestCaptor;
-
-	@Captor
-	private ArgumentCaptor<RequestEntity<String>> httpRequestCaptor;
 
 	@Mock
 	private TextEncryptor encryptor;
@@ -113,8 +106,9 @@ public class LocusEnergyCloudIntegrationServiceTests {
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		service = new LocusEnergyCloudIntegrationService(Set.of(datumStreamService),
-				userEventAppenderBiz, encryptor, restOps, oauthClientManager, clock, null);
+				userEventAppenderBiz, encryptor, http.client(), oauthClientManager, clock, null);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(LocusEnergyCloudIntegrationService.class.getName(),
@@ -138,7 +132,7 @@ public class LocusEnergyCloudIntegrationServiceTests {
 
 		// THEN
 		// @formatter:off
-		then(restOps).shouldHaveNoInteractions();
+		and.then(http.requests()).as("No HTTP requests made").isEmpty();
 
 		and.then(result)
 			.as("Result generated")
@@ -225,8 +219,8 @@ public class LocusEnergyCloudIntegrationServiceTests {
 
 		given(oauthClientManager.authorize(any())).willReturn(oauthAuthClient);
 
-		final ResponseEntity<String> res = new ResponseEntity<String>(randomString(), HttpStatus.OK);
-		given(restOps.exchange(any(), eq(String.class))).willReturn(res);
+		final String res = randomString();
+		http.respondJson(res);
 
 		// WHEN
 
@@ -245,15 +239,13 @@ public class LocusEnergyCloudIntegrationServiceTests {
 			.returns(conf.systemIdentifier(), OAuth2AuthorizeRequest::getClientRegistrationId)
 			;
 
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(String.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("URL is list system devices")
 			.returns(LocusEnergyCloudIntegrationService.BASE_URI
 					.resolve(LocusEnergyCloudIntegrationService.V3_SITES_FOR_PARTNER_ID_URL_TEMPLATE
-							.replace("{partnerId}", partnerId.toString())), from(RequestEntity::getUrl))
+							.replace("{partnerId}", partnerId.toString())), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("HTTP request includes OAuth Authorization header")
 			.containsEntry(HttpHeaders.AUTHORIZATION,"Bearer %s".formatted(oauthAccessToken.getTokenValue()))

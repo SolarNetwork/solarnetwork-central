@@ -29,6 +29,7 @@ import static org.hamcrest.Matchers.equalTo;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -77,7 +78,7 @@ public class HtmlInvoiceTests {
 		final Account account = createAccount(userId, "en_NZ",
 				createAddress(userId, "NZ", "Pacific/Auckland"));
 		final SnfInvoice snfInvoice = new SnfInvoice(randomLong(), account.getUserId(),
-				account.getId().getId(), Instant.now(), LocalDate.now(), LocalDate.now(), "NZD");
+				account.getAccountId(), Instant.now(), LocalDate.now(), LocalDate.now(), "NZD");
 		final SnfInvoiceItem item1 = SnfInvoiceItem.newItem(snfInvoice, InvoiceItemType.Usage,
 				NodeUsage.DATUM_PROPS_IN_KEY, new BigDecimal("123456789"), new BigDecimal("12345.67"));
 		final SnfInvoiceItem tax1 = SnfInvoiceItem.newItem(snfInvoice, InvoiceItemType.Tax, "GST",
@@ -103,7 +104,7 @@ public class HtmlInvoiceTests {
 		t.render(Locale.ENGLISH, ST4TemplateRenderer.HTML.get(0), parameters, byos);
 
 		// THEN
-		String output = new String(byos.toByteArray(), ST4TemplateRenderer.UTF8);
+		String output = new String(byos.toByteArray(), StandardCharsets.UTF_8);
 		// @formatter:off
 		String expected = String
 				.format("<html><head><title>Yo! %s</title></head><body><p>Hello, world.</p><table>"

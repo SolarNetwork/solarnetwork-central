@@ -36,7 +36,7 @@ import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -52,9 +52,9 @@ import net.solarnetwork.settings.support.SettingUtils;
  * Fronius implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
-public class FroniusCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class FroniusCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.fronius";
@@ -115,21 +115,21 @@ public class FroniusCloudIntegrationService extends BaseRestOperationsCloudInteg
 	 *        the user event appender service
 	 * @param encryptor
 	 *        the sensitive key encryptor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public FroniusCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
-			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient,
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "Fronius", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new FroniusRestOperationsHelper(clock,
+				new FroniusRestClientHelper(clock,
 						LoggerFactory.getLogger(FroniusCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
 	}
 
@@ -160,7 +160,7 @@ public class FroniusCloudIntegrationService extends BaseRestOperationsCloudInteg
 
 		// validate by requesting the V1 available sites
 		try {
-			final String response = restOpsHelper.httpGet("List systems", integration, String.class,
+			final String response = restClientHelper.httpGet("List systems", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(FroniusCloudIntegrationService.LIST_SYSTEMS_URL).buildAndExpand()
 							.toUri(),

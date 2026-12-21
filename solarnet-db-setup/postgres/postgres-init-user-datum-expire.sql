@@ -28,9 +28,9 @@ CREATE INDEX user_expire_data_conf_user_idx ON solaruser.user_expire_data_conf (
  *
  * nodeIds - an array of node ID values to limit to; all nodes will be included otherwise
  * sourceIds - an array of source ID Ant path patterns to limit to; all sources will be included otherwise
- * aggregationKey - one of `h`, `d`, or `M` for hour, day, and month level records to be included;
- *                  only raw datum are included otherwise; any level automatically includes all levels
- *                  below it, e.g. `M` includes both `d` and `h`
+ * aggregationKey - one of `15m`, `h`, `d`, or `M` for 15 minute, hour, day, and month level records
+ *                  to be included; only raw datum are included otherwise; any level automatically
+ *                  includes all levels below it, e.g. `M` includes `d`, `h`, and `15m`
  *
  * @param userid the ID of the user to query on
  * @pram jpolicy an expiration policy, with optional fields to limit the selected datum to
@@ -42,7 +42,8 @@ CREATE OR REPLACE FUNCTION solaruser.preview_expire_datum_for_policy(userid bigi
 		datum_count 		BIGINT,
 		datum_hourly_count 	INTEGER,
 		datum_daily_count 	INTEGER,
-		datum_monthly_count INTEGER
+		datum_monthly_count INTEGER,
+		datum_15m_count 	INTEGER
 	) LANGUAGE plpgsql STABLE AS
 $$
 DECLARE
@@ -80,6 +81,23 @@ BEGIN
 	INNER JOIN solardatm.da_datm d ON d.stream_id = s.stream_id
 	WHERE d.ts < (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE s.time_zone) - age) AT TIME ZONE s.time_zone
 	INTO datum_count;
+
+	IF agg_key IN ('15m', 'h', 'd', 'M') THEN
+		-- count 15 minute data
+		WITH s AS (
+			SELECT s.stream_id, COALESCE(l.time_zone, 'UTC') AS time_zone
+			FROM solardatm.da_datm_meta s
+			INNER JOIN solarnet.sn_node n ON n.node_id = s.node_id
+			INNER JOIN solarnet.sn_loc l ON l.id = n.loc_id
+			WHERE s.node_id = ANY(node_ids)
+				AND (have_source_ids OR s.source_id ~ ANY(source_id_regexs))
+		)
+		SELECT COUNT(*)
+		FROM s
+		INNER JOIN solardatm.agg_datm_15m d ON d.stream_id = s.stream_id
+		WHERE d.ts_start < (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE s.time_zone) - age) AT TIME ZONE s.time_zone
+		INTO datum_15m_count;
+	END IF;
 
 	IF agg_key IN ('h', 'd', 'M') THEN
 		-- count hourly data
@@ -144,9 +162,9 @@ $$;
  *
  * nodeIds - an array of node ID values to limit to; all nodes will be included otherwise
  * sourceIds - an array of source ID Ant path patterns to limit to; all sources will be included otherwise
- * aggregationKey - one of `h`, `d`, or `M` for hour, day, and month level records to be included;
- *                  only raw datum are included otherwise; any level automatically includes all levels
- *                  below it, e.g. `M` includes both `d` and `h`
+ * aggregationKey - one of `15m`, `h`, `d`, or `M` for 15 minute, hour, day, and month level records
+ *                  to be included; only raw datum are included otherwise; any level automatically
+ *                  includes all levels below it, e.g. `M` includes `d`, `h`, and `15m`
  *
  * @param userid the ID of the user to query on
  * @pram jpolicy an expiration policy, with optional fields to limit the selected datum to
@@ -199,6 +217,31 @@ BEGIN
 	WHERE d.stream_id = s.stream_id
 		AND d.ts < (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE s.time_zone) - age) AT TIME ZONE s.time_zone;
 	GET DIAGNOSTICS total_count = ROW_COUNT;
+
+	IF agg_key IN ('15m', 'h', 'd', 'M') THEN
+		-- delete 15 minute data
+		WITH s AS (
+			SELECT s.stream_id, COALESCE(l.time_zone, 'UTC') AS time_zone
+			FROM solardatm.da_datm_meta s
+			INNER JOIN solarnet.sn_node n ON n.node_id = s.node_id
+			INNER JOIN solarnet.sn_loc l ON l.id = n.loc_id
+			WHERE s.node_id = ANY(node_ids)
+				AND (have_source_ids OR s.source_id ~ ANY(source_id_regexs))
+		)
+		, audit AS (
+			UPDATE solardatm.aud_datm_daily d
+			SET datum_15m_count = 0
+			FROM s
+			WHERE d.stream_id = s.stream_id
+				AND d.ts_start < (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE s.time_zone) - age) AT TIME ZONE s.time_zone
+		)
+		DELETE FROM solardatm.agg_datm_15m d
+		USING s
+		WHERE d.stream_id = s.stream_id
+			AND d.ts_start < (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE s.time_zone) - age) AT TIME ZONE s.time_zone;
+		GET DIAGNOSTICS one_count = ROW_COUNT;
+		total_count := total_count + one_count;
+	END IF;
 
 	IF agg_key IN ('h', 'd', 'M') THEN
 		-- delete hourly data

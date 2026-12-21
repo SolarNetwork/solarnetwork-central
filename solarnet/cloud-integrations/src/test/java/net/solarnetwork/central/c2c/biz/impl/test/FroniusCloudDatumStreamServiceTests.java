@@ -57,11 +57,8 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.times;
-import static org.springframework.http.HttpStatus.OK;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
 import java.net.URI;
 import java.time.Instant;
@@ -79,18 +76,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.BDDMockito.BDDMyOngoingStubbing;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.RequestEntity;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpRequest;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -119,6 +111,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.DateRangeCriteria;
 import net.solarnetwork.domain.datum.Datum;
@@ -134,7 +127,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Test cases for the {@link FroniusCloudDatumStreamService} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -151,8 +144,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 	@Captor
 	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
-	@Mock
-	private RestOperations restOps;
+	private MockRestClient http;
 
 	private TextEncryptor encryptor = noOpText();
 
@@ -177,9 +169,6 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
-	@Captor
-	private ArgumentCaptor<RequestEntity<JsonNode>> httpRequestCaptor;
-
 	private CloudIntegrationsExpressionService expressionService;
 
 	private MutableClock clock = MutableClock.of(Instant.now(), UTC);
@@ -188,10 +177,11 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 	@BeforeEach
 	public void setup() {
+		http = MockRestClient.create();
 		expressionService = new BasicCloudIntegrationsExpressionService(nodeOwnershipDao);
 		service = new FroniusCloudDatumStreamService(userEventAppenderBiz, encryptor, expressionService,
-				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, restOps,
-				clock);
+				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao,
+				http.client(), clock);
 
 		ResourceBundleMessageSource msg = new ResourceBundleMessageSource();
 		msg.setBasenames(FroniusCloudDatumStreamService.class.getName(),
@@ -221,8 +211,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("fronius-systems-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -230,13 +219,11 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request URI for inverter telemetry")
-			.returns(FroniusCloudIntegrationService.BASE_URI.resolve(LIST_SYSTEMS_URL), from(RequestEntity::getUrl))
+			.returns(FroniusCloudIntegrationService.BASE_URI.resolve(LIST_SYSTEMS_URL), from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(FroniusCloudIntegrationService.ACCESS_KEY_ID_HEADER, apiKey)
@@ -317,8 +304,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("fronius-devices-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -327,19 +313,17 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		URI expectedUri = UriComponentsBuilder.fromUri(BASE_URI)
 			.path(SYSTEM_DEVICES_URL_TEMPLATE)
 			.buildAndExpand(systemId)
 			.toUri()
 			;
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request devices for system")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(FroniusCloudIntegrationService.ACCESS_KEY_ID_HEADER, apiKey)
@@ -430,9 +414,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		final JsonNode resJson = getObjectFromJSON(
 				utf8StringResource("fronius-device-history-inverter-01.json", getClass()), ObjectNode.class);
-		final ResponseEntity<JsonNode> res = new ResponseEntity<JsonNode>(resJson, HttpStatus.OK);
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(res);
+		http.respondJson(resJson);
 
 		// WHEN
 
@@ -442,8 +424,6 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should().exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
-
 		URI expectedUri = UriComponentsBuilder.fromUri(BASE_URI)
 			.path(DEVICE_HISTORY_URL_TEMPLATE)
 			.queryParam(START_AT_PARAM, clock.instant().truncatedTo(HOURS).minus(1, DAYS))
@@ -453,11 +433,11 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 			.toUri()
 			;
 
-		and.then(httpRequestCaptor.getValue())
+		and.then(http.request())
 			.as("HTTP method is GET")
-			.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+			.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 			.as("Request device history for past day, limited to first result")
-			.returns(expectedUri, from(RequestEntity::getUrl))
+			.returns(expectedUri, from(HttpRequest::getURI))
 			.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 			.as("Request headers contains API key")
 			.containsEntry(FroniusCloudIntegrationService.ACCESS_KEY_ID_HEADER, apiKey)
@@ -599,28 +579,27 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// HTTP requests: first for system info (cache miss), then one for each device
 
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("fronius-system-01.json", getClass()), ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+		http.respondJson(getObjectFromJSON(utf8StringResource("fronius-system-01.json", getClass()),
+				ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-inverter-01.json", getClass()),
-						ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+						ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-smartmeter-01.json", getClass()),
-						ObjectNode.class), OK));
+						ObjectNode.class));
 
 		// WHEN
 		Iterable<Datum> result = service.latestDatum(datumStream);
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(3)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(3);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(ACCESS_KEY_ID_HEADER, accessKeyId)
@@ -655,15 +634,15 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 						;
 				and.then(reqs).element(0)
 					.as("Request system info")
-					.returns(expectedSystemInfoUri, from(RequestEntity::getUrl))
+					.returns(expectedSystemInfoUri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(1)
 					.as("Request device 1")
-					.returns(expectedDevice1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Uri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(2)
 					.as("Request device 2")
-					.returns(expectedDevice2Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice2Uri, from(HttpRequest::getURI))
 					;
 			})
 			;
@@ -775,16 +754,15 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final Instant startDate = clock.instant().minus(48, HOURS);
 		final Instant endDate = clock.instant();
 
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
-						ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+		http.respondJson(getObjectFromJSON(
+				utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
+				ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-inverter-03.json", getClass()),
-						ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+						ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-inverter-04.json", getClass()),
-						ObjectNode.class), OK));
+						ObjectNode.class));
 
 		// WHEN
 		service.setQueryLimit(2);
@@ -796,13 +774,13 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(3)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(3);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(ACCESS_KEY_ID_HEADER, accessKeyId)
@@ -843,15 +821,15 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 				and.then(reqs).element(0)
 					.as("Request device 1 day 1 page 1")
-					.returns(expectedDevice1Day1Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Day1Page1Uri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(1)
 					.as("Request device 1 day 1 page 2")
-					.returns(expectedDevice1Day1Page2Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Day1Page2Uri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(2)
 					.as("Request device 1 day 2 page 1")
-					.returns(expectedDevice1Day2Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Day2Page1Uri, from(HttpRequest::getURI))
 					;
 			})
 			;
@@ -991,8 +969,6 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		List<Instant> datumTimestamps = new ArrayList<>();
 		List<URI> expectedUris = new ArrayList<>();
 
-		BDDMyOngoingStubbing<ResponseEntity<JsonNode>> reqStub = null;
-
 		for ( int i = 0; i < 7; i++ ) {
 			// @formatter:off
 			URI expectedUri = UriComponentsBuilder.fromUri(BASE_URI)
@@ -1010,14 +986,10 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 			Instant datumTimestamp = startDate.plus(i + 1, DAYS).minusSeconds(300);
 			datumTimestamps.add(datumTimestamp);
 
-			var res = new ResponseEntity<>(getObjectFromJSON(
+			var res = getObjectFromJSON(
 					responseJsonTemplate.formatted(JsonUtils.getJSONString(datumTimestamp.toString())),
-					JsonNode.class), OK);
-			if ( reqStub == null ) {
-				reqStub = given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
-			} else {
-				reqStub = reqStub.willReturn(res);
-			}
+					JsonNode.class);
+			http.respondJson(res);
 		}
 
 		// WHEN
@@ -1028,21 +1000,21 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(7)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(7);
 
-		and.then(httpRequestCaptor.getAllValues())
-			.extracting(RequestEntity::getUrl)
+		and.then(http.requests())
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					;
 			})
-			.extracting(HttpEntity::getHeaders)
+			.extracting(HttpRequest::getHeaders)
 			.allSatisfy(headers -> {
 				and.then(headers.toSingleValueMap())
 					.as("API ID provided in HTTP request header")
@@ -1153,13 +1125,12 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// HTTP requests: 1x per device
 
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
-						ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+		http.respondJson(getObjectFromJSON(
+				utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
+				ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-inverter-02a.json", getClass()),
-						ObjectNode.class), OK));
+						ObjectNode.class));
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1169,13 +1140,13 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(ACCESS_KEY_ID_HEADER, accessKeyId)
@@ -1206,11 +1177,11 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 				and.then(reqs).element(0)
 					.as("Request device 1 day 1 page 1")
-					.returns(expectedDevice1Day1Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Day1Page1Uri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(1)
 					.as("Request device 2 day 1 page 2")
-					.returns(expectedDevice2Day1Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice2Day1Page1Uri, from(HttpRequest::getURI))
 					;
 			})
 			;
@@ -1349,13 +1320,12 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// HTTP requests: 1x per device
 
-		given(restOps.exchange(any(), eq(JsonNode.class)))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
-						utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
-						ObjectNode.class), OK))
-				.willReturn(new ResponseEntity<>(getObjectFromJSON(
+		http.respondJson(getObjectFromJSON(
+				utf8StringResource("fronius-device-history-inverter-02.json", getClass()),
+				ObjectNode.class))
+				.respondJson(getObjectFromJSON(
 						utf8StringResource("fronius-device-history-inverter-02a.json", getClass()),
-						ObjectNode.class), OK));
+						ObjectNode.class));
 
 		// WHEN
 		BasicQueryFilter filter = new BasicQueryFilter();
@@ -1365,13 +1335,13 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(2)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					.extracting(r -> r.getHeaders().toSingleValueMap(), map(String.class, String.class))
 					.as("Request headers contains API key")
 					.containsEntry(ACCESS_KEY_ID_HEADER, accessKeyId)
@@ -1402,11 +1372,11 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 				and.then(reqs).element(0)
 					.as("Request device 1 day 1 page 1")
-					.returns(expectedDevice1Day1Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice1Day1Page1Uri, from(HttpRequest::getURI))
 					;
 				and.then(reqs).element(1)
 					.as("Request device 2 day 1 page 2")
-					.returns(expectedDevice2Day1Page1Uri, from(RequestEntity::getUrl))
+					.returns(expectedDevice2Day1Page1Uri, from(HttpRequest::getURI))
 					;
 			})
 			;
@@ -1574,8 +1544,6 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		List<Instant> datumTimestamps = new ArrayList<>();
 		List<URI> expectedUris = new ArrayList<>();
 
-		BDDMyOngoingStubbing<ResponseEntity<JsonNode>> reqStub = null;
-
 		for ( int i = 0; i < 7; i++ ) {
 			// @formatter:off
 			URI expectedUri = UriComponentsBuilder.fromUri(BASE_URI)
@@ -1593,14 +1561,10 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 			Instant datumTimestamp = startDate.plus(i + 1, DAYS).minusSeconds(300);
 			datumTimestamps.add(datumTimestamp);
 
-			var res = new ResponseEntity<>(getObjectFromJSON(
+			var res = getObjectFromJSON(
 					responseJsonTemplate.formatted(JsonUtils.getJSONString(datumTimestamp.toString())),
-					JsonNode.class), OK);
-			if ( reqStub == null ) {
-				reqStub = given(restOps.exchange(any(), eq(JsonNode.class))).willReturn(res);
-			} else {
-				reqStub = reqStub.willReturn(res);
-			}
+					JsonNode.class);
+			http.respondJson(res);
 		}
 
 		// lookup previous datum for first datum in result set
@@ -1626,21 +1590,21 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 
 		// THEN
 		// @formatter:off
-		then(restOps).should(times(7)).exchange(httpRequestCaptor.capture(), eq(JsonNode.class));
+		and.then(http.requests()).as("HTTP requests made").hasSize(7);
 
-		and.then(httpRequestCaptor.getAllValues())
-			.extracting(RequestEntity::getUrl)
+		and.then(http.requests())
+			.extracting(HttpRequest::getURI)
 			.containsExactlyElementsOf(expectedUris)
 			;
 
-		and.then(httpRequestCaptor.getAllValues())
+		and.then(http.requests())
 			.allSatisfy(req -> {
 				and.then(req)
 					.as("HTTP method is GET")
-					.returns(HttpMethod.GET, from(RequestEntity::getMethod))
+					.returns(HttpMethod.GET, from(HttpRequest::getMethod))
 					;
 			})
-			.extracting(HttpEntity::getHeaders)
+			.extracting(HttpRequest::getHeaders)
 			.allSatisfy(headers -> {
 				and.then(headers.toSingleValueMap())
 					.as("API ID provided in HTTP request header")

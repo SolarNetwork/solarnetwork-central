@@ -32,6 +32,8 @@ import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoicingOptions.dryRunOptions;
 import static net.solarnetwork.central.user.billing.snf.test.SnfMatchers.matchesFilter;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
@@ -55,6 +57,7 @@ import java.util.Map;
 import org.easymock.Capture;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.Test;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.DefaultSnfInvoicingSystem;
 import net.solarnetwork.central.user.billing.snf.SnfBillingSystem;
 import net.solarnetwork.central.user.billing.snf.SnfInvoicingSystem;
@@ -71,7 +74,6 @@ import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceNodeUsage;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoicingOptions;
 import net.solarnetwork.central.user.billing.snf.domain.TaxCode;
 import net.solarnetwork.central.user.billing.snf.domain.TaxCodeFilter;
-import net.solarnetwork.central.user.domain.UserLongPK;
 import net.solarnetwork.dao.BasicFilterResults;
 
 /**
@@ -79,15 +81,14 @@ import net.solarnetwork.dao.BasicFilterResults;
  * {@link SnfInvoicingSystem}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 	@Test
 	public void findLatestInvoice_none() {
 		// GIVEN
-		UserLongPK pk = new UserLongPK(randomUUID().getMostSignificantBits(),
-				randomUUID().getMostSignificantBits());
+		var pk = new UserLongCompositePK(randomLong(), randomLong());
 		Capture<SnfInvoiceFilter> filterCaptor = new Capture<>();
 		expect(invoiceDao.findFiltered(capture(filterCaptor),
 				same(SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING), eq(0L), eq(1)))
@@ -100,16 +101,15 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("InvoiceImpl not found.", invoice, nullValue());
 		SnfInvoiceFilter filter = filterCaptor.getValue();
-		assertThat("Query filter was by account ID", filter.getAccountId(), equalTo(pk.getId()));
+		assertThat("Query filter was by account ID", filter.getAccountId(), equalTo(pk.getEntityId()));
 	}
 
 	@Test
 	public void findLatestInvoice_found() {
 		// GIVEN
-		UserLongPK pk = new UserLongPK(randomUUID().getMostSignificantBits(),
-				randomUUID().getMostSignificantBits());
+		var pk = new UserLongCompositePK(randomLong(), randomLong());
 		Capture<SnfInvoiceFilter> filterCaptor = new Capture<>();
-		SnfInvoice inv = new SnfInvoice(pk.getId(), randomLong(), Instant.now(), LocalDate.now(),
+		SnfInvoice inv = new SnfInvoice(pk.getEntityId(), randomLong(), Instant.now(), LocalDate.now(),
 				LocalDate.now(), "NZD");
 		expect(invoiceDao.findFiltered(capture(filterCaptor),
 				same(SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING), eq(0L), eq(1)))
@@ -122,7 +122,43 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("InvoiceImpl returned from DAO.", invoice, sameInstance(inv));
 		SnfInvoiceFilter filter = filterCaptor.getValue();
-		assertThat("Query filter was by account ID", filter.getAccountId(), equalTo(pk.getId()));
+		assertThat("Query filter was by account ID", filter.getAccountId(), equalTo(pk.getEntityId()));
+	}
+
+	@Test
+	public void findInvoiceForPeriod() {
+		// GIVEN
+		final var pk = new UserLongCompositePK(randomLong(), randomLong());
+		final LocalDate start = LocalDate.of(2026, 9, 1);
+		final LocalDate end = start.plusMonths(1);
+		final SnfInvoice inv = new SnfInvoice(pk.getEntityId(), pk.getUserId(), Instant.now(), start,
+				end, "NZD");
+		final Capture<SnfInvoiceFilter> filterCaptor = new Capture<>();
+		expect(invoiceDao.findFiltered(capture(filterCaptor),
+				same(SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING), eq(0L), eq(1)))
+						.andReturn(new BasicFilterResults<>(singleton(inv)));
+
+		// WHEN
+		replayAll();
+		SnfInvoice result = invoicingSystem.findInvoiceForPeriod(pk, start, end);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Invoice returned from DAO")
+			.isSameAs(inv)
+			;
+		then(filterCaptor.getValue())
+			.as("Query filter by account ID")
+			.returns(pk.getEntityId(), from(SnfInvoiceFilter::getAccountId))
+			.as("Query filter from period start")
+			.returns(start, from(SnfInvoiceFilter::getStartDate))
+			.as("Query filter to period end")
+			.returns(end, from(SnfInvoiceFilter::getEndDate))
+			.as("Query filter ignores invoices that only add credit")
+			.returns(true, from(SnfInvoiceFilter::isIgnoreCreditOnly))
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -157,7 +193,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 			BigDecimal amount) {
 		assertThat(item.getKey() + " Item ID generated", item.getId(), notNullValue());
 		assertThat(item.getKey() + " Item invoice ID", item.getInvoiceId(),
-				equalTo(invoice.getId().getId()));
+				equalTo(invoice.getInvoiceId()));
 		assertThat(item.getKey() + " Item type", item.getItemType(), equalTo(InvoiceItemType.Usage));
 		assertThat(item.getKey() + " Item quantity", item.getQuantity(),
 				equalTo(new BigDecimal(quantity)));
@@ -167,7 +203,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 	private static void assertTaxItem(SnfInvoice invoice, SnfInvoiceItem item, BigDecimal amount) {
 		assertThat(item.getKey() + " Item ID generated", item.getId(), notNullValue());
 		assertThat(item.getKey() + " Item invoice ID", item.getInvoiceId(),
-				equalTo(invoice.getId().getId()));
+				equalTo(invoice.getInvoiceId()));
 		assertThat(item.getKey() + " Item type", item.getItemType(), equalTo(InvoiceItemType.Tax));
 		assertThat(item.getKey() + " Item quantity", item.getQuantity(), equalTo(BigDecimal.ONE));
 		assertThat(item.getKey() + " Item amount", item.getAmount(), equalTo(amount));
@@ -177,7 +213,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 			BigDecimal remainingCredit) {
 		assertThat(item.getKey() + " Item ID generated", item.getId(), notNullValue());
 		assertThat(item.getKey() + " Item invoice ID", item.getInvoiceId(),
-				equalTo(invoice.getId().getId()));
+				equalTo(invoice.getInvoiceId()));
 		assertThat(item.getKey() + " Item type", item.getItemType(), equalTo(InvoiceItemType.Credit));
 		assertThat(item.getKey() + " Item quantity", item.getQuantity(), equalTo(BigDecimal.ONE));
 		assertThat(item.getKey() + " Item amount", item.getAmount(), equalTo(amount));
@@ -188,13 +224,13 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 	private static void assertInvoiceNodeUsage(SnfInvoice invoice, SnfInvoiceNodeUsage usage,
 			Long nodeId, BigInteger datumPropertiesIn, BigInteger datumOut, BigInteger datumDaysStored) {
-		assertThat(format("Invoice %d node usage node ID", invoice.getId().getId()), usage.getNodeId(),
+		assertThat(format("Invoice %d node usage node ID", invoice.getInvoiceId()), usage.getNodeId(),
 				is(equalTo(nodeId)));
-		assertThat(format("Invoice %d node usage datumPropertiesIn", invoice.getId().getId()),
+		assertThat(format("Invoice %d node usage datumPropertiesIn", invoice.getInvoiceId()),
 				usage.getDatumPropertiesIn(), is(equalTo(datumPropertiesIn)));
-		assertThat(format("Invoice %d node usage datumOut", invoice.getId().getId()),
-				usage.getDatumOut(), is(equalTo(datumOut)));
-		assertThat(format("Invoice %d node usage datumDaysStored", invoice.getId().getId()),
+		assertThat(format("Invoice %d node usage datumOut", invoice.getInvoiceId()), usage.getDatumOut(),
+				is(equalTo(datumOut)));
+		assertThat(format("Invoice %d node usage datumDaysStored", invoice.getInvoiceId()),
 				usage.getDatumDaysStored(), is(equalTo(datumDaysStored)));
 	}
 
@@ -245,7 +281,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("Invoice created", invoice, notNullValue());
 		assertThat("Invoice has draft ID", invoice.getId(),
-				equalTo(new UserLongPK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
+				equalTo(new UserLongCompositePK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
 		assertThat("Invoice items created for all usage", invoice.getItems(), hasSize(3));
 
 		Map<String, SnfInvoiceItem> itemMap = invoice.getItemsByKey();
@@ -323,7 +359,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("Invoice created", invoice, notNullValue());
 		assertThat("Invoice has draft ID", invoice.getId(),
-				equalTo(new UserLongPK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
+				equalTo(new UserLongCompositePK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
 		assertThat("Invoice items created for all usage and GST tax", invoice.getItems(), hasSize(4));
 
 		Map<String, SnfInvoiceItem> itemMap = invoice.getItemsByKey();
@@ -347,6 +383,47 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		assertThat("Invoice node usage items created", invoice.getUsages(), hasSize(1));
 		SnfInvoiceNodeUsage invoiceNodeUsage = invoice.getUsages().iterator().next();
 		assertInvoiceNodeUsage(invoice, invoiceNodeUsage, nodeUsage);
+	}
+
+	@Test
+	public void generateInvoice_withTax_roundedItems_dryRun() {
+		// GIVEN
+		final Address addr = new Address(userId, "Test", "test@localhost", "NZ", "Pacific/Auckland");
+		final Account account = new Account(randomLong(), userId, now(), "NZD", "en_NZ");
+		account.setAddress(addr);
+		expect(accountDao.getForUser(userId, endDate)).andReturn(account);
+
+		// item amounts are saved rounded to cents: 6.00 + 6.03 = 12.03
+		final NodeUsage usage = new NodeUsage(randomUUID().getMostSignificantBits());
+		usage.setDatumPropertiesIn(new BigInteger("123"));
+		usage.setDatumPropertiesInCost(new BigDecimal("6.0049"));
+		usage.setDatumOut(new BigInteger("234"));
+		usage.setDatumOutCost(new BigDecimal("6.0299"));
+		usage.setTotalCost(new BigDecimal("12.0348"));
+
+		// DAO must return mutable list
+		expect(usageDao.findUsageForAccount(userId, startDate, endDate))
+				.andReturn(new ArrayList<>(Arrays.asList(usage)));
+		expect(usageDao.findNodeUsageForAccount(userId, startDate, endDate)).andReturn(emptyList());
+
+		final Instant taxStart = LocalDate.of(2020, 1, 1).atStartOfDay(addr.getTimeZone()).toInstant();
+		BasicFilterResults<TaxCode, Long> taxCodeResults = new BasicFilterResults<>(asList(
+				new TaxCode("NZ", NodeUsage.DATUM_PROPS_IN_KEY, "GST", new BigDecimal("0.15"), taxStart,
+						null),
+				new TaxCode("NZ", NodeUsage.DATUM_OUT_KEY, "GST", new BigDecimal("0.15"), taxStart,
+						null)));
+		expect(taxCodeDao.findFiltered(EasyMock.anyObject())).andReturn(taxCodeResults);
+
+		// WHEN
+		replayAll();
+		SnfInvoice invoice = invoicingSystem.generateInvoice(userId, startDate, endDate,
+				dryRunOptions());
+
+		// THEN
+		assertThat("Invoice created", invoice, notNullValue());
+		// GnuCash taxes the rounded item amounts: 12.03 * 0.15 = 1.8045, rather than
+		// 12.0348 * 0.15 = 1.80522
+		assertTaxItem(invoice, invoice.getItemsByKey().get("GST"), new BigDecimal("1.80"));
 	}
 
 	@Test
@@ -398,10 +475,11 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 		final BigDecimal expectedTotal = usage.getTotalCost().add(expectedTax);
 
-		expect(accountDao.claimAccountBalanceCredit(account.getId().getId(),
+		expect(accountDao.claimAccountBalanceCredit(account.getAccountId(),
 				usage.getTotalCost().add(expectedTax))).andReturn(expectedTotal);
-		final AccountBalance remainingBalance = new AccountBalance(account.getId(), Instant.now(),
-				BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("22.33"));
+		final AccountBalance remainingBalance = new AccountBalance(account.getAccountId(),
+				account.getUserId(), Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO,
+				new BigDecimal("22.33"));
 		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(remainingBalance);
 
 		// WHEN
@@ -413,7 +491,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("Invoice created", invoice, notNullValue());
 		assertThat("Invoice has draft ID", invoice.getId(),
-				equalTo(new UserLongPK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
+				equalTo(new UserLongCompositePK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
 		assertThat("Invoice items created for all usage and GST tax and credit", invoice.getItems(),
 				hasSize(5));
 
@@ -496,10 +574,11 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 		final BigDecimal partialCredit = new BigDecimal("5.67");
 
-		expect(accountDao.claimAccountBalanceCredit(account.getId().getId(),
+		expect(accountDao.claimAccountBalanceCredit(account.getAccountId(),
 				usage.getTotalCost().add(expectedTax))).andReturn(partialCredit);
-		final AccountBalance remainingBalance = new AccountBalance(account.getId(), Instant.now(),
-				BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("0.00"));
+		final AccountBalance remainingBalance = new AccountBalance(account.getAccountId(),
+				account.getUserId(), Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO,
+				new BigDecimal("0.00"));
 		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(remainingBalance);
 
 		// WHEN
@@ -511,7 +590,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		// THEN
 		assertThat("Invoice created", invoice, notNullValue());
 		assertThat("Invoice has draft ID", invoice.getId(),
-				equalTo(new UserLongPK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
+				equalTo(new UserLongCompositePK(userId, DefaultSnfInvoicingSystem.DRAFT_INVOICE_ID)));
 		assertThat("Invoice items created for all usage and GST tax and credit", invoice.getItems(),
 				hasSize(5));
 

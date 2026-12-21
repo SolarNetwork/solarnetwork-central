@@ -36,7 +36,7 @@ import java.util.Set;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -52,9 +52,9 @@ import net.solarnetwork.settings.support.SettingUtils;
  * SolarEdge implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
-public class SolarEdgeV1CloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class SolarEdgeV1CloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.solaredge.v1";
@@ -99,21 +99,21 @@ public class SolarEdgeV1CloudIntegrationService extends BaseRestOperationsCloudI
 	 *        the user event appender service
 	 * @param encryptor
 	 *        the sensitive key encryptor
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public SolarEdgeV1CloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
-			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor, RestClient restClient,
 			InstantSource clock) {
 		super(SERVICE_IDENTIFIER, "SolarEdge", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new SolarEdgeV1RestOperationsHelper(clock,
+				new SolarEdgeV1RestClientHelper(clock,
 						LoggerFactory.getLogger(SolarEdgeV1CloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS));
 	}
 
@@ -136,7 +136,7 @@ public class SolarEdgeV1CloudIntegrationService extends BaseRestOperationsCloudI
 
 		// validate by requesting the V1 available sites
 		try {
-			final String response = restOpsHelper.httpGet("List sites", integration, String.class,
+			final String response = restClientHelper.httpGet("List sites", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(SolarEdgeV1CloudIntegrationService.BASE_URI)
 							.path(SolarEdgeV1CloudIntegrationService.SITES_LIST_URL).buildAndExpand()
 							.toUri(),

@@ -23,17 +23,25 @@
 package net.solarnetwork.central.user.billing.snf;
 
 import static java.util.stream.Collectors.toList;
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils.invoiceForSnfInvoice;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.InstantSource;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.StreamSupport;
+import javax.cache.Cache;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,26 +50,50 @@ import org.springframework.core.io.Resource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MimeType;
+import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.user.account.domain.SnAccount;
+import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
+import net.solarnetwork.central.user.account.domain.SnAccountInput;
+import net.solarnetwork.central.user.account.domain.SnAddressInput;
 import net.solarnetwork.central.user.billing.biz.BillingSystem;
+import net.solarnetwork.central.user.billing.biz.BillingSystemRegistrar;
+import net.solarnetwork.central.user.billing.biz.InvoiceConsolidationResolver;
 import net.solarnetwork.central.user.billing.domain.BillingSystemInfo;
+import net.solarnetwork.central.user.billing.domain.ConsolidatedInvoicePreviewAccount;
+import net.solarnetwork.central.user.billing.domain.ConsolidatedInvoicePreviewStatus;
 import net.solarnetwork.central.user.billing.domain.Invoice;
+import net.solarnetwork.central.user.billing.domain.InvoiceConsolidationGroup;
 import net.solarnetwork.central.user.billing.domain.InvoiceFilter;
 import net.solarnetwork.central.user.billing.domain.InvoiceMatch;
+import net.solarnetwork.central.user.billing.domain.InvoicePreviewState;
+import net.solarnetwork.central.user.billing.domain.InvoicePreviewStatus;
 import net.solarnetwork.central.user.billing.domain.NamedCost;
 import net.solarnetwork.central.user.billing.domain.NamedCostTiers;
 import net.solarnetwork.central.user.billing.snf.dao.AccountDao;
+import net.solarnetwork.central.user.billing.snf.dao.AddressDao;
 import net.solarnetwork.central.user.billing.snf.dao.NodeUsageDao;
 import net.solarnetwork.central.user.billing.snf.dao.SnfInvoiceDao;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
+import net.solarnetwork.central.user.billing.snf.domain.Address;
+import net.solarnetwork.central.user.billing.snf.domain.ConsolidatedInvoiceImpl;
 import net.solarnetwork.central.user.billing.snf.domain.InvoiceImpl;
+import net.solarnetwork.central.user.billing.snf.domain.LocalizedConsolidatedInvoice;
+import net.solarnetwork.central.user.billing.snf.domain.LocalizedConsolidatedInvoiceAccount;
+import net.solarnetwork.central.user.billing.snf.domain.SnfConsolidatedInvoice;
+import net.solarnetwork.central.user.billing.snf.domain.SnfConsolidatedInvoiceFilter;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceFilter;
+import net.solarnetwork.central.user.billing.snf.domain.SnfInvoicePreview;
+import net.solarnetwork.central.user.billing.snf.domain.SnfInvoicePreviewGroup;
+import net.solarnetwork.central.user.billing.snf.domain.SnfInvoicePreviewKey;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoicingOptions;
 import net.solarnetwork.central.user.billing.support.BasicBillingSystemInfo;
+import net.solarnetwork.central.user.billing.support.LocalizedInvoice;
 import net.solarnetwork.central.user.billing.support.LocalizedNamedCost;
-import net.solarnetwork.central.user.domain.UserLongPK;
+import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
@@ -70,27 +102,36 @@ import net.solarnetwork.domain.SortDescriptor;
  * {@link BillingSystem} implementation for SolarNetwork Foundation.
  *
  * @author matt
- * @version 2.2
+ * @version 2.6
  */
-public class SnfBillingSystem implements BillingSystem {
+public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 
 	/** The {@literal accounting} billing data value for SNF. */
 	public static final String ACCOUNTING_SYSTEM_KEY = "snf";
 
 	public static final String ANY_CURRENCY_CODE = "*";
 
+	private final InstantSource clock;
 	private final AccountDao accountDao;
+	private final AddressDao addressDao;
 	private final SnfInvoiceDao invoiceDao;
 	private final SnfInvoicingSystem invoicingSystem;
 	private final NodeUsageDao nodeUsageDao;
+	private @Nullable InvoiceConsolidationResolver consolidationResolver;
+	private @Nullable SnfInvoicePreviewService previewService;
+	private @Nullable Cache<Long, SnfInvoicePreviewGroup> previewGroupCache;
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
 	/**
 	 * Constructor.
 	 *
+	 * @param clock
+	 *        the clock
 	 * @param invoicingSystem
 	 *        the invoicing system
+	 * @param addressDao
+	 *        the address DAO
 	 * @param accountDao
 	 *        the account DAO
 	 * @param invoiceDao
@@ -99,11 +140,15 @@ public class SnfBillingSystem implements BillingSystem {
 	 *        the node usage DAO
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
+	 * @since 2.3
 	 */
-	public SnfBillingSystem(SnfInvoicingSystem invoicingSystem, AccountDao accountDao,
-			SnfInvoiceDao invoiceDao, NodeUsageDao nodeUsageDao) {
+	public SnfBillingSystem(InstantSource clock, SnfInvoicingSystem invoicingSystem,
+			AddressDao addressDao, AccountDao accountDao, SnfInvoiceDao invoiceDao,
+			NodeUsageDao nodeUsageDao) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.invoicingSystem = requireNonNullArgument(invoicingSystem, "invoicingSystem");
+		this.addressDao = requireNonNullArgument(addressDao, "addressDao");
 		this.accountDao = requireNonNullArgument(accountDao, "accountDao");
 		this.invoiceDao = requireNonNullArgument(invoiceDao, "invoiceDao");
 		this.nodeUsageDao = requireNonNullArgument(nodeUsageDao, "nodeUsageDao");
@@ -117,6 +162,82 @@ public class SnfBillingSystem implements BillingSystem {
 	@Override
 	public boolean supportsAccountingSystemKey(String key) {
 		return ACCOUNTING_SYSTEM_KEY.equals(key);
+	}
+
+	@Transactional(readOnly = false, propagation = Propagation.REQUIRED)
+	@Override
+	public SnAccount<?, ?, ?> createAccount(Long userId, SnAccountCreationInput input)
+			throws IllegalArgumentException, AuthorizationException, ValidationException {
+
+		// save address
+		var addr = createAddress(userId, requireNonNullArgument(input.getAddress(), "input.address"));
+		var addrId = addressDao.save(addr);
+		addr = addr.copyWithId(addrId);
+
+		// save account
+		return nonnull(accountDao.get(accountDao.save(createAccount(userId,
+				requireNonNullArgument(input.getAccount(), "input.account"), addr))), "Entity");
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public SnAccount<?, ?, ?> getAccountForUser(User user)
+			throws IllegalArgumentException, AuthorizationException {
+		return requireNonNullObject(accountDao.getForUser(requireNonNullArgument(user, "user").id()),
+				user.getId());
+	}
+
+	@Transactional(readOnly = false, propagation = Propagation.REQUIRED)
+	@Override
+	public SnAccount<?, ?, ?> updateAccount(Long userId, SnAccountCreationInput input)
+			throws IllegalArgumentException, AuthorizationException, ValidationException {
+		Account acct = requireNonNullObject(
+				accountDao.getForUser(requireNonNullArgument(userId, "userId")), userId);
+		Address addr = acct.getAddress();
+
+		// save new address if the input differs from existing
+		final Address updateAddr = createAddress(userId,
+				requireNonNullArgument(input.getAddress(), "input.address"));
+		if ( updateAddr.differsFrom(addr) ) {
+			var addrId = addressDao.save(updateAddr);
+			addr = updateAddr.copyWithId(addrId);
+		}
+
+		// update account if the input differs from existing
+		final Account updateAcct = createAccount(userId,
+				requireNonNullArgument(input.getAccount(), "input.account"), addr);
+		if ( updateAcct.differsFrom(acct) ) {
+			acct = updateAcct.copyWithId(acct.getId());
+			accountDao.save(acct);
+		}
+
+		return acct;
+	}
+
+	private Address createAddress(Long userId, SnAddressInput input) {
+		final var addr = new Address(
+		// @formatter:off
+				UserLongCompositePK.unassignedEntityIdKey(userId), clock.instant(),
+				requireNonNullArgument(input.getName(), "input.name"),
+				requireNonNullArgument(input.getEmail(), "input.email"),
+				requireNonNullArgument(input.getCountry(), "input.country"),
+				requireNonNullArgument(input.getTimeZoneId(), "input.timeZoneId")
+				// @formatter:on
+		);
+		addr.setStreet(input.street());
+		addr.setLocality(input.getLocality());
+		addr.setRegion(input.getRegion());
+		addr.setStateOrProvince(input.getStateOrProvince());
+		addr.setPostalCode(input.getPostalCode());
+		return addr;
+	}
+
+	private Account createAccount(Long userId, SnAccountInput input, Address address) {
+		final var acct = new Account(UserLongCompositePK.unassignedEntityIdKey(userId), clock.instant(),
+				requireNonNullArgument(input.getCurrency(), "input.currency").getCurrencyCode(),
+				requireNonNullArgument(input.getLocale(), "input.locale"));
+		acct.setAddress(address);
+		return acct;
 	}
 
 	@Override
@@ -204,6 +325,7 @@ public class SnfBillingSystem implements BillingSystem {
 		}
 
 		return result;
+
 	}
 
 	@Override
@@ -219,7 +341,10 @@ public class SnfBillingSystem implements BillingSystem {
 		if ( filter.getUnpaid() != null ) {
 			invoiceFilter.setUnpaidOnly(filter.getUnpaid());
 		}
-		net.solarnetwork.dao.FilterResults<SnfInvoice, UserLongPK> results = invoiceDao
+		if ( Boolean.TRUE.equals(filter.getIncludeConsolidated()) ) {
+			return findFilteredInvoicesWithConsolidated(account, invoiceFilter, offset, max);
+		}
+		net.solarnetwork.dao.FilterResults<SnfInvoice, UserLongCompositePK> results = invoiceDao
 				.findFiltered(invoiceFilter, SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, offset, max);
 		List<InvoiceMatch> matches = StreamSupport.stream(results.spliterator(), false)
 				.map(InvoiceImpl::new).collect(toList());
@@ -229,7 +354,7 @@ public class SnfBillingSystem implements BillingSystem {
 
 	private @Nullable SnfInvoice getSnfInvoice(final Long userId, final String invoiceId)
 			throws AuthorizationException {
-		final UserLongPK id = new UserLongPK(userId, Long.valueOf(invoiceId));
+		final UserLongCompositePK id = new UserLongCompositePK(userId, Long.valueOf(invoiceId));
 		return invoiceDao.get(id);
 	}
 
@@ -282,24 +407,20 @@ public class SnfBillingSystem implements BillingSystem {
 
 	private @Nullable SnfInvoice createPreviewInvoice(Long userId,
 			net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions options) {
-		Account account = accountDao.getForUser(userId);
-		if ( account == null ) {
-			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, userId);
-		}
+		final Account account = requireAccount(userId);
+		final LocalDate start = previewStartDate(account, options);
+		final LocalDate end = start.plusMonths(1);
 
-		final LocalDate start;
-		final LocalDate end;
-		if ( options != null && options.getMonth() != null ) {
-			start = options.getMonth().atDay(1);
-		} else {
-			// find current month in account's time zone
-			ZoneId zone = account.getTimeZone();
-			if ( zone == null ) {
-				zone = ZoneId.systemDefault();
+		final SnfInvoicePreviewService service = this.previewService;
+		if ( service != null ) {
+			final SnfInvoicePreview completed = service
+					.completedAccountPreview(previewKey(account, options));
+			if ( completed != null ) {
+				log.debug("Using completed preview invoice for account {} (user {}) month {}",
+						account.getId(), account.getUserId(), start);
+				return completed.invoice();
 			}
-			start = LocalDate.now(zone).withDayOfMonth(1);
 		}
-		end = start.plusMonths(1);
 
 		log.debug("Generating preview invoice for account {} (user {}) month {}", account.getId(),
 				account.getUserId(), start);
@@ -307,6 +428,425 @@ public class SnfBillingSystem implements BillingSystem {
 		SnfInvoicingOptions opts = new SnfInvoicingOptions(true,
 				options != null && options.isUseAccountCredit());
 		return invoicingSystem.generateInvoice(userId, start, end, opts);
+	}
+
+	private Account requireAccount(Long userId) {
+		final Account account = accountDao.getForUser(userId);
+		if ( account == null ) {
+			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, userId);
+		}
+		return account;
+	}
+
+	private static SnfInvoicePreviewKey previewKey(Account account,
+			net.solarnetwork.central.user.billing.domain.@Nullable InvoiceGenerationOptions options) {
+		return new SnfInvoicePreviewKey(account.getUserId(),
+				YearMonth.from(previewStartDate(account, options)),
+				options != null && options.isUseAccountCredit());
+	}
+
+	private InvoiceImpl localizedInvoice(SnfInvoice invoice, Locale locale) {
+		return invoiceForSnfInvoice(invoice, invoicingSystem.messageSourceForInvoice(invoice), locale);
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public InvoicePreviewStatus getPreviewInvoiceStatus(Long userId,
+			net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions options,
+			Locale locale) {
+		final SnfInvoicePreviewService service = this.previewService;
+		if ( service == null ) {
+			return BillingSystem.super.getPreviewInvoiceStatus(userId, options, locale);
+		}
+		final SnfInvoicePreview preview = service
+				.accountPreview(previewKey(requireAccount(userId), options));
+		final SnfInvoice invoice = preview.invoice();
+		return new InvoicePreviewStatus(preview.state(),
+				invoice != null ? localizedInvoice(invoice, locale) : null);
+	}
+
+	private static LocalDate previewStartDate(Account account,
+			net.solarnetwork.central.user.billing.domain.@Nullable InvoiceGenerationOptions options) {
+		if ( options != null && options.getMonth() != null ) {
+			return options.getMonth().atDay(1);
+		}
+		// find current month in account's time zone
+		ZoneId zone = account.getTimeZone();
+		if ( zone == null ) {
+			zone = ZoneId.systemDefault();
+		}
+		return LocalDate.now(zone).withDayOfMonth(1);
+	}
+
+	/**
+	 * An invoice match with the start date and ID to sort it by.
+	 */
+	private record DatedInvoiceMatch(LocalDate startDate, Long invoiceId, InvoiceMatch match) {
+
+		private static final Comparator<DatedInvoiceMatch> NEWEST_FIRST = Comparator
+				.comparing(DatedInvoiceMatch::startDate).reversed()
+				.thenComparing(DatedInvoiceMatch::invoiceId);
+
+	}
+
+	private FilterResults<InvoiceMatch, String> findFilteredInvoicesWithConsolidated(Account account,
+			SnfInvoiceFilter invoiceFilter, @Nullable Long offset, @Nullable Integer max) {
+		// both kinds of invoice are found in full and merged newest first, then paged here
+		invoiceFilter.setExcludeConsolidated(true);
+		final net.solarnetwork.dao.FilterResults<SnfInvoice, UserLongCompositePK> invoices = invoiceDao
+				.findFiltered(invoiceFilter, SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, null, null);
+		final SnfConsolidatedInvoiceFilter consolidatedFilter = SnfConsolidatedInvoiceFilter
+				.forAccount(account.getAccountId());
+		consolidatedFilter.setUnpaidOnly(invoiceFilter.getUnpaidOnly());
+		final net.solarnetwork.dao.FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> consolidated = invoicingSystem
+				.findFilteredConsolidatedInvoices(consolidatedFilter, null, null, null);
+
+		final List<DatedInvoiceMatch> all = new ArrayList<>();
+		for ( SnfInvoice invoice : invoices ) {
+			all.add(new DatedInvoiceMatch(invoice.getStartDate(), invoice.getInvoiceId(),
+					new InvoiceImpl(invoice)));
+		}
+		for ( SnfConsolidatedInvoice invoice : consolidated ) {
+			all.add(new DatedInvoiceMatch(invoice.getStartDate(), invoice.getInvoiceId(),
+					consolidatedInvoiceMatch(invoice)));
+		}
+		all.sort(DatedInvoiceMatch.NEWEST_FIRST);
+
+		final int start = (offset != null ? (int) Math.min(Math.max(offset, 0L), all.size()) : 0);
+		final int end = (max != null ? Math.min(start + max, all.size()) : all.size());
+		final List<InvoiceMatch> matches = all.subList(start, end).stream().map(DatedInvoiceMatch::match)
+				.toList();
+		return new BasicFilterResults<>(matches, (long) all.size(), start, matches.size());
+	}
+
+	private static ConsolidatedInvoiceImpl consolidatedInvoiceMatch(SnfConsolidatedInvoice invoice) {
+		final List<SnfInvoice> accountInvoices = invoice.getInvoices();
+		return new ConsolidatedInvoiceImpl(invoice,
+				(accountInvoices != null ? accountInvoices.stream().map(InvoiceImpl::new).toList()
+						: List.of()));
+	}
+
+	/**
+	 * Get the invoice consolidation resolver.
+	 *
+	 * @return the resolver, or {@code null} if consolidated invoice previews
+	 *         are not supported
+	 * @since 2.5
+	 */
+	public final @Nullable InvoiceConsolidationResolver getConsolidationResolver() {
+		return consolidationResolver;
+	}
+
+	/**
+	 * Set the invoice consolidation resolver.
+	 *
+	 * @param consolidationResolver
+	 *        the resolver to set, to support consolidated invoice previews
+	 * @since 2.5
+	 */
+	public final void setConsolidationResolver(
+			@Nullable InvoiceConsolidationResolver consolidationResolver) {
+		this.consolidationResolver = consolidationResolver;
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public FilterResults<InvoiceMatch, String> findFilteredConsolidatedInvoices(InvoiceFilter filter,
+			@Nullable List<SortDescriptor> sortDescriptors, @Nullable Long offset,
+			@Nullable Integer max) {
+		final Account account = accountDao.getForUser(filter.getUserId());
+		if ( account == null ) {
+			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, filter.getUserId());
+		}
+		final SnfConsolidatedInvoiceFilter consolidatedFilter = SnfConsolidatedInvoiceFilter
+				.forAccount(account.getAccountId());
+		consolidatedFilter.setUnpaidOnly(Boolean.TRUE.equals(filter.getUnpaid()));
+		final net.solarnetwork.dao.FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> results = invoicingSystem
+				.findFilteredConsolidatedInvoices(consolidatedFilter, null, offset, max);
+		final List<InvoiceMatch> matches = StreamSupport.stream(results.spliterator(), false)
+				.map(SnfBillingSystem::consolidatedInvoiceMatch).collect(toList());
+		return new BasicFilterResults<>(matches, results.getTotalResults(), results.getStartingOffset(),
+				results.getReturnedResultCount());
+	}
+
+	private @Nullable SnfConsolidatedInvoice getSnfConsolidatedInvoice(final Long userId,
+			final String invoiceId) {
+		return invoicingSystem
+				.getConsolidatedInvoice(new UserLongCompositePK(userId, Long.valueOf(invoiceId)));
+	}
+
+	/**
+	 * Localize a consolidated invoice, with each account invoice localized with
+	 * its own messages, as when rendered.
+	 */
+	private LocalizedConsolidatedInvoice localizedConsolidatedInvoice(SnfConsolidatedInvoice invoice,
+			Locale locale) {
+		final List<SnfInvoice> accountInvoices = invoice.getInvoices();
+		final int count = (accountInvoices != null ? accountInvoices.size() : 0);
+		final List<Invoice> invoices = new ArrayList<>(count);
+		final List<LocalizedConsolidatedInvoiceAccount> accounts = new ArrayList<>(count);
+		if ( accountInvoices != null ) {
+			for ( SnfInvoice accountInvoice : accountInvoices ) {
+				final InvoiceImpl accountInvoiceImpl = invoiceForSnfInvoice(accountInvoice,
+						invoicingSystem.messageSourceForInvoice(accountInvoice), locale);
+				invoices.add(accountInvoiceImpl);
+				final Address address = accountInvoice.getAddress();
+				accounts.add(new LocalizedConsolidatedInvoiceAccount(accountInvoice.getUserId(),
+						(address != null ? address.getName() : ""),
+						accountInvoiceImpl.getInvoiceNumber(),
+						new LocalizedInvoice(accountInvoiceImpl, locale).getLocalizedAmount()));
+			}
+		}
+		return new LocalizedConsolidatedInvoice(new ConsolidatedInvoiceImpl(invoice, invoices), accounts,
+				locale);
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public @Nullable Invoice getConsolidatedInvoice(Long userId, String invoiceId, Locale locale) {
+		final SnfConsolidatedInvoice invoice = getSnfConsolidatedInvoice(userId, invoiceId);
+		return (invoice != null ? localizedConsolidatedInvoice(invoice, locale) : null);
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public @Nullable Resource renderConsolidatedInvoice(Long userId, String invoiceId,
+			MimeType outputType, Locale locale) {
+		final SnfConsolidatedInvoice invoice = getSnfConsolidatedInvoice(userId, invoiceId);
+		return (invoice != null
+				? invoicingSystem.renderConsolidatedInvoice(invoice, outputType, locale, false)
+				: null);
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+	@Override
+	public @Nullable Invoice getPreviewConsolidatedInvoice(Long userId,
+			net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions options,
+			Locale locale) {
+		final SnfConsolidatedInvoice invoice = createPreviewConsolidatedInvoice(userId, options);
+		return (invoice != null ? localizedConsolidatedInvoice(invoice, locale) : null);
+	}
+
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+	@Override
+	public @Nullable Resource previewConsolidatedInvoice(Long userId,
+			net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions options,
+			MimeType outputType, Locale locale) {
+		final SnfConsolidatedInvoice invoice = createPreviewConsolidatedInvoice(userId, options);
+		return (invoice != null
+				? invoicingSystem.renderConsolidatedInvoice(invoice, outputType, locale, false)
+				: null);
+	}
+
+	private @Nullable SnfConsolidatedInvoice createPreviewConsolidatedInvoice(Long userId,
+			net.solarnetwork.central.user.billing.domain.@Nullable InvoiceGenerationOptions options) {
+		final InvoiceConsolidationResolver resolver = this.consolidationResolver;
+		if ( resolver == null ) {
+			return null;
+		}
+		final InvoiceConsolidationGroup group = resolver.groupForUser(userId);
+		if ( group == null || !group.isPrimary(userId) || !group.isValid() ) {
+			return null;
+		}
+		final Account account = requireAccount(userId);
+		final LocalDate start = previewStartDate(account, options);
+
+		final SnfInvoicePreviewService service = this.previewService;
+		if ( service != null ) {
+			final List<SnfInvoice> invoices = completedGroupInvoices(service, group,
+					previewKey(account, options));
+			if ( invoices != null ) {
+				log.debug(
+						"Using completed preview invoices for consolidated invoice for account {} (user {}) month {}",
+						account.getId(), account.getUserId(), start);
+				return invoicingSystem.previewConsolidatedInvoice(group, YearMonth.from(start),
+						invoices);
+			}
+		}
+
+		log.debug("Generating preview consolidated invoice for account {} (user {}) month {}",
+				account.getId(), account.getUserId(), start);
+
+		final SnfInvoicingOptions opts = new SnfInvoicingOptions(true,
+				options != null && options.isUseAccountCredit());
+		return invoicingSystem.generateConsolidatedInvoice(group, YearMonth.from(start), opts);
+	}
+
+	/**
+	 * Get the completed preview invoices of all accounts of a group.
+	 *
+	 * @return the invoices of the accounts with charges, in group order, or
+	 *         {@code null} if any account preview is not completed
+	 */
+	private static @Nullable List<SnfInvoice> completedGroupInvoices(SnfInvoicePreviewService service,
+			InvoiceConsolidationGroup group, SnfInvoicePreviewKey key) {
+		final List<SnfInvoice> result = new ArrayList<>(group.userIds().size());
+		for ( Long memberUserId : group.userIds() ) {
+			final SnfInvoicePreview completed = service.completedAccountPreview(
+					new SnfInvoicePreviewKey(memberUserId, key.month(), key.useAccountCredit()));
+			if ( completed == null ) {
+				return null;
+			}
+			final SnfInvoice invoice = completed.invoice();
+			if ( invoice != null ) {
+				result.add(invoice);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * This implementation returns {@code null} if no preview service is
+	 * configured.
+	 * </p>
+	 */
+	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Override
+	public @Nullable ConsolidatedInvoicePreviewStatus getPreviewConsolidatedInvoiceStatus(Long userId,
+			net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions options,
+			Locale locale) {
+		final SnfInvoicePreviewService service = this.previewService;
+		if ( service == null ) {
+			return null;
+		}
+		final SnfInvoicePreviewGroup previewGroup = previewGroup(userId);
+		if ( previewGroup == null ) {
+			return null;
+		}
+		final InvoiceConsolidationGroup group = previewGroup.group();
+		final SnfInvoicePreviewKey key = previewKey(previewGroup.account(), options);
+		final List<SnfInvoicePreview> previews = service.groupPreview(group, key);
+
+		final List<Long> userIds = group.userIds();
+		final List<ConsolidatedInvoicePreviewAccount> accounts = new ArrayList<>(userIds.size());
+		final List<InvoicePreviewState> states = new ArrayList<>(userIds.size());
+		final List<SnfInvoice> invoices = new ArrayList<>(userIds.size());
+		for ( int i = 0, len = userIds.size(); i < len; i++ ) {
+			final Long memberUserId = userIds.get(i);
+			final SnfInvoicePreview preview = previews.get(i);
+			final SnfInvoice invoice = preview.invoice();
+			String invoiceNumber = null;
+			String localizedAmount = null;
+			if ( invoice != null ) {
+				final InvoiceImpl accountInvoice = localizedInvoice(invoice, locale);
+				invoiceNumber = accountInvoice.getInvoiceNumber();
+				localizedAmount = new LocalizedInvoice(accountInvoice, locale).getLocalizedAmount();
+				invoices.add(invoice);
+			}
+			accounts.add(new ConsolidatedInvoicePreviewAccount(memberUserId,
+					previewGroup.accountName(memberUserId), preview.state(), invoiceNumber,
+					localizedAmount));
+			states.add(preview.state());
+		}
+
+		final InvoicePreviewState state = InvoicePreviewState.combined(states);
+		Invoice invoice = null;
+		if ( state == InvoicePreviewState.Done ) {
+			final SnfConsolidatedInvoice consolidated = invoicingSystem.previewConsolidatedInvoice(group,
+					key.month(), invoices);
+			if ( consolidated != null ) {
+				invoice = localizedConsolidatedInvoice(consolidated, locale);
+			}
+		}
+		return new ConsolidatedInvoicePreviewStatus(state, accounts, invoice);
+	}
+
+	/**
+	 * Resolve the group a user is the primary account of, for previewing its
+	 * consolidated invoice.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @return the group, or {@code null} if the user is not the primary account
+	 *         of a valid group
+	 */
+	private @Nullable SnfInvoicePreviewGroup previewGroup(Long userId) {
+		final Cache<Long, SnfInvoicePreviewGroup> cache = this.previewGroupCache;
+		if ( cache != null ) {
+			final SnfInvoicePreviewGroup cached = cache.get(userId);
+			if ( cached != null ) {
+				return cached;
+			}
+		}
+		final InvoiceConsolidationResolver resolver = this.consolidationResolver;
+		if ( resolver == null ) {
+			return null;
+		}
+		final InvoiceConsolidationGroup group = resolver.groupForUser(userId);
+		if ( group == null || !group.isPrimary(userId) || !group.isValid() ) {
+			return null;
+		}
+		final Account account = requireAccount(userId);
+		final Map<Long, String> names = new HashMap<>(group.userIds().size());
+		for ( Long memberUserId : group.userIds() ) {
+			final Account memberAccount = (memberUserId.equals(userId) ? account
+					: accountDao.getForUser(memberUserId));
+			final Address address = (memberAccount != null ? memberAccount.getAddress() : null);
+			final String name = (address != null ? address.getName() : null);
+			if ( name != null ) {
+				names.put(memberUserId, name);
+			}
+		}
+		final SnfInvoicePreviewGroup result = new SnfInvoicePreviewGroup(group, account, names);
+		if ( cache != null ) {
+			cache.put(userId, result);
+		}
+		return result;
+	}
+
+	/**
+	 * Get the preview service.
+	 *
+	 * @return the service, or {@code null} if previews are generated within
+	 *         each request
+	 * @since 2.6
+	 */
+	public final @Nullable SnfInvoicePreviewService getPreviewService() {
+		return previewService;
+	}
+
+	/**
+	 * Set the preview service.
+	 *
+	 * @param previewService
+	 *        the service to generate previews in the background with, or
+	 *        {@code null} to generate previews within each request
+	 * @since 2.6
+	 */
+	public final void setPreviewService(@Nullable SnfInvoicePreviewService previewService) {
+		this.previewService = previewService;
+	}
+
+	/**
+	 * Get the preview group cache.
+	 *
+	 * @return the cache, or {@code null}
+	 * @since 2.6
+	 */
+	public final @Nullable Cache<Long, SnfInvoicePreviewGroup> getPreviewGroupCache() {
+		return previewGroupCache;
+	}
+
+	/**
+	 * Set the preview group cache.
+	 *
+	 * <p>
+	 * This caches the groups resolved for consolidated invoice preview
+	 * statuses, by primary account user ID, so that each status request does
+	 * not resolve the group and its account names again.
+	 * </p>
+	 *
+	 * @param previewGroupCache
+	 *        the cache to set, or {@code null} to resolve the group for each
+	 *        status request
+	 * @since 2.6
+	 */
+	public final void setPreviewGroupCache(
+			@Nullable Cache<Long, SnfInvoicePreviewGroup> previewGroupCache) {
+		this.previewGroupCache = previewGroupCache;
 	}
 
 }

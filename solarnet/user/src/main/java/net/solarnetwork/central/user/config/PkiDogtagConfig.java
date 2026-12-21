@@ -39,7 +39,7 @@ import net.solarnetwork.service.CertificateService;
  * Configuration for Dogtag PKI.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Profile(PkiDogtagConfig.DOGTAG)
 @Configuration(proxyBeanMethods = false)
@@ -136,7 +136,7 @@ public class PkiDogtagConfig {
 	@Bean(initMethod = "serviceDidStartup", destroyMethod = "serviceDidShutdown")
 	public DogtagPKIBiz pkiBiz(DogtagSettings settings,
 			@Qualifier(DOGTAG) SSLContextFactory sslFactory) {
-		return new DogtagPKIBiz(certificateService, sslFactory.createRestOps(), settings.baseUrl,
+		return new DogtagPKIBiz(certificateService, sslFactory.createRestClient(), settings.baseUrl,
 				settings.profileId);
 	}
 

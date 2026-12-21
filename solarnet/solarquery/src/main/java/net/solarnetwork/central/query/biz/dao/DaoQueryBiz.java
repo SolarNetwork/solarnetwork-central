@@ -59,7 +59,6 @@ import net.solarnetwork.central.datum.domain.AggregateGeneralLocationDatumFilter
 import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumFilter;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumPK;
@@ -80,10 +79,8 @@ import net.solarnetwork.central.datum.v2.dao.ReadingDatumDao;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.datum.v2.domain.DatumDateInterval;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
-import net.solarnetwork.central.datum.v2.domain.PropertyRestrictedObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.ReadingDatum;
 import net.solarnetwork.central.datum.v2.support.DatumUtils;
-import net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.central.domain.AggregationFilter;
 import net.solarnetwork.central.domain.LocalDateRangeFilter;
 import net.solarnetwork.central.domain.Location;
@@ -98,18 +95,21 @@ import net.solarnetwork.central.security.SecurityNode;
 import net.solarnetwork.central.security.SecurityToken;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.domain.SimpleSortDescriptor;
 import net.solarnetwork.domain.SortDescriptor;
 import net.solarnetwork.domain.datum.Aggregation;
+import net.solarnetwork.domain.datum.DatumReadingType;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider;
+import net.solarnetwork.domain.datum.PropertyRestrictedObjectDatumStreamMetadata;
 
 /**
  * Implementation of {@link QueryBiz}.
  *
  * @author matt
- * @version 4.7
+ * @version 4.9
  */
 @Securable
 public class DaoQueryBiz implements QueryBiz {
@@ -269,6 +269,7 @@ public class DaoQueryBiz implements QueryBiz {
 				limitFilterOffset(offset), limitFilterMaximum(max));
 		c.setObjectKind(ObjectDatumKind.Node);
 		validateDatumCriteria(c);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<Datum, DatumPK> daoResults = datumDao.findFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
 				? new HashMap<>(daoResults.metadataStreamIds().size())
@@ -316,6 +317,7 @@ public class DaoQueryBiz implements QueryBiz {
 				sortDescriptors, limitFilterOffset(offset), limitFilterMaximum(max));
 		c.setObjectKind(ObjectDatumKind.Node);
 		validateDatumCriteria(c);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<Datum, DatumPK> daoResults = datumDao.findFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
 				? new HashMap<>(daoResults.metadataStreamIds().size())
@@ -414,8 +416,10 @@ public class DaoQueryBiz implements QueryBiz {
 			log.info("Restricting aggregate to Day for filter duration {} days (> {}): {}", diffDays,
 					maxDaysForHourAggregation, filter);
 			forced = Aggregation.Day;
-		} else if ( diffDays > maxDaysForMinuteAggregation
-				&& (agg == null || agg.compareTo(Aggregation.Hour) < 0) ) {
+		} else if ( maxDaysForMinuteAggregation > 0 && diffDays > maxDaysForMinuteAggregation
+				&& (agg == null || agg.compareTo(Aggregation.FifteenMinute) < 0) ) {
+			// the FifteenMinute and ThirtyMinute aggregates are read from stored 15 minute
+			// aggregates, so are limited like Hour; the finer levels are computed from the datum
 			log.info("Restricting aggregate to Hour for filter duration {} days (> {}): {}", diffDays,
 					maxDaysForMinuteAggregation, filter);
 			forced = Aggregation.Hour;
@@ -451,6 +455,7 @@ public class DaoQueryBiz implements QueryBiz {
 		c.setObjectKind(ObjectDatumKind.Node);
 		c.setReadingType(readingType);
 		validateDatumCriteria(c);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<Datum, DatumPK> daoResults = datumDao.findFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
 				? new HashMap<>(daoResults.metadataStreamIds().size())
@@ -474,6 +479,7 @@ public class DaoQueryBiz implements QueryBiz {
 		c.setOffset(limitFilterOffset(c.getOffset()));
 		c.setMax(limitFilterMaximum(c.getMax()));
 		validateDatumCriteria(c);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<ReadingDatum, DatumPK> daoResults = readingDao
 				.findDatumReadingFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
@@ -485,6 +491,23 @@ public class DaoQueryBiz implements QueryBiz {
 				.collect(toList());
 		return new BasicFilterResults<>(data, daoResults.getTotalResults(),
 				daoResults.getStartingOffset(), daoResults.getReturnedResultCount());
+	}
+
+	/**
+	 * Require a datum query to read the stored aggregates.
+	 *
+	 * <p>
+	 * The SolarQuery API always reads the stored aggregates. Computing them
+	 * from the datum when a query runs costs more, and is left to internal uses
+	 * that must not read values that are out of date.
+	 * </p>
+	 *
+	 * @param criteria
+	 *        the criteria to update
+	 * @see BasicDatumCriteria#setRecalculateAggregate(boolean)
+	 */
+	private static void requireStoredAggregates(BasicDatumCriteria criteria) {
+		criteria.setRecalculateAggregate(false);
 	}
 
 	private void validateDatumCriteria(DatumCriteria criteria) {
@@ -510,6 +533,7 @@ public class DaoQueryBiz implements QueryBiz {
 		BasicDatumCriteria c = DatumUtils.criteriaFromFilter(filter, sortDescriptors,
 				limitFilterOffset(offset), max);
 		validateDatumCriteria(c);
+		requireStoredAggregates(c);
 		datumDao.findFilteredStream(c, processor, sortDescriptors, offset, max);
 	}
 
@@ -529,6 +553,7 @@ public class DaoQueryBiz implements QueryBiz {
 					e.getErrors());
 			throw e;
 		}
+		requireStoredAggregates(c);
 		readingDao.findFilteredStream(c, processor, sortDescriptors, offset, max);
 	}
 
@@ -551,6 +576,7 @@ public class DaoQueryBiz implements QueryBiz {
 		BasicDatumCriteria c = DatumUtils.criteriaFromFilter(filter, sortDescriptors,
 				limitFilterOffset(offset), limitFilterMaximum(max));
 		c.setObjectKind(ObjectDatumKind.Location);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<Datum, DatumPK> daoResults = datumDao.findFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
 				? new HashMap<>(daoResults.metadataStreamIds().size())
@@ -571,6 +597,7 @@ public class DaoQueryBiz implements QueryBiz {
 		BasicDatumCriteria c = DatumUtils.criteriaFromFilter(enforceGeneralAggregateLevel(filter),
 				sortDescriptors, limitFilterOffset(offset), limitFilterMaximum(max));
 		c.setObjectKind(ObjectDatumKind.Location);
+		requireStoredAggregates(c);
 		ObjectDatumStreamFilterResults<Datum, DatumPK> daoResults = datumDao.findFiltered(c);
 		Map<UUID, ObjectDatumStreamMetadata> metaCache = (filter.getPropertyName() != null
 				? new HashMap<>(daoResults.metadataStreamIds().size())
@@ -585,6 +612,9 @@ public class DaoQueryBiz implements QueryBiz {
 
 	private AggregateGeneralLocationDatumFilter enforceGeneralAggregateLevel(
 			AggregateGeneralLocationDatumFilter filter) {
+		if ( filter.isMostRecent() ) {
+			return filter;
+		}
 		Aggregation forced = enforceAggregation(filter);
 		if ( forced != null ) {
 			DatumFilterCommand cmd = new DatumFilterCommand(filter, new SolarLocation());
@@ -648,6 +678,13 @@ public class DaoQueryBiz implements QueryBiz {
 	/**
 	 * Set the maximum hour time range allowed for minute aggregate queries
 	 * before a higher aggregation level (e.g. hour) is enforced.
+	 *
+	 * <p>
+	 * This applies to the levels finer than {@link Aggregation#FifteenMinute},
+	 * which are computed from the datum. The {@code FifteenMinute} and
+	 * {@code ThirtyMinute} levels are read from stored aggregates, and are
+	 * restricted like {@link Aggregation#Hour}.
+	 * </p>
 	 *
 	 * @param maxDaysForMinuteAggregation
 	 *        the maximum hour range, or {@literal 0} to not restrict; defaults

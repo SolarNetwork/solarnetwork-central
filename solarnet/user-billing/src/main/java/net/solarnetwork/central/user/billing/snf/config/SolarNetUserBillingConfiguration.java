@@ -26,11 +26,49 @@ package net.solarnetwork.central.user.billing.snf.config;
  * Marker interface for user billing configuration package.
  *
  * @author matt
- * @version 1.0
+ * @version 1.4
  */
 public interface SolarNetUserBillingConfiguration {
 
+	/** A qualifier for SNF billing support. */
+	String SNF_BILLING = "snf-billing";
+
 	/** A qualifier for user invoice billing. */
 	String USER_BILLING_INVOICE = "user-billing-invoice";
+
+	/**
+	 * A qualifier for user consolidated invoice billing.
+	 *
+	 * @since 1.3
+	 */
+	String USER_BILLING_CONSOLIDATED_INVOICE = "user-billing-consolidated-invoice";
+
+	/**
+	 * A qualifier for SNF invoice previews generated in the background.
+	 *
+	 * @since 1.4
+	 */
+	String SNF_INVOICE_PREVIEW = "snf-invoice-preview";
+
+	/**
+	 * A qualifier for SNF consolidated invoice preview groups.
+	 *
+	 * @since 1.4
+	 */
+	String SNF_INVOICE_PREVIEW_GROUP = "snf-invoice-preview-group";
+
+	/**
+	 * A profile for recording SNF invoices in a GnuCash book.
+	 *
+	 * @since 1.2
+	 */
+	String SNF_BILLING_GNUCASH = "snf-billing-gnucash";
+
+	/**
+	 * A qualifier for GnuCash database access.
+	 *
+	 * @since 1.2
+	 */
+	String GNUCASH = "gnucash";
 
 }

@@ -28,11 +28,11 @@ import static java.util.Collections.singletonMap;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.StreamSupport.stream;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonJdbcUtils.executeCountQuery;
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.central.datum.support.DatumUtils.convertGeneralDatum;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.AggregateDatumEntityRowMapper.mapperForAggregate;
-import static net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor.METADATA_PROVIDER_ATTR;
+import static net.solarnetwork.dao.StreamDatumFilteredResultsProcessor.METADATA_PROVIDER_ATTR;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.executeCountQuery;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider.staticProvider;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.cache.Cache;
 import javax.sql.DataSource;
@@ -67,9 +68,7 @@ import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
-import net.solarnetwork.central.common.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.central.common.dao.jdbc.ObjectDatumStreamMetadataIdRowMapper;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatum;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilterMatch;
@@ -87,6 +86,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumMaintenanceDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamFilterResults;
 import net.solarnetwork.central.datum.v2.dao.ObjectMetadataCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectStreamCriteria;
@@ -123,18 +123,21 @@ import net.solarnetwork.central.datum.v2.domain.ReadingDatum;
 import net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum;
 import net.solarnetwork.central.datum.v2.domain.StreamKindPK;
 import net.solarnetwork.central.datum.v2.support.DatumUtils;
-import net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.dao.BasicBulkExportResult;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.BulkLoadingDao;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.dao.PaginationCriteria;
+import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
+import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.dao.jdbc.JdbcDatumBulkLoadingContextSupport;
 import net.solarnetwork.domain.Location;
 import net.solarnetwork.domain.SortDescriptor;
+import net.solarnetwork.domain.Unique;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.DatumPropertiesStatistics;
+import net.solarnetwork.domain.datum.DatumReadingType;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumStreamMetadata;
 import net.solarnetwork.domain.datum.GeneralDatum;
@@ -148,7 +151,7 @@ import net.solarnetwork.util.StringLongMapping;
  * {@link JdbcOperations} based implementation of {@link DatumEntityDao}.
  *
  * @author matt
- * @version 3.2
+ * @version 3.7
  * @since 3.8
  */
 public class JdbcDatumEntityDao
@@ -331,7 +334,8 @@ public class JdbcDatumEntityDao
 				|| filter.hasDatumRollupCriteria() ) {
 			return DatumEntityRowMapper.INSTANCE;
 		} else if ( filter.hasIdMappings() && filter.getAggregation() != null
-				&& filter.getAggregation() != Aggregation.None ) {
+				&& filter.getAggregation() != Aggregation.None
+				&& filter.getAggregation() != Aggregation.RunningTotal ) {
 			return (RowMapper) new VirtualAggregateDatumEntityRowMapper(filter.getAggregation(),
 					filter.getObjectKind() == ObjectDatumKind.Location ? ObjectDatumKind.Location
 							: ObjectDatumKind.Node);
@@ -344,12 +348,37 @@ public class JdbcDatumEntityDao
 		return DatumEntityRowMapper.INSTANCE;
 	}
 
+	/**
+	 * Test if a filter's aggregates are computed from the datum when the query
+	 * runs.
+	 *
+	 * <p>
+	 * The minute levels finer than {@code FifteenMinute} always are. The
+	 * {@code FifteenMinute}, {@code ThirtyMinute}, and {@code Hour} levels are
+	 * read from stored aggregates, unless the filter asks to recalculate them.
+	 * </p>
+	 *
+	 * @param filter
+	 *        the filter
+	 * @return {@code true} if the aggregates are computed from the datum
+	 */
+	private static boolean isAggregateComputed(DatumCriteria filter) {
+		final Aggregation agg = filter.getAggregation();
+		if ( agg == null || agg == Aggregation.None ) {
+			return false;
+		}
+		if ( agg.compareLevel(Aggregation.FifteenMinute) < 0 ) {
+			return true;
+		}
+		return ((agg == Aggregation.FifteenMinute || agg == Aggregation.ThirtyMinute
+				|| agg == Aggregation.Hour) && filter instanceof MaterializedViewCriteria c
+				&& c.isRecalculateAggregate());
+	}
+
 	private void validateFilter(DatumCriteria filter) {
-		// restrict Minute level aggregation to maximum length
+		// restrict aggregates computed from the datum to a maximum length
 		final int maxHours = getMaxMinuteAggregationHours();
-		if ( maxHours > 0 && filter.getAggregation() != null
-				&& filter.getAggregation() != Aggregation.None
-				&& filter.getAggregation().compareLevel(Aggregation.Hour) < 0 ) {
+		if ( maxHours > 0 && isAggregateComputed(filter) ) {
 			if ( filter.hasDateOrLocalDateRange() ) {
 				LocalDateTime s = (filter.hasLocalDateRange() ? filter.localStartDate()
 						: filter.startDate().atOffset(ZoneOffset.UTC).toLocalDateTime());
@@ -357,9 +386,8 @@ public class JdbcDatumEntityDao
 						: filter.endDate().atOffset(ZoneOffset.UTC).toLocalDateTime());
 				long hours = ChronoUnit.HOURS.between(s, e);
 				if ( hours > maxHours ) {
-					throw new IllegalArgumentException(
-							"Minute level aggregation time span must be at most " + maxHours
-									+ " hours.");
+					throw new IllegalArgumentException("Aggregation time span must be at most "
+							+ maxHours + " hours when computed from the datum.");
 				}
 			}
 		}
@@ -413,10 +441,19 @@ public class JdbcDatumEntityDao
 		final PreparedStatementCreator sql = filterSql(filter);
 		final RowMapper<Datum> mapper = mapper(filter);
 
-		ObjectDatumStreamMetadataProvider metadataProvider = null;
 		if ( mapper instanceof ObjectDatumStreamMetadataProvider p ) {
-			metadataProvider = p;
-		} else if ( filter.getStreamIds() != null && filter.getStreamIds().length == 1 ) {
+			// virtual streams use this; the mapper provides metadata for the rows it has mapped, and
+			// the processor needs the metadata first, so all rows must be mapped before starting
+			final List<Datum> results = jdbcTemplate.query(sql, mapper);
+			processor.start(null, null, null, singletonMap(METADATA_PROVIDER_ATTR, p));
+			for ( Datum d : results ) {
+				processor.handleResultItem(d);
+			}
+			return;
+		}
+
+		ObjectDatumStreamMetadataProvider metadataProvider = null;
+		if ( filter.getStreamIds() != null && filter.getStreamIds().length == 1 ) {
 			ObjectDatumStreamMetadata meta = findStreamMetadata(filter);
 			if ( meta != null ) {
 				metadataProvider = staticProvider(singleton(meta));
@@ -490,7 +527,8 @@ public class JdbcDatumEntityDao
 
 		Set<ObjectDatumId> result = new LinkedHashSet<>(fullySpecedIds.size());
 
-		var sql = new DeleteDatumById(userId, fullySpecedIds, false);
+		// track stale rows, so the aggregates and audits of the deleted datum are computed again
+		var sql = new DeleteDatumById(userId, fullySpecedIds, true);
 
 		jdbcTemplate.execute(sql, (PreparedStatement ps) -> {
 			for ( int i = 0, len = sql.getBatchSize(); i < len; i++ ) {
@@ -559,21 +597,35 @@ public class JdbcDatumEntityDao
 		return findDatumStreamMetadataInternal(filter);
 	}
 
+	private static RowMapper<ObjectDatumStreamMetadata> metadataRowMapper(ObjectStreamCriteria filter,
+			ObjectDatumKind kind) {
+		if ( filter.hasLocationCriteria() ) {
+			return (kind == ObjectDatumKind.Location
+					? ObjectDatumStreamMetadataGeoRowMapper.LOCATION_INSTANCE
+					: ObjectDatumStreamMetadataGeoRowMapper.NODE_INSTANCE);
+		}
+		return (kind == ObjectDatumKind.Location ? ObjectDatumStreamMetadataRowMapper.LOCATION_INSTANCE
+				: ObjectDatumStreamMetadataRowMapper.NODE_INSTANCE);
+	}
+
 	private List<ObjectDatumStreamMetadata> findDatumStreamMetadataInternal(
 			ObjectStreamCriteria filter) {
 		ObjectDatumKind kind = filter.effectiveObjectKind();
-		RowMapper<ObjectDatumStreamMetadata> mapper;
-		if ( filter.hasLocationCriteria() ) {
-			mapper = (kind == ObjectDatumKind.Location
-					? ObjectDatumStreamMetadataGeoRowMapper.LOCATION_INSTANCE
-					: ObjectDatumStreamMetadataGeoRowMapper.NODE_INSTANCE);
-		} else {
-			mapper = (kind == ObjectDatumKind.Location
-					? ObjectDatumStreamMetadataRowMapper.LOCATION_INSTANCE
-					: ObjectDatumStreamMetadataRowMapper.NODE_INSTANCE);
-		}
+		RowMapper<ObjectDatumStreamMetadata> mapper = metadataRowMapper(filter, kind);
 		PreparedStatementCreator sql = new SelectObjectStreamMetadata(filter, kind);
 		return jdbcTemplate.query(sql, mapper);
+	}
+
+	@Override
+	public <M extends Unique<K>, K extends Comparable<K>> FilterResults<M, K> findFilteredDatumStreamMetadata(
+			ObjectStreamCriteria filter, Function<ObjectDatumStreamMetadata, M> mapper) {
+		requireNonNullArgument(filter, "filter");
+		requireNonNullArgument(mapper, "mapper");
+		final ObjectDatumKind kind = filter.effectiveObjectKind();
+		final RowMapper<ObjectDatumStreamMetadata> metaMapper = metadataRowMapper(filter, kind);
+		final PreparedStatementCreator sql = new SelectObjectStreamMetadata(filter, kind, null, true);
+		return executeFilterQuery(jdbcTemplate, filter, sql,
+				(rs, rowNum) -> mapper.apply(metaMapper.mapRow(rs, rowNum)));
 	}
 
 	@Override
@@ -752,7 +804,7 @@ public class JdbcDatumEntityDao
 		if ( combining != null ) {
 			sqlProps.put(PARAM_COMBINING, combining);
 		}
-
+		
 		// get query name to execute
 		String query = getQueryForFilter(filter);
 		*/
@@ -1154,6 +1206,14 @@ public class JdbcDatumEntityDao
 	/**
 	 * Set the maximum number of hours to allow in minute-level aggregation
 	 * queries.
+	 *
+	 * <p>
+	 * This applies to the aggregates computed from the datum when the query
+	 * runs: the minute levels finer than {@code FifteenMinute}, and the
+	 * {@code FifteenMinute}, {@code ThirtyMinute}, and {@code Hour} levels when
+	 * the criteria asks to recalculate them. Those levels are otherwise read
+	 * from stored aggregates.
+	 * </p>
 	 *
 	 * @param maxMinuteAggregationHours
 	 *        the maximum hours to set; anything less than {@literal 1} means

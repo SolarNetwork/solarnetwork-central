@@ -5,6 +5,7 @@ app:
   cache.persistence.path: "var/cache"
   datasource:
     hikari:
+      poolName: "Main_Pool"
       minimumIdle: 1
       connectionTimeout: 30000
       idleTimeout: 600000
@@ -113,6 +114,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 0
       write-concurrency: 1
       read-max-message-count: 10
@@ -204,13 +206,13 @@ app:
 debug: true
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true
 
 ---
 spring:
   config.activate.on-profile: "production"
 
 server:
-  forward-headers-strategy: "NATIVE"
-  tomcat.redirect-context-root: true
+  request.header.forwarded.strategy: "web-server"
+  tomcat.servlet.redirect-context-root: true

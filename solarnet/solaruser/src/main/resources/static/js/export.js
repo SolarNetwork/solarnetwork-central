@@ -71,7 +71,7 @@ $(document).ready(function() {
 			return model;
 		});
 		SolarReg.Templates.populateTemplateItems(container, items, preserve, function(item, el) {
-			el.find('.status').addClass('label-' +item.statusClass);
+			el.find('.status').addClass('text-bg-' +item.statusClass);
 			if ( item.completed ) {
 				el.find('.completed.hidden').removeClass('hidden');
 			}
@@ -102,7 +102,8 @@ $(document).ready(function() {
 			});
 		});
 
-		SolarReg.populateListCount(container, configs);
+		// when preserving, configs holds just the changed items
+		SolarReg.populateListCount(container, preserve ? exportConfigs.adhocDatumExportConfigs : configs);
 		return configs;
 	}
 
@@ -197,7 +198,8 @@ $(document).ready(function() {
 			});
 		});
 
-		SolarReg.populateListCount(container, configs);
+		// when preserving, configs holds just the changed items
+		SolarReg.populateListCount(container, preserve ? exportConfigs.datumExportConfigs : configs);
 		return configs;
 	}
 

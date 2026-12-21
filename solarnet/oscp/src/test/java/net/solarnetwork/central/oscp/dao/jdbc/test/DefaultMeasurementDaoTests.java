@@ -25,12 +25,13 @@ package net.solarnetwork.central.oscp.dao.jdbc.test;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static java.util.UUID.randomUUID;
-import static net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor.METADATA_PROVIDER_ATTR;
 import static net.solarnetwork.central.oscp.domain.Measurement.instantaneousMeasurement;
+import static net.solarnetwork.dao.StreamDatumFilteredResultsProcessor.METADATA_PROVIDER_ATTR;
 import static net.solarnetwork.domain.datum.BasicObjectDatumStreamDataSet.dataSet;
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
 import static net.solarnetwork.domain.datum.DatumPropertiesStatistics.statisticsOf;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
+import static org.assertj.core.api.BDDAssertions.and;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -59,20 +60,21 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumCriteria;
+import net.solarnetwork.central.datum.v2.dao.MaterializedViewCriteria;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumDao;
 import net.solarnetwork.central.datum.v2.dao.ReadingDatumEntity;
-import net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.jdbc.DefaultMeasurementDao;
 import net.solarnetwork.central.oscp.domain.AssetConfiguration;
 import net.solarnetwork.central.oscp.domain.Measurement;
+import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.DatumProperties;
 import net.solarnetwork.domain.datum.DatumPropertiesStatistics;
+import net.solarnetwork.domain.datum.DatumReadingType;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamDataSet;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
@@ -82,8 +84,9 @@ import net.solarnetwork.domain.datum.StreamDatum;
  * Test cases for the {@link DefaultMeasurementDao} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.3
  */
+@SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
 public class DefaultMeasurementDaoTests {
 
@@ -161,6 +164,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -247,6 +257,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -337,6 +354,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		assertThat("Results are empty", results.isEmpty(), is(equalTo(true)));
 	}
@@ -398,6 +422,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -495,6 +526,13 @@ public class DefaultMeasurementDaoTests {
 				is(equalTo(end)));
 		assertThat("Datum criteria aggregation as duration of input criteria date range",
 				daoCriteria.getAggregation(), is(equalTo(Aggregation.FifteenMinute)));
+		// @formatter:off
+		and.then(daoCriteria)
+			.as("Datum criteria recalculates the aggregate from the datum")
+			.isInstanceOfSatisfying(MaterializedViewCriteria.class,
+					c -> and.then(c.isRecalculateAggregate()).isTrue())
+			;
+		// @formatter:on
 
 		// query 2 for accumulating reading
 		daoCriteria = criteriaCaptor.getAllValues().get(1);
@@ -523,4 +561,53 @@ public class DefaultMeasurementDaoTests {
 						asset.getEnergy().getDirection(), start))));
 	}
 
+	@SuppressWarnings("static-access")
+	@Test
+	public void getMeasurements_assetUserNodesOnly() throws IOException {
+		// GIVEN
+		final Long cgId = randomUUID().getMostSignificantBits();
+
+		final Long userId = randomUUID().getMostSignificantBits();
+		AssetConfiguration asset = OscpJdbcTestUtils.newAssetConfiguration(userId, Instant.now(), cgId)
+				.copyWithId(new UserLongCompositePK(userId, randomUUID().getMostSignificantBits()));
+
+		final Instant start = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		final Instant end = start.plus(15, ChronoUnit.MINUTES);
+
+		ObjectDatumStreamMetadata meta = nodeMeta(asset.getNodeId(), asset.getSourceId(),
+				new String[] { "watts" }, new String[] { "wattHours" }, null);
+		DatumProperties p = propertiesOf(decimalArray("1.23"), decimalArray("3.45"), null, null);
+		DatumPropertiesStatistics s = statisticsOf(
+				new BigDecimal[][] { decimalArray("60", "1.0", "2.0") },
+				new BigDecimal[][] { decimalArray("10", "0", "10") });
+		var reading = new ReadingDatumEntity(meta.getStreamId(), start, Aggregation.None, end, p, s);
+
+		ObjectDatumStreamDataSet<StreamDatum> data = dataSet(asList(meta), asList(reading));
+
+		will((Answer<Void>) invocation -> {
+			StreamDatumFilteredResultsProcessor processor = invocation.getArgument(1);
+			processor.start(null, null, null, singletonMap(METADATA_PROVIDER_ATTR, data));
+			processor.handleResultItem(reading);
+			return null;
+		}).given(readingDatumDao).findFilteredStream(any(), any(), isNull(), isNull(), isNull());
+
+		// WHEN
+		BasicDatumCriteria criteria = new BasicDatumCriteria();
+		criteria.setStartDate(start);
+		criteria.setEndDate(end);
+
+		dao.getMeasurements(asset, criteria);
+
+		// THEN
+		then(readingDatumDao).should(times(2)).findFilteredStream(criteriaCaptor.capture(), any(),
+				isNull(), isNull(), isNull());
+
+		// @formatter:off
+		and.then(criteriaCaptor.getAllValues())
+			.as("Instantaneous and energy queries limited to the nodes of the asset's user")
+			.extracting(DatumCriteria::getUserId)
+			.containsExactly(userId, userId)
+			;
+		// @formatter:on
+	}
 }

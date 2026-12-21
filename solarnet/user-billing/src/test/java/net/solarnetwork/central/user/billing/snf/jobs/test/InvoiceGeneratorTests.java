@@ -51,13 +51,12 @@ import net.solarnetwork.central.user.billing.snf.domain.AccountTaskType;
 import net.solarnetwork.central.user.billing.snf.domain.Address;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
 import net.solarnetwork.central.user.billing.snf.jobs.InvoiceGenerator;
-import net.solarnetwork.central.user.domain.UserLongPK;
 
 /**
  * Test cases for the {@link InvoiceGenerator} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 public class InvoiceGeneratorTests {
 
@@ -105,11 +104,15 @@ public class InvoiceGeneratorTests {
 		// get account
 		final Account account = createAccount(TEST_USER_ID, "en_NZ",
 				createAddress("NZ", "Pacific/Auckland"));
-		expect(accountDao.get(new UserLongPK(null, account.getId().getId()))).andReturn(account);
+		expect(accountDao.getForAccountId(account.getAccountId())).andReturn(account);
+
+		// no invoice yet for the month
+		expect(invoicingSystem.findInvoiceForPeriod(account.id(), date, date.plusMonths(1)))
+				.andReturn(null);
 
 		// generate invoice for month ending on endDate
 		SnfInvoice generatedInvoice = new SnfInvoice(randomUUID().getMostSignificantBits(),
-				account.getUserId(), account.getId().getId(), Instant.now(), LocalDate.now(),
+				account.getUserId(), account.getAccountId(), Instant.now(), LocalDate.now(),
 				LocalDate.now(), "NZD");
 		expect(invoicingSystem.generateInvoice(TEST_USER_ID, date, date.plusMonths(1), defaultOptions()))
 				.andReturn(generatedInvoice);
@@ -122,7 +125,7 @@ public class InvoiceGeneratorTests {
 		replayAll();
 		boolean result = generator
 				.handleTask(AccountTask.newTask(date.atStartOfDay(account.getTimeZone()).toInstant(),
-						AccountTaskType.GenerateInvoice, account.getId().getId()));
+						AccountTaskType.GenerateInvoice, account.getAccountId()));
 
 		// THEN
 		assertThat("Task handled", result, equalTo(true));
@@ -130,11 +133,11 @@ public class InvoiceGeneratorTests {
 		assertThat("Deliver task created", deliverTask, notNullValue());
 		assertThat("Deliver task ID assigned", deliverTask.getId(), notNullValue());
 		assertThat("Deliver task account same as generated invoice", deliverTask.getAccountId(),
-				equalTo(account.getId().getId()));
+				equalTo(account.getAccountId()));
 		assertThat("Deliver task type is deliver", deliverTask.getTaskType(),
 				equalTo(AccountTaskType.DeliverInvoice));
 		assertThat("Deliver task ", deliverTask.getTaskData(),
-				allOf(hasEntry("id", generatedInvoice.getId().getId()),
+				allOf(hasEntry("id", generatedInvoice.getInvoiceId()),
 						hasEntry("userId", account.getUserId())));
 	}
 
@@ -146,11 +149,15 @@ public class InvoiceGeneratorTests {
 		// get account
 		final Account account = createAccount(TEST_USER_ID, "en_US",
 				createAddress("US", "America/Los_Angeles"));
-		expect(accountDao.get(new UserLongPK(null, account.getId().getId()))).andReturn(account);
+		expect(accountDao.getForAccountId(account.getAccountId())).andReturn(account);
+
+		// no invoice yet for the month
+		expect(invoicingSystem.findInvoiceForPeriod(account.id(), date, date.plusMonths(1)))
+				.andReturn(null);
 
 		// generate invoice for month ending on endDate
 		SnfInvoice generatedInvoice = new SnfInvoice(randomUUID().getMostSignificantBits(),
-				account.getUserId(), account.getId().getId(), Instant.now(), LocalDate.now(),
+				account.getUserId(), account.getAccountId(), Instant.now(), LocalDate.now(),
 				LocalDate.now(), "NZD");
 		expect(invoicingSystem.generateInvoice(TEST_USER_ID, date, date.plusMonths(1), defaultOptions()))
 				.andReturn(generatedInvoice);
@@ -163,7 +170,7 @@ public class InvoiceGeneratorTests {
 		replayAll();
 		boolean result = generator
 				.handleTask(AccountTask.newTask(date.atStartOfDay(account.getTimeZone()).toInstant(),
-						AccountTaskType.GenerateInvoice, account.getId().getId()));
+						AccountTaskType.GenerateInvoice, account.getAccountId()));
 
 		// THEN
 		assertThat("Task handled", result, equalTo(true));
@@ -171,11 +178,11 @@ public class InvoiceGeneratorTests {
 		assertThat("Deliver task created", deliverTask, notNullValue());
 		assertThat("Deliver task ID assigned", deliverTask.getId(), notNullValue());
 		assertThat("Deliver task account same as generated invoice", deliverTask.getAccountId(),
-				equalTo(account.getId().getId()));
+				equalTo(account.getAccountId()));
 		assertThat("Deliver task type is deliver", deliverTask.getTaskType(),
 				equalTo(AccountTaskType.DeliverInvoice));
 		assertThat("Deliver task ", deliverTask.getTaskData(),
-				allOf(hasEntry("id", generatedInvoice.getId().getId()),
+				allOf(hasEntry("id", generatedInvoice.getInvoiceId()),
 						hasEntry("userId", account.getUserId())));
 	}
 

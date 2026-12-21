@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  * Utilities for Datum domain classes.
  *
  * @author matt
- * @version 3.1
+ * @version 3.3
  */
 public final class DatumUtils {
 

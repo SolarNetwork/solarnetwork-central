@@ -1,14 +1,13 @@
 plugins {
-	//id 'checkstyle'
 	id 'java'
 	id 'eclipse'
-	id 'org.springframework.boot' version '4.1.1'
+	id 'org.springframework.boot' version '4.2.0'
 }
 
-//apply plugin: 'checkstyle'
 apply plugin: 'java'
 apply plugin: 'org.springframework.boot'
 apply plugin: 'io.spring.dependency-management'
+apply plugin: 'com.diffplug.spotless'
 
 description = 'SolarUser'
 
@@ -47,7 +46,6 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'org.springframework.boot:spring-boot-starter-cache'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
-	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
@@ -56,6 +54,10 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.webflow:spring-webflow:4.0.0'
 	implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${myBatisStarterVersion}"
+	// OpenAPI annotations and models, for the document the tests generate; not needed at runtime
+	// (the models are needed to compile against the SwaggerUtils constants the annotations use)
+	compileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	compileOnly "io.swagger.core.v3:swagger-models:${swaggerVersion}"
 
 	// Template support
 	implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
@@ -72,6 +74,7 @@ dependencies {
 	implementation 'org.ehcache:ehcache'
 	implementation "org.tukaani:xz:${xzVersion}"
 	implementation 'tools.jackson.dataformat:jackson-dataformat-cbor'
+	implementation 'tools.jackson.datatype:jackson-datatype-javax-money'
 	implementation "software.amazon.awssdk:sqs:${awsSdk2Version}"
 		
 	// SolarNetwork
@@ -88,8 +91,27 @@ dependencies {
 	// Testing
 	testImplementation project(':solarnet-common-test')
 	testImplementation project(':solarnet-common-test-support')
+	testImplementation testFixtures(project(':solarnet-common'))
+	testImplementation testFixtures(project(':solarnet-datum'))
+	testImplementation testFixtures(project(':solarnet-datum-import'))
+	testImplementation testFixtures(project(':solarnet-instructor'))
+	testImplementation testFixtures(project(':solarnet-user'))
+	testImplementation testFixtures(project(':solarnet-user-cloud-integrations'))
+	testImplementation testFixtures(project(':solarnet-user-datum'))
+	testImplementation testFixtures(project(':solarnet-user-datum-export'))
+	testImplementation testFixtures(project(':solarnet-user-datum-input'))
+	testImplementation testFixtures(project(':solarnet-user-dnp3'))
+	testImplementation testFixtures(project(':solarnet-user-instructor-input'))
+	testImplementation testFixtures(project(':solarnet-user-ocpp'))
+	testImplementation testFixtures(project(':solarnet-user-oscp'))
     testImplementation "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${myBatisStarterVersion}"
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation "org.springdoc:springdoc-openapi-starter-webmvc-api:${springdocStarterVersion}"
+}
+
+test {
+	// -Popenapi.update=true rewrites src/main/resources/openapi/api-docs.json (see the README)
+	systemProperty 'openapi.update', findProperty('openapi.update') ?: 'false'
 }
 
 bootJar {

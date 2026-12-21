@@ -30,11 +30,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.SqlProvider;
-import net.solarnetwork.central.common.dao.jdbc.CountPreparedStatementCreatorProvider;
-import net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils;
 import net.solarnetwork.central.datum.domain.DatumRollupType;
 import net.solarnetwork.central.datum.v2.dao.AuditDatumCriteria;
 import net.solarnetwork.central.datum.v2.domain.AuditDatum;
+import net.solarnetwork.dao.jdbc.CommonSqlUtils;
+import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
 import net.solarnetwork.domain.datum.Aggregation;
 
 /**
@@ -42,7 +42,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * filter.
  *
  * @author matt
- * @version 1.4
+ * @version 1.6
  * @since 3.8
  */
 public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlProvider,
@@ -139,7 +139,8 @@ public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlPro
 		}
 		buf.append("NULL::bigint AS aud_datum_hourly_count,\n");
 		buf.append("NULL::bigint AS aud_datum_daily_count,\n");
-		buf.append("NULL::bigint AS aud_datum_monthly_count\n");
+		buf.append("NULL::bigint AS aud_datum_monthly_count,\n");
+		buf.append("NULL::bigint AS aud_datum_15m_count\n");
 	}
 
 	/**
@@ -169,7 +170,27 @@ public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlPro
 			buf.append(
 					"CASE datum.datum_daily_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_daily_count,\n");
 		}
-		buf.append("NULL::bigint AS aud_datum_monthly_count\n");
+		buf.append("NULL::bigint AS aud_datum_monthly_count,\n");
+		sqlSelectFifteenMinuteCount(buf);
+	}
+
+	/**
+	 * Generate the SQL SELECT field for the 15 minute aggregate datum count.
+	 *
+	 * <p>
+	 * This is the last field of the day, month, and running total selects.
+	 * </p>
+	 *
+	 * @param buf
+	 *        the buffer to append the SQL to
+	 * @since 1.6
+	 */
+	protected void sqlSelectFifteenMinuteCount(StringBuilder buf) {
+		if ( filter.hasDatumRollupCriteria() ) {
+			buf.append("SUM(datum.datum_15m_count) AS aud_datum_15m_count\n");
+		} else {
+			buf.append("datum.datum_15m_count AS aud_datum_15m_count\n");
+		}
 	}
 
 	private void sqlSelectMonth(StringBuilder buf) {
@@ -183,7 +204,7 @@ public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlPro
 			buf.append("SUM(datum.datum_hourly_count) AS aud_datum_hourly_count,\n");
 			buf.append("SUM(datum.datum_daily_count) AS aud_datum_daily_count,\n");
 			buf.append(
-					"SUM(CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END) AS aud_datum_monthly_count\n");
+					"SUM(CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END) AS aud_datum_monthly_count,\n");
 		} else {
 			buf.append("datum.datum_count AS aud_datum_count,\n");
 			buf.append("datum.prop_count AS aud_datum_prop_count,\n");
@@ -193,8 +214,9 @@ public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlPro
 			buf.append("datum.datum_hourly_count AS aud_datum_hourly_count,\n");
 			buf.append("datum.datum_daily_count AS aud_datum_daily_count,\n");
 			buf.append(
-					"CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_monthly_count\n");
+					"CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_monthly_count,\n");
 		}
+		sqlSelectFifteenMinuteCount(buf);
 	}
 
 	/**
@@ -227,7 +249,7 @@ public sealed class SelectAuditDatum implements PreparedStatementCreator, SqlPro
 	 */
 	protected void sqlCte(StringBuilder buf) {
 		buf.append("WITH s AS (\n");
-		DatumSqlUtils.nodeMetadataFilterSql(filter,
+		DatumSqlUtils.nodeMetadataForAccountingFilterSql(filter,
 				filter.hasLocalDateRange() ? DatumSqlUtils.MetadataSelectStyle.WithZone
 						: DatumSqlUtils.MetadataSelectStyle.Minimum,
 				buf);

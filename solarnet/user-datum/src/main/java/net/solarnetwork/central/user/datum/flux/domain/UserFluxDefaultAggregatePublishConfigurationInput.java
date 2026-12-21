@@ -24,17 +24,26 @@ package net.solarnetwork.central.user.datum.flux.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO for user SolarFlux default aggregate publish configuration.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "FluxDefaultAggregatePublishSettingsInput", description = """
+		Default SolarFlux aggregate datum publish settings to save. Omitted properties are saved as
+		`false`.""")
 public class UserFluxDefaultAggregatePublishConfigurationInput {
 
+	@Schema(description = "`true` to publish the aggregate datum of matching streams to SolarFlux.")
 	private boolean publish;
 
+	@Schema(description = """
+			`true` to publish with the MQTT _retain_ flag set, so SolarFlux keeps the last message
+			of each topic and sends it to a client as soon as the client subscribes to that topic.
+			When `false`, a client receives only the messages published after it subscribes.""")
 	private boolean retain;
 
 	/**

@@ -46,7 +46,7 @@ import net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils;
  * {@link net.solarnetwork.central.user.billing.domain.Invoice}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.3
  */
 public class InvoiceImpl extends BaseStringEntity implements Invoice, InvoiceMatch {
 
@@ -83,8 +83,7 @@ public class InvoiceImpl extends BaseStringEntity implements Invoice, InvoiceMat
 		final SnfInvoice inv = requireNonNullArgument(invoice, "invoice");
 		this.invoice = inv;
 		this.items = items;
-		setId(requireNonNullArgument(requireNonNullArgument(inv.getId(), "invoice.id").getId(),
-				"invoice.id.id").toString());
+		setId(inv.getInvoiceId().toString());
 		setCreated(invoice.getCreated());
 	}
 
@@ -107,8 +106,7 @@ public class InvoiceImpl extends BaseStringEntity implements Invoice, InvoiceMat
 
 	@Override
 	public String getInvoiceNumber() {
-		return nonnull(SnfBillingUtils.invoiceNumForId(nonnull(invoice.getId(), "invoice.id").getId()),
-				"invoice.id.id");
+		return nonnull(SnfBillingUtils.invoiceNumForId(invoice.getInvoiceId()), "invoice.invoiceId");
 	}
 
 	@Override
@@ -118,7 +116,9 @@ public class InvoiceImpl extends BaseStringEntity implements Invoice, InvoiceMat
 
 	@Override
 	public BigDecimal getBalance() {
-		return invoice.getTotalAmount();
+		final BigDecimal total = invoice.getTotalAmount();
+		final BigDecimal paid = invoice.getPaidAmount();
+		return (paid != null ? total.subtract(paid) : total);
 	}
 
 	@Override
@@ -187,6 +187,23 @@ public class InvoiceImpl extends BaseStringEntity implements Invoice, InvoiceMat
 		}
 		return usages.stream().sorted(InvoiceUsageRecordUsageKeyComparator.LONG_USAGE_COMPARATOR)
 				.collect(Collectors.toList());
+	}
+
+	@Override
+	public boolean isConsolidated() {
+		return false;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since 2.3
+	 */
+	@Override
+	public @Nullable String getConsolidatedInvoiceNumber() {
+		final Long consolidatedInvoiceId = invoice.getConsolidatedInvoiceId();
+		return (consolidatedInvoiceId != null ? SnfBillingUtils.invoiceNumForId(consolidatedInvoiceId)
+				: null);
 	}
 
 }

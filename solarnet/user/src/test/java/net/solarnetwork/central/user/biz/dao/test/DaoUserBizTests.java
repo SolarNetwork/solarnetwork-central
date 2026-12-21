@@ -39,9 +39,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -86,13 +85,12 @@ import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.LocationPrecision;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Aggregation;
-import net.solarnetwork.security.Snws2AuthorizationBuilder;
 
 /**
  * Test cases for the {@link DaoUserBiz} class.
  * 
  * @author matt
- * @version 2.4
+ * @version 2.6
  */
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("static-access")
@@ -586,6 +584,40 @@ public class DaoUserBizTests {
 	}
 
 	@Test
+	public void confirmTransfer_notNodeOwner() {
+		// GIVEN
+		// transfer requested by a user that does not own the node
+		final UserNodeTransfer userNodeXfer = new UserNodeTransfer(TEST_USER_ID_2, TEST_NODE_ID,
+				"recipient@localhost");
+		final UserNodePK userNodePk = new UserNodePK(TEST_USER_ID_2, TEST_NODE_ID);
+		given(userNodeDao.getUserNodeTransfer(userNodePk)).willReturn(userNodeXfer);
+
+		// node owned by a different user
+		final UserNode userNode = new UserNode(testUser, testNode);
+		given(userNodeDao.get(TEST_NODE_ID)).willReturn(userNode);
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Transfer denied because requesting user does not own node")
+			.isThrownBy(() -> userBiz.confirmNodeOwnershipTransfer(TEST_USER_ID_2, TEST_NODE_ID, true))
+			.returns(AuthorizationException.Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			;
+
+		// THEN
+		then(userNodeDao).should(never()).deleteUserNodeTransfer(any());
+		then(userNodeDao).should(never()).save(any());
+		then(userAlertDao).shouldHaveNoInteractions();
+		then(userAuthTokenDao).shouldHaveNoInteractions();
+
+		and.then(userNode.getUser())
+			.as("Node ownership unchanged")
+			.isSameAs(testUser)
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void confirmTransferWithAuthTokenContainingOtherNodeId() {
 		// GIVEN
 		// lookup required user/node data
@@ -630,26 +662,6 @@ public class DaoUserBizTests {
 		assertThat("UserNode now owned by recipient", userNode.getUser(), sameInstance(recipient));
 		assertThat("Auth token no longer contains transferred node", userAuthToken.getNodeIds(),
 				hasItems(TEST_NODE_ID_2));
-	}
-
-	@Test
-	public void createAuthBuilder() {
-		// GIVEN
-		UserAuthToken token = new UserAuthToken(TEST_AUTH_TOKEN, TEST_USER_ID, TEST_AUTH_SECRET,
-				SecurityTokenType.User);
-		given(userAuthTokenDao.get(TEST_AUTH_TOKEN)).willReturn(token);
-
-		Instant signingDate = LocalDateTime.of(2017, 1, 1, 0, 0).toInstant(ZoneOffset.UTC);
-		Snws2AuthorizationBuilder builder = new Snws2AuthorizationBuilder(TEST_AUTH_TOKEN);
-		given(userAuthTokenDao.createSnws2AuthorizationBuilder(TEST_AUTH_TOKEN, signingDate))
-				.willReturn(builder);
-
-		// WHEN
-		Snws2AuthorizationBuilder result = userBiz.createSnws2AuthorizationBuilder(TEST_USER_ID,
-				TEST_AUTH_TOKEN, signingDate);
-
-		// THEN
-		assertThat("Builder", result, sameInstance(builder));
 	}
 
 	@Test

@@ -48,18 +48,19 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils;
 import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.datum.v2.dao.CombiningConfig;
 import net.solarnetwork.central.datum.v2.dao.CombiningIdsConfig;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectMetadataCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectStreamCriteria;
-import net.solarnetwork.central.datum.v2.dao.StreamCriteria;
 import net.solarnetwork.central.datum.v2.dao.StreamMetadataCriteria;
 import net.solarnetwork.dao.DateRangeCriteria;
 import net.solarnetwork.dao.LocalDateRangeCriteria;
 import net.solarnetwork.dao.PaginationCriteria;
+import net.solarnetwork.dao.StreamCriteria;
+import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
+import net.solarnetwork.dao.jdbc.CommonSqlUtils;
 import net.solarnetwork.domain.ByteOrdering;
 import net.solarnetwork.domain.Location;
 import net.solarnetwork.domain.SimpleSortDescriptor;
@@ -75,7 +76,7 @@ import net.solarnetwork.util.SearchFilter.VisitorCallback;
  * SQL utilities for datum.
  *
  * @author matt
- * @version 2.9
+ * @version 2.12
  * @since 3.8
  */
 public final class DatumSqlUtils {
@@ -554,7 +555,7 @@ public final class DatumSqlUtils {
 			}
 
 			if ( havePattern ) {
-				buf.append("~ ");
+				buf.append("~* ");
 			} else {
 				buf.append("= ");
 			}
@@ -608,7 +609,7 @@ public final class DatumSqlUtils {
 			buf.append("\tAND ut.auth_token = ANY(?)\n");
 			buf.append("	AND (COALESCE(jsonb_array_length(ut.jpolicy->'sourceIds'), 0) < 1\n");
 			buf.append(
-					"		OR s.source_id ~ ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(jsonb_array_elements_text(ut.jpolicy->'sourceIds'))))\n");
+					"		OR s.source_id ~* ANY(ARRAY(SELECT solarcommon.ant_pattern_to_regexp(jsonb_array_elements_text(ut.jpolicy->'sourceIds'))))\n");
 			buf.append("	)\n");
 			buf.append("	AND (COALESCE(jsonb_array_length(ut.jpolicy->'nodeIds'), 0) < 1\n");
 			buf.append(
@@ -957,6 +958,11 @@ public final class DatumSqlUtils {
 		if ( combiningConfig != null ) {
 			buf.append("\n, s.names_i\n");
 			buf.append(", s.names_a");
+			if ( kind != ObjectDatumKind.Location ) {
+				// the virtual IDs replace these, but auditing needs them
+				buf.append("\n, s.node_id AS rnode_id\n");
+				buf.append(", s.source_id AS rsource_id");
+			}
 		}
 		return paramCount;
 	}
@@ -990,6 +996,89 @@ public final class DatumSqlUtils {
 			@Nullable ObjectStreamCriteria streamFilter, @Nullable String datumTableName,
 			@Nullable Aggregation aggregation, @Nullable CombiningConfig combiningConfig,
 			@Nullable String zoneClause, StringBuilder buf) {
+		return nodeMetadataFilterSql(filter,
+				filter.includeStreamAliases() ? MetadataAliasStyle.Resolvable : MetadataAliasStyle.None,
+				style, streamFilter, datumTableName, aggregation, combiningConfig, zoneClause, buf);
+	}
+
+	/**
+	 * Generate SQL query to find node metadata, ignoring any stream alias
+	 * criteria.
+	 *
+	 * <p>
+	 * Statements that use the resulting {@code stream_id} column directly, such
+	 * as to change datum or to find anything other than datum through an alias
+	 * original stream, must use this method so that they only ever act on real
+	 * streams.
+	 * </p>
+	 *
+	 * @param filter
+	 *        the search criteria
+	 * @param style
+	 *        the select style
+	 * @param buf
+	 *        the buffer to append the SQL to
+	 * @return the number of JDBC query parameters generated
+	 * @see #nodeMetadataFilterSql(ObjectMetadataCriteria, MetadataSelectStyle,
+	 *      StringBuilder)
+	 * @since 2.10
+	 */
+	public static int nodeMetadataWithoutAliasesFilterSql(ObjectMetadataCriteria filter,
+			MetadataSelectStyle style, StringBuilder buf) {
+		return nodeMetadataFilterSql(filter, MetadataAliasStyle.None, style, null, null, null, null,
+				SQL_AT_STREAM_METADATA_TIME_ZONE, buf);
+	}
+
+	/**
+	 * Generate SQL query to find node metadata for accounting, where stream
+	 * alias criteria includes aliases that are not allowed to resolve to their
+	 * original stream.
+	 *
+	 * <p>
+	 * Statements that read the usage recorded on a stream alias must use this
+	 * method so that usage that is billed is also reported, whether or not the
+	 * alias may currently resolve. Such statements must not read anything from
+	 * the original stream.
+	 * </p>
+	 *
+	 * @param filter
+	 *        the search criteria
+	 * @param style
+	 *        the select style
+	 * @param buf
+	 *        the buffer to append the SQL to
+	 * @return the number of JDBC query parameters generated
+	 * @see #nodeMetadataFilterSql(ObjectMetadataCriteria, MetadataSelectStyle,
+	 *      StringBuilder)
+	 * @since 2.11
+	 */
+	public static int nodeMetadataForAccountingFilterSql(ObjectMetadataCriteria filter,
+			MetadataSelectStyle style, StringBuilder buf) {
+		return nodeMetadataFilterSql(filter,
+				filter.includeStreamAliases() ? MetadataAliasStyle.All : MetadataAliasStyle.None, style,
+				null, null, null, null, SQL_AT_STREAM_METADATA_TIME_ZONE, buf);
+	}
+
+	/** The stream aliases to include in a metadata query. */
+	private enum MetadataAliasStyle {
+
+		/** No aliases, only real streams. */
+		None,
+
+		/** Real streams and the aliases allowed to resolve. */
+		Resolvable,
+
+		/** Real streams and all aliases. */
+		All,
+
+	}
+
+	private static int nodeMetadataFilterSql(ObjectMetadataCriteria filter,
+			MetadataAliasStyle aliasStyle, MetadataSelectStyle style,
+			@Nullable ObjectStreamCriteria streamFilter, @Nullable String datumTableName,
+			@Nullable Aggregation aggregation, @Nullable CombiningConfig combiningConfig,
+			@Nullable String zoneClause, StringBuilder buf) {
+		final boolean aliased = (aliasStyle != MetadataAliasStyle.None);
 		buf.append("SELECT s.stream_id");
 		int paramCount = metadataObjectSourceIdsSql(combiningConfig, ObjectDatumKind.Node, buf);
 		if ( style == MetadataSelectStyle.WithGeography ) {
@@ -1002,16 +1091,29 @@ public final class DatumSqlUtils {
 		if ( style != MetadataSelectStyle.Minimum ) {
 			buf.append(", COALESCE(l.time_zone, 'UTC') AS time_zone");
 		}
-		if ( filter.includeStreamAliases() ) {
+		if ( aliased ) {
 			buf.append(", s.orig_stream_id");
 		}
-		buf.append("\nFROM solardatm.da_datm_meta");
-		if ( filter.includeStreamAliases() ) {
-			buf.append("_aliased");
-		}
-		buf.append(" s\n");
-		if ( filter != null && (filter.hasUserCriteria() || filter.hasTokenCriteria()) ) {
-			buf.append("INNER JOIN solaruser.user_node un ON un.node_id = s.node_id\n");
+		final String metaTableName = switch (aliasStyle) {
+			case None -> "solardatm.da_datm_meta";
+			case Resolvable -> "solardatm.da_datm_meta_aliased";
+			case All -> "solardatm.da_datm_meta_aliased_all";
+		};
+		final boolean ownerCriteria = (filter != null
+				&& (filter.hasUserCriteria() || filter.hasTokenCriteria()));
+		if ( aliased && ownerCriteria && filter != null && filter.getObjectIds() == null ) {
+			// only look at the owner's nodes, or every alias is found before any join to the owner
+			buf.append("\nFROM solaruser.user_node un\n");
+			buf.append("INNER JOIN LATERAL (\n");
+			buf.append("	SELECT * FROM ").append(metaTableName).append(" m\n");
+			buf.append("	WHERE m.node_id = un.node_id\n");
+			buf.append("	OFFSET 0\n");
+			buf.append(") s ON TRUE\n");
+		} else {
+			buf.append("\nFROM ").append(metaTableName).append(" s\n");
+			if ( ownerCriteria ) {
+				buf.append("INNER JOIN solaruser.user_node un ON un.node_id = s.node_id\n");
+			}
 		}
 		if ( filter != null && filter.hasTokenCriteria() ) {
 			buf.append("INNER JOIN solaruser.user_auth_token ut ON ut.user_id = un.user_id\n");
@@ -1021,7 +1123,11 @@ public final class DatumSqlUtils {
 				|| (streamFilter != null && streamFilter.hasLocalDate()) ) {
 			String joinStyle = (style == MetadataSelectStyle.WithGeography ? "INNER JOIN"
 					: "LEFT OUTER JOIN");
-			buf.append(joinStyle).append(" solarnet.sn_node n ON n.node_id = s.node_id\n");
+			// stored aggregates are in the time zone of the original node, but keep its location private
+			final boolean originalNode = (aliasStyle == MetadataAliasStyle.Resolvable
+					&& style != MetadataSelectStyle.WithGeography);
+			buf.append(joinStyle).append(" solarnet.sn_node n ON n.node_id = s.")
+					.append(originalNode ? "orig_node_id" : "node_id").append('\n');
 			buf.append(joinStyle).append(" solarnet.sn_loc l ON l.id = n.loc_id\n");
 		}
 		if ( filter != null || streamFilter != null ) {
@@ -1851,12 +1957,12 @@ public final class DatumSqlUtils {
 	 * @return the new JDBC statement parameter offset
 	 * @throws SQLException
 	 *         if any SQL error occurs
-	 * @see CommonSqlUtils#prepareDateRange(DateRangeCriteria,
+	 * @see CommonJdbcUtils#prepareDateRange(DateRangeCriteria,
 	 *      PreparedStatement, int)
 	 */
 	public static int prepareDateRangeFilter(DateRangeCriteria filter, PreparedStatement stmt,
 			int parameterOffset) throws SQLException {
-		return CommonSqlUtils.prepareDateRange(filter, stmt, parameterOffset);
+		return CommonJdbcUtils.prepareDateRange(filter, stmt, parameterOffset);
 	}
 
 	/**
@@ -1897,12 +2003,12 @@ public final class DatumSqlUtils {
 	 * @return the new JDBC statement parameter offset
 	 * @throws SQLException
 	 *         if any SQL error occurs
-	 * @see CommonSqlUtils#prepareLimitOffset(PaginationCriteria,
+	 * @see CommonJdbcUtils#prepareLimitOffset(PaginationCriteria,
 	 *      PreparedStatement, int)
 	 */
 	public static int preparePaginationFilter(PaginationCriteria filter, Connection con,
 			PreparedStatement stmt, int parameterOffset) throws SQLException {
-		return CommonSqlUtils.prepareLimitOffset(filter, stmt, parameterOffset);
+		return CommonJdbcUtils.prepareLimitOffset(filter, stmt, parameterOffset);
 	}
 
 	/**

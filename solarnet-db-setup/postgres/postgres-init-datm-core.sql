@@ -113,9 +113,71 @@ CREATE TABLE solardatm.da_datm_alias (
 CREATE INDEX da_datm_alias_node_source_idx ON solardatm.da_datm_alias (node_id, source_id);
 
 /**
- * View combining da_datm_meta and da_datm_alias, to ease querying.
+ * Test if a datum stream alias may resolve to its original stream.
+ *
+ * Current node ownership is always used, so the result follows node ownership transfers. If
+ * either node has no owner the alias may not resolve, unless the alias is on the original node.
+ *
+ * An alias on a node with a different owner than the original node may only resolve if the
+ * original node is not archived and the owner of the original node has an enabled
+ * `solaruser.da_datm_alias_grant` for the owner of the alias node that matches the original node
+ * and source. A grant therefore only ever applies to nodes its owner currently owns. If the alias
+ * node is public the matching grant must also have `allow_public` set, as anyone can then read the
+ * original stream.
+ *
+ * @param orig_node 	the original stream node ID
+ * @param orig_source 	the original stream source ID
+ * @param host_node 	the alias node ID
+ * @returns `TRUE` if the alias may resolve to the original stream
  */
-CREATE OR REPLACE VIEW solardatm.da_datm_meta_aliased AS
+CREATE OR REPLACE FUNCTION solardatm.da_datm_alias_allowed(
+		orig_node 	BIGINT,
+		orig_source TEXT,
+		host_node 	BIGINT
+	) RETURNS BOOLEAN LANGUAGE plpgsql STABLE PARALLEL SAFE AS
+$$
+DECLARE
+	orig_user 	BIGINT;
+	orig_arch 	BOOLEAN;
+	host_user 	BIGINT;
+	host_priv 	BOOLEAN;
+BEGIN
+	IF orig_node = host_node THEN
+		RETURN TRUE;
+	END IF;
+
+	SELECT user_id, archived INTO orig_user, orig_arch
+	FROM solaruser.user_node WHERE node_id = orig_node;
+
+	SELECT user_id, private INTO host_user, host_priv
+	FROM solaruser.user_node WHERE node_id = host_node;
+
+	IF orig_user IS NULL OR host_user IS NULL THEN
+		RETURN FALSE;
+	ELSIF orig_user = host_user THEN
+		RETURN TRUE;
+	ELSIF orig_arch THEN
+		RETURN FALSE;
+	END IF;
+
+	RETURN EXISTS (
+		SELECT 1
+		FROM solaruser.da_datm_alias_grant g
+		WHERE g.grantee_id = host_user
+			AND g.user_id = orig_user
+			AND g.enabled
+			AND (host_priv OR g.allow_public)
+			AND (g.node_ids IS NULL OR orig_node = ANY(g.node_ids))
+			AND (g.source_regexps IS NULL OR orig_source ~ ANY(g.source_regexps))
+	);
+END
+$$;
+
+/**
+ * View combining da_datm_meta and all da_datm_alias rows, to support accounting on alias streams
+ * that may no longer resolve. Use `solardatm.da_datm_meta_aliased` for anything else.
+ */
+CREATE OR REPLACE VIEW solardatm.da_datm_meta_aliased_all AS
 SELECT s.stream_id
 	, s.node_id
 	, s.source_id
@@ -127,6 +189,7 @@ SELECT s.stream_id
 	, FALSE AS is_alias
 	, s.created
 	, s.updated
+	, s.node_id AS orig_node_id
 FROM solardatm.da_datm_meta s
 UNION ALL
 SELECT a.stream_id
@@ -140,8 +203,44 @@ SELECT a.stream_id
 	, TRUE AS is_alias
 	, a.created
 	, a.modified AS updated
+	, s.node_id AS orig_node_id
 FROM solardatm.da_datm_alias a
 INNER JOIN solardatm.da_datm_meta s ON s.node_id = a.node_id AND s.source_id = a.source_id
+;
+
+/**
+ * View combining da_datm_meta and the da_datm_alias rows that may resolve, to ease querying.
+ */
+CREATE OR REPLACE VIEW solardatm.da_datm_meta_aliased AS
+SELECT s.stream_id
+	, s.node_id
+	, s.source_id
+	, s.names_i
+	, s.names_a
+	, s.names_s
+	, s.jdata
+	, s.stream_id AS orig_stream_id
+	, FALSE AS is_alias
+	, s.created
+	, s.updated
+	, s.node_id AS orig_node_id
+FROM solardatm.da_datm_meta s
+UNION ALL
+SELECT a.stream_id
+	, a.alias_node_id AS node_id
+	, a.alias_source_id AS source_id
+	, s.names_i
+	, s.names_a
+	, s.names_s
+	, s.jdata
+	, s.stream_id AS orig_stream_id
+	, TRUE AS is_alias
+	, a.created
+	, a.modified AS updated
+	, s.node_id AS orig_node_id
+FROM solardatm.da_datm_alias a
+INNER JOIN solardatm.da_datm_meta s ON s.node_id = a.node_id AND s.source_id = a.source_id
+WHERE solardatm.da_datm_alias_allowed(a.node_id, a.source_id::TEXT, a.alias_node_id)
 ;
 
 /**
@@ -173,6 +272,68 @@ CREATE TRIGGER da_datm_meta_node_source_checker
     ON solardatm.da_datm_meta
     FOR EACH ROW
     EXECUTE PROCEDURE solardatm.da_datm_validate_node_source();
+
+/**
+ * Disallow saving a datum stream alias with the ID of a node or location datum stream.
+ */
+CREATE OR REPLACE FUNCTION solardatm.da_datm_alias_validate_stream_id()
+	RETURNS "trigger"  LANGUAGE 'plpgsql' VOLATILE AS $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM solardatm.da_datm_meta WHERE stream_id = NEW.stream_id)
+			OR EXISTS (SELECT 1 FROM solardatm.da_loc_datm_meta WHERE stream_id = NEW.stream_id) THEN
+		RAISE EXCEPTION 'Stream ID % already exists as a datum stream.', NEW.stream_id
+		USING ERRCODE = 'integrity_constraint_violation',
+			SCHEMA = 'solardatm',
+			TABLE = 'da_datm_alias',
+			HINT = 'Use a different stream ID.';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER da_datm_alias_stream_id_checker
+    BEFORE INSERT OR UPDATE OF stream_id
+    ON solardatm.da_datm_alias
+    FOR EACH ROW
+    EXECUTE PROCEDURE solardatm.da_datm_alias_validate_stream_id();
+
+/**
+ * Node IDs of deleted datum stream aliases, so usage audited on those streams can still be
+ * attributed to the alias node.
+ *
+ * @param stream_id 		the alias stream ID
+ * @param alias_node_id 	the alias node ID
+ * @param deleted 			the deletion date
+ */
+CREATE TABLE solardatm.da_datm_alias_del (
+	stream_id			UUID NOT NULL,
+	alias_node_id		BIGINT NOT NULL,
+	deleted				TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT da_datm_alias_del_pk PRIMARY KEY (stream_id)
+);
+
+CREATE INDEX da_datm_alias_del_alias_node_idx ON solardatm.da_datm_alias_del (alias_node_id);
+
+/**
+ * Record deleted datum stream aliases.
+ */
+CREATE OR REPLACE FUNCTION solardatm.da_datm_alias_record_delete()
+	RETURNS "trigger"  LANGUAGE 'plpgsql' VOLATILE AS $$
+BEGIN
+	INSERT INTO solardatm.da_datm_alias_del (stream_id, alias_node_id)
+	VALUES (OLD.stream_id, OLD.alias_node_id)
+	ON CONFLICT (stream_id) DO UPDATE
+	SET alias_node_id = EXCLUDED.alias_node_id,
+		deleted = EXCLUDED.deleted;
+	RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER da_datm_alias_delete_recorder
+    AFTER DELETE
+    ON solardatm.da_datm_alias
+    FOR EACH ROW
+    EXECUTE PROCEDURE solardatm.da_datm_alias_record_delete();
 
 /*
 	================================================================================================
@@ -262,6 +423,53 @@ CREATE TABLE solardatm.agg_datm_hourly (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS agg_datm_hourly_pkey ON solardatm.agg_datm_hourly (stream_id, ts_start DESC);
+
+/**
+ * Aggregate 15 minute datum table: one row for each 15 minute slot of an hour that has datum or
+ * reset records, with the same columns as `agg_datm_hourly`.
+ *
+ * The rows of an hour are computed together with the hour itself, when the hour is processed by
+ * `solardatm.process_one_agg_stale_datm()`, so they add up to the hour. Hours that start before
+ * the `complete_from` time of `solardatm.agg_datm_15m_setting` get no rows when processed.
+ *
+ * The default fill factor is used, as for `agg_datm_hourly`: a row is rewritten only while its
+ * slot is current, and unchanged rows are not rewritten at all.
+ *
+ * @see solardatm.rollup_datm_15m_for_hour()
+ */
+CREATE TABLE solardatm.agg_datm_15m (
+	stream_id	UUID NOT NULL,
+	ts_start	TIMESTAMP WITH TIME ZONE NOT NULL,
+	data_i		NUMERIC[],
+	data_a		NUMERIC[],
+	data_s		TEXT[],
+	data_t		TEXT[],
+	stat_i		NUMERIC[][],
+	read_a		NUMERIC[][]
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS agg_datm_15m_pkey ON solardatm.agg_datm_15m (stream_id, ts_start DESC);
+
+/**
+ * Settings of the 15 minute aggregate table, `solardatm.agg_datm_15m`, in at most one row.
+ *
+ * `complete_from`: hours that start at or after this time get their 15 minute rows when they are
+ * processed, so the table is complete from here on; hours that start before it get none. With no
+ * row, no hour gets 15 minute rows. A backfill that writes the rows of earlier hours moves it back.
+ *
+ * Read it with `solardatm.agg_datm_15m_complete_from()`.
+ */
+CREATE TABLE solardatm.agg_datm_15m_setting (
+	id				BOOLEAN NOT NULL DEFAULT TRUE,
+	modified		TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	complete_from	TIMESTAMP WITH TIME ZONE NOT NULL,
+	CONSTRAINT agg_datm_15m_setting_pkey PRIMARY KEY (id),
+	CONSTRAINT agg_datm_15m_setting_one_row CHECK (id)
+);
+
+-- a database built from this DDL computes the 15 minute rows of every hour it processes;
+-- a migrated database instead has no row until its 15 minute table is ready (see NET-540)
+INSERT INTO solardatm.agg_datm_15m_setting (complete_from) VALUES ('-infinity');
 
 -- agg daily datum table
 CREATE TABLE solardatm.agg_datm_daily (
@@ -367,6 +575,7 @@ CREATE TABLE solardatm.aud_datm_daily (
     datum_q_count 			BIGINT NOT NULL DEFAULT 0,
 	flux_byte_count 		BIGINT NOT NULL DEFAULT 0,
 	datum_count 			INTEGER NOT NULL DEFAULT 0, -- this is a count of datum ROWS
+	datum_15m_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_hourly_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_daily_pres 		BOOLEAN NOT NULL DEFAULT FALSE,
 	processed_count 		TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -385,6 +594,7 @@ CREATE TABLE solardatm.aud_datm_monthly (
     datum_q_count 			BIGINT NOT NULL DEFAULT 0,
 	flux_byte_count 		BIGINT NOT NULL DEFAULT 0,
 	datum_count 			INTEGER NOT NULL DEFAULT 0,
+	datum_15m_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_hourly_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_daily_count 		SMALLINT NOT NULL DEFAULT 0,
 	datum_monthly_pres 		BOOLEAN NOT NULL DEFAULT FALSE,
@@ -398,6 +608,7 @@ CREATE TABLE solardatm.aud_acc_datm_daily (
 	stream_id				UUID NOT NULL,
 	ts_start				TIMESTAMP WITH TIME ZONE NOT NULL,
 	datum_count 			INTEGER NOT NULL DEFAULT 0,
+	datum_15m_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_hourly_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_daily_count 		INTEGER NOT NULL DEFAULT 0,
 	datum_monthly_count 	INTEGER NOT NULL DEFAULT 0,
@@ -609,6 +820,53 @@ BEGIN
 		, m.names_i, m.names_a, m.names_s, m.jdata, 'n'::CHARACTER AS kind
 		, COALESCE(l.time_zone, 'UTC') AS time_zone
 	FROM solardatm.da_datm_meta_aliased m
+	LEFT OUTER JOIN solarnet.sn_node n ON n.node_id = m.node_id
+	LEFT OUTER JOIN solarnet.sn_loc l ON l.id = n.loc_id
+	WHERE m.stream_id = sid
+	LIMIT 1;
+
+	IF NOT FOUND THEN
+		RETURN QUERY
+		SELECT m.stream_id, m.loc_id AS obj_id, m.source_id, m.created, m.updated
+			, m.names_i, m.names_a, m.names_s, m.jdata, 'l'::CHARACTER AS kind
+			, COALESCE(l.time_zone, 'UTC') AS time_zone
+		FROM solardatm.da_loc_datm_meta m
+		LEFT OUTER JOIN solarnet.sn_loc l ON l.id = m.loc_id
+		WHERE m.stream_id = sid
+		LIMIT 1;
+	END IF;
+END;
+$$;
+
+/**
+ * Find metadata for a stream, for accounting, where an alias stream is included even if it may no
+ * longer resolve. Use `solardatm.find_metadata_for_stream()` for anything else.
+ *
+ * @param sid the stream ID to find metadata for
+ * @see solardatm.find_metadata_for_stream()
+ */
+CREATE OR REPLACE FUNCTION solardatm.find_metadata_for_stream_all(
+		sid 		UUID
+	) RETURNS TABLE(
+		stream_id 	UUID,
+		obj_id		BIGINT,
+		source_id	CHARACTER VARYING(64),
+		created		TIMESTAMP WITH TIME ZONE,
+		updated		TIMESTAMP WITH TIME ZONE,
+		names_i		TEXT[],
+		names_a		TEXT[],
+		names_s		TEXT[],
+		jdata		JSONB,
+		kind		CHARACTER,
+		time_zone	CHARACTER VARYING(64)
+	) LANGUAGE plpgsql STABLE ROWS 1 AS
+$$
+BEGIN
+	RETURN QUERY
+	SELECT m.stream_id, m.node_id AS obj_id, m.source_id, m.created, m.updated
+		, m.names_i, m.names_a, m.names_s, m.jdata, 'n'::CHARACTER AS kind
+		, COALESCE(l.time_zone, 'UTC') AS time_zone
+	FROM solardatm.da_datm_meta_aliased_all m
 	LEFT OUTER JOIN solarnet.sn_node n ON n.node_id = m.node_id
 	LEFT OUTER JOIN solarnet.sn_loc l ON l.id = n.loc_id
 	WHERE m.stream_id = sid

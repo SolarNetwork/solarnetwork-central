@@ -27,10 +27,12 @@ import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.util.MimeType;
+import net.solarnetwork.central.user.billing.domain.ConsolidatedInvoicePreviewStatus;
 import net.solarnetwork.central.user.billing.domain.Invoice;
 import net.solarnetwork.central.user.billing.domain.InvoiceFilter;
 import net.solarnetwork.central.user.billing.domain.InvoiceGenerationOptions;
 import net.solarnetwork.central.user.billing.domain.InvoiceMatch;
+import net.solarnetwork.central.user.billing.domain.InvoicePreviewStatus;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
 
@@ -38,9 +40,33 @@ import net.solarnetwork.domain.SortDescriptor;
  * API for billing business logic.
  * 
  * @author matt
- * @version 1.3
+ * @version 1.6
  */
 public interface BillingBiz {
+
+	/**
+	 * Get a list of all available {@link BillingSystem} implementations.
+	 *
+	 * @return the billing systems, never {@code null}
+	 * @since 1.4
+	 */
+	Iterable<BillingSystem> availableBillingSystems();
+
+	/**
+	 * Get the {@link BillingSystem} to use by default.
+	 * 
+	 * @return the default billing system, or {@code null} if no default is
+	 *         available
+	 * @since 1.4
+	 */
+	default @Nullable BillingSystem defaultBillingSystem() {
+		var systems = availableBillingSystems();
+		if ( systems == null ) {
+			return null;
+		}
+		var itr = systems.iterator();
+		return (itr.hasNext() ? itr.next() : null);
+	}
 
 	/**
 	 * Get the billing system configured for a given user.
@@ -150,5 +176,135 @@ public interface BillingBiz {
 	@Nullable
 	Resource previewInvoice(Long userId, InvoiceGenerationOptions options, MimeType outputType,
 			Locale locale);
+
+	/**
+	 * Search for consolidated invoices billed to a user.
+	 *
+	 * @param filter
+	 *        the query filter, whose user is the primary account user
+	 * @param sortDescriptors
+	 *        the optional sort descriptors
+	 * @param offset
+	 *        an optional result offset
+	 * @param max
+	 *        an optional maximum number of returned results
+	 * @return the results, never {@code null}
+	 * @since 1.5
+	 */
+	FilterResults<InvoiceMatch, String> findFilteredConsolidatedInvoices(InvoiceFilter filter,
+			@Nullable List<SortDescriptor> sortDescriptors, @Nullable Long offset,
+			@Nullable Integer max);
+
+	/**
+	 * Get a consolidated invoice billed to a user, with the invoices it is made
+	 * of.
+	 *
+	 * @param userId
+	 *        the user ID of the primary account
+	 * @param invoiceId
+	 *        the consolidated invoice ID
+	 * @param locale
+	 *        the desired locale
+	 * @return the consolidated invoice, or {@code null} if not available
+	 * @since 1.5
+	 */
+	@Nullable
+	Invoice getConsolidatedInvoice(Long userId, String invoiceId, Locale locale);
+
+	/**
+	 * Render a consolidated invoice billed to a user.
+	 *
+	 * @param userId
+	 *        the user ID of the primary account
+	 * @param invoiceId
+	 *        the consolidated invoice ID
+	 * @param outputType
+	 *        the desired output type, e.g. {@literal text/html}
+	 * @param locale
+	 *        the desired output locale
+	 * @return a resource with the result data, or {@code null} if the invoice
+	 *         is not available
+	 * @since 1.5
+	 */
+	@Nullable
+	Resource renderConsolidatedInvoice(Long userId, String invoiceId, MimeType outputType,
+			Locale locale);
+
+	/**
+	 * Get a preview of the consolidated invoice for the invoice consolidation
+	 * group a user is the primary account of.
+	 *
+	 * @param userId
+	 *        the user ID of the primary account
+	 * @param options
+	 *        the invoice generation options
+	 * @param locale
+	 *        the desired locale
+	 * @return the preview consolidated invoice, or {@code null} if the user is
+	 *         not the primary account of a valid group
+	 * @since 1.5
+	 */
+	@Nullable
+	Invoice getPreviewConsolidatedInvoice(Long userId, InvoiceGenerationOptions options, Locale locale);
+
+	/**
+	 * Render a preview of the consolidated invoice for the invoice
+	 * consolidation group a user is the primary account of.
+	 *
+	 * @param userId
+	 *        the user ID of the primary account
+	 * @param options
+	 *        the invoice generation options
+	 * @param outputType
+	 *        the desired output type, e.g. {@literal text/html}
+	 * @param locale
+	 *        the desired output locale
+	 * @return a resource with the result data, or {@code null} if the user is
+	 *         not the primary account of a valid group
+	 * @since 1.5
+	 */
+	@Nullable
+	Resource previewConsolidatedInvoice(Long userId, InvoiceGenerationOptions options,
+			MimeType outputType, Locale locale);
+
+	/**
+	 * Get the status of a preview invoice for the current billing cycle,
+	 * without waiting for the preview to be generated.
+	 *
+	 * @param userId
+	 *        the user ID to get the invoice for
+	 * @param options
+	 *        the invoice generation options
+	 * @param locale
+	 *        the desired locale
+	 * @return the preview status, or {@code null} if not available
+	 * @see BillingSystem#getPreviewInvoiceStatus(Long,
+	 *      InvoiceGenerationOptions, Locale)
+	 * @since 1.6
+	 */
+	@Nullable
+	InvoicePreviewStatus getPreviewInvoiceStatus(Long userId, InvoiceGenerationOptions options,
+			Locale locale);
+
+	/**
+	 * Get the status of a preview consolidated invoice for the current billing
+	 * cycle, for the invoice consolidation group a user is the primary account
+	 * of, without waiting for the preview to be generated.
+	 *
+	 * @param userId
+	 *        the user ID of the primary account
+	 * @param options
+	 *        the invoice generation options
+	 * @param locale
+	 *        the desired locale
+	 * @return the preview status, or {@code null} if the user is not the
+	 *         primary account of a valid group
+	 * @see BillingSystem#getPreviewConsolidatedInvoiceStatus(Long,
+	 *      InvoiceGenerationOptions, Locale)
+	 * @since 1.6
+	 */
+	@Nullable
+	ConsolidatedInvoicePreviewStatus getPreviewConsolidatedInvoiceStatus(Long userId,
+			InvoiceGenerationOptions options, Locale locale);
 
 }

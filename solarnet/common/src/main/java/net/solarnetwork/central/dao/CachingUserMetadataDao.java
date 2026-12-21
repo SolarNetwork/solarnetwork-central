@@ -22,9 +22,13 @@
 
 package net.solarnetwork.central.dao;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.Executor;
 import javax.cache.Cache;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.common.dao.CachingGenericDao;
 import net.solarnetwork.central.domain.UserMetadataEntity;
@@ -32,13 +36,12 @@ import net.solarnetwork.central.domain.UserMetadataFilter;
 import net.solarnetwork.central.domain.UserStringCompositePK;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
-import net.solarnetwork.util.ObjectUtils;
 
 /**
  * Caching implementation of {@link UserMetadataDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 2.0
  */
 public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity, Long, UserMetadataDao>
 		implements UserMetadataDao {
@@ -60,8 +63,7 @@ public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity
 	public CachingUserMetadataDao(UserMetadataDao delegate, Cache<Long, UserMetadataEntity> cache,
 			Executor executor, Cache<UserStringCompositePK, String> metadataPathCache) {
 		super(delegate, cache, executor);
-		this.metadataPathCache = ObjectUtils.requireNonNullArgument(metadataPathCache,
-				"metadataPathCache");
+		this.metadataPathCache = requireNonNullArgument(metadataPathCache, "metadataPathCache");
 	}
 
 	@Override
@@ -71,16 +73,58 @@ public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity
 	}
 
 	@Override
-	public @Nullable String jsonMetadataAtPath(Long userId, String path) {
-		final UserStringCompositePK key = new UserStringCompositePK(userId, path);
-		String result = metadataPathCache.get(key);
+	public @Nullable String jsonMetadataAtPath(UserMetadataFilter filter, String path) {
+		final Long userId = requireNonNullArgument(requireNonNullArgument(filter, "filter").getUserId(),
+				"filter.userId");
+		final UserStringCompositePK key = cacheKey(userId, filter, path);
+
+		String result = null;
+		if ( key != null ) {
+			result = metadataPathCache.get(key);
+		}
 		if ( result == null ) {
-			result = delegate.jsonMetadataAtPath(userId, path);
-			if ( result != null ) {
+			result = delegate.jsonMetadataAtPath(filter, path);
+			if ( key != null && result != null ) {
 				metadataPathCache.put(key, result);
 			}
 		}
+
 		return result;
+	}
+
+	/**
+	 * Test if we can use the cache for a given filter.
+	 * 
+	 * <p>
+	 * Will return the cache key to use when looking for single user ID, without
+	 * any metadata search filter.
+	 * </p>
+	 * 
+	 * <p>
+	 * The returned key is a hex-encoded MD5 digest of the given path
+	 * concatenated with the filter token ID (if available). All strings are
+	 * treated as {@code UTF-8}.
+	 * </p>
+	 * 
+	 * 
+	 * @param userId
+	 *        the user ID
+	 * @param filter
+	 *        the filter to test
+	 * @return a cache key to use, or {@code null} if caching should not be used
+	 * @since 2.0
+	 */
+	private static @Nullable UserStringCompositePK cacheKey(Long userId, UserMetadataFilter filter,
+			String path) {
+		if ( !filter.hasSearchFilterCriteria() ) {
+			var digest = DigestUtils.getMd5Digest();
+			digest.update(path.getBytes(UTF_8));
+			if ( filter.hasTokenCriteria() ) {
+				digest.update(filter.tokenId().getBytes(UTF_8));
+			}
+			return new UserStringCompositePK(userId, HexFormat.of().formatHex(digest.digest()));
+		}
+		return null;
 	}
 
 }

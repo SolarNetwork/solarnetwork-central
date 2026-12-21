@@ -32,19 +32,26 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.datum.biz.DatumMetadataBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
-import net.solarnetwork.central.domain.PaginationFilter;
+import net.solarnetwork.central.query.web.domain.NodeSourceMetadataPagedListResultResponse;
+import net.solarnetwork.central.query.web.domain.QueryApiDocs;
+import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.StreamAliasParameters;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -52,11 +59,13 @@ import net.solarnetwork.domain.Result;
  * Controller for datum metadata actions.
  *
  * @author matt
- * @version 2.1
+ * @version 2.3
  */
 @Controller("v1DatumMetadataController")
 @RequestMapping({ "/api/v1/pub/datum/meta/{nodeId}", "/api/v1/sec/datum/meta/{nodeId}" })
-@Tag(name = "datum-meta", description = "Methods to query datum stream metadata.")
+@Tag(name = "datum-meta", description = """
+		Methods to query node datum metadata: metadata associated with a specific source ID of a
+		specific node ID.""")
 @GlobalExceptionRestController
 public class DatumMetadataController {
 
@@ -91,15 +100,34 @@ public class DatumMetadataController {
 	 * @return the results
 	 */
 
+	// @formatter:off
 	@Operation(operationId = "datumMetadataListForNode",
-			summary = "List datum stream metadata for a node",
+			summary = "List node datum metadata",
+			description = """
+					List the metadata of all the datum sources of a node, or of one source when
+					`sourceId` is given.""",
+			externalDocs = @ExternalDocumentation(description = "List node datum metadata",
+					url = QueryApiDocs.QUERY_API_URL + "#list-node-datum-metadata"),
 			parameters = {
-					@Parameter(name = "nodeId", in = ParameterIn.PATH, description = "The node ID."),
+					@Parameter(name = "nodeId", in = ParameterIn.PATH,
+							description = "The node ID to get metadata for."),
 					@Parameter(name = "sourceId", in = ParameterIn.QUERY, required = false,
-							description = "The source ID."),
-					@Parameter(name = "criteria", description = "The pagination criteria.",
-							schema = @Schema(implementation = PaginationFilter.class),
+							description = "An optional source ID to get the metadata for.",
+							example = "/power/1"),
+					@Parameter(name = "criteria", description = "The stream alias criteria.",
+							schema = @Schema(implementation = StreamAliasParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching metadata.",
+			content = @Content(
+					schema = @Schema(
+							implementation = NodeSourceMetadataPagedListResultResponse.class),
+					examples = {
+						@ExampleObject(name = "list", summary = "Node datum metadata",
+								value = QueryApiExamples.NODE_SOURCE_METADATA),
+						@ExampleObject(name = "source",
+								summary = "Node datum metadata for one source",
+								value = QueryApiExamples.NODE_SOURCE_METADATA_SOURCE) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET)
 	public Result<FilterResults<GeneralNodeDatumMetadataFilterMatch, NodeSourcePK>> findMetadataForNode(
@@ -123,18 +151,34 @@ public class DatumMetadataController {
 	 *             {@link #findMetadataForNode(Long, String, DatumFilterCommand)}
 	 *             instead
 	 */
-	@Operation(operationId = "datumMetadataListForNodeSource", deprecated = true,
-			summary = "List datum stream metadata for a node and source",
+	// @formatter:off
+	@Operation(operationId = "datumMetadataListForNodeSource",
+			deprecated = true,
+			summary = "Get node datum metadata",
 			description = """
-					This API accepts the source ID as a URL path parameter, but source IDs often contain slash
-					delimiters, making them unsuitable for URL paths. Instead, provide the source ID as a
-					`sourceId` query parameter.""",
+					Get the metadata of a node datum source.
+
+					**Deprecated:** a source ID that contains `/` characters cannot be used in a URL
+					path. Use the list node datum metadata method with a `sourceId` query parameter
+					instead, for example `/datum/meta/123?sourceId=/power/1`.""",
+			externalDocs = @ExternalDocumentation(description = "Get node datum metadata",
+					url = QueryApiDocs.QUERY_API_URL + "#get-node-datum-metadata"),
 			parameters = {
-					@Parameter(name = "nodeId", in = ParameterIn.PATH, description = "The node ID."),
-					@Parameter(name = "sourceId", in = ParameterIn.PATH, description = "The source ID."),
-					@Parameter(name = "criteria", description = "The pagination criteria.",
-							schema = @Schema(implementation = PaginationFilter.class),
+					@Parameter(name = "nodeId", in = ParameterIn.PATH,
+							description = "The node ID to get metadata for."),
+					@Parameter(name = "sourceId", in = ParameterIn.PATH,
+							description = "The source ID to get metadata for."),
+					@Parameter(name = "criteria", description = "The stream alias criteria.",
+							schema = @Schema(implementation = StreamAliasParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching metadata.",
+			content = @Content(
+					schema = @Schema(
+							implementation = NodeSourceMetadataPagedListResultResponse.class),
+					examples = @ExampleObject(name = "source",
+							summary = "Node datum metadata for one source",
+							value = QueryApiExamples.NODE_SOURCE_METADATA_SOURCE)))
+	// @formatter:on
 	@Deprecated
 	@ResponseBody
 	@RequestMapping(value = { "/{sourceId}" }, method = RequestMethod.GET)

@@ -2,11 +2,25 @@ app:
   meta:
     name: SolarUser
     key: user
+    api-version: "1.0.0"
   billing:
     delivery-timeout-secs: 60
+    preview:
+      max-concurrent: 2
+      failure-retry-delay-secs: 60
+      cache:
+        ttl: 3600
+        heap-max-entries: 5000
+        disk-max-size-mb: 0
+      group-cache:
+        ttl: 60
+        heap-max-entries: 1000
+        disk-max-size-mb: 0
     invoice:
       mail.from: accounts@localhost
       html-template-cache:
+        ttl: 3600
+      consolidated-html-template-cache:
         ttl: 3600
   cache:
     persistence.path: "var/cache"
@@ -82,6 +96,7 @@ app:
         multiplier: 2.0        
   datasource:
     hikari:
+      poolName: "Main_Pool"
       minimumIdle: 1
       connectionTimeout: 30000
       idleTimeout: 600000
@@ -169,7 +184,14 @@ app:
     din:
       xslt-templates-cache-prune:
         maximum-wait-ms: 240000
-        schedule: 3600000
+        schedule: 600000
+    inin:
+      xslt-req-templates-cache-prune:
+        maximum-wait-ms: 240000
+        schedule: 600000
+      xslt-res-templates-cache-prune:
+        maximum-wait-ms: 240000
+        schedule: 600000
   mqtt.client:
     io-thread-count: 2
     wire-logging-enabled: false
@@ -209,8 +231,12 @@ app:
     flush-delay: 10000
     connection-recovery-delay: 15000
     stat-log-update-count: 500
+    shutdown-max-wait: "10s"
   oauth:
     client:
+      authorization:
+        lock-sql: "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
+        lock-timeout: "90s"
       registration-cache:
         ttl: 120
         heap-max-entries: 1000
@@ -332,6 +358,7 @@ app:
       secret-key: "SECRET_KEY_HERE"
       work-queue-size: 100
       work-item-max-wait: "5s"
+      sqs-send-max-wait: "2s"
       read-concurrency: 0
       write-concurrency: 1
       read-max-message-count: 10
@@ -375,6 +402,7 @@ app:
     flush-delay: 10000
     connection-recovery-delay: 15000
     stat-log-update-count: 50000
+    shutdown-max-wait: "10s"
   versioned-messages-cache:
       ttl: 600
   web.rate-limit:
@@ -391,6 +419,14 @@ app:
       minimum-compress-length: "32KB"
       minimum-spool-length: "65KB"
       spool-directory: "${java.io.tmpdir}/SecurityTokenFilter"
+      http-signatures:
+        # RFC 9421 HTTP message signatures, accepted alongside the SNWS2 scheme
+        enabled: true
+        tag: "solarnetwork"
+        require-tag: false
+        allow-direct-secret-key: true
+        allow-derived-signing-key: true
+        derived-signing-key-max-days: 7
 
 debug: true
 
@@ -468,6 +504,10 @@ server:
 
 spring:
   jmx.enabled: false
+  messages:
+    basename:
+      - "messages"
+      - "net.solarnetwork.central.user.billing.snf.support.UserDataInvoiceConsolidationResolver"
   mvc.format:
     date: "iso"
     date-time: "iso"
@@ -488,7 +528,7 @@ spring:
   thymeleaf.cache: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
 
 app:
   datasource:
@@ -526,7 +566,7 @@ app:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   servlet:
     session:
       cookie:
@@ -559,7 +599,7 @@ app:
 debug: false
 
 server:
-  forward-headers-strategy: "NATIVE"
+  request.header.forwarded.strategy: "web-server"
   servlet:
     session:
       cookie:

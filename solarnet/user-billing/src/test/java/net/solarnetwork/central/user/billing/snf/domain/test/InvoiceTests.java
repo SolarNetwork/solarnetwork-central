@@ -26,6 +26,7 @@ import static java.time.Instant.now;
 import static java.util.Arrays.asList;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -53,7 +54,7 @@ import net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils;
  * Test cases for the {@link InvoiceImpl} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.2
  */
 public class InvoiceTests {
 
@@ -88,14 +89,14 @@ public class InvoiceTests {
 		InvoiceImpl invoice = new InvoiceImpl(inv);
 
 		// THEN
-		assertThat("ID is Long string", invoice.getId(), equalTo(inv.getId().getId().toString()));
+		assertThat("ID is Long string", invoice.getId(), equalTo(inv.getInvoiceId().toString()));
 		assertThat("Creation same", invoice.getCreated(), equalTo(inv.getCreated()));
 		assertThat("Month populated", invoice.getInvoiceMonth(), equalTo(YearMonth.of(2020, 1)));
 		assertThat("Amount same as total amount", invoice.getAmount(), equalTo(inv.getTotalAmount()));
 		assertThat("Balance same as total amount", invoice.getBalance(), equalTo(inv.getTotalAmount()));
 		assertThat("Currency same", invoice.getCurrencyCode(), equalTo(inv.getCurrencyCode()));
 		assertThat("InvoiceImpl number is upper-case base-36 string of ID", invoice.getInvoiceNumber(),
-				equalTo(SnfBillingUtils.invoiceNumForId(inv.getId().getId())));
+				equalTo(SnfBillingUtils.invoiceNumForId(inv.getInvoiceId())));
 		assertThat("Tax is added up", invoice.getTaxAmount(),
 				equalTo(tax1.getAmount().add(tax2.getAmount())));
 		assertThat("Time zone same as invoice address", invoice.getTimeZoneId(),
@@ -121,7 +122,7 @@ public class InvoiceTests {
 		// create set with reverse node ID order, to test sort output
 		Set<SnfInvoiceNodeUsage> nodeUsages = new LinkedHashSet<>(4);
 		for ( int i = 5; i > 0; i-- ) {
-			SnfInvoiceNodeUsage usage = new SnfInvoiceNodeUsage(inv.getId().getId(), (long) i,
+			SnfInvoiceNodeUsage usage = new SnfInvoiceNodeUsage(inv.getInvoiceId(), (long) i,
 					inv.getCreated(), BigInteger.valueOf(1L), BigInteger.valueOf(2L),
 					BigInteger.valueOf(3L));
 			nodeUsages.add(usage);
@@ -140,6 +141,34 @@ public class InvoiceTests {
 			assertThat(String.format("Usage %d proper order", i), usage.getUsageKey(),
 					is(equalTo((long) i)));
 		}
+	}
+
+	@Test
+	public void balance_paid() {
+		// GIVEN
+		SnfInvoice inv = new SnfInvoice(randomLong(), randomLong(), randomLong(), now(),
+				LocalDate.of(2020, 1, 1), LocalDate.of(2020, 2, 1), "NZD");
+		SnfInvoiceItem itm = SnfInvoiceItem.newItem(inv, InvoiceItemType.Usage, NodeUsage.DATUM_OUT_KEY,
+				new BigDecimal("1234567890"), new BigDecimal("10.00"));
+		SnfInvoiceItem tax = SnfInvoiceItem.newItem(inv, InvoiceItemType.Tax, "GST", BigDecimal.ONE,
+				new BigDecimal("1.50"));
+		inv.setItems(new LinkedHashSet<>(asList(itm, tax)));
+		inv.setPaidAmount(new BigDecimal("4.00"));
+
+		// WHEN
+		InvoiceImpl invoice = new InvoiceImpl(inv);
+
+		// THEN
+		// @formatter:off
+		then(invoice.getAmount())
+			.as("Amount is the total amount")
+			.isEqualByComparingTo("11.50")
+			;
+		then(invoice.getBalance())
+			.as("Balance is the total amount less the paid amount")
+			.isEqualByComparingTo("7.50")
+			;
+		// @formatter:on
 	}
 
 }

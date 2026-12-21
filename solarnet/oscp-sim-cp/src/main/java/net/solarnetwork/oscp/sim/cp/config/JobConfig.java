@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.AsyncTaskExecutor;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.oscp.jobs.OscpJobs;
 import net.solarnetwork.central.scheduler.ManagedJob;
 import net.solarnetwork.oscp.sim.cp.dao.CapacityProviderDao;
@@ -39,7 +39,7 @@ import net.solarnetwork.oscp.sim.cp.jobs.OfflineAlertJob;
  * Configuration for jobs.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(OscpJobs.JOBS_PROFILE)
@@ -52,7 +52,7 @@ public class JobConfig {
 	private AsyncTaskExecutor taskExecutor;
 
 	@Autowired
-	private RestOperations restOps;
+	private RestClient restClient;
 
 	/**
 	 * The OSCP Heartbeat job for external systems.
@@ -62,7 +62,7 @@ public class JobConfig {
 	@ConfigurationProperties(prefix = "app.job.oscp.heartbeat")
 	@Bean
 	public ManagedJob heartbeatJob() {
-		HeartbeatJob job = new HeartbeatJob(capacityProviderDao, taskExecutor, restOps);
+		HeartbeatJob job = new HeartbeatJob(capacityProviderDao, taskExecutor, restClient);
 		return job;
 	}
 

@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.common.dao.jdbc;
 
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.executeFilterQuery;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.sql.PreparedStatement;
@@ -32,11 +33,10 @@ import org.springframework.jdbc.core.JdbcOperations;
 import net.solarnetwork.central.common.dao.BasicCoreCriteria;
 import net.solarnetwork.central.common.dao.SolarNodeMetadataDao;
 import net.solarnetwork.central.common.dao.SolarNodeMetadataFilter;
-import net.solarnetwork.central.common.dao.jdbc.sql.DeleteSolarNodeMetadata;
+import net.solarnetwork.central.common.dao.jdbc.sql.DeleteForId;
 import net.solarnetwork.central.common.dao.jdbc.sql.SelectSolarNodeMetadata;
 import net.solarnetwork.central.common.dao.jdbc.sql.StoreSolarNodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
-import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
 
@@ -44,7 +44,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link SolarNodeMetadata} DAO.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcSolarNodeMetadataDao implements SolarNodeMetadataDao {
 
@@ -89,18 +89,38 @@ public class JdbcSolarNodeMetadataDao implements SolarNodeMetadataDao {
 		throw new UnsupportedOperationException();
 	}
 
+	private static final String TABLE_NAME = "solarnet.sn_node_meta";
+	private static final String PRIMARY_KEY_COLUMN_NAME = "node_id";
+
 	@Override
 	public void delete(SolarNodeMetadata entity) {
-		jdbcOps.update(new DeleteSolarNodeMetadata(
-				requireNonNullArgument(requireNonNullArgument(entity, "entity").getId(), "entity.id")));
+		var sql = new DeleteForId(
+				requireNonNullArgument(requireNonNullArgument(entity, "entity").getNodeId(),
+						"entity.nodeId"),
+				TABLE_NAME, PRIMARY_KEY_COLUMN_NAME);
+		jdbcOps.update(sql);
 	}
 
 	@Override
 	public FilterResults<SolarNodeMetadata, Long> findFiltered(SolarNodeMetadataFilter filter,
 			@Nullable List<SortDescriptor> sorts, @Nullable Long offset, @Nullable Integer max) {
-		var sql = new SelectSolarNodeMetadata(filter);
-		List<SolarNodeMetadata> list = jdbcOps.query(sql, SolarNodeMetadataRowMapper.INSTANCE);
-		return BasicFilterResults.filterResults(list, null, (long) list.size(), list.size());
+		SolarNodeMetadataFilter f = requireNonNullArgument(filter, "filter");
+		if ( sorts != null || offset != null || max != null ) {
+			// explicit sort/pagination arguments override those of the given filter
+			var criteria = new BasicCoreCriteria(filter);
+			if ( sorts != null ) {
+				criteria.setSorts(sorts);
+			}
+			if ( offset != null ) {
+				criteria.setOffset(offset);
+			}
+			if ( max != null ) {
+				criteria.setMax(max);
+			}
+			f = criteria;
+		}
+		var sql = new SelectSolarNodeMetadata(f);
+		return executeFilterQuery(jdbcOps, f, sql, SolarNodeMetadataRowMapper.INSTANCE);
 	}
 
 }

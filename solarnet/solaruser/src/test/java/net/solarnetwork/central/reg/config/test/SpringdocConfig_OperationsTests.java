@@ -1,0 +1,962 @@
+/* ==================================================================
+ * SpringdocConfig_OperationsTests.java - 18/12/2026 8:00:00 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.config.test;
+
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.security.Principal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.BeanWrapperImpl;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.util.ClassUtils;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import net.solarnetwork.central.reg.config.SpringdocConfig;
+import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import net.solarnetwork.central.web.domain.ApiDocs;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Test cases for the documentation of each SolarUser API operation, as
+ * configured by {@link SpringdocConfig}.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@OpenApiDocsProfiles
+public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransactionalTest {
+
+	/** The OpenAPI path item properties that are operations. */
+	private static final Set<String> HTTP_METHODS = Set.of("get", "put", "post", "delete", "options",
+			"head", "patch", "trace");
+
+	/**
+	 * The API path prefixes, as the access server variable merges them, with
+	 * any trailing slash, as the document drops those copies.
+	 */
+	private static final Pattern API_PATH = Pattern.compile("^/api/v1/(?:pub|sec)(/.*?)/?$");
+
+	/**
+	 * The documented paths of the handlers outside the API paths, by their
+	 * mapping pattern.
+	 */
+	private static final Map<String, String> NON_API_PATHS = Map.of("/associate.*",
+			"/associate.{format}");
+
+	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@Autowired
+	@Qualifier("requestMappingHandlerMapping")
+	private RequestMappingHandlerMapping handlerMapping;
+
+	private JsonNode root;
+	private Map<String, JsonNode> ops;
+
+	@BeforeEach
+	public void setup() throws Exception {
+		// @formatter:off
+		String json = mvc.perform(get("/api-docs/generated")
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+		// @formatter:on
+		root = MAPPER.readTree(json);
+		ops = new LinkedHashMap<>();
+		for ( Entry<String, JsonNode> path : root.path("paths").properties() ) {
+			for ( Entry<String, JsonNode> op : path.getValue().properties() ) {
+				if ( HTTP_METHODS.contains(op.getKey()) ) {
+					ops.put(op.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey(), op.getValue());
+				}
+			}
+		}
+	}
+
+	private static boolean isBlank(JsonNode node) {
+		return node.asString("").isBlank();
+	}
+
+	/**
+	 * Map each "METHOD /path" of the API to its handler methods, with paths
+	 * relative to the access server URL, and the {@link #NON_API_PATHS} as
+	 * documented.
+	 *
+	 * <p>
+	 * A path and method can have more than one handler, chosen by request
+	 * conditions such as parameters or the content type.
+	 * </p>
+	 */
+	private Map<String, List<HandlerMethod>> handlers() {
+		Map<String, List<HandlerMethod>> result = new LinkedHashMap<>();
+		for ( Entry<RequestMappingInfo, HandlerMethod> e : handlerMapping.getHandlerMethods()
+				.entrySet() ) {
+			Set<RequestMethod> methods = e.getKey().getMethodsCondition().getMethods();
+			for ( String pattern : e.getKey().getPatternValues() ) {
+				Matcher m = API_PATH.matcher(pattern);
+				final String path;
+				if ( m.matches() ) {
+					path = m.group(1);
+				} else if ( NON_API_PATHS.containsKey(pattern) ) {
+					path = NON_API_PATHS.get(pattern);
+				} else {
+					continue;
+				}
+				for ( RequestMethod method : (methods.isEmpty() ? Set.of(RequestMethod.GET)
+						: methods) ) {
+					List<HandlerMethod> list = result.computeIfAbsent(method.name() + " " + path,
+							_ -> new ArrayList<>(2));
+					if ( !list.contains(e.getValue()) ) {
+						list.add(e.getValue());
+					}
+				}
+			}
+		}
+		return result;
+	}
+
+	private static Class<?> controllerClass(HandlerMethod handler) {
+		return ClassUtils.getUserClass(handler.getBeanType());
+	}
+
+	/**
+	 * Test if a handler method is hidden from the document on purpose.
+	 */
+	private static boolean isHidden(HandlerMethod handler) {
+		if ( AnnotatedElementUtils.hasAnnotation(handler.getMethod(), Hidden.class)
+				|| AnnotatedElementUtils.hasAnnotation(controllerClass(handler), Hidden.class) ) {
+			return true;
+		}
+		Operation op = AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), Operation.class);
+		return (op != null && op.hidden());
+	}
+
+	@Test
+	public void info_described() {
+		// THEN
+		// @formatter:off
+		then(root.path("info").path("title").asString(""))
+			.as("API has a title")
+			.isEqualTo("SolarUser Application")
+			;
+		then(isBlank(root.path("info").path("description")))
+			.as("API has a description")
+			.isFalse()
+			;
+		then(isBlank(root.path("info").path("version")))
+			.as("API has a version")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void operations_apiPathsOnly() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Every operation is an API operation, not one of the browser UI")
+			.allSatisfy((op, _) -> {
+				then(handlers)
+					.as("%s has an API handler", op)
+					.containsKey(op)
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void operations_documentedControllersOnly() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Only the documented controllers' operations are included")
+			.allSatisfy((op, _) -> {
+				then(handlers.getOrDefault(op, List.of()))
+					.as("%s handled by a documented controller", op)
+					.anySatisfy(h -> then(SpringdocConfig.DOCUMENTED_CONTROLLERS)
+							.contains(controllerClass(h)))
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void documentedControllers_allOperationsIncluded() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		for ( Entry<String, List<HandlerMethod>> e : handlers.entrySet() ) {
+			for ( HandlerMethod h : e.getValue() ) {
+				if ( !SpringdocConfig.DOCUMENTED_CONTROLLERS.contains(controllerClass(h))
+						|| isHidden(h) ) {
+					continue;
+				}
+				// @formatter:off
+				then(ops)
+					.as("Documented controller method %s included as %s", h.getShortLogMessage(),
+							e.getKey())
+					.containsKey(e.getKey())
+					;
+				// @formatter:on
+			}
+		}
+	}
+
+	@Test
+	public void operations_described() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				then(isBlank(node.path("summary")))
+					.as("%s has a summary", op)
+					.isFalse()
+					;
+				then(isBlank(node.path("description")))
+					.as("%s has a description", op)
+					.isFalse()
+					;
+				then(node.path("externalDocs").path("url").asString(""))
+					.as("%s links to its wiki documentation", op)
+					.startsWith(ApiDocs.WIKI_URL)
+					;
+				then(node.path("tags").size())
+					.as("%s has one tag", op)
+					.isOne()
+					;
+				for ( JsonNode p : node.path("parameters") ) {
+					then(isBlank(p.path("description")))
+						.as("%s parameter %s has a description", op, p.path("name").asString())
+						.isFalse()
+						;
+				}
+				for ( Entry<String, JsonNode> prop : formBodyProperties(node).entrySet() ) {
+					then(isBlank(prop.getValue().path("description")))
+						.as("%s form field %s has a description", op, prop.getKey())
+						.isFalse()
+						;
+				}
+			})
+			;
+		then(root.path("tags").valueStream().toList())
+			.as("Tags documented")
+			.isNotEmpty()
+			.allSatisfy(tag -> {
+				then(isBlank(tag.path("description")))
+					.as("Tag %s has a description", tag.path("name").asString())
+					.isFalse()
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Get the example values of a media type.
+	 */
+	private static List<JsonNode> examples(JsonNode mediaType) {
+		List<JsonNode> result = new ArrayList<>();
+		if ( mediaType.has("example") ) {
+			result.add(mediaType.path("example"));
+		}
+		for ( JsonNode ex : mediaType.path("examples") ) {
+			result.add(ex.path("value"));
+		}
+		return result;
+	}
+
+	/**
+	 * Get an operation's success response: {@code 200}, or {@code 201} for an
+	 * operation that creates something.
+	 */
+	private static JsonNode successResponse(JsonNode op) {
+		JsonNode responses = op.path("responses");
+		return (responses.has("200") ? responses.path("200") : responses.path("201"));
+	}
+
+	@Test
+	public void operations_successExamples() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				JsonNode content = successResponse(node).path("content");
+				then(content.propertyNames())
+					.as("%s has a success response with content", op)
+					.isNotEmpty()
+					;
+				if ( content.valueStream().allMatch(mt -> "binary".equals(
+						mt.path("schema").path("format").asString(""))) ) {
+					// a file download, such as a certificate store
+					return;
+				}
+				then(examples(content.path(MediaType.APPLICATION_JSON_VALUE)))
+					.as("%s success response has a JSON example", op)
+					.isNotEmpty()
+					.as("%s success response JSON examples are JSON, not text", op)
+					.allSatisfy(ex -> then(ex.isContainer()).isTrue())
+					;
+				then(content.path(MediaType.APPLICATION_JSON_VALUE).path("schema").path("$ref")
+						.asString(""))
+					.as("%s success response refers to a schema", op)
+					.startsWith("#/components/schemas/")
+					;
+				for ( Entry<String, JsonNode> mt : content.properties() ) {
+					if ( !mt.getKey().contains("json") && !mt.getKey().equals("text/csv") ) {
+						then(examples(mt.getValue()))
+							.as("%s success response %s has no JSON example", op, mt.getKey())
+							.allSatisfy(ex -> then(ex.isContainer()).isFalse())
+							;
+					}
+				}
+			})
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void operations_jsonRequestBodyExamples() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				JsonNode json = node.path("requestBody").path("content")
+						.path(MediaType.APPLICATION_JSON_VALUE);
+				if ( json.isMissingNode() ) {
+					return;
+				}
+				then(examples(json))
+					.as("%s JSON request body has an example", op)
+					.isNotEmpty()
+					.as("%s JSON request body examples are JSON, not text", op)
+					.allSatisfy(ex -> then(ex.isContainer()).isTrue())
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Get the properties of an operation's form request body, if it has one.
+	 */
+	private Map<String, JsonNode> formBodyProperties(JsonNode op) {
+		return bodyProperties(op, MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+	}
+
+	/**
+	 * Get the properties of an operation's request body of a given media type,
+	 * if it has one.
+	 */
+	private Map<String, JsonNode> bodyProperties(JsonNode op, String mediaType) {
+		JsonNode schema = op.path("requestBody").path("content").path(mediaType).path("schema");
+		String ref = schema.path("$ref").asString("");
+		if ( ref.startsWith("#/components/schemas/") ) {
+			schema = root.path("components").path("schemas")
+					.path(ref.substring("#/components/schemas/".length()));
+		}
+		Map<String, JsonNode> result = new LinkedHashMap<>();
+		for ( Entry<String, JsonNode> e : schema.path("properties").properties() ) {
+			result.put(e.getKey(), e.getValue());
+		}
+		return result;
+	}
+
+	/**
+	 * Test if a request parameter binds to a handler method argument.
+	 *
+	 * <p>
+	 * A parameter binds when the handler has a {@code @RequestParam} of that
+	 * name, or a command object argument with a writable property of that path,
+	 * as Spring's data binder would set it.
+	 * </p>
+	 */
+	private static boolean binds(HandlerMethod handler, String name) {
+		for ( MethodParameter p : handler.getMethodParameters() ) {
+			RequestParam rp = p.getParameterAnnotation(RequestParam.class);
+			if ( rp != null ) {
+				String n = (!rp.name().isEmpty() ? rp.name() : p.getParameterName());
+				if ( name.equals(n) ) {
+					return true;
+				}
+				continue;
+			}
+			Class<?> type = p.getParameterType();
+			if ( p.hasParameterAnnotation(PathVariable.class)
+					|| p.hasParameterAnnotation(RequestHeader.class)
+					|| p.hasParameterAnnotation(RequestBody.class) || BeanUtils.isSimpleProperty(type)
+					|| ServletRequest.class.isAssignableFrom(type)
+					|| ServletResponse.class.isAssignableFrom(type)
+					|| WebRequest.class.isAssignableFrom(type) || Locale.class.equals(type)
+					|| Principal.class.isAssignableFrom(type)
+					|| BindingResult.class.isAssignableFrom(type) || type.isInterface() ) {
+				continue;
+			}
+			BeanWrapperImpl bean = new BeanWrapperImpl(BeanUtils.instantiateClass(type));
+			bean.setAutoGrowNestedPaths(true);
+			if ( bean.isWritableProperty(name) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Test
+	public void operations_requestParametersBind() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				List<HandlerMethod> list = handlers.getOrDefault(op, List.of());
+				then(list)
+					.as("%s has a handler", op)
+					.isNotEmpty()
+					;
+				List<String> names = new ArrayList<>();
+				for ( JsonNode p : node.path("parameters") ) {
+					if ( "query".equals(p.path("in").asString()) ) {
+						names.add(p.path("name").asString());
+					}
+				}
+				names.addAll(formBodyProperties(node).keySet());
+				for ( String name : names ) {
+					then(list)
+						.as("%s request parameter %s binds to a handler", op, name)
+						.anySatisfy(h -> then(binds(h, name)).isTrue())
+						;
+				}
+			})
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Test if the app's JSON mapper sets a property of a handler's request
+	 * body.
+	 */
+	private boolean jsonBinds(HandlerMethod handler, String name) {
+		for ( MethodParameter p : handler.getMethodParameters() ) {
+			if ( !p.hasParameterAnnotation(RequestBody.class) ) {
+				continue;
+			}
+			try {
+				jsonMapper.readerFor(jsonMapper.constructType(p.getGenericParameterType()))
+						.with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+						.readValue("{\"%s\":null}".formatted(name));
+			} catch ( UnrecognizedPropertyException e ) {
+				return false;
+			} catch ( RuntimeException e ) {
+				// the property is known, but null is not a valid value
+			}
+			return true;
+		}
+		return false;
+	}
+
+	@Test
+	public void operations_jsonRequestBodiesBind() {
+		// GIVEN
+		Map<String, List<HandlerMethod>> handlers = handlers();
+
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				for ( String name : bodyProperties(node, MediaType.APPLICATION_JSON_VALUE).keySet() ) {
+					then(handlers.getOrDefault(op, List.of()))
+						.as("%s JSON request body property %s binds to the handler's body", op, name)
+						.anySatisfy(h -> then(jsonBinds(h, name)).isTrue())
+						;
+				}
+			})
+			;
+		// @formatter:on
+	}
+
+	private String responseSchema(String op) {
+		return successResponse(ops.get(op)).path("content").path(MediaType.APPLICATION_JSON_VALUE)
+				.path("schema").path("$ref").asString("").replace("#/components/schemas/", "");
+	}
+
+	private List<String> parameterNames(String op) {
+		List<String> result = new ArrayList<>();
+		for ( JsonNode p : ops.get(op).path("parameters") ) {
+			result.add(p.path("name").asString());
+		}
+		return result;
+	}
+
+	@Test
+	public void securityToken_responses() {
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /user/auth-tokens"))
+			.as("List gives a list of tokens")
+			.isEqualTo("SecurityTokenListResult")
+			;
+		then(responseSchema("GET /user/auth-tokens/find"))
+			.as("Find gives a page of tokens")
+			.isEqualTo("SecurityTokenPagedListResult")
+			;
+		then(responseSchema("POST /user/auth-tokens/generate/{type}"))
+			.as("Generate gives the token with its secret")
+			.isEqualTo("GeneratedSecurityTokenResult")
+			;
+		then(List.of(responseSchema("PATCH /user/auth-tokens/policy"),
+				responseSchema("PUT /user/auth-tokens/policy")))
+			.as("Policy updates give the token")
+			.containsOnly("SecurityTokenResult")
+			;
+		then(List.of(responseSchema("POST /user/auth-tokens/info"),
+				responseSchema("POST /user/auth-tokens/status"),
+				responseSchema("DELETE /user/auth-tokens")))
+			.as("Other updates give a result without data")
+			.containsOnly("Result")
+			;
+		then(root.path("components").path("schemas").path("SecurityTokenPagedResults")
+				.path("properties").path("results").path("items").path("$ref").asString(""))
+			.as("Page results are tokens")
+			.isEqualTo("#/components/schemas/SecurityToken")
+			;
+		then(root.path("components").path("schemas").path("GeneratedSecurityToken")
+				.path("properties").propertyNames())
+			.as("Generated token has the token properties and its secret")
+			.contains("id", "authSecret", "status", "type", "policy")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void securityToken_requests() {
+		// THEN
+		// @formatter:off
+		then(parameterNames("GET /user/auth-tokens/find"))
+			.as("Find criteria exploded into the parameters that work")
+			.containsExactly("identifier", "identifiers", "active", "tokenType", "tokenTypes",
+					"orderBy")
+			;
+		for ( String op : List.of("POST /user/auth-tokens/info", "POST /user/auth-tokens/status") ) {
+			then(parameterNames(op))
+				.as("%s takes no query parameters", op)
+				.isEmpty()
+				;
+			then(ops.get(op).path("requestBody").path("content").propertyNames())
+				.as("%s takes a form body", op)
+				.containsExactly(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+				;
+		}
+		then(formBodyProperties(ops.get("POST /user/auth-tokens/info")).keySet())
+			.as("Info form fields")
+			.containsExactly("tokenId", "name", "description")
+			;
+		then(formBodyProperties(ops.get("POST /user/auth-tokens/status")).keySet())
+			.as("Status form fields")
+			.containsExactly("tokenId", "status")
+			;
+		for ( String op : List.of("POST /user/auth-tokens/generate/{type}",
+				"PATCH /user/auth-tokens/policy", "PUT /user/auth-tokens/policy") ) {
+			then(ops.get(op).path("requestBody").path("content")
+					.path(MediaType.APPLICATION_JSON_VALUE).path("schema").path("$ref").asString(""))
+				.as("%s takes a security policy", op)
+				.isEqualTo("#/components/schemas/SecurityPolicy")
+				;
+		}
+		then(root.path("components").path("schemas").path("SecurityPolicy").path("properties")
+				.path("notAfter").path("type").asString(""))
+			.as("Policy expiry is epoch milliseconds")
+			.isEqualTo("integer")
+			;
+		// @formatter:on
+	}
+
+	private String requestSchema(String op) {
+		return ops.get(op).path("requestBody").path("content").path(MediaType.APPLICATION_JSON_VALUE)
+				.path("schema").path("$ref").asString("").replace("#/components/schemas/", "");
+	}
+
+	private JsonNode schema(String name) {
+		return root.path("components").path("schemas").path(name);
+	}
+
+	private String formSchema(String op) {
+		return ops.get(op).path("requestBody").path("content")
+				.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE).path("schema").path("$ref")
+				.asString("").replace("#/components/schemas/", "");
+	}
+
+	@Test
+	public void node_operations() {
+		// GIVEN
+		JsonNode download = successResponse(ops.get("GET /nodes/cert/{nodeId}"));
+
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /nodes"))
+			.as("List gives a page of nodes")
+			.isEqualTo("UserNodePagedListResult")
+			;
+		then(responseSchema("GET /nodes/archived"))
+			.as("Archived list gives a list of nodes")
+			.isEqualTo("UserNodeListResult")
+			;
+		then(responseSchema("GET /nodes/pending"))
+			.as("Pending list gives a page of invitations")
+			.isEqualTo("UserNodeConfirmationPagedListResult")
+			;
+		then(responseSchema("GET /nodes/find"))
+			.as("Find gives a page of node information")
+			.isEqualTo("UserNodeInfoPagedListResult")
+			;
+		then(parameterNames("GET /nodes/find"))
+			.as("Find criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "name", "names", "locationId", "locationIds",
+					"location.country", "location.timeZoneId", "orderBy", "max", "offset")
+			;
+		then(formSchema("POST /nodes/archived"))
+			.as("Archived update takes a form")
+			.isEqualTo("NodeArchivedStatusInput")
+			;
+		then(formSchema("POST /nodes/create-cert"))
+			.as("Create takes a form")
+			.isEqualTo("NodeCreateInput")
+			;
+		then(responseSchema("POST /nodes/create-cert"))
+			.as("Create gives the node")
+			.isEqualTo("UserNodeResult")
+			;
+		then(download.path("content").propertyNames())
+			.as("Download gives only a PKCS#12 store")
+			.containsExactly("application/x-pkcs12")
+			;
+		then(download.path("content").path("application/x-pkcs12").path("schema").path("format")
+				.asString(""))
+			.as("Download is binary")
+			.isEqualTo("binary")
+			;
+		then(download.path("headers").propertyNames())
+			.as("Download suggests a file name")
+			.contains("Content-Disposition")
+			;
+		then(List.of(formSchema("POST /nodes/cert/{nodeId}"),
+				formSchema("POST /nodes/cert/renew/{nodeId}")))
+			.as("Certificate view and renew take the password in a form")
+			.containsOnly("NodeCertificatePasswordInput")
+			;
+		then(List.of(responseSchema("POST /nodes/cert/{nodeId}"),
+				responseSchema("POST /nodes/cert/renew/{nodeId}")))
+			.as("Certificate view and renew give the details without a result envelope")
+			.containsOnly("UserNodeCertificateDetails")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodeMetadata_operations() {
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /nodes/meta"))
+			.as("List gives a page of metadata")
+			.isEqualTo("NodeMetadataPagedListResult")
+			;
+		then(parameterNames("GET /nodes/meta"))
+			.as("List criteria as SolarQuery's")
+			.containsExactly("nodeId", "nodeIds", "metadataFilter", "max", "offset",
+					"sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
+					"sorts[1].descending")
+			;
+		then(responseSchema("GET /nodes/meta/{nodeId}"))
+			.as("View gives the metadata")
+			.isEqualTo("NodeMetadataResult")
+			;
+		then(List.of(requestSchema("POST /nodes/meta/{nodeId}"),
+				requestSchema("PUT /nodes/meta/{nodeId}")))
+			.as("Add and store take general metadata")
+			.containsOnly("GeneralMetadata")
+			;
+		then(List.of(responseSchema("POST /nodes/meta/{nodeId}"),
+				responseSchema("PUT /nodes/meta/{nodeId}"),
+				responseSchema("DELETE /nodes/meta/{nodeId}")))
+			.as("Writes give a result without data")
+			.containsOnly("Result")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void node_associate() {
+		// GIVEN
+		JsonNode op = ops.get("POST /associate.{format}");
+
+		// THEN
+		// @formatter:off
+		then(op)
+			.as("Associate documented with a format path parameter")
+			.isNotNull()
+			;
+		then(ops.keySet())
+			.as("Associate documented once, and the certificate call left out")
+			.filteredOn(k -> k.contains("associate") || k.contains("/cert."))
+			.containsExactly("POST /associate.{format}")
+			;
+		then(op.path("servers").valueStream().map(s -> s.path("url").asString()).toList())
+			.as("Associate served from the context path")
+			.containsExactly("/solaruser")
+			;
+		then(op.has("security"))
+			.as("Associate needs no token")
+			.isFalse()
+			;
+		then(op.path("parameters").valueStream()
+				.filter(p -> "format".equals(p.path("name").asString())).toList())
+			.as("Format chooses JSON or XML")
+			.singleElement()
+			.satisfies(p -> {
+				then(p.path("in").asString()).isEqualTo("path");
+				then(p.path("schema").path("enum").valueStream().map(JsonNode::asString).toList())
+					.containsExactly("json", "xml");
+			})
+			;
+		then(formSchema("POST /associate.{format}"))
+			.as("Associate takes a form")
+			.isEqualTo("NodeAssociationParameters")
+			;
+		then(schema("NodeAssociationParameters").path("properties").propertyNames())
+			.as("Associate form has only the invitation fields")
+			.containsExactly("username", "confirmationKey", "keystorePassword")
+			;
+		then(successResponse(op).path("content").propertyNames())
+			.as("Associate responds with JSON or XML")
+			.containsExactly(MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_XML_VALUE)
+			;
+		then(responseSchema("POST /associate.{format}"))
+			.as("Associate JSON response has a result property")
+			.isEqualTo("NodeAssociationResult")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void secret_operations() {
+		// THEN
+		// @formatter:off
+		then(parameterNames("GET /user/secrets/key-pair"))
+			.as("Key pair list criteria exploded into the parameters that work")
+			.containsExactly("key", "keys", "max", "offset")
+			;
+		then(parameterNames("GET /user/secrets/secret"))
+			.as("Secret list criteria exploded into the parameters that work")
+			.containsExactly("topic", "topics", "key", "keys", "max", "offset")
+			;
+		then(responseSchema("GET /user/secrets/key-pair"))
+			.as("Key pair list gives a page of key pairs")
+			.isEqualTo("UserKeyPairPagedListResult")
+			;
+		then(responseSchema("GET /user/secrets/secret"))
+			.as("Secret list gives a page of secrets")
+			.isEqualTo("UserSecretPagedListResult")
+			;
+		then(requestSchema("POST /user/secrets/key-pair"))
+			.as("Key pair save takes a key pair input")
+			.isEqualTo("UserKeyPairInput")
+			;
+		then(responseSchema("POST /user/secrets/key-pair"))
+			.as("Key pair save gives the key pair")
+			.isEqualTo("UserKeyPairResult")
+			;
+		then(requestSchema("POST /user/secrets/secret"))
+			.as("Secret save takes a secret input")
+			.isEqualTo("UserSecretInput")
+			;
+		then(responseSchema("POST /user/secrets/secret"))
+			.as("Secret save gives the secret")
+			.isEqualTo("UserSecretResult")
+			;
+		then(List.of(responseSchema("DELETE /user/secrets/key-pair"),
+				responseSchema("DELETE /user/secrets/secret")))
+			.as("Deletes give a result without data")
+			.containsOnly("Result")
+			;
+		then(schema("UserSecretInput").path("properties").propertyNames())
+			.as("Secret value given in one of three forms, not the raw bytes")
+			.containsExactly("topic", "key", "secretValue", "secretBase64", "secretHex")
+			;
+		then(schema("UserSecretInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Secret value forms are not each required")
+			.containsExactlyInAnyOrder("key", "topic")
+			;
+		then(schema("UserKeyPair").path("properties").propertyNames())
+			.as("Key pair has no key data")
+			.containsExactly("userId", "key", "created", "modified")
+			;
+		then(schema("UserSecret").path("properties").propertyNames())
+			.as("Secret has no value")
+			.containsExactly("userId", "topic", "key", "created", "modified")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void flux_operations() {
+		// GIVEN
+		JsonNode create = ops.get("POST /user/flux/agg/pub/settings").path("responses");
+
+		// THEN
+		// @formatter:off
+		then(create.propertyNames())
+			.as("Create has no 200 response")
+			.doesNotContain("200")
+			.as("Create has a 201 response")
+			.contains("201")
+			;
+		then(create.path("201").path("headers").path("Location").path("schema").path("type")
+				.asString(""))
+			.as("Create gives the new settings' path in a Location header")
+			.isEqualTo("string")
+			;
+		then(responseSchema("POST /user/flux/agg/pub/settings"))
+			.as("Create gives the settings")
+			.isEqualTo("FluxAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("GET /user/flux/agg/pub/settings/{configurationId}"),
+				responseSchema("PUT /user/flux/agg/pub/settings/{configurationId}")))
+			.as("View and update give the settings")
+			.containsOnly("FluxAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("GET /user/flux/agg/pub/default-settings"),
+				responseSchema("PUT /user/flux/agg/pub/default-settings")))
+			.as("Default view and save give the default settings")
+			.containsOnly("FluxDefaultAggregatePublishSettingsResult")
+			;
+		then(List.of(responseSchema("DELETE /user/flux/agg/pub/default-settings"),
+				responseSchema("DELETE /user/flux/agg/pub/settings/{configurationId}")))
+			.as("Deletes give a result without data")
+			.containsOnly("Result")
+			;
+		then(responseSchema("GET /user/flux/agg/pub/settings"))
+			.as("List gives a page of settings")
+			.isEqualTo("FluxAggregatePublishSettingsPagedListResult")
+			;
+		then(parameterNames("GET /user/flux/agg/pub/settings"))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "max", "offset")
+			;
+		then(List.of(requestSchema("POST /user/flux/agg/pub/settings"),
+				requestSchema("PUT /user/flux/agg/pub/settings/{configurationId}")))
+			.as("Create and update take a settings input")
+			.containsOnly("FluxAggregatePublishSettingsInput")
+			;
+		then(schema("FluxAggregatePublishSettingsInput").path("properties").propertyNames())
+			.as("Settings input without the form's delimited forms")
+			.containsExactly("nodeIds", "sourceIds", "publish", "retain")
+			;
+		then(requestSchema("PUT /user/flux/agg/pub/default-settings"))
+			.as("Default save takes a default settings input")
+			.isEqualTo("FluxDefaultAggregatePublishSettingsInput")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void config_public() {
+		// GIVEN
+		JsonNode op = ops.get("GET /config");
+
+		// THEN
+		// @formatter:off
+		then(op.path("servers").valueStream().map(s -> s.path("url").asString()).toList())
+			.as("Public path listed first")
+			.containsExactly("/solaruser/api/v1/pub", "/solaruser/api/v1/sec")
+			;
+		then(op.path("security").valueStream().anyMatch(JsonNode::isEmpty))
+			.as("Token optional")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+}

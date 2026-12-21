@@ -31,9 +31,9 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 import static java.util.stream.StreamSupport.stream;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertDatumStream;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertObjectDatumStreamMetadata;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.loadJsonDatumResource;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertDatumStream;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertObjectDatumStreamMetadata;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonDatumResource;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumTestUtils.assertDatumStreamMetadata;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumTestUtils.assertLocation;
 import static net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata.emptyMeta;
@@ -61,6 +61,7 @@ import static org.mockito.BDDMockito.then;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -84,22 +85,26 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
+import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataMatch;
 import net.solarnetwork.central.datum.domain.LocationSourcePK;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
+import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
-import net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
+import net.solarnetwork.central.datum.v2.support.DatumUtils;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicLocation;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.SimpleLocation;
+import net.solarnetwork.domain.SimpleSortDescriptor;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.domain.datum.DatumStreamMetadata;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -112,7 +117,7 @@ import net.solarnetwork.util.StringUtils;
  * {@link DatumStreamMetadataDao}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1520,6 +1525,175 @@ public class JdbcDatumEntityDao_DatumStreamMetadataDaoTests extends BaseDatumJdb
 					.containsExactly(meta.propertyNamesForType(DatumSamplesType.Status))
 					;
 			})
+			;
+		// @formatter:on
+	}
+
+	private List<ObjectDatumStreamMetadata> insertLocationStreams(Object[][] locSources) {
+		final List<ObjectDatumStreamMetadata> data = new ArrayList<>(locSources.length);
+		for ( Object[] locSource : locSources ) {
+			data.add(BasicObjectDatumStreamMetadata.emptyMeta(randomUUID(), "UTC",
+					ObjectDatumKind.Location, (Long) locSource[0], (String) locSource[1]));
+		}
+		insertObjectDatumStreamMetadata(log, jdbcTemplate, data);
+		return data;
+	}
+
+	private void updateLocationStreamDates(UUID streamId, Instant created, Instant updated) {
+		jdbcTemplate.update(
+				"UPDATE solardatm.da_loc_datm_meta SET created = ?, updated = ? WHERE stream_id = ?",
+				Timestamp.from(created), Timestamp.from(updated), streamId);
+	}
+
+	private FilterResults<GeneralLocationDatumMetadataMatch, LocationSourcePK> findLocationMetadata(
+			BasicDatumCriteria filter) {
+		filter.setObjectKind(ObjectDatumKind.Location);
+		return dao.findFilteredDatumStreamMetadata(filter,
+				DatumUtils::toGeneralLocationDatumMetadataMatch);
+	}
+
+	@Test
+	public void findFilteredMetadata_locations_paged_defaultOrder() {
+		// GIVEN
+		insertLocationStreams(new Object[][] { { 2L, "b" }, { 1L, "b" }, { 2L, "a" }, { 1L, "a" },
+				{ 1L, "c" }, { 3L, "a" } });
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setLocationIds(new Long[] { 1L, 2L });
+		filter.setMax(2);
+		filter.setOffset(1L);
+		filter.setWithoutTotalResultsCount(false);
+		var results = findLocationMetadata(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(results.getTotalResults())
+			.as("Total results counted, of every matching stream")
+			.isEqualTo(5L)
+			;
+		and.then(results.getStartingOffset())
+			.as("Starting offset returned")
+			.isEqualTo(1L)
+			;
+		and.then(results.getReturnedResultCount())
+			.as("Page of results returned")
+			.isEqualTo(2)
+			;
+		and.then(results)
+			.extracting(GeneralLocationDatumMetadataMatch::getId)
+			.as("Results ordered by location then source, from the offset")
+			.containsExactly(new LocationSourcePK(1L, "b"), new LocationSourcePK(1L, "c"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFilteredMetadata_locations_withoutTotalResultsCount() {
+		// GIVEN
+		insertLocationStreams(new Object[][] { { 1L, "a" }, { 1L, "b" }, { 1L, "c" } });
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setLocationId(1L);
+		filter.setMax(2);
+		filter.setWithoutTotalResultsCount(true);
+		var results = findLocationMetadata(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(results.getTotalResults())
+			.as("Total results not counted")
+			.isNull()
+			;
+		and.then(results.getReturnedResultCount())
+			.as("Page of results returned")
+			.isEqualTo(2)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFilteredMetadata_locations_sortCreated() {
+		// GIVEN
+		final var data = insertLocationStreams(new Object[][] { { 1L, "a" }, { 1L, "b" }, { 1L, "c" } });
+		final Instant start = Instant.parse("2026-01-01T00:00:00Z");
+		updateLocationStreamDates(data.get(0).getStreamId(), start.plusSeconds(2), start);
+		updateLocationStreamDates(data.get(1).getStreamId(), start, start.plusSeconds(1));
+		updateLocationStreamDates(data.get(2).getStreamId(), start.plusSeconds(1), start.plusSeconds(2));
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setLocationId(1L);
+		filter.setSorts(sorts("created"));
+		var results = findLocationMetadata(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(results)
+			.extracting(GeneralLocationDatumMetadataMatch::getSourceId)
+			.as("Results ordered by created date")
+			.containsExactly("b", "c", "a")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFilteredMetadata_locations_sortUpdatedDescending() {
+		// GIVEN
+		final var data = insertLocationStreams(new Object[][] { { 1L, "a" }, { 1L, "b" }, { 1L, "c" } });
+		final Instant start = Instant.parse("2026-01-01T00:00:00Z");
+		updateLocationStreamDates(data.get(0).getStreamId(), start.plusSeconds(2), start);
+		updateLocationStreamDates(data.get(1).getStreamId(), start, start.plusSeconds(1));
+		updateLocationStreamDates(data.get(2).getStreamId(), start.plusSeconds(1), start.plusSeconds(2));
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setLocationId(1L);
+		filter.setSorts(List.of(new SimpleSortDescriptor("updated", true)));
+		var results = findLocationMetadata(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(results)
+			.extracting(GeneralLocationDatumMetadataMatch::getSourceId)
+			.as("Results ordered by updated date, newest first")
+			.containsExactly("c", "b", "a")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFilteredMetadata_locations_fts_sortCreated() {
+		// GIVEN
+		setupTestLocation(1L, "UTC");
+		setupTestLocation(2L, "UTC");
+		final var data = insertLocationStreams(new Object[][] { { 1L, "a" }, { 2L, "a" }, { 1L, "b" } });
+		final Instant start = Instant.parse("2026-01-01T00:00:00Z");
+		updateLocationStreamDates(data.get(0).getStreamId(), start.plusSeconds(1), start);
+		updateLocationStreamDates(data.get(1).getStreamId(), start, start);
+		updateLocationStreamDates(data.get(2).getStreamId(), start.plusSeconds(2), start);
+
+		// WHEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		SimpleLocation locFilter = new SimpleLocation();
+		locFilter.setName(TEST_LOC_REGION);
+		filter.setLocation(locFilter);
+		filter.setSorts(List.of(new SimpleSortDescriptor("created", true)));
+		filter.setMax(2);
+		filter.setWithoutTotalResultsCount(false);
+		var results = findLocationMetadata(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(results.getTotalResults())
+			.as("Total results counted, of every matching stream")
+			.isEqualTo(3L)
+			;
+		and.then(results)
+			.extracting(GeneralLocationDatumMetadataMatch::getId)
+			.as("Text search results ordered by created date, newest first")
+			.containsExactly(new LocationSourcePK(1L, "b"), new LocationSourcePK(1L, "a"))
 			;
 		// @formatter:on
 	}

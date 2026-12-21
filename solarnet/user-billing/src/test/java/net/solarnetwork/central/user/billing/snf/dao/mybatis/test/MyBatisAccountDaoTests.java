@@ -22,6 +22,9 @@
 
 package net.solarnetwork.central.user.billing.snf.dao.mybatis.test;
 
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
@@ -32,18 +35,18 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAccountDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAddressDao;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.AccountBalance;
 import net.solarnetwork.central.user.billing.snf.domain.Address;
-import net.solarnetwork.central.user.domain.UserLongPK;
 
 /**
  * Test cases for the {@link MyBatisAccountDao} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.3
  */
 public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -66,13 +69,28 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 
 	@Test
 	public void insert() {
+		// GIVEN
 		Account entity = createTestAccount(address);
-		UserLongPK pk = dao.save(entity);
+
+		// WHEN
+		var pk = dao.save(entity);
 		getSqlSessionTemplate().flushStatements();
+
+		// THEN
+		// @formatter:off
+		then(pk)
+			.as("PK created")
+			.isNotNull()
+			.as("User ID preserved")
+			.returns(TEST_USER_ID, from(UserLongCompositePK::getUserId))
+			.as("Entity ID is assigned")
+			.returns(true, from(UserLongCompositePK::allKeyComponentsAreAssigned))
+			;
+		// @formatter:on
+
 		assertThat("PK created", pk, notNullValue());
 		assertThat("PK userId preserved", pk.getUserId(), equalTo(entity.getUserId()));
-		last = entity;
-		last.getId().setId(pk.getId());
+		last = entity.copyWithId(pk);
 	}
 
 	@Test
@@ -83,6 +101,48 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("ID", entity.getId(), equalTo(last.getId()));
 		assertThat("Created", entity.getCreated(), equalTo(last.getCreated()));
 		assertThat("Account", entity.isSameAs(last), equalTo(true));
+	}
+
+	@Test
+	public void getByAccountId() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		Account entity = dao.getForAccountId(last.getAccountId());
+
+		// THEN
+		// @formatter:off
+		then(entity)
+			.as("Account found")
+			.isNotNull()
+			.as("ID")
+			.returns(last.getId(), from(Account::getId))
+			.as("Created")
+			.returns(last.getCreated(), from(Account::getCreated))
+			.as("Account details")
+			.returns(true, from(e -> e.isSameAs(last)))
+			.as("Address")
+			.returns(last.getAddress(), from(Account::getAddress))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void getByAccountId_noMatch() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		Account entity = dao.getForAccountId(randomLong());
+
+		// THEN
+		// @formatter:off
+		then(entity)
+			.as("No account found for unknown account ID")
+			.isNull()
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -130,11 +190,44 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		Account obj = dao.get(last.getId());
 		obj.setCurrencyCode("USD");
 		obj.setLocale("en_US");
-		UserLongPK pk = dao.save(obj);
+		var pk = dao.save(obj);
 		assertThat("PK unchanged", pk, equalTo(obj.getId()));
 
 		Account entity = dao.get(pk);
 		assertThat("Entity updated", entity.isSameAs(obj), equalTo(true));
+	}
+
+	@Test
+	public void update_changeAddress() {
+		// GIVEN
+		insert();
+
+		final Account obj = dao.get(last.getId());
+
+		final Address address = addressDao.get(addressDao.save(createTestAddress()));
+
+		obj.setCurrencyCode("USD");
+		obj.setLocale("en_US");
+		obj.setAddress(address);
+
+		// WHEN
+		final var pk = dao.save(obj);
+
+		// THEN
+		// @formatter:off
+		then(pk)
+			.as("Primary key unchanged")
+			.isEqualTo(obj.getId())
+			;
+
+		final Account entity = dao.get(pk);
+		then(entity)
+			.as("Entity details updated to what was provided")
+			.returns(true, from(e -> e.isSameAs(obj)))
+			.as("Address updated to new address")
+			.returns(address.getAddressId(), from(e -> e.getAddress().getAddressId()))
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -174,7 +267,7 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		final BigDecimal charge = new BigDecimal("12345.67");
 		final BigDecimal payment = new BigDecimal("234789.01");
 		final BigDecimal credit = new BigDecimal("65432.10");
-		insertAccountBalance(last.getId().getId(), charge, payment, credit);
+		insertAccountBalance(last.getAccountId(), charge, payment, credit);
 		AccountBalance balance = dao.getBalanceForUser(last.getUserId());
 		assertThat("Balance available", balance, notNullValue());
 		assertThat("Balance charge total", balance.getChargeTotal().compareTo(charge), equalTo(0));
@@ -188,7 +281,7 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		Account account = dao.get(dao.save(createTestAccount(address)));
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(), BigDecimal.ZERO);
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(), BigDecimal.ZERO);
 
 		// THEN
 		assertThat("Able to claim 0 when no claim available", claimed, equalTo(BigDecimal.ZERO));
@@ -200,7 +293,7 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		Account account = dao.get(dao.save(createTestAccount(address)));
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(), BigDecimal.TEN);
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(), BigDecimal.TEN);
 
 		// THEN
 		assertThat("Able to claim 0 when no claim available", claimed, equalTo(BigDecimal.ZERO));
@@ -210,10 +303,10 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void claimCredit_fullExplicit() {
 		// GIVEN
 		Account account = dao.get(dao.save(createTestAccount(address)));
-		insertAccountBalance(account.getId().getId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
+		insertAccountBalance(account.getAccountId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(), BigDecimal.TEN);
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(), BigDecimal.TEN);
 
 		// THEN
 		assertThat("Able to claim requested amount when equal to available credit",
@@ -224,10 +317,10 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void claimCredit_fullImplicit() {
 		// GIVEN
 		Account account = dao.get(dao.save(createTestAccount(address)));
-		insertAccountBalance(account.getId().getId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
+		insertAccountBalance(account.getAccountId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(), null);
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(), null);
 
 		// THEN
 		assertThat("Able to claim entire amount when max implied", claimed.compareTo(BigDecimal.TEN),
@@ -238,10 +331,10 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void claimCredit_partial() {
 		// GIVEN
 		Account account = dao.get(dao.save(createTestAccount(address)));
-		insertAccountBalance(account.getId().getId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
+		insertAccountBalance(account.getAccountId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(), BigDecimal.ONE);
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(), BigDecimal.ONE);
 
 		// THEN
 		assertThat("Able to claim requested amount when less than available credit",
@@ -252,11 +345,11 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void claimCredit_fullImplicitTwice() {
 		// GIVEN
 		Account account = dao.get(dao.save(createTestAccount(address)));
-		insertAccountBalance(account.getId().getId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
+		insertAccountBalance(account.getAccountId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
 
 		// WHEN
-		BigDecimal claimed1 = dao.claimAccountBalanceCredit(account.getId().getId(), null);
-		BigDecimal claimed2 = dao.claimAccountBalanceCredit(account.getId().getId(), null);
+		BigDecimal claimed1 = dao.claimAccountBalanceCredit(account.getAccountId(), null);
+		BigDecimal claimed2 = dao.claimAccountBalanceCredit(account.getAccountId(), null);
 
 		// THEN
 		assertThat("Able to claim full amount", claimed1.compareTo(BigDecimal.TEN), equalTo(0));
@@ -268,13 +361,44 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 	public void claimCredit_negative() {
 		// GIVEN
 		Account account = dao.get(dao.save(createTestAccount(address)));
-		insertAccountBalance(account.getId().getId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
+		insertAccountBalance(account.getAccountId(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN);
 
 		// WHEN
-		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getId().getId(),
+		BigDecimal claimed = dao.claimAccountBalanceCredit(account.getAccountId(),
 				new BigDecimal("-1.11"));
 
 		// THEN
 		assertThat("Negative claim clamped to 0", claimed.compareTo(BigDecimal.ZERO), equalTo(0));
+	}
+
+	@Test
+	public void lockAccount() {
+		// GIVEN
+		Account account = dao.get(dao.save(createTestAccount(address)));
+
+		// WHEN
+		boolean result = dao.lockAccount(account.getAccountId());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Existing account locked")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void lockAccount_noMatch() {
+		// WHEN
+		boolean result = dao.lockAccount(randomLong());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Unknown account not locked")
+			.isFalse()
+			;
+		// @formatter:on
 	}
 }

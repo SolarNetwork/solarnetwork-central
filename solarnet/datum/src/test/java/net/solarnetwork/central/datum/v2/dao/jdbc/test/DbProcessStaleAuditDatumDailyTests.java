@@ -24,20 +24,24 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
 import static java.time.Instant.now;
 import static java.util.Collections.singleton;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertAggregateDatum;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertAuditDatum;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertDatumStream;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.insertStaleAuditDatum;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.listAuditDatum;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.listStaleAuditDatum;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.loadJsonAggregateDatumResource;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.loadJsonDatumResource;
-import static net.solarnetwork.central.datum.v2.dao.jdbc.DatumDbUtils.processStaleAuditDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertAggregateDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertAuditDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertDatumStream;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.insertStaleAuditDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listAuditDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listStaleAuditDatum;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonAggregateDatumResource;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.loadJsonDatumResource;
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.processStaleAuditDatum;
 import static net.solarnetwork.domain.datum.ObjectDatumStreamMetadataProvider.staticProvider;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import java.io.IOException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -50,6 +54,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
@@ -68,7 +74,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * records.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport {
 
@@ -111,6 +117,33 @@ public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport
 				equalTo(expected.getTimestamp()));
 		assertThat(prefix + " audit record kind", datum.getAggregation(),
 				equalTo(expected.getAggregation()));
+	}
+
+	private void insertHourlyRows(UUID streamId, List<Instant> hours) {
+		for ( Instant hour : hours ) {
+			jdbcTemplate.update("""
+					INSERT INTO solardatm.agg_datm_hourly (stream_id, ts_start, data_i)
+					VALUES (?::uuid, ?, ARRAY[1]::numeric[])
+					""", streamId.toString(), Timestamp.from(hour));
+		}
+	}
+
+	private void insertFifteenMinuteRows(UUID streamId, Instant hour, int count) {
+		for ( int i = 0; i < count; i++ ) {
+			jdbcTemplate.update("""
+					INSERT INTO solardatm.agg_datm_15m (stream_id, ts_start, data_i)
+					VALUES (?::uuid, ?, ARRAY[1]::numeric[])
+					""", streamId.toString(), Timestamp.from(hour.plus(15L * i, ChronoUnit.MINUTES)));
+		}
+	}
+
+	// a day and the next, each with every count
+	private void insertTwoDailyAudits(UUID streamId, ZonedDateTime day) {
+		insertAuditDatum(log, jdbcTemplate,
+				List.of(AuditDatumEntity.dailyAuditDatum(streamId, day.toInstant(), 7L, 8L, 1, 2L, 3L,
+						4L, 5L, 24L),
+						AuditDatumEntity.dailyAuditDatum(streamId, day.plusDays(1).toInstant(), 7L, 8L,
+								1, 2L, 3L, 4L, 5L, 24L)));
 	}
 
 	private List<AuditDatum> insertTestAuditDatumHourly(ZonedDateTime start, UUID streamId) {
@@ -236,6 +269,171 @@ public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport
 	}
 
 	@Test
+	public void processStaleHourly_fifteenMinute() throws IOException {
+		// GIVEN
+		ObjectDatumStreamMetadata meta = testStreamMetadata();
+		List<AggregateDatum> datums = loadJsonAggregateDatumResource("test-agg-hour-datum-01.txt",
+				getClass(), staticProvider(singleton(meta)));
+		insertAggregateDatum(log, jdbcTemplate, datums);
+
+		// three 15 minute rows in each hour, and some in the hours each side of the day
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		for ( AggregateDatum d : datums ) {
+			insertFifteenMinuteRows(meta.getStreamId(), d.getTimestamp(), 3);
+		}
+		insertFifteenMinuteRows(meta.getStreamId(), day.minusHours(1).toInstant(), 4);
+		insertFifteenMinuteRows(meta.getStreamId(), day.plusDays(1).toInstant(), 4);
+
+		StaleAuditDatumEntity staleAudit = new StaleAuditDatumEntity(meta.getStreamId(), day.toInstant(),
+				Aggregation.Hour, Instant.now());
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(staleAudit));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("One daily audit row stored")
+			.hasSize(1)
+			.element(0)
+			.as("Audit row is for the stale day")
+			.returns(day.toInstant(), from(AuditDatum::getTimestamp))
+			.as("Hourly datum counted")
+			.returns(8L, from(AuditDatum::getDatumHourlyCount))
+			.as("15 minute datum of the hours counted, not those of the days each side")
+			.returns(24L, from(AuditDatum::getDatumFifteenMinuteCount))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "UTC", "Asia/Kolkata" })
+	public void processStaleHourly_fifteenMinute_halfHourHours(String sessionZone) {
+		// GIVEN
+		jdbcTemplate.queryForObject("SELECT set_config('TimeZone', ?, TRUE)", String.class, sessionZone);
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+
+		// hourly rows start on the half hour of a UTC stream when an Asia/Kolkata session stored
+		// them, so the first two 15 minute rows of a day belong to the last hour of the day before
+		final List<Instant> hours = List.of(day.minusMinutes(30).toInstant(),
+				day.plusMinutes(30).toInstant(), day.plusMinutes(90).toInstant(),
+				day.plusDays(1).minusMinutes(30).toInstant());
+		insertHourlyRows(streamId, hours);
+		for ( Instant hour : hours ) {
+			insertFifteenMinuteRows(streamId, hour, 4);
+		}
+
+		insertStaleAuditDatum(log, jdbcTemplate, List.of(
+				new StaleAuditDatumEntity(streamId, day.minusDays(1).toInstant(), Aggregation.Hour,
+						Instant.now()),
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.Hour, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("Each 15 minute row counted once, in the day of its hour, whatever the session zone")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumHourlyCount,
+					AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(
+					tuple(day.minusDays(1).toInstant(), 1L, 4L),
+					tuple(day.toInstant(), 3L, 12L)
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleRaw_noDatum_countReset() {
+		// GIVEN
+		// two days audited with counts, but no datum stored in either
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertTwoDailyAudits(streamId, day);
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.None, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.None));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("Raw count of the stale day reset; its other counts, and the other day, left as they were")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount,
+					AuditDatum::getDatumDailyCount, AuditDatum::getDatumPropertyCount)
+			.containsExactly(
+					tuple(day.toInstant(), 0L, 8L, 24L, 1, 2L),
+					tuple(day.plusDays(1).toInstant(), 7L, 8L, 24L, 1, 2L)
+			)
+			;
+		then(listStaleAuditDatum(jdbcTemplate))
+			.as("Month of the stale day marked stale, to take the reset count")
+			.extracting(StaleAuditDatum::getKind, StaleAuditDatum::getTimestamp)
+			.containsExactly(tuple(Aggregation.Month, day.toInstant()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleHourly_noHourlyRows_countsReset() {
+		// GIVEN
+		// two days audited with counts, but hourly and 15 minute rows stored only in the second
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertTwoDailyAudits(streamId, day);
+		insertHourlyRows(streamId, List.of(day.plusDays(1).toInstant()));
+		insertFifteenMinuteRows(streamId, day.plusDays(1).toInstant(), 4);
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.Hour, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("Hourly and 15 minute counts of the stale day reset; its other counts, and the other "
+					+ "day, left as they were")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumCount,
+					AuditDatum::getDatumHourlyCount, AuditDatum::getDatumFifteenMinuteCount,
+					AuditDatum::getDatumDailyCount, AuditDatum::getDatumPropertyCount)
+			.containsExactly(
+					tuple(day.toInstant(), 7L, 0L, 0L, 1, 2L),
+					tuple(day.plusDays(1).toInstant(), 7L, 8L, 24L, 1, 2L)
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void processStaleRawAndHourly_nothingToCount_noAuditRowAdded() {
+		// GIVEN
+		// a day with no datum, hourly rows or audit row
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime day = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		insertStaleAuditDatum(log, jdbcTemplate, List.of(
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.None, Instant.now()),
+				new StaleAuditDatumEntity(streamId, day.toInstant(), Aggregation.Hour, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.None, Aggregation.Hour));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Day))
+			.as("No audit row added for a day with nothing to count")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void processStaleDaily() throws IOException {
 		// GIVEN
 		ObjectDatumStreamMetadata meta = testStreamMetadata();
@@ -278,6 +476,47 @@ public class DbProcessStaleAuditDatumDailyTests extends BaseDatumJdbcTestSupport
 				meta.getStreamId(),
 				day.with(TemporalAdjusters.firstDayOfMonth()).truncatedTo(ChronoUnit.DAYS).toInstant(),
 				Aggregation.Month, now()));
+	}
+
+	@Test
+	public void processStaleMonthly_fifteenMinute() {
+		// GIVEN
+		final UUID streamId = UUID.randomUUID();
+		final ZonedDateTime month = ZonedDateTime.of(2020, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+		final List<AuditDatum> audits = new ArrayList<>();
+		for ( int i = 0; i < 3; i++ ) {
+			audits.add(AuditDatumEntity.dailyAuditDatum(streamId, month.plusDays(i).toInstant(), 288L,
+					24L, 1, 0L, 0L, 0L, 0L, 96L - i));
+		}
+		// an earlier month, already audited
+		audits.add(AuditDatumEntity.monthlyAuditDatum(streamId, month.minusMonths(1).toInstant(), 100L,
+				10L, 1, 1, 0L, 0L, 0L, 0L, 40L));
+		insertAuditDatum(log, jdbcTemplate, audits);
+
+		insertStaleAuditDatum(log, jdbcTemplate, singleton(new StaleAuditDatumEntity(streamId,
+				month.toInstant(), Aggregation.Month, Instant.now())));
+
+		// WHEN
+		processStaleAuditDatum(log, jdbcTemplate, EnumSet.of(Aggregation.Month));
+
+		// THEN
+		// @formatter:off
+		then(auditDatum(Aggregation.Month))
+			.as("Stale month audited, beside the earlier one")
+			.extracting(AuditDatum::getTimestamp, AuditDatum::getDatumFifteenMinuteCount)
+			.containsExactly(
+					tuple(month.minusMonths(1).toInstant(), 40L),
+					tuple(month.toInstant(), 96L + 95L + 94L)
+			)
+			;
+		then(auditDatum(Aggregation.RunningTotal))
+			.as("One running total row")
+			.hasSize(1)
+			.element(0)
+			.as("15 minute datum of every month")
+			.returns(40L + 96L + 95L + 94L, from(AuditDatum::getDatumFifteenMinuteCount))
+			;
+		// @formatter:on
 	}
 
 	@Test

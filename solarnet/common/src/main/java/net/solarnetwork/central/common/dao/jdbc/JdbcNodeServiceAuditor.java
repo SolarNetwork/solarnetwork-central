@@ -39,17 +39,18 @@ import net.solarnetwork.util.StatTracker;
  * <p>
  * This service coalesces updates per node/service/hour in memory and flushes
  * these to the database via a single "writer" thread after a small delay. This
- * design is meant to support better throughput of audit updates, but has the
- * potential to drop some count values if the service is restarted.
+ * design is meant to support better throughput of audit updates. Counts not yet
+ * written are written when the service shuts down, but can be lost if the
+ * service stops without shutting down or the database is unavailable.
  * </p>
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcNodeServiceAuditor extends BaseJdbcDatumIdServiceAuditor implements NodeServiceAuditor {
 
 	/**
-	 * The default value for the {@code nodeServiceIncrementSql} property.
+	 * The default value for the {@code serviceIncrementSql} property.
 	 */
 	public static final String DEFAULT_NODE_SERVICE_INCREMENT_SQL = "{call solardatm.audit_increment_node_count(?,?,?,?)}";
 
@@ -73,7 +74,8 @@ public class JdbcNodeServiceAuditor extends BaseJdbcDatumIdServiceAuditor implem
 	 * @param dataSource
 	 *        the JDBC DataSource
 	 * @param serviceCounters
-	 *        the service counters map
+	 *        the service counters map; the map must perform {@code compute()}
+	 *        atomically, as {@link ConcurrentHashMap} does
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
@@ -93,7 +95,7 @@ public class JdbcNodeServiceAuditor extends BaseJdbcDatumIdServiceAuditor implem
 
 	@Override
 	public void auditNodeService(Long nodeId, String service, int count) {
-		if ( count == 0 ) {
+		if ( count < 1 ) {
 			return;
 		}
 		addServiceCount(DatumId.nodeId(nodeId, service, clock.instant()), count);

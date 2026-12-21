@@ -15,7 +15,8 @@ SELECT datum.ts_start AS aud_ts,
 	datum.flux_byte_count AS aud_datum_flux_byte_count,
 	datum.datum_hourly_count AS aud_datum_hourly_count,
 	datum.datum_daily_count AS aud_datum_daily_count,
-	CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_monthly_count
+	CASE datum.datum_monthly_pres WHEN TRUE THEN 1 ELSE 0 END AS aud_datum_monthly_count,
+	datum.datum_15m_count AS aud_datum_15m_count
 FROM s
 INNER JOIN solardatm.aud_datm_monthly datum ON datum.stream_id = s.stream_id
 ORDER BY aud_ts, aud_node_id, aud_source_id

@@ -113,6 +113,7 @@
 	<resultMap id="DatumRecordCountsFullResult" type="net.solarnetwork.central.datum.domain.DatumRecordCounts">
 		<result property="date" column="query_date"/>
 		<result property="datumCount" column="datum_count"/>
+		<result property="datumFifteenMinuteCount" column="datum_15m_count"/>
 		<result property="datumHourlyCount" column="datum_hourly_count"/>
 		<result property="datumDailyCount" column="datum_daily_count"/>
 		<result property="datumMonthlyCount" column="datum_monthly_count"/>

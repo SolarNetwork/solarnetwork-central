@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html data-th-replace="~{layout :: layout(~{::title}, ~{::content}, ~{}, 'account')}">
+<head>
+    <title data-th-text="#{account.edit.title}">Account Edit</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<link rel="stylesheet" href="../../../static/css/bootstrap.css">
+	<link rel="stylesheet" href="../../../static/css/bootstrap-icons.css">
+	<link rel="stylesheet" href="../../../static/css/global.css">
+</head>
+<body>
+<div class="container" data-th-fragment="content">
+<a id="top"></a>
+
+<p class="intro" data-th-utext="#{account.edit.intro}">
+	Let's update your details, shall we?
+</p>
+
+<form data-th-object="${accountInput}" method="post" data-th-action="@{/u/sec/account/edit}">
+	<div data-th-replace="~{sec/account/input-form :: content}">Account form content here.</div>
+	<div class="row mb-3">
+		<div class="offset-sm-2 col-sm-10">
+			<button type="submit" class="btn btn-primary" data-th-text="#{continue.label}">Continue</button>
+		</div>
+	</div>
+</form>
+
+</div>
+</body>
+</html>

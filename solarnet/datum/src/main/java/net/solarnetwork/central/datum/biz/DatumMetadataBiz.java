@@ -47,7 +47,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * API for manipulating general datum metadata.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public interface DatumMetadataBiz {
 
@@ -146,17 +146,35 @@ public interface DatumMetadataBiz {
 	void removeGeneralLocationDatumMetadata(Long locationId, String sourceId);
 
 	/**
-	 * Search for datum metadata.
+	 * Search for location datum metadata.
+	 *
+	 * <p>
+	 * At least one location ID, source ID, or location value (such as a name
+	 * for a text search, or a country) is required: tags alone are not enough,
+	 * as they are applied only along with other criteria. The results are
+	 * paged, and implementations may limit the number of results to a maximum
+	 * that is also used when {@code max} is not given. The total result count
+	 * is included unless the criteria's {@code withoutTotalResultsCount} is
+	 * {@code true}. When no supported sort descriptor is provided, the results
+	 * are sorted by location ID then source ID.
+	 * </p>
 	 *
 	 * @param criteria
 	 *        the search criteria
 	 * @param sortDescriptors
-	 *        the optional sort descriptors
+	 *        the optional sort descriptors, supporting the keys {@code loc} or
+	 *        {@code location}, {@code source}, {@code stream}, {@code created},
+	 *        and {@code updated}
 	 * @param offset
 	 *        an optional result offset
 	 * @param max
-	 *        an optional maximum number of returned results
+	 *        an optional maximum number of returned results; if not provided,
+	 *        less than {@code 1}, or more than the implementation's limit then
+	 *        that limit is used
 	 * @return the results, never {@code null}
+	 * @throws IllegalArgumentException
+	 *         if {@code criteria} has no location ID, source ID, or location
+	 *         value
 	 * @since 1.1
 	 */
 	FilterResults<GeneralLocationDatumMetadataFilterMatch, LocationSourcePK> findGeneralLocationDatumMetadata(

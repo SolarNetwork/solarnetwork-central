@@ -60,6 +60,7 @@ import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.util.unit.DataSize;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -67,8 +68,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import jakarta.annotation.Nullable;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.security.AuthorizationException;
@@ -88,7 +91,7 @@ import net.solarnetwork.util.NumberUtils;
  * </p>
  *
  * @author matt
- * @version 1.15
+ * @version 1.16
  */
 @RestControllerAdvice
 @Order(1000)
@@ -419,6 +422,44 @@ public class WebServiceGlobalControllerSupport implements ResponseBodyAdvice<Obj
 		GLOBAL_WEB_LOG.warn("RequestRejectedException in request {}; user [{}]: {}",
 				requestDescription(request), userPrincipalName(request), e.getMessage());
 		return error(null, e.getMessage());
+	}
+
+	/**
+	 * Handle a missing required request parameter or multipart part.
+	 *
+	 * <p>
+	 * Without this, the servlet container's error response is returned, rather
+	 * than an error result.
+	 * </p>
+	 *
+	 * @param e
+	 *        the exception, either a
+	 *        {@link MissingServletRequestParameterException} or a
+	 *        {@link MissingServletRequestPartException}
+	 * @param request
+	 *        the request
+	 * @param locale
+	 *        the request locale
+	 * @return an error response object
+	 * @since 1.16
+	 */
+	@ExceptionHandler({ MissingServletRequestParameterException.class,
+			MissingServletRequestPartException.class })
+	@ResponseBody
+	@ResponseStatus(code = HttpStatus.BAD_REQUEST)
+	public Result<?> handleMissingRequestParameterException(ServletException e, WebRequest request,
+			Locale locale) {
+		GLOBAL_WEB_LOG.debug("{} in request {}: {}", e.getClass().getSimpleName(),
+				requestDescription(request), e.getMessage());
+		final String name = (e instanceof MissingServletRequestParameterException mp
+				? mp.getParameterName()
+				: e instanceof MissingServletRequestPartException mp ? mp.getRequestPartName() : "?");
+		String msg = "Missing required parameter [%s].".formatted(name);
+		if ( messageSource != null ) {
+			msg = messageSource.getMessage("error.web.missing-parameter", new Object[] { name }, msg,
+					locale);
+		}
+		return error("VAL.00008", msg);
 	}
 
 	/**

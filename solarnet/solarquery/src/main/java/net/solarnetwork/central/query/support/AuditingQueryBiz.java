@@ -28,23 +28,23 @@ import java.time.Period;
 import java.util.List;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
-import net.solarnetwork.central.datum.domain.DatumReadingType;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
 import net.solarnetwork.central.datum.domain.ReportingGeneralNodeDatumMatch;
 import net.solarnetwork.central.datum.domain.StreamDatumFilter;
-import net.solarnetwork.central.datum.v2.support.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.central.query.biz.QueryBiz;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.domain.SortDescriptor;
+import net.solarnetwork.domain.datum.DatumReadingType;
 
 /**
  * {@link QueryBiz} implementation that audits query events using a
  * {@link QueryAuditor}.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.3
  */
 public class AuditingQueryBiz extends DelegatingQueryBiz {
 
@@ -116,6 +116,17 @@ public class AuditingQueryBiz extends DelegatingQueryBiz {
 		StreamDatumFilteredResultsProcessor proxy = new AuditingStreamDatumFilteredResultsProcessor(
 				processor, auditor);
 		super.findFilteredStreamDatum(filter, proxy, sortDescriptors, offset, max);
+	}
+
+	@Override
+	public void findFilteredStreamReadings(StreamDatumFilter filter, DatumReadingType readingType,
+			Period tolerance, StreamDatumFilteredResultsProcessor processor,
+			List<SortDescriptor> sortDescriptors, Long offset, Integer max) throws IOException {
+		auditor.resetCurrentAuditResults();
+		StreamDatumFilteredResultsProcessor proxy = new AuditingStreamDatumFilteredResultsProcessor(
+				processor, auditor);
+		super.findFilteredStreamReadings(filter, readingType, tolerance, proxy, sortDescriptors, offset,
+				max);
 	}
 
 }

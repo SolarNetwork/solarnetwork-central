@@ -44,7 +44,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -52,8 +52,8 @@ import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.AuthorizationState;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
-import net.solarnetwork.central.c2c.http.OAuth2RestOperationsHelper;
-import net.solarnetwork.central.c2c.http.RestOperationsHelper;
+import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.domain.HttpRequestInfo;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
@@ -69,9 +69,9 @@ import tools.jackson.databind.JsonNode;
  * Sma implementation of {@link CloudIntegrationService}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
-public class SmaCloudIntegrationService extends BaseRestOperationsCloudIntegrationService {
+public class SmaCloudIntegrationService extends BaseRestClientCloudIntegrationService {
 
 	/** The service identifier. */
 	public static final String SERVICE_IDENTIFIER = "s10k.c2c.i9n.sma";
@@ -131,7 +131,7 @@ public class SmaCloudIntegrationService extends BaseRestOperationsCloudIntegrati
 
 	private final CloudIntegrationConfigurationDao integrationDao;
 	private final RandomGenerator rng;
-	private final RestOperationsHelper tokenFetchHelper;
+	private final RestClientHelper tokenFetchHelper;
 
 	/**
 	 * Constructor.
@@ -146,8 +146,8 @@ public class SmaCloudIntegrationService extends BaseRestOperationsCloudIntegrati
 	 *        the integration DAO
 	 * @param rng
 	 *        the random generator to use
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param oauthClientManager
 	 *        the OAuth client manager
 	 * @param clock
@@ -165,19 +165,19 @@ public class SmaCloudIntegrationService extends BaseRestOperationsCloudIntegrati
 	 */
 	public SmaCloudIntegrationService(Collection<CloudDatumStreamService> datumStreamServices,
 			UserEventAppenderBiz userEventAppenderBiz, TextEncryptor encryptor,
-			CloudIntegrationConfigurationDao integrationDao, RandomGenerator rng, RestOperations restOps,
+			CloudIntegrationConfigurationDao integrationDao, RandomGenerator rng, RestClient restClient,
 			OAuth2AuthorizedClientManager oauthClientManager, Clock clock,
 			@Nullable Cache<UserLongCompositePK, Lock> integrationLocksCache) {
 		super(SERVICE_IDENTIFIER, "AlsoEnergy", datumStreamServices, List.of(), userEventAppenderBiz,
 				encryptor, SETTINGS, WELL_KNOWN_URLS,
-				new OAuth2RestOperationsHelper(LoggerFactory.getLogger(SmaCloudIntegrationService.class),
-						userEventAppenderBiz, restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+				new OAuth2RestClientHelper(LoggerFactory.getLogger(SmaCloudIntegrationService.class),
+						userEventAppenderBiz, restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> SECURE_SETTINGS, oauthClientManager, clock, integrationLocksCache));
 		this.integrationDao = requireNonNullArgument(integrationDao, "integrationDao");
 		this.rng = requireNonNullArgument(rng, "rng");
-		this.tokenFetchHelper = new RestOperationsHelper(
-				LoggerFactory.getLogger(SmaCloudIntegrationService.class), userEventAppenderBiz, restOps,
-				INTEGRATION_HTTP_ERROR_TAGS, encryptor, _ -> SECURE_SETTINGS);
+		this.tokenFetchHelper = new RestClientHelper(
+				LoggerFactory.getLogger(SmaCloudIntegrationService.class), userEventAppenderBiz,
+				restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor, _ -> SECURE_SETTINGS);
 	}
 
 	@Override
@@ -225,7 +225,7 @@ public class SmaCloudIntegrationService extends BaseRestOperationsCloudIntegrati
 
 		// validate by requesting the available systems
 		try {
-			final String response = restOpsHelper.httpGet("List systems", integration, String.class,
+			final String response = restClientHelper.httpGet("List systems", integration, String.class,
 					_ -> UriComponentsBuilder.fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(SmaCloudIntegrationService.LIST_SYSTEMS_PATH).buildAndExpand().toUri(),
 					(_, res) -> nonnull(res.getBody(), "Response body"));

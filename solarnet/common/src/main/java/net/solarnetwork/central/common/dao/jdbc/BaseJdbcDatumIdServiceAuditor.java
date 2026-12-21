@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.common.dao.jdbc;
 
+import static net.solarnetwork.central.common.dao.jdbc.sql.CommonJdbcUtils.isTransientException;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.sql.CallableStatement;
@@ -30,10 +31,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.util.Iterator;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -51,7 +51,7 @@ import net.solarnetwork.util.StatTracker;
  * Base class for {@link DatumId} related service auditors using JDBC.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, ServiceLifecycleObserver {
 
@@ -71,11 +71,24 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	public static final long DEFAULT_CONNECTION_RECOVERY_DELAY = 15000;
 
 	/**
+	 * The default value for the {@code shutdownMaxWait} property.
+	 *
+	 * @since 1.1
+	 */
+	public static final Duration DEFAULT_SHUTDOWN_MAX_WAIT = Duration.ofSeconds(10);
+
+	/**
 	 * A regular expression that matches if a JDBC statement is a
 	 * {@link CallableStatement}.
 	 */
 	public static final Pattern CALLABLE_STATEMENT_REGEX = Pattern.compile("^\\{call\\s.*}",
 			Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * The time to wait, in seconds, when checking if the connection is still
+	 * usable after an error writing a count.
+	 */
+	private static final int CONNECTION_VALID_TIMEOUT = 5;
 
 	/** A class-level logger. */
 	protected final Logger log = LoggerFactory.getLogger(getClass());
@@ -110,12 +123,13 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 
 	private final String writerThreadName;
 
-	private @Nullable String serviceIncrementSql;
+	private volatile @Nullable String serviceIncrementSql;
 
-	private @Nullable WriterThread writerThread;
-	private long updateDelay;
-	private long flushDelay;
-	private long connectionRecoveryDelay;
+	private volatile @Nullable WriterThread writerThread;
+	private volatile long updateDelay;
+	private volatile long flushDelay;
+	private volatile long connectionRecoveryDelay;
+	private volatile Duration shutdownMaxWait = DEFAULT_SHUTDOWN_MAX_WAIT;
 
 	/**
 	 * Constructor.
@@ -123,7 +137,8 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * @param dataSource
 	 *        the JDBC DataSource
 	 * @param serviceCounters
-	 *        the service counters map
+	 *        the service counters map; the map must perform {@code compute()}
+	 *        atomically, as {@link java.util.concurrent.ConcurrentHashMap} does
 	 * @param clock
 	 *        the clock to use; a tick-based clock is typical, to align updates
 	 *        to time-based "buckets"
@@ -150,9 +165,18 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 
 	}
 
+	/**
+	 * Stop writing, after writing any counts not yet written.
+	 *
+	 * <p>
+	 * The writing thread writes the remaining counts with its own connection
+	 * before it stops. If it has no working connection, or writing fails, it
+	 * gives up and logs the counts not written as an error.
+	 * </p>
+	 */
 	@Override
 	public void serviceDidShutdown() {
-		disableWriting();
+		stopWriting(true);
 	}
 
 	/**
@@ -161,102 +185,158 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * @param key
 	 *        the key of the count
 	 * @param count
-	 *        the count to add
+	 *        the count to add; counts less than {@literal 1} are ignored
 	 */
 	protected void addServiceCount(DatumId key, int count) {
-		serviceCounters.computeIfAbsent(key, _ -> new AtomicInteger(0)).addAndGet(count);
-		statCounter.increment(JdbcNodeServiceAuditorCount.ResultsAdded);
+		if ( count < 1 ) {
+			return;
+		}
+		incrementServiceCounter(key, count);
+		statCounter.increment(JdbcServiceAuditorCount.ResultsAdded);
+	}
+
+	private void incrementServiceCounter(DatumId key, int count) {
+		// increment within compute() so the update is serialized with flushServiceData() removing
+		// the counter; otherwise the count could land on a counter that was just removed
+		serviceCounters.compute(key, (_, counter) -> {
+			if ( counter == null ) {
+				return new AtomicInteger(count);
+			}
+			// limit the total rather than let it overflow to negative, which would be discarded
+			counter.accumulateAndGet(count, (a, b) -> (int) Math.min((long) a + b, Integer.MAX_VALUE));
+			return counter;
+		});
 	}
 
 	private class WriterThread extends Thread {
 
-		private final AtomicBoolean keepGoingWithConnection = new AtomicBoolean(true);
-		private final AtomicBoolean keepGoing = new AtomicBoolean(true);
+		// keepGoing only ever changes from true to false, so a request to exit cannot be undone
+		// when the writer starts a new connection, as resetting a combined flag could
+		private volatile boolean keepGoing = true;
+		private volatile boolean writeOnExit = false;
+		private volatile boolean reconnect = false;
 		private boolean started = false;
+
+		// the error stopping the writer from writing, until it next writes successfully
+		private volatile @Nullable String writeError;
 
 		private boolean hasStarted() {
 			return started;
 		}
 
 		private boolean isGoing() {
-			return keepGoing.get();
+			return keepGoing;
 		}
 
 		private void reconnect() {
-			keepGoingWithConnection.compareAndSet(true, false);
+			reconnect = true;
 		}
 
-		private void exit() {
-			keepGoing.compareAndSet(true, false);
-			keepGoingWithConnection.compareAndSet(true, false);
+		private void exit(boolean writeRemaining) {
+			// set before keepGoing, so the writer sees it once it sees it is to exit; never
+			// cleared, so a later request to just stop cannot cancel writing what remains
+			if ( writeRemaining ) {
+				writeOnExit = true;
+			}
+			keepGoing = false;
 		}
 
 		@Override
 		public void run() {
+			// signal before anything that could fail, so enableWriting() is not left waiting
+			synchronized ( this ) {
+				started = true;
+				this.notifyAll();
+			}
 			log.info("Started JDBC audit writer thread {}", this);
-			statCounter.increment(JdbcNodeServiceAuditorCount.WriterThreadsStarted);
+			statCounter.increment(JdbcServiceAuditorCount.WriterThreadsStarted);
 			try {
-				while ( keepGoing.get() ) {
-					keepGoingWithConnection.set(true);
-					synchronized ( this ) {
-						started = true;
-						this.notifyAll();
-					}
+				// go at least once, so counts added when asked to stop before connecting are written
+				do {
+					reconnect = false;
 					try {
-						keepGoing.compareAndSet(true, execute());
+						execute();
 					} catch ( SQLException | RuntimeException e ) {
-						log.warn("Exception with auditing", e);
+						if ( !keepGoing ) {
+							// stopping, so give up rather than try again
+							if ( writeOnExit ) {
+								log.error("Error writing remaining audit counts: {}", e.toString());
+							}
+							break;
+						}
+						writeError = e.toString();
+						if ( isTransientException(e) ) {
+							// such as the database being unavailable, so no need for the stack trace
+							log.warn("Transient exception with auditing: {}", e.toString());
+						} else {
+							log.warn("Exception with auditing: {}", e.getMessage(), e);
+						}
 						// sleep, then try again
 						try {
 							Thread.sleep(connectionRecoveryDelay);
 						} catch ( InterruptedException e2 ) {
 							log.info("Audit writer thread interrupted: exiting now.");
-							keepGoing.set(false);
+							keepGoing = false;
 						}
 					}
+				} while ( keepGoing );
+				if ( writeOnExit ) {
+					logUnwrittenServiceData();
 				}
 			} finally {
-				statCounter.increment(JdbcNodeServiceAuditorCount.WriterThreadsEnded);
+				statCounter.increment(JdbcServiceAuditorCount.WriterThreadsEnded);
 			}
 		}
 
-		private Boolean execute() throws SQLException {
+		private void execute() throws SQLException {
+			if ( !keepGoing ) {
+				// asked to stop before connecting
+				if ( !writeOnExit || serviceCounters.isEmpty() ) {
+					return;
+				}
+				// clear the interrupt that asked, so it cannot stop connecting to write what remains
+				Thread.interrupted();
+			}
 			final String sql = nonnull(serviceIncrementSql, "serviceIncrementSql");
 			try (Connection conn = dataSource.getConnection()) {
-				statCounter.increment(JdbcNodeServiceAuditorCount.ConnectionsCreated);
+				statCounter.increment(JdbcServiceAuditorCount.ConnectionsCreated);
 				conn.setAutoCommit(true); // we want every execution of our loop to commit immediately
 				PreparedStatement stmt = isCallableStatement(sql) ? conn.prepareCall(sql)
 						: conn.prepareStatement(sql);
-				do {
+				while ( keepGoing && !reconnect ) {
 					try {
 						if ( Thread.interrupted() ) {
 							throw new InterruptedException();
 						}
-						flushServiceData(stmt);
+						flushServiceData(stmt, true);
+						writeError = null;
 						Thread.sleep(flushDelay);
 					} catch ( InterruptedException e ) {
 						log.info("Writer thread interrupted: exiting now.");
-						return false;
+						keepGoing = false;
 					}
-				} while ( keepGoingWithConnection.get() );
-				return true;
+				}
+				if ( writeOnExit ) {
+					writeRemainingServiceData(stmt);
+				}
 			}
 		}
 
 	}
 
-	private void flushServiceData(PreparedStatement stmt) throws SQLException, InterruptedException {
-		statCounter.increment(JdbcNodeServiceAuditorCount.CountsFlushed);
-		for ( Iterator<Map.Entry<DatumId, AtomicInteger>> itr = serviceCounters.entrySet()
-				.iterator(); itr.hasNext(); ) {
-			Map.Entry<DatumId, AtomicInteger> me = itr.next();
-			DatumId key = me.getKey();
-			AtomicInteger counter = me.getValue();
-			final int count = counter.getAndSet(0);
+	private void flushServiceData(PreparedStatement stmt, boolean throttle)
+			throws SQLException, InterruptedException {
+		statCounter.increment(JdbcServiceAuditorCount.CountsFlushed);
+		for ( DatumId key : serviceCounters.keySet() ) {
+			// remove the counter, rather than reset it to 0 and remove it on a later flush if it
+			// is still 0, so a count added after this goes to a new counter rather than being lost
+			final AtomicInteger counter = serviceCounters.remove(key);
+			if ( counter == null ) {
+				continue;
+			}
+			final int count = counter.get();
 			if ( count < 1 ) {
-				// clean out stale 0 valued counter
-				itr.remove();
-				statCounter.increment(JdbcNodeServiceAuditorCount.ZeroCountsCleared);
+				statCounter.increment(JdbcServiceAuditorCount.ZeroCountsCleared);
 				continue;
 			}
 			try {
@@ -264,32 +344,100 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 					log.trace("Incrementing node {} service {} @ {} count by {}", key.getObjectId(),
 							key.getSourceId(), key.getTimestamp(), count);
 				}
-				stmt.setObject(1, key.getObjectId());
-				stmt.setString(2, key.getSourceId());
-				stmt.setTimestamp(3, Timestamp.from(key.getTimestamp()));
-				stmt.setInt(4, count);
+				setServiceIncrementParameters(stmt, key, count);
 				stmt.execute();
-				statCounter.increment(JdbcNodeServiceAuditorCount.UpdatesExecuted);
-				if ( updateDelay > 0 ) {
-					Thread.sleep(updateDelay);
+			} catch ( SQLException | RuntimeException e ) {
+				statCounter.increment(JdbcServiceAuditorCount.UpdatesFailed);
+				if ( !isTransientException(e) && isConnectionUsable(stmt) ) {
+					// the problem is with this count and will not go away, so discard it rather
+					// than try it again on every flush, which would block the counts after it
+					statCounter.increment(JdbcServiceAuditorCount.ResultsDiscarded);
+					log.error("Discarding audit count {} for {} that could not be written: {}", count,
+							key, e.toString());
+					continue;
 				}
-			} catch ( SQLException | InterruptedException e ) {
-				statCounter.increment(JdbcNodeServiceAuditorCount.UpdatesFailed);
-				addServiceCount(key, count);
-				statCounter.increment(JdbcNodeServiceAuditorCount.ResultsReadded);
+				// add the count back, to try again after reconnecting
+				incrementServiceCounter(key, count);
+				statCounter.increment(JdbcServiceAuditorCount.ResultsReadded);
 				throw e;
-			} catch ( Exception e ) {
-				statCounter.increment(JdbcNodeServiceAuditorCount.UpdatesFailed);
-				addServiceCount(key, count);
-				statCounter.increment(JdbcNodeServiceAuditorCount.ResultsReadded);
-				RuntimeException re;
-				if ( e instanceof RuntimeException runtime ) {
-					re = runtime;
-				} else {
-					re = new RuntimeException("Exception flushing node source audit data", e);
-				}
-				throw re;
 			}
+			// the count has been written now, so it must not be added back if what follows fails,
+			// such as being interrupted during the update delay, or it would be written again
+			statCounter.increment(JdbcServiceAuditorCount.UpdatesExecuted);
+			if ( throttle && updateDelay > 0 ) {
+				Thread.sleep(updateDelay);
+			}
+		}
+	}
+
+	/**
+	 * Set the parameters of the {@code serviceIncrementSql} statement, to write
+	 * a count.
+	 *
+	 * <p>
+	 * This implementation sets the parameters described in
+	 * {@link #setServiceIncrementSql(String)}. Extending classes can override
+	 * this to support a statement with different parameters.
+	 * </p>
+	 *
+	 * @param stmt
+	 *        the statement
+	 * @param key
+	 *        the key of the count
+	 * @param count
+	 *        the count to add
+	 * @throws SQLException
+	 *         if any SQL error occurs
+	 * @since 1.1
+	 */
+	protected void setServiceIncrementParameters(PreparedStatement stmt, DatumId key, int count)
+			throws SQLException {
+		stmt.setObject(1, key.getObjectId());
+		stmt.setString(2, key.getSourceId());
+		stmt.setTimestamp(3, Timestamp.from(key.getTimestamp()));
+		stmt.setInt(4, count);
+	}
+
+	private static boolean isConnectionUsable(PreparedStatement stmt) {
+		try {
+			return stmt.getConnection().isValid(CONNECTION_VALID_TIMEOUT);
+		} catch ( SQLException | RuntimeException e ) {
+			// any error checking means it is not usable, so the count is kept to try again
+			return false;
+		}
+	}
+
+	/**
+	 * Write any counts not yet written, without the update delay.
+	 *
+	 * @param stmt
+	 *        the statement to write with
+	 * @throws SQLException
+	 *         if any error occurs writing
+	 */
+	private void writeRemainingServiceData(PreparedStatement stmt) throws SQLException {
+		if ( serviceCounters.isEmpty() ) {
+			return;
+		}
+		log.info("Writing {} remaining audit counts", serviceCounters.size());
+		try {
+			// a few passes, to also write counts added while writing
+			for ( int i = 0; i < 3 && !serviceCounters.isEmpty(); i++ ) {
+				flushServiceData(stmt, false);
+			}
+		} catch ( InterruptedException e ) {
+			// not thrown without the update delay, but keep the interrupt status
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	/**
+	 * Log any counts not written, as an error.
+	 */
+	private void logUnwrittenServiceData() {
+		if ( !serviceCounters.isEmpty() ) {
+			log.error("Stopping with {} audit counts not written: {}", serviceCounters.size(),
+					serviceCounters);
 		}
 	}
 
@@ -303,8 +451,9 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * connection.
 	 */
 	public synchronized void reconnectWriter() {
-		if ( writerThread != null && writerThread.isGoing() ) {
-			writerThread.reconnect();
+		final WriterThread t = writerThread;
+		if ( t != null && t.isGoing() ) {
+			t.reconnect();
 		}
 	}
 
@@ -312,29 +461,67 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * Enable writing, and wait until the writing thread is going.
 	 */
 	public synchronized void enableWriting() {
-		if ( writerThread == null || !writerThread.isGoing() ) {
+		final WriterThread curr = writerThread;
+		if ( curr == null || !curr.isGoing() ) {
 			WriterThread t = new WriterThread();
 			t.setName(writerThreadName);
 			this.writerThread = t;
+			boolean interrupted = false;
 			synchronized ( t ) {
 				t.start();
-				while ( !t.hasStarted() ) {
+				// stop waiting if the thread ends without signalling that it started
+				while ( !t.hasStarted() && t.isAlive() ) {
 					try {
 						t.wait(5000L);
 					} catch ( InterruptedException e ) {
-						// ignore
+						interrupted = true;
 					}
 				}
+			}
+			if ( interrupted ) {
+				Thread.currentThread().interrupt();
 			}
 		}
 	}
 
 	/**
-	 * Disable writing.
+	 * Disable writing, and wait for the writing thread to stop.
+	 *
+	 * <p>
+	 * The writing thread is interrupted, so it stops without waiting for its
+	 * next flush. Any counts it has not written remain in memory, for a later
+	 * writing thread to write. This waits at most {@code shutdownMaxWait} for
+	 * the thread to stop.
+	 * </p>
 	 */
-	public synchronized void disableWriting() {
-		if ( writerThread != null ) {
-			writerThread.exit();
+	public void disableWriting() {
+		stopWriting(false);
+	}
+
+	/**
+	 * Stop the writing thread, and wait for it to stop.
+	 *
+	 * @param writeRemaining
+	 *        {@code true} for the writing thread to write any remaining counts
+	 *        before it stops, and log any it cannot write
+	 */
+	private synchronized void stopWriting(boolean writeRemaining) {
+		final WriterThread t = writerThread;
+		if ( t == null || !t.isAlive() ) {
+			if ( writeRemaining ) {
+				// there is no writer to write them
+				logUnwrittenServiceData();
+			}
+			return;
+		}
+		t.exit(writeRemaining);
+		t.interrupt();
+		try {
+			if ( !t.join(shutdownMaxWait) ) {
+				log.warn("Audit writer thread {} did not stop within {}", t.getName(), shutdownMaxWait);
+			}
+		} catch ( InterruptedException e ) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
@@ -345,7 +532,7 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 
 	@Override
 	public String getPingTestName() {
-		return "JDBC Query Auditor";
+		return "JDBC Service Auditor";
 	}
 
 	@Override
@@ -356,11 +543,14 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	@Override
 	public Result performPingTest() throws Exception {
 		final WriterThread t = this.writerThread;
-		boolean writerRunning = t != null && t.isAlive();
 		Map<String, Long> statMap = statCounter.allCounts();
-		if ( !writerRunning ) {
+		if ( t == null || !t.isAlive() ) {
 			return new PingTestResult(false,
-					(writerThread == null ? "Writer thread missing." : "Writer thread dead."), statMap);
+					(t == null ? "Writer thread missing." : "Writer thread dead."), statMap);
+		}
+		final String writeError = t.writeError;
+		if ( writeError != null ) {
+			return new PingTestResult(false, "Writer thread cannot write: " + writeError, statMap);
 		}
 		return new PingTestResult(true, "Writer thread alive.", statMap);
 	}
@@ -386,7 +576,7 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * before trying to recover and connect again.
 	 *
 	 * @param connectionRecoveryDelay
-	 *        the delay, in milliseconds; defaults t[
+	 *        the delay, in milliseconds; defaults to
 	 *        {@link #DEFAULT_CONNECTION_RECOVERY_DELAY}
 	 * @throws IllegalArgumentException
 	 *         if {@code connectionRecoveryDelay} is &lt; 0
@@ -403,13 +593,29 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * within a loop before executing another statement.
 	 *
 	 * @param updateDelay
-	 *        the delay, in milliseconds; defaults t[
+	 *        the delay, in milliseconds; defaults to
 	 *        {@link #DEFAULT_UPDATE_DELAY}
 	 * @throws IllegalArgumentException
 	 *         if {@code updateDelay} is &lt; 0
 	 */
 	public final void setUpdateDelay(long updateDelay) {
+		if ( updateDelay < 0 ) {
+			throw new IllegalArgumentException("updateDelay must be >= 0");
+		}
 		this.updateDelay = updateDelay;
+	}
+
+	/**
+	 * Set the maximum amount of time to wait for the writing thread to stop,
+	 * including writing any remaining counts when the service shuts down.
+	 *
+	 * @param shutdownMaxWait
+	 *        the maximum time to wait; if {@code null} then
+	 *        {@link #DEFAULT_SHUTDOWN_MAX_WAIT} will be used
+	 * @since 1.1
+	 */
+	public final void setShutdownMaxWait(@Nullable Duration shutdownMaxWait) {
+		this.shutdownMaxWait = (shutdownMaxWait != null ? shutdownMaxWait : DEFAULT_SHUTDOWN_MAX_WAIT);
 	}
 
 	/**
@@ -417,7 +623,9 @@ public abstract class BaseJdbcDatumIdServiceAuditor implements PingTest, Service
 	 * {@code DatumId} key.
 	 *
 	 * <p>
-	 * The statement must accept the following parameters:
+	 * The statement must accept the following parameters, unless an extending
+	 * class overrides
+	 * {@link #setServiceIncrementParameters(PreparedStatement, DatumId, int)}:
 	 * </p>
 	 *
 	 * <ol>

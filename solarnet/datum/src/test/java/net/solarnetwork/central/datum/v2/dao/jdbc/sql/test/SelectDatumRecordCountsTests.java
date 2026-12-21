@@ -22,8 +22,8 @@
 
 package net.solarnetwork.central.datum.v2.dao.jdbc.sql.test;
 
-import static net.solarnetwork.central.common.dao.jdbc.sql.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.central.test.CommonTestUtils.equalToTextResource;
+import static net.solarnetwork.dao.jdbc.CommonSqlUtils.SQL_COMMENT;
 import static org.easymock.EasyMock.aryEq;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.eq;
@@ -50,7 +50,7 @@ import net.solarnetwork.central.datum.v2.dao.jdbc.sql.SelectDatumRecordCounts;
  * Test cases for the {@link SelectDatumRecordCounts} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class SelectDatumRecordCountsTests {
 
@@ -99,7 +99,7 @@ public class SelectDatumRecordCountsTests {
 		stmt.setArray(2, sourceIdsArray);
 		sourceIdsArray.free();
 
-		for ( int i = 0; i < 4; i++ ) {
+		for ( int i = 0; i < 5; i++ ) {
 			stmt.setObject(3 + (i * 2), filter.getLocalStartDate(), Types.TIMESTAMP);
 			stmt.setObject(3 + (i * 2) + 1, filter.getLocalEndDate(), Types.TIMESTAMP);
 		}

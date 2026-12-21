@@ -22,26 +22,36 @@
 
 package net.solarnetwork.central.aop;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.annotation.Pointcut;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.biz.SolarNodeMetadataBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeMetadataFilter;
-import net.solarnetwork.central.domain.SolarNodeMetadataFilterMatch;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
+import net.solarnetwork.central.security.SecurityPolicyEnforcer;
+import net.solarnetwork.central.security.SecurityPolicyMetadataType;
+import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.domain.SecurityPolicy;
 
 /**
  * Security AOP support for {@link SolarNodeMetadataBiz}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 @Aspect
 @Component
@@ -55,6 +65,10 @@ public class NodeMetadataSecurityAspect extends AuthorizationSupport {
 	 */
 	public NodeMetadataSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao) {
 		super(nodeOwnershipDao);
+		AntPathMatcher antMatch = new AntPathMatcher();
+		antMatch.setCachePatterns(false);
+		antMatch.setCaseSensitive(true);
+		setPathMatcher(antMatch);
 	}
 
 	/**
@@ -101,8 +115,8 @@ public class NodeMetadataSecurityAspect extends AuthorizationSupport {
 	 */
 	@SuppressWarnings("ReferenceEquality")
 	@Around(value = "findNodeMetadata(filter)")
-	public FilterResults<SolarNodeMetadataFilterMatch, Long> findNodeMetadataAccessCheck(
-			ProceedingJoinPoint pjp, SolarNodeMetadataFilter filter) throws Throwable {
+	public FilterResults<SolarNodeMetadata, Long> findNodeMetadataAccessCheck(ProceedingJoinPoint pjp,
+			SolarNodeMetadataFilter filter) throws Throwable {
 		if ( filter == null ) {
 			throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED, null);
 		}
@@ -119,8 +133,45 @@ public class NodeMetadataSecurityAspect extends AuthorizationSupport {
 		}
 
 		@SuppressWarnings("unchecked")
-		var result = (FilterResults<SolarNodeMetadataFilterMatch, Long>) pjp.proceed(args);
-		return result;
+		var result = (FilterResults<SolarNodeMetadata, Long>) pjp.proceed(args);
+		return restrictMetadataPaths(result);
+	}
+
+	/**
+	 * Restrict the metadata of results to the metadata paths of the active
+	 * security policy.
+	 *
+	 * <p>
+	 * The metadata of each result is restricted in place. Results whose
+	 * metadata is denied by the policy are removed.
+	 * </p>
+	 *
+	 * @param results
+	 *        the results to restrict
+	 * @return the restricted results
+	 */
+	private FilterResults<SolarNodeMetadata, Long> restrictMetadataPaths(
+			FilterResults<SolarNodeMetadata, Long> results) {
+		final SecurityPolicy policy = getActiveSecurityPolicy();
+		final Set<String> paths = (policy != null ? policy.getNodeMetadataPaths() : null);
+		if ( paths == null || paths.isEmpty() ) {
+			return results;
+		}
+		final Authentication authentication = SecurityUtils.getCurrentAuthentication();
+		final Object principal = (authentication != null ? authentication.getPrincipal() : null);
+		final var enforcer = new SecurityPolicyEnforcer(policy, principal, null, getPathMatcher(),
+				SecurityPolicyMetadataType.Node);
+		final List<SolarNodeMetadata> restricted = new ArrayList<>(results.getReturnedResultCount());
+		for ( SolarNodeMetadata meta : results ) {
+			try {
+				meta.setMeta(enforcer.verifyMetadata(meta.getMeta()));
+				restricted.add(meta);
+			} catch ( AuthorizationException e ) {
+				// no metadata allowed by the policy, so remove the result
+			}
+		}
+		return new BasicFilterResults<>(restricted, results.getTotalResults(),
+				results.getStartingOffset(), restricted.size());
 	}
 
 }

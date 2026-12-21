@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.pki.dogtag;
 
+import static net.solarnetwork.central.common.http.BasicHttpOperations.acceptMediaTypes;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigInteger;
@@ -32,9 +33,13 @@ import java.net.URL;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.xpath.XPathExpression;
@@ -49,12 +54,15 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverters;
+import org.springframework.http.converter.xml.SourceHttpMessageConverter;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestOperations;
 import org.w3c.dom.Node;
 import net.solarnetwork.central.security.BasicSecurityException;
 import net.solarnetwork.central.security.SecurityUser;
@@ -81,7 +89,7 @@ import tools.jackson.databind.JsonNode;
  * </p>
  *
  * @author matt
- * @version 4.0
+ * @version 4.1
  */
 public class DogtagPKIBiz
 		implements NodePKIBiz, PingTest, SettingsChangeObserver, ServiceLifecycleObserver {
@@ -114,10 +122,20 @@ public class DogtagPKIBiz
 
 	private static final String REQ_STATUS_PENDING = "pending";
 
+	/**
+	 * The message converters the REST client uses, to list the media types they
+	 * read in the {@code Accept} header, as {@code RestTemplate} did.
+	 */
+	private static final List<HttpMessageConverter<?>> MESSAGE_CONVERTERS = messageConverters();
+
+	/** The {@code Accept} media types, by response type. */
+	private static final ConcurrentMap<Class<?>, List<MediaType>> ACCEPT_MEDIA_TYPES = new ConcurrentHashMap<>(
+			4);
+
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
 	private final CertificateService certificateService;
-	private final RestOperations restOps;
+	private final RestClient restClient;
 	private final String baseUrl;
 	private final String dogtagProfileId;
 
@@ -139,15 +157,16 @@ public class DogtagPKIBiz
 	 * 
 	 * @param certificateService
 	 *        the certificate service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client; a copy that also reads and writes XML
+	 *        {@code Source} values is used
 	 * @param baseUrl
 	 *        the base URL
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DogtagPKIBiz(CertificateService certificateService, RestOperations restOps, String baseUrl) {
-		this(certificateService, restOps, baseUrl, "SolarNode");
+	public DogtagPKIBiz(CertificateService certificateService, RestClient restClient, String baseUrl) {
+		this(certificateService, restClient, baseUrl, "SolarNode");
 	}
 
 	/**
@@ -155,8 +174,9 @@ public class DogtagPKIBiz
 	 * 
 	 * @param certificateService
 	 *        the certificate service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client; a copy that also reads and writes XML
+	 *        {@code Source} values is used
 	 * @param baseUrl
 	 *        the base URL
 	 * @param dogtagProfileId
@@ -164,11 +184,12 @@ public class DogtagPKIBiz
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DogtagPKIBiz(CertificateService certificateService, RestOperations restOps, String baseUrl,
+	public DogtagPKIBiz(CertificateService certificateService, RestClient restClient, String baseUrl,
 			String dogtagProfileId) {
 		super();
 		this.certificateService = requireNonNullArgument(certificateService, "certificateService");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		this.restClient = requireNonNullArgument(restClient, "restClient").mutate()
+				.configureMessageConverters(DogtagPKIBiz::configureMessageConverters).build();
 		this.baseUrl = requireNonNullArgument(baseUrl, "baseUrl");
 		this.dogtagProfileId = requireNonNullArgument(dogtagProfileId, "dogtagProfileId");
 	}
@@ -237,8 +258,8 @@ public class DogtagPKIBiz
 		params.add("cert_request_type", "pkcs10");
 		params.add("cert_request", csr);
 
-		ResponseEntity<DOMSource> result = restOps.postForEntity(baseUrl + DOGTAG_10_PROFILE_SUBMIT_PATH,
-				params, DOMSource.class);
+		ResponseEntity<DOMSource> result = postForEntity(baseUrl + DOGTAG_10_PROFILE_SUBMIT_PATH,
+				formEntity(params), DOMSource.class);
 		DOMSource xmlResult = result.getBody();
 		if ( xmlResult != null && log.isDebugEnabled() ) {
 			log.debug("Got XML response: {}", xmlSupport.getXmlAsString(xmlResult, true));
@@ -285,22 +306,22 @@ public class DogtagPKIBiz
 			params.add("profileId", dogtagRenewalProfileId);
 			params.add("renewal", "true");
 			params.add("serial_num", serialNumber.toString());
-			req = params;
+			req = formEntity(params);
 		}
 
 		final ResponseEntity<?> renewResponse;
 		final DogtagCertRequestInfo requestInfo;
 		if ( isVersionAtLeast(11, 0, 0) ) {
-			ResponseEntity<JsonNode> result = restOps
-					.postForEntity(baseUrl + DOGTAG_10_CERTREG_RENEW_PATH, req, JsonNode.class);
+			ResponseEntity<JsonNode> result = postForEntity(baseUrl + DOGTAG_10_CERTREG_RENEW_PATH, req,
+					JsonNode.class);
 			if ( log.isDebugEnabled() ) {
 				log.debug("Got JSON response: {}", result.getBody());
 			}
 			renewResponse = result;
 			requestInfo = getRenewalRequestInfo(nonnull(result.getBody(), "Renew certificate response"));
 		} else {
-			ResponseEntity<DOMSource> result = restOps
-					.postForEntity(baseUrl + DOGTAG_10_CERTREG_RENEW_PATH, req, DOMSource.class);
+			ResponseEntity<DOMSource> result = postForEntity(baseUrl + DOGTAG_10_CERTREG_RENEW_PATH, req,
+					DOMSource.class);
 			if ( log.isDebugEnabled() ) {
 				log.debug("Got XML response: {}", xmlSupport
 						.getXmlAsString(nonnull(result.getBody(), "Renew certificate response"), true));
@@ -339,8 +360,8 @@ public class DogtagPKIBiz
 
 	private X509Certificate[] approveCsrJson(String requestID) {
 		// get the agent details for the CSR (required to approve)
-		ResponseEntity<JsonNode> result = restOps
-				.getForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_GET_PATH, JsonNode.class, requestID);
+		ResponseEntity<JsonNode> result = getForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_GET_PATH,
+				JsonNode.class, requestID);
 		if ( log.isDebugEnabled() ) {
 			log.debug("Got agent cert req details: {}", result);
 		}
@@ -353,12 +374,12 @@ public class DogtagPKIBiz
 
 		if ( reqStatus == null || REQ_STATUS_PENDING.equalsIgnoreCase(reqStatus) ) {
 			// approve the pending CSR
-			restOps.postForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_APPROVE_PATH, result.getBody(),
-					Void.class, requestID);
+			postForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_APPROVE_PATH, result.getBody(), Void.class,
+					requestID);
 		}
 
 		// get the CSR details, which will include our cert URL
-		result = restOps.getForEntity(baseUrl + DOGTAG_10_CERTREG_GET_PATH, JsonNode.class, requestID);
+		result = getForEntity(baseUrl + DOGTAG_10_CERTREG_GET_PATH, JsonNode.class, requestID);
 		final DogtagCertRequestInfo info = getCertRequestInfo(result.getBody());
 		if ( info.getCertURL() == null ) {
 			log.warn("Expected to find certURL for approved CSR {}; req info: {}", requestID,
@@ -373,7 +394,7 @@ public class DogtagPKIBiz
 		} else {
 			certURL = info.getCertURL().toExternalForm();
 		}
-		result = restOps.getForEntity(certURL, JsonNode.class);
+		result = getForEntity(certURL, JsonNode.class);
 		final DogtagCertificateData certData = getCertData(result.getBody());
 
 		return certificateService.parsePKCS7CertificateChainString(
@@ -382,8 +403,8 @@ public class DogtagPKIBiz
 
 	private X509Certificate[] approveCsrXml(String requestID) {
 		// get the agent details for the CSR (required to approve)
-		ResponseEntity<DOMSource> result = restOps
-				.getForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_GET_PATH, DOMSource.class, requestID);
+		ResponseEntity<DOMSource> result = getForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_GET_PATH,
+				DOMSource.class, requestID);
 		if ( log.isDebugEnabled() ) {
 			log.debug("Got agent cert req details: {}",
 					xmlSupport.getXmlAsString(nonnull(result.getBody(), "Certificate request"), true));
@@ -398,13 +419,13 @@ public class DogtagPKIBiz
 
 		if ( reqStatus == null || REQ_STATUS_PENDING.equalsIgnoreCase(reqStatus) ) {
 			// approve the pending CSR
-			restOps.postForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_APPROVE_PATH,
+			postForEntity(baseUrl + DOGTAG_10_AGENT_CERTREQ_APPROVE_PATH,
 					nonnull(result.getBody(), "Approve certificate request response"), Void.class,
 					requestID);
 		}
 
 		// get the CSR details, which will include our cert URL
-		result = restOps.getForEntity(baseUrl + DOGTAG_10_CERTREG_GET_PATH, DOMSource.class, requestID);
+		result = getForEntity(baseUrl + DOGTAG_10_CERTREG_GET_PATH, DOMSource.class, requestID);
 		final DogtagCertRequestInfo info = getCertRequestInfo(
 				nonnull(result.getBody(), "Get certificate request response").getNode());
 		if ( info.getCertURL() == null ) {
@@ -421,7 +442,7 @@ public class DogtagPKIBiz
 		} else {
 			certURL = info.getCertURL().toExternalForm();
 		}
-		result = restOps.getForEntity(certURL, DOMSource.class);
+		result = getForEntity(certURL, DOMSource.class);
 		final DogtagCertificateData certData = getCertData(
 				nonnull(result.getBody(), "Certificate request").getNode());
 
@@ -614,6 +635,126 @@ public class DogtagPKIBiz
 		}
 	}
 
+	private static void configureMessageConverters(HttpMessageConverters.ClientBuilder converters) {
+		// Spring 6 no longer includes SourceHttpMessageConverter by default, but we rely on that
+		converters.addCustomConverter(new SourceHttpMessageConverter<>());
+	}
+
+	private static List<HttpMessageConverter<?>> messageConverters() {
+		final HttpMessageConverters.ClientBuilder builder = HttpMessageConverters.forClient()
+				.registerDefaults();
+		configureMessageConverters(builder);
+		final List<HttpMessageConverter<?>> result = new ArrayList<>();
+		builder.build().forEach(result::add);
+		return List.copyOf(result);
+	}
+
+	/**
+	 * Create a form request entity.
+	 *
+	 * <p>
+	 * Spring 7.1 writes a {@code MultiValueMap} without a content type as
+	 * {@code multipart/form-data}, while earlier versions wrote one of only
+	 * {@code String} values as a URL-encoded form, as Dogtag expects. Setting
+	 * the content type keeps the URL-encoded form.
+	 * </p>
+	 *
+	 * @param params
+	 *        the form parameters
+	 * @return the entity
+	 */
+	private static HttpEntity<MultiValueMap<String, Object>> formEntity(
+			MultiValueMap<String, Object> params) {
+		final HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+		return new HttpEntity<>(params, headers);
+	}
+
+	/**
+	 * Set the {@code Accept} header to the media types the client's message
+	 * converters can read a response type from, unless already set.
+	 *
+	 * @param headers
+	 *        the headers to update
+	 * @param responseType
+	 *        the response type
+	 */
+	private static void accept(HttpHeaders headers, Class<?> responseType) {
+		if ( headers.containsHeader(HttpHeaders.ACCEPT) ) {
+			return;
+		}
+		final List<MediaType> accept = ACCEPT_MEDIA_TYPES.computeIfAbsent(responseType,
+				type -> acceptMediaTypes(type, MESSAGE_CONVERTERS));
+		if ( !accept.isEmpty() ) {
+			headers.setAccept(accept);
+		}
+	}
+
+	/**
+	 * Make a GET request, as {@code RestTemplate.getForEntity()} did.
+	 *
+	 * @param <T>
+	 *        the response type
+	 * @param url
+	 *        the URL template
+	 * @param responseType
+	 *        the response type
+	 * @param uriVariables
+	 *        the URL template variables
+	 * @return the response
+	 */
+	private <T> ResponseEntity<T> getForEntity(String url, Class<T> responseType,
+			Object... uriVariables) {
+		// @formatter:off
+		return restClient.get()
+				.uri(url, uriVariables)
+				.headers(h -> accept(h, responseType))
+				.retrieve()
+				.toEntity(responseType);
+		// @formatter:on
+	}
+
+	/**
+	 * Make a POST request, as {@code RestTemplate.postForEntity()} did.
+	 *
+	 * @param <T>
+	 *        the response type
+	 * @param url
+	 *        the URL template
+	 * @param request
+	 *        the request body, or an {@link HttpEntity} with the body and
+	 *        headers, or {@code null} for no body
+	 * @param responseType
+	 *        the response type
+	 * @param uriVariables
+	 *        the URL template variables
+	 * @return the response
+	 */
+	@SuppressWarnings("unchecked")
+	private <T> ResponseEntity<T> postForEntity(String url, @Nullable Object request,
+			Class<T> responseType, Object... uriVariables) {
+		final HttpEntity<?> entity = (request instanceof HttpEntity<?> e ? e : null);
+		// @formatter:off
+		final RestClient.RequestBodySpec spec = restClient.post()
+				.uri(url, uriVariables)
+				.headers(h -> {
+					if ( entity != null ) {
+						h.addAll(entity.getHeaders());
+					}
+					accept(h, responseType);
+				});
+		// @formatter:on
+		final Object body = (entity != null ? entity.getBody() : request);
+		if ( body != null ) {
+			spec.body(body);
+		}
+		final RestClient.ResponseSpec res = spec.retrieve();
+		if ( responseType == Void.class ) {
+			return (ResponseEntity<T>) res.toBodilessEntity();
+		}
+		return res.toEntity(responseType);
+	}
+
 	// PingTest support
 
 	@Override
@@ -650,8 +791,8 @@ public class DogtagPKIBiz
 		if ( cachedResult != null && cachedResult.isValid() ) {
 			return nonnull(cachedResult.getResult(), "Cached result");
 		}
-		if ( restOps == null ) {
-			return new PingTestResult(false, "RestOperations not configured.");
+		if ( restClient == null ) {
+			return new PingTestResult(false, "RestClient not configured.");
 		}
 		if ( dogtagProfileId == null ) {
 			return new PingTestResult(false, "Profile ID not configured.");
@@ -666,14 +807,14 @@ public class DogtagPKIBiz
 		ResponseEntity<DOMSource> response = null;
 		boolean certReqMethod = true;
 		try {
-			response = restOps.getForEntity(baseUrl + DOGTAG_10_CERTREQ_GET_PROFILE, DOMSource.class,
+			response = getForEntity(baseUrl + DOGTAG_10_CERTREQ_GET_PROFILE, DOMSource.class,
 					dogtagProfileId);
 		} catch ( HttpClientErrorException e ) {
 			if ( e.getStatusCode() == HttpStatus.NOT_FOUND ) {
 				try {
 					certReqMethod = false;
-					response = restOps.getForEntity(baseUrl + DOGTAG_10_AGENT_PROFILE_GET_PATH,
-							DOMSource.class, dogtagProfileId);
+					response = getForEntity(baseUrl + DOGTAG_10_AGENT_PROFILE_GET_PATH, DOMSource.class,
+							dogtagProfileId);
 				} catch ( HttpClientErrorException e2 ) {
 					log.warn("Unable to get Dogtag profile {}: {}", dogtagProfileId, e2.getMessage());
 				}
@@ -716,7 +857,7 @@ public class DogtagPKIBiz
 
 	private void detectDogtagVersion() {
 		try {
-			ResponseEntity<DOMSource> response = restOps.getForEntity(baseUrl + DOGTAG_10_PKI_INFO,
+			ResponseEntity<DOMSource> response = getForEntity(baseUrl + DOGTAG_10_PKI_INFO,
 					DOMSource.class);
 			if ( response.getStatusCode() == HttpStatus.OK ) {
 				String version = xmlSupport.extractStringFromXml(
@@ -744,8 +885,14 @@ public class DogtagPKIBiz
 		return certificateService;
 	}
 
-	public final RestOperations getRestOps() {
-		return restOps;
+	/**
+	 * Get the REST client.
+	 *
+	 * @return the client, which also reads and writes XML {@code Source} values
+	 * @since 4.1
+	 */
+	public final RestClient getRestClient() {
+		return restClient;
 	}
 
 	public final String getDogtagProfileId() {

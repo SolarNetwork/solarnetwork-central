@@ -1,34 +1,38 @@
 /* ==================================================================
  * OcppV201WebSocketConfig.java - 18/02/2024 7:21:35 am
- * 
+ *
  * Copyright 2024 SolarNetwork.net Dev Team
- * 
- * This program is free software; you can redistribute it and/or 
- * modify it under the terms of the GNU General Public License as 
- * published by the Free Software Foundation; either version 2 of 
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
  * the License, or (at your option) any later version.
- * 
- * This program is distributed in the hope that it will be useful, 
- * but WITHOUT ANY WARRANTY; without even the implied warranty of 
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU 
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
  * General Public License for more details.
- * 
- * You should have received a copy of the GNU General Public License 
- * along with this program; if not, write to the Free Software 
- * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
  * 02111-1307 USA
  * ==================================================================
  */
 
 package net.solarnetwork.central.in.ocpp.config;
 
+import static net.solarnetwork.central.in.ocpp.config.OcppHandshakeConfig.OCPP_HANDSHAKE;
 import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V201;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -69,9 +73,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * OCPP v2.0.1 web socket configuration.
- * 
+ *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @Configuration
 @EnableWebSocket
@@ -92,6 +96,16 @@ public class OcppV201WebSocketConfig implements WebSocketConfigurer {
 
 	@Autowired
 	private PasswordEncoder passwordEncoder;
+
+	@Autowired
+	@Qualifier(OCPP_HANDSHAKE)
+	private Semaphore handshakeSemaphore;
+
+	@Value("${app.ocpp.handshake.acquire-timeout:2s}")
+	private Duration handshakeAcquireTimeout = Duration.ofSeconds(2);
+
+	@Value("${app.ocpp.handshake.allow-raw-passwords:false}")
+	private boolean allowRawPasswords;
 
 	@Autowired
 	private AsyncTaskExecutor taskExecutor;
@@ -217,6 +231,9 @@ public class OcppV201WebSocketConfig implements WebSocketConfigurer {
 				ocppSystemUserDao, passwordEncoder, userSettingsDao);
 		basicAuthInterceptor.setClientIdUriPattern(BASIC_CLIENT_ID_REGEX);
 		basicAuthInterceptor.setUserEventAppenderBiz(userEventAppenderBiz);
+		basicAuthInterceptor.setHandshakeSemaphore(handshakeSemaphore);
+		basicAuthInterceptor.setHandshakeAcquireTimeout(handshakeAcquireTimeout);
+		basicAuthInterceptor.setAllowRawPasswords(allowRawPasswords);
 		basicAuthReg.addInterceptors(basicAuthInterceptor);
 
 		// support path credentials /v201u/username/password/identifier
@@ -227,6 +244,9 @@ public class OcppV201WebSocketConfig implements WebSocketConfigurer {
 				ocppSystemUserDao, passwordEncoder, userSettingsDao, PATH_CREDS_REGEX);
 		pathAuthInterceptor.setClientIdUriPattern(PATH_CLIENT_ID_REGEX);
 		pathAuthInterceptor.setUserEventAppenderBiz(userEventAppenderBiz);
+		pathAuthInterceptor.setHandshakeSemaphore(handshakeSemaphore);
+		pathAuthInterceptor.setHandshakeAcquireTimeout(handshakeAcquireTimeout);
+		basicAuthInterceptor.setAllowRawPasswords(allowRawPasswords);
 		pathAuthReg.addInterceptors(pathAuthInterceptor);
 
 		// support HID /v201h/hid/identifier
@@ -237,6 +257,9 @@ public class OcppV201WebSocketConfig implements WebSocketConfigurer {
 				ocppSystemUserDao, passwordEncoder, userSettingsDao, null, HID_BASIC_HID_REGEX);
 		basicAuthInterceptorHid.setClientIdUriPattern(HID_BASIC_CLIENT_ID_REGEX);
 		basicAuthInterceptorHid.setUserEventAppenderBiz(userEventAppenderBiz);
+		basicAuthInterceptorHid.setHandshakeSemaphore(handshakeSemaphore);
+		basicAuthInterceptorHid.setHandshakeAcquireTimeout(handshakeAcquireTimeout);
+		basicAuthInterceptor.setAllowRawPasswords(allowRawPasswords);
 		basicAuthRegHid.addInterceptors(basicAuthInterceptorHid);
 
 		// support HID + path credentials /v201hu/hid/username/password/identifier
@@ -248,6 +271,9 @@ public class OcppV201WebSocketConfig implements WebSocketConfigurer {
 				HID_PATH_HID_REGEX);
 		pathAuthInterceptorHid.setClientIdUriPattern(HID_PATH_CLIENT_ID_REGEX);
 		pathAuthInterceptorHid.setUserEventAppenderBiz(userEventAppenderBiz);
+		pathAuthInterceptorHid.setHandshakeSemaphore(handshakeSemaphore);
+		pathAuthInterceptorHid.setHandshakeAcquireTimeout(handshakeAcquireTimeout);
+		basicAuthInterceptor.setAllowRawPasswords(allowRawPasswords);
 		pathAuthRegHid.addInterceptors(pathAuthInterceptorHid);
 	}
 

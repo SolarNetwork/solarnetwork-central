@@ -48,6 +48,7 @@ import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.biz.NodeOwnershipBiz;
 import net.solarnetwork.central.user.biz.UserBiz;
 import net.solarnetwork.central.user.dao.BasicUserAuthTokenFilter;
@@ -72,13 +73,12 @@ import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
-import net.solarnetwork.security.Snws2AuthorizationBuilder;
 
 /**
  * DAO-based implementation of {@link UserBiz}.
  *
  * @author matt
- * @version 3.2
+ * @version 3.4
  */
 public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 
@@ -240,13 +240,6 @@ public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 
 	@Override
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable UserNodeConfirmation getPendingUserNodeConfirmation(
-			final Long userNodeConfirmationId) {
-		return userNodeConfirmationDao.get(userNodeConfirmationId);
-	}
-
-	@Override
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	public @Nullable UserNodeCertificate getUserNodeCertificate(Long userId, Long nodeId) {
 		assert userId != null;
 		assert nodeId != null;
@@ -288,10 +281,20 @@ public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 					}
 				}
 
+				// can assume the actor policy is unrestricted here, but need to enforce
+				// any expiration or refresh constraints that are not included in that test
+				BasicSecurityPolicy.Builder policyBuilder = new BasicSecurityPolicy.Builder();
 				if ( policy != null ) {
-					BasicSecurityPolicy.Builder policyBuilder = new BasicSecurityPolicy.Builder()
-							.withPolicy(policy);
-					authToken.setPolicy(policyBuilder.build());
+					policyBuilder = policyBuilder.withPolicy(policy);
+				}
+				policyBuilder = enforceActorPolicyConstraints(policyBuilder);
+
+				// only save a policy that has some constraint, where refreshing is allowed by default
+				final SecurityPolicy policyToSave = policyBuilder.build();
+				if ( !(SecurityUtils.policyIsUnrestricted(policyToSave)
+						&& policyToSave.getNotAfter() == null
+						&& !Boolean.FALSE.equals(policyToSave.getRefreshAllowed())) ) {
+					authToken.setPolicy(policyToSave);
 				}
 
 				userAuthTokenDao.save(authToken);
@@ -385,12 +388,37 @@ public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 		} else {
 			policyBuilder = policyBuilder.withPolicy(token.getPolicy()).withMergedPolicy(newPolicy);
 		}
+
+		// can assume the actor policy is unrestricted here, but need to enforce
+		// any expiration or refresh constraints that are not included in that test
+		policyBuilder = enforceActorPolicyConstraints(policyBuilder);
+
 		BasicSecurityPolicy newBasicPolicy = policyBuilder.build();
 		if ( !newBasicPolicy.equals(token.getPolicy()) ) {
 			token.setPolicy(newBasicPolicy);
 			userAuthTokenDao.save(token);
 		}
 		return token;
+	}
+
+	private BasicSecurityPolicy.Builder enforceActorPolicyConstraints(
+			BasicSecurityPolicy.Builder policyBuilder) {
+		// we assume the actor's policy is unrestricted here, but that still allows
+		// an expiration date and refresh constraint that must be enforced on the new policy
+		final SecurityPolicy actorPolicy = SecurityUtils.getActiveSecurityPolicy();
+		if ( actorPolicy != null ) {
+			if ( actorPolicy.getNotAfter() != null ) {
+				// expiration on updated token must be no later than actor's policy
+				Instant tokenNotAfter = policyBuilder.build().getNotAfter();
+				if ( tokenNotAfter == null || tokenNotAfter.isAfter(actorPolicy.getNotAfter()) ) {
+					policyBuilder = policyBuilder.withNotAfter(actorPolicy.getNotAfter());
+				}
+			}
+			if ( Boolean.FALSE.equals(actorPolicy.getRefreshAllowed()) ) {
+				policyBuilder = policyBuilder.withRefreshAllowed(false);
+			}
+		}
+		return policyBuilder;
 	}
 
 	@Override
@@ -449,6 +477,12 @@ public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 		final UserNodeTransfer xfer = requireNonNullObject(userNodeDao.getUserNodeTransfer(pk), pk);
 		if ( accept ) {
 			UserNode userNode = requireNonNullObject(userNodeDao.get(nodeId), nodeId);
+			if ( !userId.equals(userNode.getUserId()) ) {
+				// the transfer must come from the current node owner
+				log.warn("Access DENIED to transfer {}; node owned by user {}", pk,
+						userNode.getUserId());
+				throw new AuthorizationException(Reason.ACCESS_DENIED, pk);
+			}
 			User recipient = requireNonNullObject(
 					userDao.getUserByEmail(nonnull(xfer.getEmail(), "Transfer email")), xfer.getEmail());
 
@@ -495,21 +529,6 @@ public class DaoUserBiz implements UserBiz, NodeOwnershipBiz {
 			cancelNodeOwnershipTransfer(userId, nodeId);
 		}
 		return xfer;
-	}
-
-	@Override
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable Snws2AuthorizationBuilder createSnws2AuthorizationBuilder(Long userId,
-			String tokenId, Instant signingDate) {
-		assert userId != null;
-		UserAuthToken token = userAuthTokenDao.get(tokenId);
-		if ( token == null ) {
-			return null;
-		}
-		if ( !userId.equals(token.getUserId()) ) {
-			throw new AuthorizationException(Reason.ACCESS_DENIED, tokenId);
-		}
-		return userAuthTokenDao.createSnws2AuthorizationBuilder(tokenId, signingDate);
 	}
 
 	/**

@@ -27,34 +27,46 @@ import static net.solarnetwork.central.domain.LogEventInfo.event;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.cache.Cache;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.GenericHttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverters;
+import org.springframework.http.converter.SmartHttpMessageConverter;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MimeTypeUtils;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestOperations;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.UnknownContentTypeException;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -63,6 +75,7 @@ import net.solarnetwork.central.domain.CommonUserEvents;
 import net.solarnetwork.central.domain.CompositeKey;
 import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
+import net.solarnetwork.central.support.NetUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.Entity;
 import net.solarnetwork.domain.Result;
@@ -75,9 +88,18 @@ import net.solarnetwork.service.RemoteServiceException;
  * The {@link #httpGet(String, Map, Map, Class, Object, Map)} has caching
  * support, if {@link #setHttpCache(Cache)} is configured.
  * </p>
+ *
+ * <p>
+ * Requests are sent with a {@link RestClient} as a {@code RestTemplate} would
+ * send them: a request without an {@code Accept} header gets one listing the
+ * media types Spring's default client message converters can read the response
+ * type from. The length of each response body is tracked, for the user events
+ * and the {@link #setUserServiceAuditor(UserServiceAuditor) user service
+ * auditor}.
+ * </p>
  * 
  * @author matt
- * @version 2.1
+ * @version 2.3
  */
 public class BasicHttpOperations implements HttpOperations, CommonUserEvents, HttpUserEvents {
 
@@ -112,10 +134,24 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	/** The user event appender. */
 	protected final UserEventAppenderBiz userEventAppenderBiz;
 
-	/** The REST operations. */
-	protected final RestOperations restOps;
+	/**
+	 * Spring's default client message converters, to resolve {@code Accept}
+	 * headers from.
+	 */
+	private static final List<HttpMessageConverter<?>> DEFAULT_MESSAGE_CONVERTERS = defaultMessageConverters();
 
-	private final @Nullable ThreadLocal<AtomicLong> responseLengthTracker;
+	/** The {@code Accept} media types, by response type. */
+	private static final ConcurrentMap<Class<?>, List<MediaType>> ACCEPT_MEDIA_TYPES = new ConcurrentHashMap<>(
+			8);
+
+	/**
+	 * The REST client, with the response length tracker added.
+	 *
+	 * @since 2.3
+	 */
+	protected final RestClient restClient;
+
+	private final ThreadLocal<AtomicLong> responseLengthTracker;
 	private final List<String> errorEventTags;
 	private final List<String> eventTags;
 
@@ -152,20 +188,28 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
+	 * @since 2.3
 	 */
 	public BasicHttpOperations(Logger log, UserEventAppenderBiz userEventAppenderBiz,
-			RestOperations restOps, List<String> errorEventTags) {
-		this(Clock.systemUTC(), log, userEventAppenderBiz, restOps, errorEventTags);
+			RestClient restClient, List<String> errorEventTags) {
+		this(Clock.systemUTC(), log, userEventAppenderBiz, restClient, errorEventTags);
 	}
 
 	/**
 	 * Constructor.
+	 *
+	 * <p>
+	 * The client is copied with {@link RestClient#mutate()}, to add a
+	 * {@link ContentLengthTrackingClientHttpRequestInterceptor} as its first
+	 * interceptor, so the response body length of every request made by this
+	 * instance is tracked.
+	 * </p>
 	 *
 	 * @param clock
 	 *        the clock to use
@@ -173,37 +217,37 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	 *        the logger
 	 * @param userEventAppenderBiz
 	 *        the user event appender service
-	 * @param restOps
-	 *        the REST operations
+	 * @param restClient
+	 *        the REST client
 	 * @param errorEventTags
 	 *        the error event tags
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
-	 * @since 1.2
+	 * @since 2.3
 	 */
 	public BasicHttpOperations(InstantSource clock, Logger log,
-			UserEventAppenderBiz userEventAppenderBiz, RestOperations restOps,
+			UserEventAppenderBiz userEventAppenderBiz, RestClient restClient,
 			List<String> errorEventTags) {
 		super();
 		this.clock = requireNonNullArgument(clock, "clock");
 		this.log = requireNonNullArgument(log, "log");
 		this.userEventAppenderBiz = requireNonNullArgument(userEventAppenderBiz, "userEventAppenderBiz");
-		this.restOps = requireNonNullArgument(restOps, "restOps");
+		requireNonNullArgument(restClient, "restClient");
 		this.errorEventTags = requireNonNullArgument(errorEventTags, "errorEventTags");
 
 		this.eventTags = this.errorEventTags.stream().filter(t -> !ERROR_TAG.equals(t)).toList();
 
-		// look for a ContentLengthTrackingClientHttpRequestInterceptor to track response body length
-		ThreadLocal<AtomicLong> tracker = null;
-		if ( restOps instanceof RestTemplate rt ) {
-			var interceptors = rt.getInterceptors();
-			for ( var interceptor : interceptors ) {
-				if ( interceptor instanceof ContentLengthTrackingClientHttpRequestInterceptor t ) {
-					tracker = t.countThreadLocal();
-				}
-			}
-		}
+		final ThreadLocal<AtomicLong> tracker = ThreadLocal.withInitial(AtomicLong::new);
+		final var trackerInterceptor = new ContentLengthTrackingClientHttpRequestInterceptor(tracker);
+		this.restClient = restClient.mutate().requestInterceptors(l -> l.addFirst(trackerInterceptor))
+				.build();
 		this.responseLengthTracker = tracker;
+	}
+
+	private static List<HttpMessageConverter<?>> defaultMessageConverters() {
+		List<HttpMessageConverter<?>> result = new ArrayList<>();
+		HttpMessageConverters.forClient().registerDefaults().build().forEach(result::add);
+		return List.copyOf(result);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -348,7 +392,7 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			final long startAt = clock.millis();
 			ResponseEntity<O> result;
 			try {
-				result = restOps.exchange(req, responseType);
+				result = send(req, responseType);
 			} finally {
 				eventData.put(CommonUserEvents.DURATION_DATA_KEY, clock.millis() - startAt);
 			}
@@ -431,7 +475,7 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			eventMsg = errorEventMessageProvider.apply(e);
 			throw e;
 		} finally {
-			if ( responseLengthTracker != null && userId != null ) {
+			if ( userId != null ) {
 				long len = responseLengthTracker.get().get();
 				log.debug("Tracked [{}] response body length for service [{}]: {}",
 						req != null ? req.getUrl() : null, userServiceKey, len);
@@ -444,6 +488,107 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 				eventAppender.addEvent(userId, event(tags, eventMsg, getJSONString(eventData)));
 			}
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private <I extends @Nullable Object, O extends @Nullable Object> ResponseEntity<O> send(
+			RequestEntity<I> req, Class<O> responseType) {
+		final HttpHeaders reqHeaders = req.getHeaders();
+		// @formatter:off
+		final RestClient.RequestBodySpec spec = restClient
+				.method(requireNonNullArgument(req.getMethod(), "method"))
+				.uri(req.getUrl())
+				.headers(h -> h.addAll(reqHeaders));
+		// @formatter:on
+		if ( !reqHeaders.containsHeader(HttpHeaders.ACCEPT) ) {
+			List<MediaType> accept = acceptMediaTypes(responseType);
+			if ( !accept.isEmpty() ) {
+				spec.accept(accept.toArray(MediaType[]::new));
+			}
+		}
+		final I body = req.getBody();
+		if ( body != null ) {
+			if ( req.getType() instanceof ParameterizedType type ) {
+				spec.body(body, ParameterizedTypeReference.forType(type));
+			} else {
+				spec.body(body);
+			}
+		}
+		final RestClient.ResponseSpec res = spec.retrieve();
+		if ( responseType == Void.class ) {
+			return (ResponseEntity<O>) res.toBodilessEntity();
+		}
+		return res.toEntity(responseType);
+	}
+
+	/**
+	 * Get the {@code Accept} media types for a response type.
+	 *
+	 * <p>
+	 * This lists the media types the default client message converters can read
+	 * the response type from, as {@code RestTemplate} does.
+	 * </p>
+	 *
+	 * @param responseType
+	 *        the response type
+	 * @return the media types, never {@code null}
+	 * @since 2.3
+	 */
+	public static List<MediaType> acceptMediaTypes(Class<?> responseType) {
+		return ACCEPT_MEDIA_TYPES.computeIfAbsent(responseType,
+				type -> acceptMediaTypes(type, DEFAULT_MESSAGE_CONVERTERS));
+	}
+
+	/**
+	 * Get the {@code Accept} media types for a response type, from a list of
+	 * message converters.
+	 *
+	 * <p>
+	 * This lists the media types the given message converters can read the
+	 * response type from, as {@code RestTemplate} does with its own converters.
+	 * Unlike {@link #acceptMediaTypes(Class)} the result is not cached.
+	 * </p>
+	 *
+	 * @param responseType
+	 *        the response type
+	 * @param converters
+	 *        the message converters, in the order the client uses them
+	 * @return the media types, never {@code null}
+	 * @throws IllegalArgumentException
+	 *         if any argument is {@code null}
+	 * @since 2.3
+	 */
+	public static List<MediaType> acceptMediaTypes(Class<?> responseType,
+			Iterable<? extends HttpMessageConverter<?>> converters) {
+		requireNonNullArgument(responseType, "responseType");
+		requireNonNullArgument(converters, "converters");
+		List<MediaType> result = new ArrayList<>(4);
+		for ( HttpMessageConverter<?> converter : converters ) {
+			if ( !canRead(converter, responseType) ) {
+				continue;
+			}
+			for ( MediaType mediaType : converter.getSupportedMediaTypes(responseType) ) {
+				if ( mediaType.getCharset() != null ) {
+					mediaType = new MediaType(mediaType.getType(), mediaType.getSubtype());
+				}
+				if ( !result.contains(mediaType) ) {
+					result.add(mediaType);
+				}
+			}
+		}
+		MimeTypeUtils.sortBySpecificity(result);
+		return List.copyOf(result);
+	}
+
+	private static boolean canRead(HttpMessageConverter<?> converter, Type type) {
+		if ( converter instanceof GenericHttpMessageConverter<?> c ) {
+			return c.canRead(type, null, null);
+		} else if ( converter instanceof SmartHttpMessageConverter<?> c ) {
+			return c.canRead(ResolvableType.forType(type), null);
+		} else if ( type instanceof Class<?> clazz ) {
+			return converter.canRead(clazz, null);
+		}
+		return false;
 	}
 
 	/**
@@ -502,7 +647,7 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 			case UserIdRelated u -> u.getUserId();
 			default -> null;
 		};
-		if ( responseLengthTracker != null && userId != null ) {
+		if ( userId != null ) {
 			responseLengthTracker.get().set(0);
 		}
 		return userId;
@@ -514,9 +659,11 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 		}
 		String host = req.getUrl().getHost();
 		try {
-			InetAddress addr = InetAddress.getByName(host);
-			if ( addr.isLoopbackAddress() || addr.isLinkLocalAddress() || addr.isSiteLocalAddress() ) {
-				throw new IllegalArgumentException("Host [" + host + "] is not allowed");
+			// check every address, as the HTTP client may connect to any of them
+			for ( InetAddress addr : InetAddress.getAllByName(host) ) {
+				if ( NetUtils.isInternalAddress(addr) ) {
+					throw new IllegalArgumentException("Host [" + host + "] is not allowed");
+				}
 			}
 		} catch ( UnknownHostException e ) {
 			throw new IllegalArgumentException("Unknown host [" + host + "]");
@@ -542,12 +689,18 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 	}
 
 	/**
-	 * Get the REST operations.
+	 * Get the REST client.
 	 *
-	 * @return the REST operations, never {@code null}
+	 * <p>
+	 * This is a copy of the client given to the constructor, with a response
+	 * length tracking interceptor added.
+	 * </p>
+	 *
+	 * @return the REST client
+	 * @since 2.3
 	 */
-	public final RestOperations getRestOps() {
-		return restOps;
+	public final RestClient getRestClient() {
+		return restClient;
 	}
 
 	/**
@@ -622,6 +775,15 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 
 	/**
 	 * Set the "allow local hosts" mode.
+	 *
+	 * <p>
+	 * When {@code false}, a request is rejected if any address of its host is
+	 * an internal address, as defined by {@link NetUtils}. This only checks the
+	 * request URL: the HTTP client must also refuse to connect to internal
+	 * addresses, for example with an
+	 * {@link InternalAddressFilteringDnsResolver}, to cover redirects and
+	 * addresses that change between this check and the connection.
+	 * </p>
 	 *
 	 * @param allowLocalHosts
 	 *        {@code true} to allow HTTP requests to local hosts

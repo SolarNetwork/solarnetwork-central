@@ -48,7 +48,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
-import org.springframework.web.client.RestOperations;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -83,10 +83,10 @@ import tools.jackson.databind.JsonNode;
  * {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public abstract class BaseOpenWeatherMapCloudDatumStreamService
-		extends BaseRestOperationsCloudDatumStreamService {
+		extends BaseRestClientCloudDatumStreamService {
 
 	/** The setting for latitude. */
 	public static final String LATITUDE_SETTING = "lat";
@@ -164,10 +164,10 @@ public abstract class BaseOpenWeatherMapCloudDatumStreamService
 	 *        the datum stream mapping DAO
 	 * @param datumStreamPropertyDao
 	 *        the datum stream property DAO
-	 * @param restOps
-	 *        the REST operations
-	 * @param restOpsLogger
-	 *        the logger to use with the REST operations
+	 * @param restClient
+	 *        the REST client
+	 * @param restClientLogger
+	 *        the logger to use with the REST client
 	 * @param clock
 	 *        the clock to use
 	 * @throws IllegalArgumentException
@@ -180,11 +180,12 @@ public abstract class BaseOpenWeatherMapCloudDatumStreamService
 			CloudDatumStreamConfigurationDao datumStreamDao,
 			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
 			CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao,
-			List<SettingSpecifier> settings, RestOperations restOps, Logger restOpsLogger, Clock clock) {
+			List<SettingSpecifier> settings, RestClient restClient, Logger restClientLogger,
+			Clock clock) {
 		super(serviceIdentifier, displayName, clock, userEventAppenderBiz, encryptor, expressionService,
 				integrationDao, datumStreamDao, datumStreamMappingDao, datumStreamPropertyDao, settings,
-				new OpenWeatherMapRestOperationsHelper(clock, restOpsLogger, userEventAppenderBiz,
-						restOps, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
+				new OpenWeatherMapRestClientHelper(clock, restClientLogger, userEventAppenderBiz,
+						restClient, INTEGRATION_HTTP_ERROR_TAGS, encryptor,
 						_ -> OpenWeatherMapCloudIntegrationService.SECURE_SETTINGS));
 	}
 

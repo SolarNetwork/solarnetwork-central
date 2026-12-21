@@ -23,11 +23,10 @@
 package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.HTTP_TRACE;
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
+import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import java.time.Clock;
 import java.util.Collection;
-import java.util.List;
 import java.util.concurrent.locks.Lock;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
@@ -35,16 +34,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.support.ResourceBundleMessageSource;
-import org.springframework.core.env.Environment;
 import org.springframework.core.retry.RetryOperations;
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.ClientHttpRequestFactory;
-import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -54,14 +48,12 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
-import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestTemplate;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.biz.UserServiceAuditor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
@@ -84,6 +76,7 @@ import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
@@ -97,7 +90,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the AlsoEnergy cloud integration services.
  *
  * @author matt
- * @version 2.0
+ * @version 2.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -128,10 +121,10 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 	private JdbcOperations jdbcOperations;
 
 	@Autowired
-	private ClientHttpRequestFactory reqFactory;
+	private JdbcLockingOAuth2AuthorizedClientManager.Factory oauthLockingClientManagerFactory;
 
 	@Autowired
-	private RestTemplate restOps;
+	private RestClient restClient;
 
 	@Autowired
 	@Qualifier(CLOUD_INTEGRATIONS)
@@ -155,9 +148,6 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 
 	@Autowired(required = false)
 	private QueryAuditor queryAuditor;
-
-	@Autowired
-	private Environment environment;
 
 	@Autowired(required = false)
 	@Qualifier(CLOUD_INTEGRATIONS_INTEGRATION_LOCKS)
@@ -215,20 +205,7 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 		tokenResponseConverter.setAccessTokenResponseConverter(new JwtOAuth2AccessTokenResponseConverter(
 				Clock.systemUTC(), new DefaultMapOAuth2AccessTokenResponseConverter()));
 
-		// @formatter:off
-		var authRestOps = new RestTemplateBuilder()
-				.requestFactory(() -> environment.matchesProfiles(HTTP_TRACE)
-						? new BufferingClientHttpRequestFactory(reqFactory)
-						: reqFactory)
-				.messageConverters(List.of(
-						new FormHttpMessageConverter(),
-						tokenResponseConverter))
-				.errorHandler(new OAuth2ErrorResponseErrorHandler())
-				.interceptors(restOps.getInterceptors())
-				.build();
-
-		var authRestClient = RestClient.create(authRestOps);
-		// @formatter:on
+		var authRestClient = tokenRestClient(restClient.mutate(), tokenResponseConverter);
 
 		OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
 				.provider(PasswordOAuth2AuthorizedClientProvider.forRestClient(authRestClient))
@@ -245,7 +222,8 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 		var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(repo, clientService);
 		manager.setAuthorizedClientProvider(provider);
 		manager.setContextAttributesMapper(OAuth2Utils::principalCredentialsContextAttributes);
-		return new RetryingOAuth2AuthorizedClientManager(manager, clientService);
+		return oauthLockingClientManagerFactory.create(
+				new RetryingOAuth2AuthorizedClientManager(manager, clientService), clientService);
 	}
 
 	@Bean
@@ -255,7 +233,7 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 			@Qualifier(ALSO_ENERGY_SITE_INVENTORY) Cache<Long, CloudDataValue[]> alsoEnergySiteInventoryCache) {
 		var service = new AlsoEnergyCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
-				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restOps,
+				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,
 				oauthClientManager, Clock.systemUTC(), integrationLocksCache);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -282,7 +260,7 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 			@Qualifier(ALSO_ENERGY) OAuth2AuthorizedClientManager oauthClientManager,
 			@Qualifier(ALSO_ENERGY) Collection<CloudDatumStreamService> datumStreamServices) {
 		var service = new AlsoEnergyCloudIntegrationService(datumStreamServices, userEventAppender,
-				encryptor, restOps, oauthClientManager, Clock.systemUTC(), integrationLocksCache);
+				encryptor, restClient, oauthClientManager, Clock.systemUTC(), integrationLocksCache);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(AlsoEnergyCloudIntegrationService.class.getName(),

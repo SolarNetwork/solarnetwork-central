@@ -25,10 +25,12 @@ package net.solarnetwork.central.user.billing.snf.jobs;
 import static java.lang.String.format;
 import static net.solarnetwork.central.user.billing.snf.domain.AccountTask.newTask;
 import static net.solarnetwork.central.user.billing.snf.domain.AccountTaskType.DeliverInvoice;
+import static net.solarnetwork.central.user.billing.snf.domain.AccountTaskType.SyncInvoiceToAccounting;
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoicingOptions.defaultOptions;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
@@ -42,13 +44,12 @@ import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.AccountTask;
 import net.solarnetwork.central.user.billing.snf.domain.AccountTaskType;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
-import net.solarnetwork.central.user.domain.UserLongPK;
 
 /**
  * Service to generate invoices for SNF accounts.
  *
  * @author matt
- * @version 1.0
+ * @version 1.2
  */
 public class InvoiceGenerator implements AccountTaskHandler {
 
@@ -57,6 +58,7 @@ public class InvoiceGenerator implements AccountTaskHandler {
 	private final AccountDao accountDao;
 	private final AccountTaskDao taskDao;
 	private final SnfInvoicingSystem invoicingSystem;
+	private boolean syncInvoicesToAccounting;
 
 	/**
 	 * Constructor.
@@ -88,7 +90,7 @@ public class InvoiceGenerator implements AccountTaskHandler {
 	public boolean handleTask(final AccountTask task) {
 		assert task.getTaskType() == AccountTaskType.GenerateInvoice;
 		final Long accountId = task.getAccountId();
-		final Account account = accountDao.get(new UserLongPK(null, accountId));
+		final Account account = accountDao.getForAccountId(accountId);
 		if ( account == null ) {
 			log.error(
 					"Unable to generate invoices for task {} because billing account {} not available.",
@@ -104,10 +106,20 @@ public class InvoiceGenerator implements AccountTaskHandler {
 
 		final ZonedDateTime invoiceStartDate = nonnull(task.getCreated(), "Task created date")
 				.atZone(accountTimeZone);
+		final LocalDate startDate = invoiceStartDate.toLocalDate();
+		final LocalDate endDate = invoiceStartDate.plusMonths(1).toLocalDate();
+
+		// the task creator does not look at pending tasks, so a month can have more than one
+		final SnfInvoice existing = invoicingSystem.findInvoiceForPeriod(account.id(), startDate,
+				endDate);
+		if ( existing != null ) {
+			log.warn("Not generating invoice for user {} for month {} because invoice {} exists.",
+					account.getUserId(), invoiceStartDate, existing.getInvoiceId());
+			return true;
+		}
 
 		log.info("Generating invoice for user {} for month {}", account.getUserId(), invoiceStartDate);
-		SnfInvoice invoice = invoicingSystem.generateInvoice(account.getUserId(),
-				invoiceStartDate.toLocalDate(), invoiceStartDate.plusMonths(1).toLocalDate(),
+		SnfInvoice invoice = invoicingSystem.generateInvoice(account.getUserId(), startDate, endDate,
 				defaultOptions());
 		if ( invoice != null ) {
 			log.info("InvoiceImpl for user {} for month {} total = {} {}", account.getUserId(),
@@ -116,9 +128,37 @@ public class InvoiceGenerator implements AccountTaskHandler {
 			taskData.put("userId", invoice.getUserId());
 			taskData.put("id", invoice.getInvoiceId());
 			taskDao.save(newTask(Instant.now(), DeliverInvoice, accountId, taskData));
+			if ( syncInvoicesToAccounting ) {
+				taskDao.save(newTask(Instant.now(), SyncInvoiceToAccounting, accountId, taskData));
+			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Get the setting to record generated invoices in the accounting system.
+	 *
+	 * @return {@code true} to add a
+	 *         {@link AccountTaskType#SyncInvoiceToAccounting} task for each
+	 *         generated invoice; defaults to {@code false}
+	 * @since 1.1
+	 */
+	public final boolean isSyncInvoicesToAccounting() {
+		return syncInvoicesToAccounting;
+	}
+
+	/**
+	 * Set the setting to record generated invoices in the accounting system.
+	 *
+	 * @param syncInvoicesToAccounting
+	 *        {@code true} to add a
+	 *        {@link AccountTaskType#SyncInvoiceToAccounting} task for each
+	 *        generated invoice
+	 * @since 1.1
+	 */
+	public final void setSyncInvoicesToAccounting(boolean syncInvoicesToAccounting) {
+		this.syncInvoicesToAccounting = syncInvoicesToAccounting;
 	}
 
 }
