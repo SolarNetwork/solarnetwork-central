@@ -408,10 +408,10 @@ BEGIN
 			, ('c2c-data', 				10000000000::BIGINT, 	0.00000003::NUMERIC)
 			, ('c2c-data', 				100000000000::BIGINT,	0.000000015::NUMERIC)
 
-			, ('api-data', 				0::BIGINT, 				0.00000020::NUMERIC)
-			, ('api-data', 				1000000000::BIGINT, 	0.00000009::NUMERIC)
-			, ('api-data', 				10000000000::BIGINT, 	0.00000003::NUMERIC)
-			, ('api-data', 				100000000000::BIGINT,	0.000000015::NUMERIC)
+			, ('api-data', 				0::BIGINT, 				0.00000005::NUMERIC)
+			, ('api-data', 				100000000::BIGINT, 		0.0000000175::NUMERIC)
+			, ('api-data', 				1000000000::BIGINT, 	0.000000008::NUMERIC)
+			, ('api-data', 				10000000000::BIGINT, 	0.0000000035::NUMERIC)
 		) AS t(min, meter_key, cost);
 	END IF;
 END
