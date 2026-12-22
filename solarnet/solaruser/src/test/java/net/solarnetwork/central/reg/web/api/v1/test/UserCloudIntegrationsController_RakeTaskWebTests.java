@@ -78,7 +78,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@link UserCloudIntegrationsControlsController} rake task actions.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -571,6 +571,83 @@ public class UserCloudIntegrationsController_RakeTaskWebTests
 			.node("data")
 			.as("No data returned on forbidden response")
 			.isAbsent()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replace_invalid() throws Exception {
+		// GIVEN
+		final List<Long> nodeIds = createUserNodes(1);
+
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+
+		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId, nodeIds.get(0));
+
+		final List<CloudDatumStreamRakeTaskEntityBaseInput> inputs = new ArrayList<>(2);
+		for ( int i = 0; i < 2; i++ ) {
+			final CloudDatumStreamRakeTaskEntityInput input = new CloudDatumStreamRakeTaskEntityInput();
+			input.setDatumStreamId(datumStream.getConfigId());
+			input.setExecuteAt(clock.instant().truncatedTo(ChronoUnit.DAYS).plus(24, ChronoUnit.HOURS));
+			input.setOffset(Period.ofDays(i + 1));
+			input.setState(BasicClaimableJobState.Completed);
+			inputs.add(input);
+		}
+
+		// message longer than the 4096 maximum, which the database column would accept
+		inputs.get(1).setMessage("a".repeat(4097));
+
+		final String reqJson = objectMapper.writeValueAsString(inputs);
+
+		// WHEN
+		final Instant now = Instant.now();
+
+		// @formatter:off
+		final Snws2AuthorizationBuilder auth = new Snws2AuthorizationBuilder(tokenId)
+				.method(HttpMethod.POST.name())
+				.host("localhost")
+				.path("/api/v1/sec/user/c2c/datum-stream-rake-tasks/%d/tasks".formatted(datumStream.getConfigId()))
+				.contentType(MediaType.APPLICATION_JSON_VALUE + ";charset=UTF-8")
+				.contentSha256(DigestUtils.sha256(reqJson))
+				.useSnDate(true).date(now)
+				.saveSigningKey(tokenSecret);
+		final String authHeader = auth.build();
+
+		final String result = mvc.perform(
+				post("/api/v1/sec/user/c2c/datum-stream-rake-tasks/%d/tasks".formatted(datumStream.getConfigId()))
+				.header(HttpHeaders.AUTHORIZATION, authHeader)
+				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
+				.accept(MediaType.APPLICATION_JSON)
+				.content(reqJson)
+				.contentType(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+
+		// THEN
+		then(result)
+			.asInstanceOf(JSON)
+			.isObject()
+			.as("Failure result")
+			.containsEntry("success", false)
+			.as("Validation error code")
+			.containsEntry("code", "VAL.00004")
+			.node("errors")
+			.as("Validation error details returned")
+			.isArray()
+			.isNotEmpty()
+			;
+		then(jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM solardin.cin_datum_stream_rake_task WHERE user_id = ?",
+				Integer.class, userId))
+			.as("List elements are validated, so no rake task created when any is invalid")
+			.isZero()
 			;
 		// @formatter:on
 	}

@@ -87,7 +87,7 @@ import net.solarnetwork.domain.datum.Datum;
  * Web service API for cloud integrations management.
  *
  * @author matt
- * @version 1.9
+ * @version 1.10
  */
 @Profile(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
 @GlobalExceptionRestController
@@ -445,7 +445,7 @@ public class UserCloudIntegrationsController {
 			method = RequestMethod.POST)
 	public Result<List<CloudDatumStreamPropertyConfiguration>> replaceCloudDatumStreamPropertyConfigurations(
 			@PathVariable Long datumStreamMappingId,
-			@Valid @RequestBody List<CloudDatumStreamPropertyConfigurationInput> inputs) {
+			@RequestBody List<@Valid CloudDatumStreamPropertyConfigurationInput> inputs) {
 		final UserCloudIntegrationsBiz biz = biz();
 		var id = new UserLongCompositePK(getCurrentActorUserId(), datumStreamMappingId);
 		var result = biz.replaceDatumStreamPropertyConfiguration(id, inputs);
@@ -715,7 +715,7 @@ public class UserCloudIntegrationsController {
 			method = RequestMethod.POST)
 	public Result<List<CloudDatumStreamRakeTaskEntity>> replaceCloudDatumStreamRakeTasks(
 			@PathVariable Long datumStreamId,
-			@Valid @RequestBody List<CloudDatumStreamRakeTaskEntityBaseInput> inputs) {
+			@RequestBody List<@Valid CloudDatumStreamRakeTaskEntityBaseInput> inputs) {
 		final UserCloudIntegrationsBiz biz = biz();
 		var id = new UserLongCompositePK(getCurrentActorUserId(), datumStreamId);
 		var result = biz.replaceDatumStreamRakeTasks(id, inputs);
