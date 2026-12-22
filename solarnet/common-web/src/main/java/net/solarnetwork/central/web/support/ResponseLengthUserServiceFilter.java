@@ -1,5 +1,5 @@
 /* ==================================================================
- * ResponseLengthUserServiceFilter.java - 5/05/2025 3:07:33 pm
+ * ResponseLengthUserServiceFilter.java - 5/05/2025 3:07:33 pm
  *
  * Copyright 2025 SolarNetwork.net Dev Team
  *
@@ -25,11 +25,14 @@ package net.solarnetwork.central.web.support;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -45,8 +48,19 @@ import net.solarnetwork.central.security.SecurityUtils;
 /**
  * Audit the response body length as a user service.
  *
+ * <p>
+ * The response body length is counted as it is written, and the count is
+ * audited for the request's actor whenever the response stream or writer is
+ * flushed or closed, whenever the response buffer is flushed, and once more
+ * when the request completes. A response is thus fully counted even when the
+ * code writing it never flushes or closes the stream, as when Spring's
+ * {@code ServletServerHttpResponse} hands message converters a body stream that
+ * ignores {@code flush()}. Characters written to the response writer are
+ * counted as characters, not encoded bytes.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter implements Filter {
 
@@ -77,42 +91,98 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
 			FilterChain chain) throws ServletException, IOException {
-		if ( excludes != null && excludes.length > 0 ) {
-			String path = request.getRequestURI();
-			if ( path != null ) {
-				String ctxPath = request.getContextPath();
-				if ( ctxPath != null && !ctxPath.isEmpty() ) {
-					path = path.substring(ctxPath.length());
-				}
-				for ( Pattern p : excludes ) {
-					if ( p.matcher(path).find() ) {
-						log.trace("Excluding path [{}] because of matching pattern [{}]", path, p);
-						chain.doFilter(request, response);
-						return;
-					}
-				}
-			}
+		final Long userId = (isExcluded(request) ? null : currentActorUserId());
+		if ( userId == null ) {
+			chain.doFilter(request, response);
+			return;
 		}
 
-		chain.doFilter(request, new ResponseLengthTrackingHttpServletResponse(request, response));
+		final var trackingResponse = new ResponseLengthTrackingHttpServletResponse(request, response,
+				userId);
+		try {
+			chain.doFilter(request, trackingResponse);
+		} finally {
+			if ( request.isAsyncStarted() ) {
+				// the response is written after this filter returns, so audit when it completes
+				request.getAsyncContext().addListener(trackingResponse);
+			} else {
+				trackingResponse.auditPendingCount();
+			}
+		}
 	}
 
-	private final class ResponseLengthTrackingHttpServletResponse extends HttpServletResponseWrapper {
+	private boolean isExcluded(HttpServletRequest request) {
+		final Pattern @Nullable [] excludes = this.excludes;
+		if ( excludes == null || excludes.length < 1 ) {
+			return false;
+		}
+		String path = request.getRequestURI();
+		if ( path == null ) {
+			return false;
+		}
+		String ctxPath = request.getContextPath();
+		if ( ctxPath != null && !ctxPath.isEmpty() ) {
+			path = path.substring(ctxPath.length());
+		}
+		for ( Pattern p : excludes ) {
+			if ( p.matcher(path).find() ) {
+				log.trace("Excluding path [{}] because of matching pattern [{}]", path, p);
+				return true;
+			}
+		}
+		return false;
+	}
 
-		private final HttpServletRequest request;
+	private static @Nullable Long currentActorUserId() {
+		try {
+			return SecurityUtils.getCurrentActorUserId();
+		} catch ( BasicSecurityException e ) {
+			log.debug("User ID not available!");
+			return null;
+		}
+	}
+
+	private final class ResponseLengthTrackingHttpServletResponse extends HttpServletResponseWrapper
+			implements AsyncListener {
+
+		private final String requestUri;
+		private final Long userId;
+		private final AtomicLong pendingCount = new AtomicLong();
 		private @Nullable ServletOutputStream out;
 		private @Nullable PrintWriter writer;
 
 		/**
 		 * Constructor.
 		 *
+		 * @param request
+		 *        the request
 		 * @param response
 		 *        the response to wrap
+		 * @param userId
+		 *        the ID of the user to audit
 		 */
 		private ResponseLengthTrackingHttpServletResponse(HttpServletRequest request,
-				HttpServletResponse response) {
+				HttpServletResponse response, Long userId) {
 			super(response);
-			this.request = requireNonNullArgument(request, "request");
+			this.requestUri = request.getRequestURI();
+			this.userId = requireNonNullArgument(userId, "userId");
+		}
+
+		/**
+		 * Audit the length written since the last audit.
+		 */
+		private void auditPendingCount() {
+			long count = pendingCount.getAndSet(0);
+			if ( count < 1 ) {
+				return;
+			}
+			log.debug("HTTP response to [{}] adds {} to user {} service {}", requestUri, count, userId,
+					auditServiceName);
+			while ( count > 0 ) {
+				final int n = (int) Math.min(count, Integer.MAX_VALUE);
+				userServiceAuditor.auditUserService(userId, auditServiceName, n);
+				count -= n;
+			}
 		}
 
 		@Override
@@ -135,37 +205,51 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 			return w;
 		}
 
+		@Override
+		public void flushBuffer() throws IOException {
+			auditPendingCount();
+			super.flushBuffer();
+		}
+
+		@Override
+		public void onComplete(AsyncEvent event) throws IOException {
+			auditPendingCount();
+		}
+
+		@Override
+		public void onTimeout(AsyncEvent event) throws IOException {
+			// nothing to do: onComplete follows
+		}
+
+		@Override
+		public void onError(AsyncEvent event) throws IOException {
+			// nothing to do: onComplete follows
+		}
+
+		@Override
+		public void onStartAsync(AsyncEvent event) throws IOException {
+			// stay registered for the new asynchronous cycle
+			event.getAsyncContext().addListener(this);
+		}
+
 		private final class DelegatingServletOutputStream extends ServletOutputStream {
 
 			private final ServletOutputStream delegate;
-			private final @Nullable Long userId;
-			private long count = 0;
 
 			private DelegatingServletOutputStream(ServletOutputStream delegate) {
 				super();
 				this.delegate = requireNonNullArgument(delegate, "delegate");
-				Long userId = null;
-				try {
-					userId = SecurityUtils.getCurrentActorUserId();
-				} catch ( BasicSecurityException e ) {
-					log.debug("User ID not available!");
-				}
-				this.userId = userId;
 			}
 
 			@Override
 			public void write(int b) throws IOException {
-				if ( userId != null ) {
-					count++;
-				}
+				pendingCount.incrementAndGet();
 				delegate.write(b);
 			}
 
 			@Override
 			public void write(byte[] b, int off, int len) throws IOException {
-				if ( userId != null ) {
-					count += len;
-				}
+				pendingCount.addAndGet(len);
 				delegate.write(b, off, len);
 			}
 
@@ -191,23 +275,13 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 
 			@Override
 			public void flush() throws IOException {
-				if ( userId != null && count > 0 ) {
-					log.debug("HTTP response to [{}] adds {} to user {} service {}",
-							request.getRequestURI(), count, userId, auditServiceName);
-					userServiceAuditor.auditUserService(userId, auditServiceName, (int) count);
-					count = 0;
-				}
+				auditPendingCount();
 				delegate.flush();
 			}
 
 			@Override
 			public void close() throws IOException {
-				if ( userId != null && count > 0 ) {
-					log.debug("HTTP response to [{}] adds {} to user {} service {}",
-							request.getRequestURI(), count, userId, auditServiceName);
-					userServiceAuditor.auditUserService(userId, auditServiceName, (int) count);
-					count = 0;
-				}
+				auditPendingCount();
 				delegate.close();
 			}
 
@@ -220,71 +294,43 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 
 		private final class DelegatingPrintWriter extends PrintWriter {
 
-			private final @Nullable Long userId;
-			private long count = 0;
-
 			private DelegatingPrintWriter(PrintWriter delegate) {
 				super(delegate);
-				Long userId = null;
-				try {
-					userId = SecurityUtils.getCurrentActorUserId();
-				} catch ( BasicSecurityException e ) {
-					log.debug("User ID not available!");
-				}
-				this.userId = userId;
 			}
 
 			@Override
 			public void write(int c) {
-				if ( userId != null ) {
-					count++;
-				}
+				pendingCount.incrementAndGet();
 				super.write(c);
 			}
 
 			@Override
 			public void write(char[] buf, int off, int len) {
-				if ( userId != null ) {
-					count += len;
-				}
+				pendingCount.addAndGet(len);
 				super.write(buf, off, len);
 			}
 
 			@Override
 			public void write(String s, int off, int len) {
-				if ( userId != null ) {
-					count += len;
-				}
+				pendingCount.addAndGet(len);
 				super.write(s, off, len);
 			}
 
 			@Override
 			public void println() {
-				if ( userId != null ) {
-					count += System.lineSeparator().length();
-				}
+				pendingCount.addAndGet(System.lineSeparator().length());
 				super.println();
 			}
 
 			@Override
 			public void flush() {
-				if ( userId != null && count > 0 ) {
-					log.debug("HTTP response to [{}] adds {} to user {} service {}",
-							request.getRequestURI(), count, userId, auditServiceName);
-					userServiceAuditor.auditUserService(userId, auditServiceName, (int) count);
-					count = 0;
-				}
+				auditPendingCount();
 				super.flush();
 			}
 
 			@Override
 			public void close() {
-				if ( userId != null && count > 0 ) {
-					log.debug("HTTP response to [{}] adds {} to user {} service {}",
-							request.getRequestURI(), count, userId, auditServiceName);
-					userServiceAuditor.auditUserService(userId, auditServiceName, (int) count);
-					count = 0;
-				}
+				auditPendingCount();
 				super.close();
 			}
 
