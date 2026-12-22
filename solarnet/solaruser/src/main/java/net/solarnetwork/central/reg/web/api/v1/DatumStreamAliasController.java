@@ -60,7 +60,7 @@ import net.solarnetwork.domain.Result;
  * Controller for managing datum stream aliases.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @GlobalExceptionRestController
 @RestController("v1DatumStreamAliasController")
@@ -102,7 +102,7 @@ public class DatumStreamAliasController {
 
 	@RequestMapping(value = "/bulk", method = RequestMethod.POST)
 	public Result<List<ObjectDatumStreamAliasEntity>> createAliases(
-			@Valid @RequestBody List<ObjectDatumStreamAliasEntityInput> inputs) {
+			@RequestBody List<@Valid ObjectDatumStreamAliasEntityInput> inputs) {
 		return success(userDatumStreamAliasBiz.saveAliases(getCurrentActorUserId(), inputs));
 	}
 

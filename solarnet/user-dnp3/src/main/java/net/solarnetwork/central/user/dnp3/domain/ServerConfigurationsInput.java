@@ -31,16 +31,14 @@ import jakarta.validation.Valid;
  * Measurement and control configurations combined.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class ServerConfigurationsInput {
 
-	@Valid
-	private @Nullable List<ServerMeasurementConfigurationInput> measurementConfigs;
+	private @Nullable List<@Valid ServerMeasurementConfigurationInput> measurementConfigs;
 
-	@Valid
-	private @Nullable List<ServerControlConfigurationInput> controlConfigs;
+	private @Nullable List<@Valid ServerControlConfigurationInput> controlConfigs;
 
 	/**
 	 * Constructor.
@@ -57,8 +55,8 @@ public class ServerConfigurationsInput {
 	 * @param controlConfigs
 	 *        the control configurations
 	 */
-	public ServerConfigurationsInput(@Valid List<ServerMeasurementConfigurationInput> measurementConfigs,
-			@Valid List<ServerControlConfigurationInput> controlConfigs) {
+	public ServerConfigurationsInput(List<@Valid ServerMeasurementConfigurationInput> measurementConfigs,
+			List<@Valid ServerControlConfigurationInput> controlConfigs) {
 		super();
 		this.measurementConfigs = measurementConfigs;
 		this.controlConfigs = controlConfigs;
