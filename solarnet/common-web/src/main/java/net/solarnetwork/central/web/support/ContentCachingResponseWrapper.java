@@ -56,7 +56,7 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
  * </p>
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  * @since 1.2
  */
 public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
@@ -67,6 +67,7 @@ public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
 	private @Nullable ServletOutputStream outputStream;
 	private @Nullable PrintWriter outputWriter;
 	private boolean cacheStreamFinished;
+	private long uncompressedContentLength;
 	private @Nullable IOException outputStreamException;
 
 	/**
@@ -167,6 +168,7 @@ public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
 			// ignore
 		}
 		this.content.reset();
+		this.uncompressedContentLength = 0;
 	}
 
 	@SuppressWarnings("ReferenceEquality")
@@ -212,6 +214,17 @@ public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
 	}
 
 	/**
+	 * Get the length of the content written to the cache, before any
+	 * compression.
+	 *
+	 * @return the uncompressed content length
+	 * @since 1.6
+	 */
+	public long getUncompressedContentLength() {
+		return uncompressedContentLength;
+	}
+
+	/**
 	 * Test if the cached content has been compressed with gzip.
 	 *
 	 * @return {@literal true} if the cached content is compressed with gzip
@@ -242,6 +255,7 @@ public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
 			try {
 				if ( !cacheStreamFinished && outputStreamException == null ) {
 					cacheStream.write(b);
+					uncompressedContentLength++;
 				}
 				this.os.write(b);
 			} catch ( IOException e ) {
@@ -257,6 +271,7 @@ public class ContentCachingResponseWrapper extends HttpServletResponseWrapper {
 			try {
 				if ( !cacheStreamFinished && outputStreamException == null ) {
 					cacheStream.write(b, off, len);
+					uncompressedContentLength += len;
 				}
 				this.os.write(b, off, len);
 			} catch ( IOException e ) {

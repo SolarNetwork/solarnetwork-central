@@ -59,8 +59,15 @@ import net.solarnetwork.central.security.SecurityUtils;
  * counted as characters, not encoded bytes.
  * </p>
  *
+ * <p>
+ * The response passed down the filter chain implements
+ * {@link ResponseLengthTracker}, so code that writes encoded content whose
+ * decoded length it already knows, such as cached gzip content, can have that
+ * length audited in place of the encoded bytes.
+ * </p>
+ *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter implements Filter {
 
@@ -143,11 +150,12 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 	}
 
 	private final class ResponseLengthTrackingHttpServletResponse extends HttpServletResponseWrapper
-			implements AsyncListener {
+			implements AsyncListener, ResponseLengthTracker {
 
 		private final String requestUri;
 		private final Long userId;
 		private final AtomicLong pendingCount = new AtomicLong();
+		private volatile boolean countWritten = true;
 		private @Nullable ServletOutputStream out;
 		private @Nullable PrintWriter writer;
 
@@ -166,6 +174,25 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 			super(response);
 			this.requestUri = request.getRequestURI();
 			this.userId = requireNonNullArgument(userId, "userId");
+		}
+
+		/**
+		 * Count a length written to the response body, unless a known length is
+		 * tracked in its place.
+		 *
+		 * @param length
+		 *        the length written
+		 */
+		private void addWritten(long length) {
+			if ( countWritten ) {
+				pendingCount.addAndGet(length);
+			}
+		}
+
+		@Override
+		public void trackContentLength(long length) {
+			countWritten = false;
+			pendingCount.addAndGet(length);
 		}
 
 		/**
@@ -243,13 +270,13 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 
 			@Override
 			public void write(int b) throws IOException {
-				pendingCount.incrementAndGet();
+				addWritten(1);
 				delegate.write(b);
 			}
 
 			@Override
 			public void write(byte[] b, int off, int len) throws IOException {
-				pendingCount.addAndGet(len);
+				addWritten(len);
 				delegate.write(b, off, len);
 			}
 
@@ -300,25 +327,25 @@ public final class ResponseLengthUserServiceFilter extends OncePerRequestFilter 
 
 			@Override
 			public void write(int c) {
-				pendingCount.incrementAndGet();
+				addWritten(1);
 				super.write(c);
 			}
 
 			@Override
 			public void write(char[] buf, int off, int len) {
-				pendingCount.addAndGet(len);
+				addWritten(len);
 				super.write(buf, off, len);
 			}
 
 			@Override
 			public void write(String s, int off, int len) {
-				pendingCount.addAndGet(len);
+				addWritten(len);
 				super.write(s, off, len);
 			}
 
 			@Override
 			public void println() {
-				pendingCount.addAndGet(System.lineSeparator().length());
+				addWritten(System.lineSeparator().length());
 				super.println();
 			}
 

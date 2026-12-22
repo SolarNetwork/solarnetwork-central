@@ -57,6 +57,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.FileCopyUtils;
+import org.springframework.web.util.WebUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.security.SecurityUtils;
@@ -70,7 +71,7 @@ import net.solarnetwork.util.StatTracker;
  * Caching service backed by a {@link javax.cache.Cache}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class JCacheContentCachingService
 		implements ContentCachingService, PingTest, CacheEntryCreatedListener<String, CachedContent>,
@@ -365,6 +366,7 @@ public class JCacheContentCachingService
 						response.addHeader(HttpHeaders.VARY, HttpHeaders.ACCEPT_ENCODING);
 					}
 				}
+				trackUncompressedContentLength(content, response);
 				FileCopyUtils.copy(in, response.getOutputStream());
 			} else if ( CompressionType.GZIP.getContentEncoding().equals(contentEncoding) ) {
 				// send decompressed content
@@ -403,16 +405,46 @@ public class JCacheContentCachingService
 		return content;
 	}
 
+	/**
+	 * Track the uncompressed length of cached content sent compressed, if
+	 * known.
+	 *
+	 * <p>
+	 * If {@code response} is, or wraps, a {@link ResponseLengthTracker}, it is
+	 * given the uncompressed length to track in place of the compressed bytes,
+	 * so the content does not have to be decompressed to measure it.
+	 * </p>
+	 *
+	 * @param content
+	 *        the cached content
+	 * @param response
+	 *        the response
+	 */
+	private static void trackUncompressedContentLength(CachedContent content,
+			HttpServletResponse response) {
+		final long length = content.getUncompressedContentLength();
+		if ( length < 0 ) {
+			return;
+		}
+		final ResponseLengthTracker tracker = WebUtils.getNativeResponse(response,
+				ResponseLengthTracker.class);
+		if ( tracker != null ) {
+			tracker.trackContentLength(length);
+		}
+	}
+
 	@Override
 	public void cacheResponse(String key, HttpServletRequest request, int statusCode,
 			HttpHeaders headers, @Nullable InputStream content,
-			@Nullable CompressionType compressionType) throws IOException {
+			@Nullable CompressionType compressionType, long uncompressedLength) throws IOException {
 		byte[] data = FileCopyUtils.copyToByteArray(content);
 
 		String contentEncoding = headers.getFirst(HttpHeaders.CONTENT_ENCODING);
+		long uncompressedContentLength = (contentEncoding == null ? data.length : -1L);
 		if ( compressionType != null ) {
 			// content already compressed for us
 			contentEncoding = compressionType.getContentEncoding();
+			uncompressedContentLength = uncompressedLength;
 		} else {
 			MediaType type = headers.getContentType();
 			if ( type != null && data.length >= compressMinimumLength ) {
@@ -431,8 +463,8 @@ public class JCacheContentCachingService
 			}
 		}
 		Map<String, ?> metadata = getCacheContentMetadata(key, request, statusCode, headers);
-		cache.put(key,
-				new SimpleCachedContent(new HttpHeaders(headers), data, contentEncoding, metadata));
+		cache.put(key, new SimpleCachedContent(new HttpHeaders(headers), data, contentEncoding, metadata,
+				uncompressedContentLength));
 		stats.increment(ContentCacheStats.Stored);
 	}
 

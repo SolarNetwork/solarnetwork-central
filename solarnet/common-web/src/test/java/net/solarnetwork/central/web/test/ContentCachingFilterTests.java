@@ -77,7 +77,7 @@ import net.solarnetwork.test.Assertion;
  * Test cases for the {@link ContentCachingFilter} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class ContentCachingFilterTests {
 
@@ -242,7 +242,7 @@ public class ContentCachingFilterTests {
 		// cache response
 		Capture<InputStream> bodyCaptor = new Capture<>();
 		service.cacheResponse(eq(cacheKey), same(request), eq(200), anyObject(HttpHeaders.class),
-				capture(bodyCaptor), eq(CompressionType.GZIP));
+				capture(bodyCaptor), eq(CompressionType.GZIP), eq(13L));
 
 		// when
 		replayAll();
@@ -326,7 +326,7 @@ public class ContentCachingFilterTests {
 		// cache response
 		Capture<InputStream> bodyCaptor = new Capture<>();
 		service.cacheResponse(eq(cacheKey), same(request1), eq(200), anyObject(HttpHeaders.class),
-				capture(bodyCaptor), eq(CompressionType.GZIP));
+				capture(bodyCaptor), eq(CompressionType.GZIP), eq(13L));
 
 		// when
 		replayAll();
@@ -421,7 +421,8 @@ public class ContentCachingFilterTests {
 		// cache response
 		Capture<InputStream> bodyCaptor = new Capture<>();
 		service.cacheResponse(eq(cacheKey), same(request1), eq(200), anyObject(HttpHeaders.class),
-				capture(bodyCaptor), eq(CompressionType.GZIP));
+				capture(bodyCaptor), eq(CompressionType.GZIP),
+				eq((long) responseContent.getBytes(UTF_8).length));
 
 		// WHEN
 		replayAll();

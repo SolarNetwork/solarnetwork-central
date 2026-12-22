@@ -35,7 +35,7 @@ import org.springframework.http.HttpHeaders;
  * Simple cached content item.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.16
  */
 public class SimpleCachedContent implements CachedContent {
@@ -47,6 +47,7 @@ public class SimpleCachedContent implements CachedContent {
 	private final @Nullable Map<String, ?> metadata;
 	private final byte[] data;
 	private final @Nullable String contentEncoding;
+	private final long uncompressedContentLength;
 
 	/**
 	 * Constructor.
@@ -88,11 +89,33 @@ public class SimpleCachedContent implements CachedContent {
 	 */
 	public SimpleCachedContent(HttpHeaders headers, byte[] data, @Nullable String contentEncoding,
 			@Nullable Map<String, ?> metadata) {
+		this(headers, data, contentEncoding, metadata, -1L);
+	}
+
+	/**
+	 * Constructor.
+	 *
+	 * @param headers
+	 *        the headers; must be fully serializable
+	 * @param data
+	 *        the data
+	 * @param contentEncoding
+	 *        the content encoding, or {@code null}
+	 * @param metadata
+	 *        the metadata, or {@code null}; must be fully serializable
+	 * @param uncompressedContentLength
+	 *        the length of {@code data} before compression, or {@code -1} if
+	 *        not known
+	 * @since 2.1
+	 */
+	public SimpleCachedContent(HttpHeaders headers, byte[] data, @Nullable String contentEncoding,
+			@Nullable Map<String, ?> metadata, long uncompressedContentLength) {
 		super();
 		this.headers = requireNonNullArgument(headers, "headers");
 		this.data = requireNonNullArgument(data, "data");
 		this.contentEncoding = contentEncoding;
 		this.metadata = metadata;
+		this.uncompressedContentLength = uncompressedContentLength;
 	}
 
 	@Override
@@ -118,6 +141,23 @@ public class SimpleCachedContent implements CachedContent {
 	@Override
 	public int getContentLength() {
 		return (data != null ? data.length : 0);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A length given to the constructor is returned if it is more than
+	 * {@code 0}. Otherwise, including for content serialized before this
+	 * property existed, the default implementation's result is returned.
+	 * </p>
+	 */
+	@Override
+	public long getUncompressedContentLength() {
+		if ( uncompressedContentLength > 0 ) {
+			return uncompressedContentLength;
+		}
+		return CachedContent.super.getUncompressedContentLength();
 	}
 
 }

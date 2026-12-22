@@ -33,7 +33,7 @@ import org.springframework.http.HttpHeaders;
  * API for cached content items.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.16
  */
 public interface CachedContent extends Serializable {
@@ -76,4 +76,20 @@ public interface CachedContent extends Serializable {
 	 * @return the length
 	 */
 	int getContentLength();
+
+	/**
+	 * Get the length of the content before any compression.
+	 *
+	 * <p>
+	 * This allows compressed content to be measured without decompressing it.
+	 * This default implementation returns {@link #getContentLength()} if
+	 * {@link #getContentEncoding()} is {@code null}, and otherwise {@code -1}.
+	 * </p>
+	 *
+	 * @return the uncompressed length, or {@code -1} if not known
+	 * @since 2.1
+	 */
+	default long getUncompressedContentLength() {
+		return (getContentEncoding() == null ? getContentLength() : -1L);
+	}
 }

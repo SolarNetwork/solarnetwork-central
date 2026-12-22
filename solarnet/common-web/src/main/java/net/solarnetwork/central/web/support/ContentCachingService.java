@@ -34,7 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * requests.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 1.16
  */
 public interface ContentCachingService {
@@ -160,6 +160,37 @@ public interface ContentCachingService {
 	 *         if any IO error occurs
 	 * @since 1.1
 	 */
+	default void cacheResponse(String key, HttpServletRequest request, int statusCode,
+			HttpHeaders headers, @Nullable InputStream content, @Nullable CompressionType compression)
+			throws IOException {
+		cacheResponse(key, request, statusCode, headers, content, compression, -1L);
+	}
+
+	/**
+	 * Cache a response after completing an intercepted response.
+	 *
+	 * @param key
+	 *        the cache key, returned previously from
+	 *        {@link #keyForRequest(HttpServletRequest)}
+	 * @param request
+	 *        the active HTTP request
+	 * @param statusCode
+	 *        the resolved HTTP response status code
+	 * @param headers
+	 *        the resolved HTTP response headers
+	 * @param content
+	 *        the resolved HTTP response content, or {@code null} if none
+	 * @param compression
+	 *        if {@code content} has been compressed then the compression type,
+	 *        otherwise {@code null}
+	 * @param uncompressedLength
+	 *        if {@code content} has been compressed then its length before
+	 *        compression, or {@code -1} if not known
+	 * @throws IOException
+	 *         if any IO error occurs
+	 * @since 1.2
+	 */
 	void cacheResponse(String key, HttpServletRequest request, int statusCode, HttpHeaders headers,
-			@Nullable InputStream content, @Nullable CompressionType compression) throws IOException;
+			@Nullable InputStream content, @Nullable CompressionType compression,
+			long uncompressedLength) throws IOException;
 }

@@ -70,7 +70,7 @@ import net.solarnetwork.util.StatTracker;
  * </p>
  *
  * @author matt
- * @version 3.5
+ * @version 3.6
  * @since 1.16
  */
 public class ContentCachingFilter implements Filter, PingTest {
@@ -373,7 +373,8 @@ public class ContentCachingFilter implements Filter, PingTest {
 				}
 				try {
 					contentCachingService.cacheResponse(key, origRequest, wrappedResponse.getStatus(),
-							headers, wrappedResponse.getContentInputStream(), CompressionType.GZIP);
+							headers, wrappedResponse.getContentInputStream(), CompressionType.GZIP,
+							wrappedResponse.getUncompressedContentLength());
 				} catch ( IOException e ) {
 					log.atLevel(isClientAbortException(e) ? Level.DEBUG : Level.WARN).log(
 							"{} {} [{}] {} during response processing, not caching: {}", requestId, key,
