@@ -48,12 +48,12 @@ import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.LocationSourcePK;
 import net.solarnetwork.central.domain.SolarLocation;
-import net.solarnetwork.central.query.web.domain.LocationMetadataSearchParameters;
-import net.solarnetwork.central.query.web.domain.LocationMetadataSortParameters;
 import net.solarnetwork.central.query.web.domain.LocationSourceMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
-import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.LocationMetadataSearchParameters;
+import net.solarnetwork.central.web.domain.LocationMetadataSortParameters;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -134,7 +134,7 @@ public class LocationMetadataController {
 							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "query",
 							summary = "Location datum metadata found by a query",
-							value = QueryApiExamples.LOCATION_METADATA_QUERY)))
+							value = ApiExamples.LOCATION_METADATA_QUERY)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/", "/query" }, method = RequestMethod.GET)
@@ -194,7 +194,7 @@ public class LocationMetadataController {
 							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "list",
 							summary = "Location datum metadata",
-							value = QueryApiExamples.LOCATION_METADATA)))
+							value = ApiExamples.LOCATION_METADATA)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/{locationId}", method = RequestMethod.GET)
@@ -245,7 +245,7 @@ public class LocationMetadataController {
 							implementation = LocationSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "source",
 							summary = "Location datum metadata for one source",
-							value = QueryApiExamples.LOCATION_METADATA)))
+							value = ApiExamples.LOCATION_METADATA)))
 	// @formatter:on
 	@Deprecated
 	@ResponseBody

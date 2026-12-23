@@ -24,17 +24,19 @@ package net.solarnetwork.central.domain;
 
 import java.io.Serial;
 import java.time.Instant;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.annotation.JsonRawValue;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicLongEntity;
+import net.solarnetwork.domain.SerializeIgnore;
 
 /**
  * Entity for location requests.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 1.3
  */
 @JsonPropertyOrder({ "id", "created", "modified", "userId", "status", "locationId", "message", "data" })
@@ -225,25 +227,39 @@ public class LocationRequest extends BasicLongEntity {
 	}
 
 	/**
-	 * Set the JSON data.
+	 * Get the JSON data.
+	 *
+	 * <p>
+	 * This is not included when the request is serialized: {@link #getData()}
+	 * is, which works in every output format.
+	 * </p>
 	 *
 	 * @return the JSON data
 	 */
-	@JsonProperty("data")
-	@JsonRawValue
+	@JsonIgnore
+	@SerializeIgnore
 	public final @Nullable String getJsonData() {
 		return jsonData;
 	}
 
 	/**
-	 * Get the JSON data.
+	 * Set the JSON data.
 	 *
 	 * @param jsonData
 	 *        the jsonData to set
 	 */
-	@JsonProperty("data")
 	public final void setJsonData(@Nullable String jsonData) {
 		this.jsonData = jsonData;
+	}
+
+	/**
+	 * Get the JSON data, as a map.
+	 *
+	 * @return the JSON data parsed into a map, or {@code null} if there is none
+	 * @since 1.1
+	 */
+	public final @Nullable Map<String, Object> getData() {
+		return JsonUtils.getStringMap(jsonData);
 	}
 
 }

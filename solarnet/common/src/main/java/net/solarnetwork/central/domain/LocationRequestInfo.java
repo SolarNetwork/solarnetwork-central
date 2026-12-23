@@ -31,14 +31,19 @@ import net.solarnetwork.domain.Location;
 /**
  * Location request information.
  * 
+ * <p>
+ * This holds only what a user can provide. The ID of the location that a
+ * request results in is assigned to {@link LocationRequest#getLocationId()} by
+ * an administrator, when the request is processed.
+ * </p>
+ * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 1.3
  */
-@JsonPropertyOrder({ "locationId", "sourceId", "features", "location" })
+@JsonPropertyOrder({ "sourceId", "features", "location" })
 public class LocationRequestInfo implements Cloneable {
 
-	private @Nullable Long locationId;
 	private @Nullable Location location;
 	private @Nullable String sourceId;
 	private @Nullable Set<String> features;
@@ -77,25 +82,6 @@ public class LocationRequestInfo implements Cloneable {
 		}
 
 		return null;
-	}
-
-	/**
-	 * Get the location ID.
-	 * 
-	 * @return the locationId
-	 */
-	public final @Nullable Long getLocationId() {
-		return locationId;
-	}
-
-	/**
-	 * Set the location ID.
-	 * 
-	 * @param locationId
-	 *        the locationId to set
-	 */
-	public final void setLocationId(@Nullable Long locationId) {
-		this.locationId = locationId;
 	}
 
 	/**

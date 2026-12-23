@@ -20,15 +20,11 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.ApiDocs;
-import net.solarnetwork.central.web.domain.LocationIdsParameters;
-import net.solarnetwork.central.web.domain.PagingParameters;
-import net.solarnetwork.central.web.domain.SourceIdsParameters;
 
 /**
  * The query parameters of the find location datum metadata method.

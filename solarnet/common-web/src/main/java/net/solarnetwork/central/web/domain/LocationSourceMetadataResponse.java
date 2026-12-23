@@ -1,5 +1,5 @@
 /* ==================================================================
- * LocationMetadataSortParameters.java - 16/12/2026 6:10:15 pm
+ * LocationSourceMetadataResponse.java - 16/12/2026 6:10:24 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,15 +20,13 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.ApiDocs;
-import net.solarnetwork.central.web.domain.SortParameters;
 
 /**
- * The sort query parameters of the location datum metadata methods.
+ * The metadata of a location datum source.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -37,29 +35,33 @@ import net.solarnetwork.central.web.domain.SortParameters;
  * @author matt
  * @version 1.0
  */
-@JsonPropertyOrder({ "sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
-		"sorts[1].descending" })
-public interface LocationMetadataSortParameters extends SortParameters {
+@Schema(name = "LocationSourceMetadata", description = "The metadata of a location datum source.")
+@JsonPropertyOrder({ "locationId", "sourceId", "location", "m", "pm", "t" })
+public interface LocationSourceMetadataResponse extends MetadataResponse {
 
 	/**
-	 * Get the first sort key.
+	 * Get the location ID.
 	 *
 	 * @return the value
 	 */
-	@Override
-	@Schema(description = ApiDocs.SORT_KEY_DESCRIPTION + " " + ApiDocs.SORT_NOTE,
-			allowableValues = { "created", "location", "source", "updated" })
-	String getSort0Key();
+	@Schema(description = "The location ID.", example = "11")
+	Long getLocationId();
 
 	/**
-	 * Get the second sort key.
+	 * Get the source ID.
 	 *
 	 * @return the value
 	 */
-	@Override
-	@Schema(description = "A second property name to sort the results by, "
-			+ "after `sorts[0].sortKey`.",
-			allowableValues = { "created", "location", "source", "updated" })
-	String getSort1Key();
+	@Schema(description = "The source ID.", example = "OpenWeatherMap")
+	String getSourceId();
+
+	/**
+	 * Get the location.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "The location, included only when a `query` or "
+			+ "`location.*` parameter is given.")
+	LocationResponse getLocation();
 
 }

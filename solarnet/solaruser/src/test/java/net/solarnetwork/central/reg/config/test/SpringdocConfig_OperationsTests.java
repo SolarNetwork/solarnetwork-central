@@ -784,7 +784,10 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.containsExactlyInAnyOrder(
 					"GET /config",
 					"GET /datum/meta/{nodeId}",
-					"GET /datum/meta/{nodeId}/{sourceId}")
+					"GET /datum/meta/{nodeId}/{sourceId}",
+					"GET /location/meta",
+					"GET /location/meta/{locationId}",
+					"GET /location/meta/{locationId}/{sourceId}")
 			;
 		// @formatter:on
 	}
@@ -840,6 +843,115 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 				requestSchema("POST " + sourcePath), requestSchema("PUT " + sourcePath)))
 			.as("Add and store take general metadata")
 			.containsOnly("GeneralMetadata")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void locationMetadata_operations() {
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("Only reads documented, as only administrators can write, under one search path")
+			.filteredOn(k -> k.contains("/location/meta") && !k.contains("/request"))
+			.containsExactlyInAnyOrder("GET /location/meta", "GET /location/meta/{locationId}",
+					"GET /location/meta/{locationId}/{sourceId}")
+			;
+		then(ops.get("GET /location/meta").path("operationId").asString())
+			.as("Operation ID has no suffix for the other search path")
+			.isEqualTo("locationDatumMetadataList")
+			;
+		then(List.of(responseSchema("GET /location/meta"),
+				responseSchema("GET /location/meta/{locationId}"),
+				responseSchema("GET /location/meta/{locationId}/{sourceId}")))
+			.as("Reads give a page of metadata")
+			.containsOnly("LocationSourceMetadataPagedListResult")
+			;
+		then(parameterNames("GET /location/meta"))
+			.as("Search criteria as SolarQuery's")
+			.containsExactly("query", "locationId", "locationIds", "sourceId", "sourceIds", "tags",
+					"location.country", "location.region", "location.stateOrProvince",
+					"location.locality", "location.postalCode", "location.timeZoneId", "max",
+					"offset", "sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
+					"sorts[1].descending")
+			;
+		then(parameterNames("GET /location/meta/{locationId}"))
+			.as("List criteria as SolarQuery's")
+			.containsExactly("locationId", "sourceId", "sorts[0].sortKey", "sorts[0].descending",
+					"sorts[1].sortKey", "sorts[1].descending")
+			;
+		then(ops.get("GET /location/meta/{locationId}").path("deprecated").asBoolean(false))
+			.as("List with the source as a query parameter is current")
+			.isFalse()
+			;
+		then(ops.get("GET /location/meta/{locationId}/{sourceId}").path("deprecated").asBoolean(false))
+			.as("View with the source in the path is deprecated")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void locationRequest_operations() {
+		// GIVEN
+		final String listPath = "/location/meta/request";
+		final String itemPath = listPath + "/{id}";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All methods documented")
+			.filteredOn(k -> k.contains(listPath))
+			.containsExactlyInAnyOrder("GET " + listPath, "POST " + listPath, "GET " + itemPath,
+					"POST " + itemPath, "DELETE " + itemPath)
+			;
+		then(ops.entrySet().stream().filter(e -> e.getKey().contains(listPath))
+				.flatMap(e -> e.getValue().path("servers").valueStream())
+				.map(s -> s.path("url").asString()).toList())
+			.as("Methods have only the secure path")
+			.containsOnly("/solaruser/api/v1/sec")
+			;
+		then(parameterNames("GET " + listPath))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("requestStatus", "requestStatuses", "location.name", "locationId",
+					"locationIds")
+			;
+		then(responseSchema("GET " + listPath))
+			.as("List gives a page of requests")
+			.isEqualTo("LocationRequestPagedListResult")
+			;
+		then(List.of(responseSchema("POST " + listPath), responseSchema("GET " + itemPath),
+				responseSchema("POST " + itemPath)))
+			.as("Submit, view, and update give the request")
+			.containsOnly("LocationRequestResult")
+			;
+		then(responseSchema("DELETE " + itemPath))
+			.as("Delete gives a result without data")
+			.isEqualTo("Result")
+			;
+		then(List.of(requestSchema("POST " + listPath), requestSchema("POST " + itemPath)))
+			.as("Submit and update take the request details")
+			.containsOnly("LocationRequestInfoInput")
+			;
+		then(schema("LocationRequestInfoInput").path("required").valueStream()
+				.map(JsonNode::asString))
+			.as("Required request details")
+			.containsExactlyInAnyOrder("sourceId", "features", "location")
+			;
+		for ( String name : List.of("LocationRequestInfoInput", "LocationRequestInfo") ) {
+			then(schema(name).path("properties").propertyNames())
+				.as("%s has no location ID, which administrators assign to the request", name)
+				.containsExactly("sourceId", "features", "location")
+				;
+		}
+		then(schema("LocationRequestLocationInput").path("required").valueStream()
+				.map(JsonNode::asString))
+			.as("Required location details")
+			.containsExactlyInAnyOrder("name", "country", "locality", "zone")
+			;
+		then(schema("LocationRequest").path("properties").path("data").path("$ref").asString(""))
+			.as("Request has its details as an object, not text")
+			.isEqualTo("#/components/schemas/LocationRequestInfo")
 			;
 		// @formatter:on
 	}

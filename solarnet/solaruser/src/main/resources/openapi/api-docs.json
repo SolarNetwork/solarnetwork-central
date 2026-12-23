@@ -34,6 +34,12 @@
       "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata"
     }
   }, {
+    "name" : "location-meta",
+    "description" : "Methods to query location datum metadata: metadata associated with a specific source ID\nof a specific location ID."
+  }, {
+    "name" : "location-request",
+    "description" : "Methods to request new location datum sources, used for things like weather and market\nprice datum streams, and to follow the status of those requests. SolarNetwork\nadministrators create the sources."
+  }, {
     "name" : "node",
     "description" : "Methods to manage the nodes of an account: list and find them, archive them, create them\nwith a certificate, and manage their certificates. SolarNode itself joins an account by\naccepting an invitation with the associate method.",
     "externalDocs" : {
@@ -2463,6 +2469,2248 @@
           "url" : "/solaruser/api/v1/sec",
           "description" : "sec: signed with a security token"
         } ]
+      }
+    },
+    "/location/meta" : {
+      "get" : {
+        "tags" : [ "location-meta" ],
+        "summary" : "Find location datum metadata",
+        "description" : "Find location datum metadata, with the details of each location, by location,\nsource, tags, or text. Location datum metadata is used for things like identifying\nlocations with weather data. Multiple parameters are logically `AND`-ed together.\n\nAt least one `query`, `locationId`, `locationIds`, `sourceId`, `sourceIds`, or\n`location.*` parameter is required, otherwise a `422` response is returned. `tags`\nalone are not enough: they are applied only along with one of those parameters.\n\nThe results are paged, returning at most 1,000 results, also when `max` is not\ngiven. They are sorted by location ID then source ID unless sort parameters are\ngiven.",
+        "externalDocs" : {
+          "description" : "Find location datum metadata",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API#find-location-datum-metadata"
+        },
+        "operationId" : "locationDatumMetadataList",
+        "parameters" : [ {
+          "name" : "query",
+          "in" : "query",
+          "description" : "An optional general text-based query to search for, matching\nwords that start with the given text in the location or in\nthe metadata.",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "name" : "locationId",
+          "in" : "query",
+          "description" : "The ID of a single location to restrict the results to.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "locationIds",
+          "in" : "query",
+          "description" : "A list of location IDs to restrict the results to. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The ID of a single source to restrict the results to. A [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) can be used to restrict the results to only source IDs that match the pattern.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sourceIds",
+          "in" : "query",
+          "description" : "A list of source IDs to restrict the results to. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "tags",
+          "in" : "query",
+          "description" : "A list of tag values to restrict the results to, such as `day`, `price`, or `weather`.\nTags alone are not accepted: at least one other search parameter, such as `query`,\n`locationId`, `sourceId`, or a `location.*` parameter, is also required. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "location.country",
+          "in" : "query",
+          "description" : "The 2-character country code of the location. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string",
+            "example" : "NZ"
+          }
+        }, {
+          "name" : "location.region",
+          "in" : "query",
+          "description" : "The region name of the location. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "location.stateOrProvince",
+          "in" : "query",
+          "description" : "The state or province name of the location. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "location.locality",
+          "in" : "query",
+          "description" : "The locality or city name of the location. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "location.postalCode",
+          "in" : "query",
+          "description" : "The postal code of the location. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "location.timeZoneId",
+          "in" : "query",
+          "description" : "The time zone name of the location, such as `Pacific/Auckland`. This must match exactly, including letter case.",
+          "schema" : {
+            "type" : "string",
+            "example" : "Pacific/Auckland"
+          }
+        }, {
+          "name" : "max",
+          "in" : "query",
+          "description" : "A positive integer for the maximum number of results to return. The server might\nlimit the number of returned results and ignore this value if it is too large.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "description" : "A non-negative integer for the starting offset of the results to return. Combined\nwith `max`, this returns individual _pages_ of the overall results.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          }
+        }, {
+          "name" : "sorts[0].sortKey",
+          "in" : "query",
+          "description" : "The name of a property to sort the results by. The results can be sorted by up to two keys here; more can be added as\n`sorts[2].sortKey` and so on. See [sort query parameters](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API-global-objects#sort-query-parameters).",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[0].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[0].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "sorts[1].sortKey",
+          "in" : "query",
+          "description" : "A second property name to sort the results by, after `sorts[0].sortKey`.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[1].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[1].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching metadata.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                },
+                "examples" : {
+                  "query" : {
+                    "summary" : "Location datum metadata found by a query",
+                    "description" : "query",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "locationId" : 1,
+                          "sourceId" : "/e2e/weather",
+                          "location" : {
+                            "country" : "NZ",
+                            "zone" : "Pacific/Auckland"
+                          },
+                          "m" : {
+                            "name" : "E2E weather"
+                          },
+                          "pm" : {
+                            "temp" : {
+                              "unit" : "degC"
+                            }
+                          },
+                          "t" : [ "weather" ]
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        }, { } ]
+      }
+    },
+    "/location/meta/request" : {
+      "get" : {
+        "tags" : [ "location-request" ],
+        "summary" : "List location requests",
+        "description" : "List the account's location requests, sorted by ID. All the matching requests are\nreturned: the results are not paged.",
+        "externalDocs" : {
+          "description" : "Location request list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API#location-request-list"
+        },
+        "operationId" : "locationRequestList",
+        "parameters" : [ {
+          "name" : "requestStatus",
+          "in" : "query",
+          "description" : "A single request status to match.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "Submitted", "Rejected", "Duplicate", "Created" ]
+          }
+        }, {
+          "name" : "requestStatuses",
+          "in" : "query",
+          "description" : "A list of request statuses to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "Submitted", "Rejected", "Duplicate", "Created" ]
+            }
+          }
+        }, {
+          "name" : "location.name",
+          "in" : "query",
+          "description" : "Text to search for, matching words that start with the given text in the source ID, or\nin the name, country, region, state or province, locality, or postal code of the\nlocation.",
+          "schema" : {
+            "type" : "string",
+            "example" : "Wellington"
+          }
+        }, {
+          "name" : "locationId",
+          "in" : "query",
+          "description" : "A single location ID to match: the location created for a request, or the existing one\na request duplicates.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "locationIds",
+          "in" : "query",
+          "description" : "A list of location IDs to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching location requests.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestPagedListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Location requests",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "id" : 1,
+                          "created" : "2026-12-24 03:51:42.380936Z",
+                          "modified" : "2026-12-24 03:51:42.380936Z",
+                          "userId" : 123,
+                          "status" : "Submitted",
+                          "data" : {
+                            "sourceId" : "OpenWeatherMap",
+                            "features" : [ "weather", "day", "forecast" ],
+                            "location" : {
+                              "name" : "Windy Wellington",
+                              "country" : "NZ",
+                              "stateOrProvince" : "Wellington",
+                              "locality" : "Wellington City",
+                              "zone" : "Pacific/Auckland"
+                            }
+                          }
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "location-request" ],
+        "summary" : "Submit a location request",
+        "description" : "Request a new location datum source. SolarNetwork administrators are notified, and\nupdate the request's status once they have processed it. The location's values are\ntrimmed, and its country code is saved in upper case.",
+        "externalDocs" : {
+          "description" : "Location request add",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API#location-request-add"
+        },
+        "operationId" : "locationRequestAdd",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LocationRequestInfoInput"
+              },
+              "examples" : {
+                "weather" : {
+                  "summary" : "Weather source",
+                  "description" : "weather",
+                  "value" : {
+                    "sourceId" : "OpenWeatherMap",
+                    "features" : [ "weather", "day", "forecast" ],
+                    "location" : {
+                      "name" : "Windy Wellington",
+                      "country" : "NZ",
+                      "stateOrProvince" : "Wellington",
+                      "locality" : "Wellington City",
+                      "zone" : "Pacific/Auckland"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The submitted location request.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                },
+                "examples" : {
+                  "request" : {
+                    "summary" : "Location request",
+                    "description" : "request",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "id" : 1,
+                        "created" : "2026-12-24 03:51:42.380936Z",
+                        "modified" : "2026-12-24 03:51:42.380936Z",
+                        "userId" : 123,
+                        "status" : "Submitted",
+                        "data" : {
+                          "sourceId" : "OpenWeatherMap",
+                          "features" : [ "weather", "day", "forecast" ],
+                          "location" : {
+                            "name" : "Windy Wellington",
+                            "country" : "NZ",
+                            "stateOrProvince" : "Wellington",
+                            "locality" : "Wellington City",
+                            "zone" : "Pacific/Auckland"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/location/meta/request/{id}" : {
+      "get" : {
+        "tags" : [ "location-request" ],
+        "summary" : "View a location request",
+        "description" : "View one of the account's location requests. An unknown request, or one of another\naccount, gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Location request view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API#location-request-view"
+        },
+        "operationId" : "locationRequestView",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the request.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 1
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The location request.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                },
+                "examples" : {
+                  "request" : {
+                    "summary" : "Location request",
+                    "description" : "request",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "id" : 1,
+                        "created" : "2026-12-24 03:51:42.380936Z",
+                        "modified" : "2026-12-24 03:51:42.380936Z",
+                        "userId" : 123,
+                        "status" : "Submitted",
+                        "data" : {
+                          "sourceId" : "OpenWeatherMap",
+                          "features" : [ "weather", "day", "forecast" ],
+                          "location" : {
+                            "name" : "Windy Wellington",
+                            "country" : "NZ",
+                            "stateOrProvince" : "Wellington",
+                            "locality" : "Wellington City",
+                            "zone" : "Pacific/Auckland"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "location-request" ],
+        "summary" : "Update a location request",
+        "description" : "Replace the details of one of the account's location requests. Only a request with\nthe `Submitted` status can be updated: any other gets a `422` response. An unknown\nrequest, or one of another account, gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Location request update",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API#location-request-update"
+        },
+        "operationId" : "locationRequestUpdate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the request.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 1
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LocationRequestInfoInput"
+              },
+              "examples" : {
+                "weather" : {
+                  "summary" : "Weather source",
+                  "description" : "weather",
+                  "value" : {
+                    "sourceId" : "OpenWeatherMap",
+                    "features" : [ "weather", "day", "forecast" ],
+                    "location" : {
+                      "name" : "Windy Wellington",
+                      "country" : "NZ",
+                      "stateOrProvince" : "Wellington",
+                      "locality" : "Wellington City",
+                      "zone" : "Pacific/Auckland"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The updated location request.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                },
+                "examples" : {
+                  "request" : {
+                    "summary" : "Location request",
+                    "description" : "request",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "id" : 1,
+                        "created" : "2026-12-24 03:51:42.380936Z",
+                        "modified" : "2026-12-24 03:51:42.380936Z",
+                        "userId" : 123,
+                        "status" : "Submitted",
+                        "data" : {
+                          "sourceId" : "OpenWeatherMap",
+                          "features" : [ "weather", "day", "forecast" ],
+                          "location" : {
+                            "name" : "Windy Wellington",
+                            "country" : "NZ",
+                            "stateOrProvince" : "Wellington",
+                            "locality" : "Wellington City",
+                            "zone" : "Pacific/Auckland"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationRequestResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "location-request" ],
+        "summary" : "Delete a location request",
+        "description" : "Delete one of the account's location requests. Only a request with the `Submitted`\nstatus can be deleted: any other gets a `422` response. An unknown request, or one\nof another account, gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Location request delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API#location-request-delete"
+        },
+        "operationId" : "locationRequestDelete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the request.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 1
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The location request was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/location/meta/{locationId}" : {
+      "get" : {
+        "tags" : [ "location-meta" ],
+        "summary" : "List location datum metadata",
+        "description" : "List the metadata of all the datum sources of a location, or of one source when\n`sourceId` is given.",
+        "externalDocs" : {
+          "description" : "List location datum metadata",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API#list-location-datum-metadata"
+        },
+        "operationId" : "locationDatumMetadataListForLocation",
+        "parameters" : [ {
+          "name" : "locationId",
+          "in" : "path",
+          "description" : "The location ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "An optional source ID to get the metadata for.",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          },
+          "example" : "/weather/1"
+        }, {
+          "name" : "sorts[0].sortKey",
+          "in" : "query",
+          "description" : "The name of a property to sort the results by. The results can be sorted by up to two keys here; more can be added as\n`sorts[2].sortKey` and so on. See [sort query parameters](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API-global-objects#sort-query-parameters).",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[0].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[0].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "sorts[1].sortKey",
+          "in" : "query",
+          "description" : "A second property name to sort the results by, after `sorts[0].sortKey`.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[1].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[1].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching metadata.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Location datum metadata",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "locationId" : 1,
+                          "sourceId" : "/e2e/weather",
+                          "m" : {
+                            "name" : "E2E weather"
+                          },
+                          "pm" : {
+                            "temp" : {
+                              "unit" : "degC"
+                            }
+                          },
+                          "t" : [ "weather" ]
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        }, { } ]
+      }
+    },
+    "/location/meta/{locationId}/{sourceId}" : {
+      "get" : {
+        "tags" : [ "location-meta" ],
+        "summary" : "Get location datum metadata",
+        "description" : "Get the metadata of a location datum source.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL\npath. Use the list location datum metadata method with a `sourceId` query parameter\ninstead, for example `/location/meta/123?sourceId=/weather/1`.",
+        "externalDocs" : {
+          "description" : "Get location datum metadata",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API#get-location-datum-metadata"
+        },
+        "operationId" : "datumMetadataListForLocationSource",
+        "parameters" : [ {
+          "name" : "locationId",
+          "in" : "path",
+          "description" : "The location ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sorts[0].sortKey",
+          "in" : "query",
+          "description" : "The name of a property to sort the results by. The results can be sorted by up to two keys here; more can be added as\n`sorts[2].sortKey` and so on. See [sort query parameters](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API-global-objects#sort-query-parameters).",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[0].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[0].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "sorts[1].sortKey",
+          "in" : "query",
+          "description" : "A second property name to sort the results by, after `sorts[0].sortKey`.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "location", "source", "updated" ]
+          }
+        }, {
+          "name" : "sorts[1].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[1].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching metadata.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                },
+                "examples" : {
+                  "source" : {
+                    "summary" : "Location datum metadata for one source",
+                    "description" : "source",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "locationId" : 1,
+                          "sourceId" : "/e2e/weather",
+                          "m" : {
+                            "name" : "E2E weather"
+                          },
+                          "pm" : {
+                            "temp" : {
+                              "unit" : "degC"
+                            }
+                          },
+                          "t" : [ "weather" ]
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationSourceMetadataPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        }, { } ]
       }
     },
     "/nodes" : {
@@ -13158,6 +15406,376 @@
           }
         },
         "required" : [ "success" ]
+      },
+      "Location" : {
+        "type" : "object",
+        "description" : "A location. Only the properties that are set are included.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "The location name."
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "The 2-character country code.",
+            "example" : "NZ"
+          },
+          "region" : {
+            "type" : "string",
+            "description" : "The region."
+          },
+          "stateOrProvince" : {
+            "type" : "string",
+            "description" : "The state or province."
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "The postal code."
+          },
+          "locality" : {
+            "type" : "string",
+            "description" : "The locality, or city.",
+            "example" : "Wellington"
+          },
+          "street" : {
+            "type" : "string",
+            "description" : "The street address."
+          },
+          "lat" : {
+            "type" : "number",
+            "description" : "The latitude, in decimal degrees."
+          },
+          "lon" : {
+            "type" : "number",
+            "description" : "The longitude, in decimal degrees."
+          },
+          "el" : {
+            "type" : "number",
+            "description" : "The elevation, in meters."
+          },
+          "zone" : {
+            "type" : "string",
+            "description" : "The time zone identifier.",
+            "example" : "Pacific/Auckland"
+          }
+        }
+      },
+      "LocationRequest" : {
+        "type" : "object",
+        "description" : "A request for a new location source.",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The request ID, assigned by SolarNetwork.",
+            "example" : 1
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the request was submitted, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 03:51:42.380936Z"
+          },
+          "modified" : {
+            "type" : "string",
+            "description" : "The date the request was last changed, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 03:51:42.380936Z"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the account that submitted the request.",
+            "example" : 123
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "The request status. `Submitted` requests have not been processed yet. SolarNetwork\nadministrators then set one of the others: `Rejected`, with the reason in `message`; or\n`Duplicate` or `Created`, with the ID of the location in `locationId`.",
+            "enum" : [ "Submitted", "Rejected", "Duplicate", "Created" ]
+          },
+          "locationId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the location assigned to the request, either an existing location or one\ncreated for the request. SolarNetwork administrators assign it when they process the\nrequest."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "A message about the status, such as why the request was rejected."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LocationRequestInfo",
+            "description" : "The request details, as submitted."
+          }
+        }
+      },
+      "LocationRequestInfo" : {
+        "type" : "object",
+        "description" : "The details of a requested location source, as submitted.",
+        "properties" : {
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID wanted for the location source, or the base source ID if more than one\nsource will be needed.",
+            "example" : "OpenWeatherMap"
+          },
+          "features" : {
+            "type" : "array",
+            "description" : "The features wanted from the source: `day` for day information such as sunrise and\nsunset, `forecast` for weather forecasts, `price` for pricing, and `weather` for\nweather observations.",
+            "example" : [ "weather", "day", "forecast" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Location",
+            "description" : "The details of the location."
+          }
+        }
+      },
+      "LocationRequestInfoInput" : {
+        "type" : "object",
+        "description" : "The details of a requested location source.",
+        "properties" : {
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID wanted for the location source, or the base source ID if more than one\nsource will be needed.",
+            "example" : "OpenWeatherMap"
+          },
+          "features" : {
+            "type" : "array",
+            "description" : "The features wanted from the source: `day` for day information such as sunrise and\nsunset, `forecast` for weather forecasts, `price` for pricing, and `weather` for\nweather observations.",
+            "example" : [ "weather", "day", "forecast" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/LocationRequestLocationInput",
+            "description" : "The details of the location."
+          }
+        },
+        "required" : [ "features", "location", "sourceId" ]
+      },
+      "LocationRequestLocationInput" : {
+        "type" : "object",
+        "description" : "The details of a requested location. Either `region` or `stateOrProvince` is required, as\nwell as the properties marked required. Details more specific than the locality, such as a\nstreet address or GPS coordinates, are usually not appropriate, because locations are\npublic.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A general display name for the location, such as the locality along with the state or\nprovince abbreviation.",
+            "example" : "Windy Wellington"
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "The 2-character ISO 3166 country code.",
+            "example" : "NZ"
+          },
+          "region" : {
+            "type" : "string",
+            "description" : "The region."
+          },
+          "stateOrProvince" : {
+            "type" : "string",
+            "description" : "The state or province."
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "The postal code."
+          },
+          "locality" : {
+            "type" : "string",
+            "description" : "The locality, or city.",
+            "example" : "Wellington City"
+          },
+          "street" : {
+            "type" : "string",
+            "description" : "The street address."
+          },
+          "lat" : {
+            "type" : "number",
+            "description" : "The latitude, in decimal degrees."
+          },
+          "lon" : {
+            "type" : "number",
+            "description" : "The longitude, in decimal degrees."
+          },
+          "el" : {
+            "type" : "number",
+            "description" : "The elevation, in meters."
+          },
+          "zone" : {
+            "type" : "string",
+            "description" : "The time zone identifier, from the tz database.",
+            "example" : "Pacific/Auckland"
+          }
+        },
+        "required" : [ "country", "locality", "name", "zone" ]
+      },
+      "LocationRequestPagedListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of `LocationRequest` results.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LocationRequestPagedResults"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "LocationRequestPagedResults" : {
+        "type" : "object",
+        "description" : "A page of `LocationRequest` results.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The results.",
+            "items" : {
+              "$ref" : "#/components/schemas/LocationRequest"
+            }
+          }
+        }
+      },
+      "LocationRequestResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `LocationRequest`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LocationRequest"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "LocationSourceMetadata" : {
+        "type" : "object",
+        "description" : "The metadata of a location datum source.",
+        "properties" : {
+          "locationId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The location ID.",
+            "example" : 11
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "OpenWeatherMap"
+          },
+          "location" : {
+            "$ref" : "#/components/schemas/Location",
+            "description" : "The location, included only when a `query` or `location.*` parameter is given."
+          },
+          "m" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "An object of general metadata, traditionally key/value pairs."
+          },
+          "pm" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : { }
+            },
+            "description" : "An object of objects, traditionally metadata about each datum property."
+          },
+          "t" : {
+            "type" : "array",
+            "description" : "A set of tags.",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "LocationSourceMetadataPagedListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of `LocationSourceMetadata` results.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LocationSourceMetadataPagedResults"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "LocationSourceMetadataPagedResults" : {
+        "type" : "object",
+        "description" : "A page of `LocationSourceMetadata` results.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The results.",
+            "items" : {
+              "$ref" : "#/components/schemas/LocationSourceMetadata"
+            }
+          }
+        }
       },
       "NodeArchivedStatusInput" : {
         "type" : "object",
