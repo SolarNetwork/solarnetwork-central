@@ -38,6 +38,8 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.TestPropertySource;
 import net.solarnetwork.central.common.dao.jdbc.JdbcSolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
@@ -77,7 +79,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamIdentity;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 @TestPropertySource(properties = { "spring.datasource.url=${app.datasource.url}",
@@ -273,6 +275,64 @@ public class QueryBizSecurityPolicyTests extends AbstractJUnit5JdbcDaoTestSuppor
 			.allMatch(pk -> pk.getSourceId().startsWith("/%s/pwr/".formatted(a.name())))
 			.containsExactlyInAnyOrderElementsOf(nodeSources(a.privateNodeId(),
 					a.sourceIds().stream().filter(s -> s.contains("/pwr/")).toArray(String[]::new)))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a token cannot get the datum of other sources by requesting a
+	 * source ID pattern that matches more than the policy pattern does.
+	 *
+	 * @param policyPattern
+	 *        the policy source ID pattern, after the tenant name
+	 * @param pattern
+	 *        the requested source ID pattern, after the tenant name
+	 * @since 1.1
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/*,      /**
+			/*/1,    /**
+			/*,      /*\u0001*
+			""")
+	public void sourcePatternPolicy_widerPattern_denied(String policyPattern, String pattern) {
+		// GIVEN
+		tokenActor(a, SecurityTokenType.ReadNodeData, BasicSecurityPolicy.builder()
+				.withSourceIds(Set.of("/" + a.name() + policyPattern)).build()).become();
+		final DatumFilterCommand filter = nodeFilter(a.privateNodeId());
+		filter.setSourceId("/" + a.name() + pattern);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Query for pattern that matches more than the policy denied")
+			.isThrownBy(() -> biz.findFilteredGeneralNodeDatum(filter, null, null, null))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a token can request a source ID pattern that matches less than the
+	 * policy pattern does.
+	 *
+	 * @since 1.1
+	 */
+	@Test
+	public void sourcePatternPolicy_narrowerPattern() {
+		// GIVEN
+		tokenActor(a, SecurityTokenType.ReadNodeData, BasicSecurityPolicy.builder()
+				.withSourceIds(Set.of("/%s/*/1".formatted(a.name()))).build()).become();
+		final DatumFilterCommand filter = nodeFilter(a.privateNodeId());
+		filter.setSourceId("/%s/p*/1".formatted(a.name()));
+
+		// WHEN
+		var results = biz.findFilteredGeneralNodeDatum(filter, null, null, null);
+
+		// THEN
+		// @formatter:off
+		then(nodeSources(results))
+			.as("Only sources matching the requested pattern returned")
+			.containsExactly(new NodeSourcePK(a.privateNodeId(), "/%s/pwr/1".formatted(a.name())))
 			;
 		// @formatter:on
 	}
