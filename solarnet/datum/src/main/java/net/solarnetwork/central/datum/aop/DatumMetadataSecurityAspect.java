@@ -56,7 +56,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Security AOP support for {@link DatumMetadataBiz}.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 @Aspect
 @Component
@@ -85,16 +85,22 @@ public class DatumMetadataSecurityAspect extends AuthorizationSupport {
 		setPathMatcher(antMatch);
 	}
 
-	@Pointcut("execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.addGeneralNode*(..)) && args(nodeId,..)")
-	public void addMetadata(Long nodeId) {
+	@Pointcut(
+			value = "execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.addGeneralNode*(..)) && args(nodeId,sourceId,..)",
+			argNames = "nodeId,sourceId")
+	public void addMetadata(Long nodeId, String sourceId) {
 	}
 
-	@Pointcut("execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.storeGeneralNode*(..)) && args(nodeId,..)")
-	public void storeMetadata(Long nodeId) {
+	@Pointcut(
+			value = "execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.storeGeneralNode*(..)) && args(nodeId,sourceId,..)",
+			argNames = "nodeId,sourceId")
+	public void storeMetadata(Long nodeId, String sourceId) {
 	}
 
-	@Pointcut("execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.removeGeneralNode*(..)) && args(nodeId,..)")
-	public void removeMetadata(Long nodeId) {
+	@Pointcut(
+			value = "execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.removeGeneralNode*(..)) && args(nodeId,sourceId,..)",
+			argNames = "nodeId,sourceId")
+	public void removeMetadata(Long nodeId, String sourceId) {
 	}
 
 	@Pointcut("execution(* net.solarnetwork.central.datum.biz.DatumMetadataBiz.findGeneralNode*(..)) && args(filter,..)")
@@ -144,13 +150,21 @@ public class DatumMetadataSecurityAspect extends AuthorizationSupport {
 	/**
 	 * Check access to modifying datum metadata.
 	 *
+	 * <p>
+	 * Write access is required for the node, and the source must be allowed by
+	 * the active security policy.
+	 * </p>
+	 *
 	 * @param nodeId
 	 *        the ID of the node to verify
+	 * @param sourceId
+	 *        the ID of the source to verify
 	 */
-	@Before(value = "addMetadata(nodeId) || storeMetadata(nodeId) || removeMetadata(nodeId)",
-			argNames = "nodeId")
-	public void updateMetadataCheck(Long nodeId) {
+	@Before(value = "addMetadata(nodeId,sourceId) || storeMetadata(nodeId,sourceId) || removeMetadata(nodeId,sourceId)",
+			argNames = "nodeId,sourceId")
+	public void updateMetadataCheck(Long nodeId, String sourceId) {
 		requireNodeWriteAccess(nodeId);
+		requireSourceAccess(sourceId);
 	}
 
 	/**

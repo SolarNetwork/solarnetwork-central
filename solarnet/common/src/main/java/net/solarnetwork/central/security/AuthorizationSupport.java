@@ -44,7 +44,7 @@ import net.solarnetwork.domain.SecurityPolicy;
  * Helper class for authorization needs, e.g. aspect implementations.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class AuthorizationSupport {
 
@@ -365,6 +365,37 @@ public class AuthorizationSupport {
 		if ( policy.getSourceIds() != null && !policy.getSourceIds().isEmpty() ) {
 			throw new AuthorizationException(Reason.ACCESS_DENIED, SecurityUtils.currentTokenId());
 		}
+	}
+
+	/**
+	 * Require the security policy of the active user to allow access to a given
+	 * source ID.
+	 *
+	 * <p>
+	 * When the policy restricts source IDs then a source ID pattern is never
+	 * allowed, as that could match sources the policy does not allow.
+	 * </p>
+	 *
+	 * @param sourceId
+	 *        the source ID to check
+	 * @throws AuthorizationException
+	 *         if the policy restricts source IDs and does not allow
+	 *         {@code sourceId}
+	 * @since 2.4
+	 */
+	public void requireSourceAccess(@Nullable String sourceId) {
+		final SecurityPolicy policy = getActiveSecurityPolicy();
+		if ( policy == null || policy.getSourceIds() == null || policy.getSourceIds().isEmpty() ) {
+			return;
+		}
+		final Authentication authentication = SecurityUtils.getCurrentAuthentication();
+		final Object principal = (authentication != null ? authentication.getPrincipal() : null);
+		if ( sourceId == null || (pathMatcher != null && pathMatcher.isPattern(sourceId)) ) {
+			log.warn("Access DENIED to source {} for {}: policy restriction", sourceId, principal);
+			throw new AuthorizationException(ACCESS_DENIED, sourceId);
+		}
+		new SecurityPolicyEnforcer(policy, principal, null, pathMatcher)
+				.verifySourceIds(new String[] { sourceId });
 	}
 
 	/**

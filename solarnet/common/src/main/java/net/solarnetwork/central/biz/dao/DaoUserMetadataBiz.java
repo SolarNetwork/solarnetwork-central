@@ -32,6 +32,8 @@ import net.solarnetwork.central.dao.BasicUserMetadataFilter;
 import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.domain.UserMetadataFilter;
+import net.solarnetwork.central.security.SecurityPolicyMetadataEditor;
+import net.solarnetwork.central.security.SecurityPolicyMetadataType;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
@@ -41,7 +43,7 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * DAO-based implementation of {@link UserMetadataBiz}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class DaoUserMetadataBiz implements UserMetadataBiz {
 
@@ -64,13 +66,10 @@ public class DaoUserMetadataBiz implements UserMetadataBiz {
 		assert userId != null;
 		assert meta != null;
 		UserMetadataEntity um = userMetadataDao.get(userId);
-		GeneralDatumMetadata newMeta = meta;
 		if ( um == null ) {
 			um = new UserMetadataEntity(userId, Instant.now());
-		} else if ( um.getMeta() != null && !um.getMeta().equals(meta) ) {
-			newMeta = new GeneralDatumMetadata(um.getMeta());
-			newMeta.merge(meta, true);
 		}
+		final GeneralDatumMetadata newMeta = editorForActor().add(um.getMeta(), meta);
 		if ( !newMeta.equals(um.getMeta()) ) {
 			// have changes, so persist
 			um.setMeta(newMeta);
@@ -86,19 +85,25 @@ public class DaoUserMetadataBiz implements UserMetadataBiz {
 		UserMetadataEntity um = userMetadataDao.get(userId);
 		if ( um == null ) {
 			um = new UserMetadataEntity(userId, Instant.now());
-			um.setMeta(meta);
-		} else {
-			um.setMeta(meta);
 		}
+		um.setMeta(editorForActor().replace(um.getMeta(), meta));
 		userMetadataDao.save(um);
 	}
 
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRED)
 	@Override
 	public void removeUserMetadata(Long userId) {
-		UserMetadataEntity meta = userMetadataDao.get(userId);
-		if ( meta != null ) {
-			userMetadataDao.delete(meta);
+		UserMetadataEntity um = userMetadataDao.get(userId);
+		if ( um == null ) {
+			return;
+		}
+		final GeneralDatumMetadata remaining = editorForActor().remove(um.getMeta());
+		if ( remaining == null ) {
+			userMetadataDao.delete(um);
+		} else if ( !remaining.equals(um.getMeta()) ) {
+			// have metadata the actor cannot remove, so persist that
+			um.setMeta(remaining);
+			userMetadataDao.save(um);
 		}
 	}
 
@@ -128,6 +133,17 @@ public class DaoUserMetadataBiz implements UserMetadataBiz {
 		var result = new BasicUserMetadataFilter(criteria);
 		result.setTokenId(tokenId);
 		return result;
+	}
+
+	/**
+	 * Get an editor that limits changes to the user metadata paths of the
+	 * active security policy, if any.
+	 *
+	 * @return the editor
+	 * @since 2.4
+	 */
+	private static SecurityPolicyMetadataEditor editorForActor() {
+		return SecurityPolicyMetadataEditor.forActivePolicy(SecurityPolicyMetadataType.User);
 	}
 
 }

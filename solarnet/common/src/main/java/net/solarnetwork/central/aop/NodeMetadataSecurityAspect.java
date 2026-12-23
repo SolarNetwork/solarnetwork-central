@@ -94,6 +94,11 @@ public class NodeMetadataSecurityAspect extends AuthorizationSupport {
 	/**
 	 * Check access to modify node metadata.
 	 *
+	 * <p>
+	 * The metadata paths of the active security policy are not checked here:
+	 * the service must enforce those, as that depends on the existing metadata.
+	 * </p>
+	 *
 	 * @param nodeId
 	 *        the node ID
 	 */

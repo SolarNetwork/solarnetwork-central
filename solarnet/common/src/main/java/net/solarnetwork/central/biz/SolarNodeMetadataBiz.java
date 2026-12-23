@@ -32,6 +32,13 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 
 /**
  * API for manipulating node metadata.
+ *
+ * <p>
+ * If the active security policy limits the node metadata paths, then all
+ * methods work with only the metadata within those paths. Other metadata is not
+ * returned, and is preserved when metadata is added, stored, or removed. Adding
+ * or storing any metadata outside those paths is denied.
+ * </p>
  * 
  * @author matt
  * @version 3.0

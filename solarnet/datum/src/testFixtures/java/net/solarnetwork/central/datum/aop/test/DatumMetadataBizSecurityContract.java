@@ -40,13 +40,14 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  *
  * <p>
  * The contract is enforced by {@code DatumMetadataSecurityAspect}. Node
- * metadata requires access to every node in the request, location metadata is
+ * metadata requires access to every node in the request, and can only be
+ * modified for sources allowed by the security policy. Location metadata is
  * public but can only be modified by location metadata administrators, and
  * location requests require access to the user.
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class DatumMetadataBizSecurityContract {
 
@@ -65,6 +66,7 @@ public final class DatumMetadataBizSecurityContract {
 		final TestTenant a = tenants.a();
 		final TestTenant b = tenants.b();
 		final String sourceId = a.sourceIds().getFirst();
+		final String otherSourceId = a.sourceIds().get(1);
 		final Long[] bothNodes = new Long[] { a.privateNodeId(), b.privateNodeId() };
 		final TestActor[] everyone = tenants.actors().toArray(TestActor[]::new);
 
@@ -75,6 +77,30 @@ public final class DatumMetadataBizSecurityContract {
 				.nodeWrite(biz -> biz.storeGeneralNodeDatumMetadata(a.privateNodeId(), sourceId,
 						new GeneralDatumMetadata()))
 				.nodeWrite(biz -> biz.removeGeneralNodeDatumMetadata(a.privateNodeId(), sourceId))
+				.allowing(biz -> biz.addGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						sourceId, new GeneralDatumMetadata()),
+						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+					.as("policy node and source")
+				.allowing(biz -> biz.addGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						otherSourceId, new GeneralDatumMetadata()),
+						a.userActor(), a.tokenActor())
+					.as("policy node, other source")
+				.allowing(biz -> biz.storeGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						sourceId, new GeneralDatumMetadata()),
+						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+					.as("policy node and source")
+				.allowing(biz -> biz.storeGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						otherSourceId, new GeneralDatumMetadata()),
+						a.userActor(), a.tokenActor())
+					.as("policy node, other source")
+				.allowing(biz -> biz.removeGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						sourceId),
+						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+					.as("policy node and source")
+				.allowing(biz -> biz.removeGeneralNodeDatumMetadata(a.otherPrivateNodeId(),
+						otherSourceId),
+						a.userActor(), a.tokenActor())
+					.as("policy node, other source")
 				.nodeRead(biz -> biz.findGeneralNodeDatumMetadata(nodeFilter(a.privateNodeId()), null,
 						null, null))
 				.allowing(biz -> biz.findGeneralNodeDatumMetadata(nodeFilter(bothNodes), null, null,

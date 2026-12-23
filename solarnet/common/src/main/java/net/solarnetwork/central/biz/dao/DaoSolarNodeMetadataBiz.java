@@ -33,6 +33,8 @@ import net.solarnetwork.central.common.dao.BasicCoreCriteria;
 import net.solarnetwork.central.common.dao.SolarNodeMetadataDao;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeMetadataFilter;
+import net.solarnetwork.central.security.SecurityPolicyMetadataEditor;
+import net.solarnetwork.central.security.SecurityPolicyMetadataType;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
@@ -42,7 +44,7 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * DAO-based implementation of {@link SolarNodeMetadataBiz}.
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  */
 public class DaoSolarNodeMetadataBiz implements SolarNodeMetadataBiz {
 
@@ -67,15 +69,12 @@ public class DaoSolarNodeMetadataBiz implements SolarNodeMetadataBiz {
 		assert nodeId != null;
 		assert meta != null;
 		SolarNodeMetadata snm = solarNodeMetadataDao.get(nodeId);
-		GeneralDatumMetadata newMeta = meta;
 		if ( snm == null ) {
 			snm = new SolarNodeMetadata();
 			snm.setCreated(Instant.now());
 			snm.setId(nodeId);
-		} else if ( snm.getMeta() != null && !snm.getMeta().equals(meta) ) {
-			newMeta = new GeneralDatumMetadata(snm.getMeta());
-			newMeta.merge(meta, true);
 		}
+		final GeneralDatumMetadata newMeta = editorForActor().add(snm.getMeta(), meta);
 		if ( !newMeta.equals(snm.getMeta()) ) {
 			// have changes, so persist
 			snm.setMeta(newMeta);
@@ -93,19 +92,25 @@ public class DaoSolarNodeMetadataBiz implements SolarNodeMetadataBiz {
 			snm = new SolarNodeMetadata();
 			snm.setCreated(Instant.now());
 			snm.setId(nodeId);
-			snm.setMeta(meta);
-		} else {
-			snm.setMeta(meta);
 		}
+		snm.setMeta(editorForActor().replace(snm.getMeta(), meta));
 		solarNodeMetadataDao.save(snm);
 	}
 
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRED)
 	@Override
 	public void removeSolarNodeMetadata(Long nodeId) {
-		SolarNodeMetadata meta = solarNodeMetadataDao.get(nodeId);
-		if ( meta != null ) {
-			solarNodeMetadataDao.delete(meta);
+		SolarNodeMetadata snm = solarNodeMetadataDao.get(nodeId);
+		if ( snm == null ) {
+			return;
+		}
+		final GeneralDatumMetadata remaining = editorForActor().remove(snm.getMeta());
+		if ( remaining == null ) {
+			solarNodeMetadataDao.delete(snm);
+		} else if ( !remaining.equals(snm.getMeta()) ) {
+			// have metadata the actor cannot remove, so persist that
+			snm.setMeta(remaining);
+			solarNodeMetadataDao.save(snm);
 		}
 	}
 
@@ -139,6 +144,17 @@ public class DaoSolarNodeMetadataBiz implements SolarNodeMetadataBiz {
 		// token policy's node metadata paths; a null token ID leaves the criteria alone
 		result.setTokenId(SecurityUtils.currentTokenId());
 		return result;
+	}
+
+	/**
+	 * Get an editor that limits changes to the node metadata paths of the
+	 * active security policy, if any.
+	 *
+	 * @return the editor
+	 * @since 3.2
+	 */
+	private static SecurityPolicyMetadataEditor editorForActor() {
+		return SecurityPolicyMetadataEditor.forActivePolicy(SecurityPolicyMetadataType.Node);
 	}
 
 }
