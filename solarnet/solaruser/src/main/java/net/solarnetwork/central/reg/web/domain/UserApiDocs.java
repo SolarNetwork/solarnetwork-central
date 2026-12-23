@@ -33,7 +33,7 @@ import net.solarnetwork.central.web.domain.ApiDocs;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UserApiDocs {
 
@@ -43,6 +43,14 @@ public final class UserApiDocs {
 
 	/** The SolarUser API wiki page URL. */
 	public static final String USER_API_URL = ApiDocs.WIKI_URL + "SolarUser-API";
+
+	/**
+	 * The SolarQuery API wiki page URL, for methods SolarUser shares with
+	 * SolarQuery.
+	 *
+	 * @since 1.1
+	 */
+	public static final String QUERY_API_URL = ApiDocs.WIKI_URL + "SolarQuery-API";
 
 	/** The SolarUser Secrets API wiki page URL. */
 	public static final String SECRETS_API_URL = ApiDocs.WIKI_URL + "SolarUser-Secrets-API";

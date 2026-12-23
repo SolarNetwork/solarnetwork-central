@@ -27,6 +27,13 @@
     "name" : "config",
     "description" : "Methods to discover application settings, such as service URLs."
   }, {
+    "name" : "datum-meta",
+    "description" : "Methods to manage node datum metadata: metadata associated with a specific source ID of a\nspecific node ID.",
+    "externalDocs" : {
+      "description" : "Metadata",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata"
+    }
+  }, {
     "name" : "node",
     "description" : "Methods to manage the nodes of an account: list and find them, archive them, create them\nwith a certificate, and manage their certificates. SolarNode itself joins an account by\naccepting an invitation with the associate method.",
     "externalDocs" : {
@@ -56,6 +63,13 @@
     "externalDocs" : {
       "description" : "SolarFlux guide",
       "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarFlux-API"
+    }
+  }, {
+    "name" : "user-meta",
+    "description" : "Methods to manage user metadata: metadata associated with a SolarNetwork user account.",
+    "externalDocs" : {
+      "description" : "Metadata",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata"
     }
   } ],
   "paths" : {
@@ -361,6 +375,2091 @@
           "url" : "/solaruser/api/v1/pub",
           "description" : "pub: public data, without a security token"
         }, {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/meta/{nodeId}" : {
+      "get" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "List node datum metadata",
+        "description" : "List the metadata of all the datum sources of a node, or of one source when\n`sourceId` is given. A source without metadata is included, without `m`, `pm`\nor `t` values. Without a token only public nodes can be used, and other nodes\nget a `403` response.",
+        "externalDocs" : {
+          "description" : "List node datum metadata",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API#list-node-datum-metadata"
+        },
+        "operationId" : "datumMetadataListForNode",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The node ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "An optional source ID to get the metadata for.",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          },
+          "example" : "/power/1"
+        }, {
+          "name" : "includeStreamAliases",
+          "in" : "query",
+          "description" : "If `true` then stream, node, and source ID criteria can match [datum stream alias](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-stream-alias) values. Otherwise only values that are not aliases are considered.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching metadata.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Node datum metadata",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 2,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 2,
+                        "results" : [ {
+                          "nodeId" : 901,
+                          "sourceId" : "/e2e/meter",
+                          "m" : {
+                            "location" : "Garage"
+                          },
+                          "pm" : {
+                            "deviceInfo" : {
+                              "model" : "M-100",
+                              "manufacturer" : "Example"
+                            }
+                          },
+                          "t" : [ "meter" ]
+                        }, {
+                          "nodeId" : 901,
+                          "sourceId" : "/e2e/pv"
+                        } ]
+                      }
+                    }
+                  },
+                  "source" : {
+                    "summary" : "Node datum metadata for one source",
+                    "description" : "source",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "nodeId" : 901,
+                          "sourceId" : "/e2e/meter",
+                          "m" : {
+                            "location" : "Garage"
+                          },
+                          "pm" : {
+                            "deviceInfo" : {
+                              "model" : "M-100",
+                              "manufacturer" : "Example"
+                            }
+                          },
+                          "t" : [ "meter" ]
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        }, { } ]
+      },
+      "put" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Store node datum metadata",
+        "description" : "Replace the metadata of a node datum source with the metadata given, creating it\nif the source has none. A node that is not the account's gets a `403`\nresponse.",
+        "externalDocs" : {
+          "description" : "Datum metadata store",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-store"
+        },
+        "operationId" : "datumMetadataStore",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "/power/1"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "location" : "Garage"
+                    },
+                    "pm" : {
+                      "deviceInfo" : {
+                        "model" : "M-100",
+                        "manufacturer" : "Example"
+                      }
+                    },
+                    "t" : [ "meter" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Add node datum metadata",
+        "description" : "Merge metadata into the metadata of a node datum source, creating it if the\nsource has none. Each value given replaces the value with the same key, other\nvalues are kept, and the tags given are added. A node that is not the account's\ngets a `403` response.",
+        "externalDocs" : {
+          "description" : "Datum metadata add",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-add"
+        },
+        "operationId" : "datumMetadataAdd",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "/power/1"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "location" : "Garage"
+                    },
+                    "pm" : {
+                      "deviceInfo" : {
+                        "model" : "M-100",
+                        "manufacturer" : "Example"
+                      }
+                    },
+                    "t" : [ "meter" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Delete node datum metadata",
+        "description" : "Delete all the metadata of a node datum source. The source's datum are kept. A\nsource without metadata, or that does not exist, also succeeds. A node that is not\nthe account's gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Datum metadata delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-delete"
+        },
+        "operationId" : "datumMetadataDelete",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "/power/1"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/meta/{nodeId}/{sourceId}" : {
+      "get" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Get node datum metadata",
+        "description" : "Get the metadata of a node datum source. Without a token only public nodes can be\nused, and other nodes get a `403` response.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL\npath. Use the list node datum metadata method with a `sourceId` query parameter\ninstead, for example `/datum/meta/123?sourceId=/power/1`.",
+        "externalDocs" : {
+          "description" : "Get node datum metadata",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API#get-node-datum-metadata"
+        },
+        "operationId" : "datumMetadataListForNodeSource",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The node ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID to get metadata for.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "meter"
+        }, {
+          "name" : "includeStreamAliases",
+          "in" : "query",
+          "description" : "If `true` then stream, node, and source ID criteria can match [datum stream alias](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-stream-alias) values. Otherwise only values that are not aliases are considered.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching metadata.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                },
+                "examples" : {
+                  "source" : {
+                    "summary" : "Node datum metadata for one source",
+                    "description" : "source",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "nodeId" : 901,
+                          "sourceId" : "/e2e/meter",
+                          "m" : {
+                            "location" : "Garage"
+                          },
+                          "pm" : {
+                            "deviceInfo" : {
+                              "model" : "M-100",
+                              "manufacturer" : "Example"
+                            }
+                          },
+                          "t" : [ "meter" ]
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NodeSourceMetadataPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        }, { } ]
+      },
+      "put" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Store node datum metadata",
+        "description" : "Replace the metadata of a node datum source with the metadata given, creating it\nif the source has none. A node that is not the account's gets a `403`\nresponse.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL\npath. Use the store node datum metadata method with a `sourceId` query parameter\ninstead, for example `/datum/meta/123?sourceId=/power/1`.",
+        "externalDocs" : {
+          "description" : "Datum metadata store",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-store"
+        },
+        "operationId" : "datumMetadataStoreForSource",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "meter"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "location" : "Garage"
+                    },
+                    "pm" : {
+                      "deviceInfo" : {
+                        "model" : "M-100",
+                        "manufacturer" : "Example"
+                      }
+                    },
+                    "t" : [ "meter" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Add node datum metadata",
+        "description" : "Merge metadata into the metadata of a node datum source, creating it if the\nsource has none. Each value given replaces the value with the same key, other\nvalues are kept, and the tags given are added. A node that is not the account's\ngets a `403` response.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL\npath. Use the add node datum metadata method with a `sourceId` query parameter\ninstead, for example `/datum/meta/123?sourceId=/power/1`.",
+        "externalDocs" : {
+          "description" : "Datum metadata add",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-add"
+        },
+        "operationId" : "datumMetadataAddForSource",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "meter"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "location" : "Garage"
+                    },
+                    "pm" : {
+                      "deviceInfo" : {
+                        "model" : "M-100",
+                        "manufacturer" : "Example"
+                      }
+                    },
+                    "t" : [ "meter" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "datum-meta" ],
+        "summary" : "Delete node datum metadata",
+        "description" : "Delete all the metadata of a node datum source. The source's datum are kept. A\nsource without metadata, or that does not exist, also succeeds. A node that is not\nthe account's gets a `403` response.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL\npath. Use the delete node datum metadata method with a `sourceId` query parameter\ninstead, for example `/datum/meta/123?sourceId=/power/1`.",
+        "externalDocs" : {
+          "description" : "Datum metadata delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-metadata-delete"
+        },
+        "operationId" : "datumMetadataDeleteForSource",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The ID of the node.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "example" : "meter"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
           "url" : "/solaruser/api/v1/sec",
           "description" : "sec: signed with a security token"
         } ]
@@ -9424,6 +11523,933 @@
         } ]
       }
     },
+    "/users/meta" : {
+      "get" : {
+        "tags" : [ "user-meta" ],
+        "summary" : "View user metadata",
+        "description" : "Get the metadata of the token's user account. Without metadata, the response has no\n`data`. If the token has a policy with `userMetadataPaths`, only the metadata at\nthose paths is included.",
+        "externalDocs" : {
+          "description" : "User metadata view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-metadata-view"
+        },
+        "operationId" : "userMetadataView",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata of the user.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserMetadataResult"
+                },
+                "examples" : {
+                  "view" : {
+                    "summary" : "User metadata",
+                    "description" : "view",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "userId" : 1,
+                        "created" : "2026-12-16 09:00:00.123Z",
+                        "updated" : "2026-12-16 09:05:00.456Z",
+                        "m" : {
+                          "theme" : "dark"
+                        },
+                        "pm" : {
+                          "ui" : {
+                            "chart" : "line"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserMetadataResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserMetadataResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "put" : {
+        "tags" : [ "user-meta" ],
+        "summary" : "Store user metadata",
+        "description" : "Replace the metadata of the token's user account with the metadata given, creating\nit if the account has none.",
+        "externalDocs" : {
+          "description" : "User metadata store",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-metadata-store"
+        },
+        "operationId" : "userMetadataStore",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "theme" : "dark"
+                    },
+                    "pm" : {
+                      "ui" : {
+                        "chart" : "line"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "user-meta" ],
+        "summary" : "Add user metadata",
+        "description" : "Merge metadata into the metadata of the token's user account, creating it if the\naccount has none. Each value given replaces the value with the same key, other\nvalues are kept, and the tags given are added.",
+        "externalDocs" : {
+          "description" : "User metadata add",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-metadata-add"
+        },
+        "operationId" : "userMetadataAdd",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GeneralMetadata"
+              },
+              "examples" : {
+                "metadata" : {
+                  "summary" : "Metadata",
+                  "description" : "metadata",
+                  "value" : {
+                    "m" : {
+                      "theme" : "dark"
+                    },
+                    "pm" : {
+                      "ui" : {
+                        "chart" : "line"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "user-meta" ],
+        "summary" : "Delete user metadata",
+        "description" : "Delete all the metadata of the token's user account. An account without metadata\nalso succeeds.",
+        "externalDocs" : {
+          "description" : "User metadata delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-metadata-delete"
+        },
+        "operationId" : "userMetadataDelete",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The metadata was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
     "/whoami" : {
       "get" : {
         "tags" : [ "authentication" ],
@@ -10382,6 +13408,96 @@
         },
         "required" : [ "success" ]
       },
+      "NodeSourceMetadata" : {
+        "type" : "object",
+        "description" : "The metadata of a node datum source.",
+        "properties" : {
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "m" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "An object of general metadata, traditionally key/value pairs."
+          },
+          "pm" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : { }
+            },
+            "description" : "An object of objects, traditionally metadata about each datum property."
+          },
+          "t" : {
+            "type" : "array",
+            "description" : "A set of tags.",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "NodeSourceMetadataPagedListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of `NodeSourceMetadata` results.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/NodeSourceMetadataPagedResults"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "NodeSourceMetadataPagedResults" : {
+        "type" : "object",
+        "description" : "A page of `NodeSourceMetadata` results.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The results.",
+            "items" : {
+              "$ref" : "#/components/schemas/NodeSourceMetadata"
+            }
+          }
+        }
+      },
       "Result" : {
         "type" : "object",
         "description" : "The general response object.",
@@ -10929,6 +14045,70 @@
           },
           "data" : {
             "$ref" : "#/components/schemas/UserKeyPair"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "UserMetadata" : {
+        "type" : "object",
+        "description" : "The metadata of a user account.",
+        "properties" : {
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The user ID.",
+            "example" : 123
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the metadata was created, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone, without the fraction of a second when it is zero.",
+            "example" : "2026-12-16 09:00:00.123Z"
+          },
+          "updated" : {
+            "type" : "string",
+            "description" : "The date the metadata was last updated, in the same form as `created`.",
+            "example" : "2026-12-16 09:05:00.456Z"
+          },
+          "m" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "An object of general metadata, traditionally key/value pairs."
+          },
+          "pm" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : { }
+            },
+            "description" : "An object of objects, traditionally metadata about each datum property."
+          },
+          "t" : {
+            "type" : "array",
+            "description" : "A set of tags.",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "UserMetadataResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `UserMetadata`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/UserMetadata"
           }
         },
         "required" : [ "success" ]

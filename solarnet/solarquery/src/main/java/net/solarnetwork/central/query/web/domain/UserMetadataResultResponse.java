@@ -25,6 +25,7 @@ package net.solarnetwork.central.query.web.domain;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.web.domain.ResultResponse;
+import net.solarnetwork.central.web.domain.UserMetadataResponse;
 
 /**
  * The metadata of a user.
@@ -34,7 +35,7 @@ import net.solarnetwork.central.web.domain.ResultResponse;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Schema(name = "UserMetadataResult", description = "The metadata of a user.")
 @JsonPropertyOrder({ "success", "code", "message", "data" })

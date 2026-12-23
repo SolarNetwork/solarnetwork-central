@@ -67,7 +67,7 @@ import net.solarnetwork.central.web.SwaggerUtils;
  * Test cases for the {@link SwaggerUtils} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class SwaggerUtilsTests {
 
@@ -562,6 +562,72 @@ public class SwaggerUtilsTests {
 
 		// WHEN
 		SwaggerUtils.removeTrailingSlashPaths(api);
+
+		// THEN
+		then(api.getPaths()).as("No paths added").isNull();
+	}
+
+	@Test
+	public void removeAliasPaths() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/user/meta", new PathItem()
+						.get(new Operation().operationId("view"))
+						.post(new Operation().operationId("add_1")))
+				.addPathItem("/users/meta", new PathItem()
+						.get(new Operation().operationId("view_1"))
+						.post(new Operation().operationId("add"))
+						.delete(new Operation().operationId("remove")))
+				.addPathItem("/other", new PathItem().get(new Operation().operationId("other"))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.removeAliasPaths(api, Map.of("/user/meta", "/users/meta"));
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths())
+			.as("Alias removed, other paths kept")
+			.containsOnlyKeys("/users/meta", "/other")
+			;
+		then(api.getPaths().get("/users/meta"))
+			.as("Operation IDs without the suffix used, whichever path had it")
+			.returns("view", from(item -> item.getGet().getOperationId()))
+			.returns("add", from(item -> item.getPost().getOperationId()))
+			.as("Operation the alias does not have keeps its ID")
+			.returns("remove", from(item -> item.getDelete().getOperationId()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void removeAliasPaths_pathNotDocumented() {
+		// GIVEN
+		// @formatter:off
+		OpenAPI api = new OpenAPI().paths(new Paths()
+				.addPathItem("/user/meta", new PathItem().get(new Operation().operationId("view"))));
+		// @formatter:on
+
+		// WHEN
+		SwaggerUtils.removeAliasPaths(api, Map.of("/user/meta", "/users/meta", "/a", "/b"));
+
+		// THEN
+		// @formatter:off
+		then(api.getPaths())
+			.as("Alias kept when the path it stands for is not documented")
+			.containsOnlyKeys("/user/meta")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void removeAliasPaths_noPaths() {
+		// GIVEN
+		OpenAPI api = new OpenAPI();
+
+		// WHEN
+		SwaggerUtils.removeAliasPaths(api, Map.of("/user/meta", "/users/meta"));
 
 		// THEN
 		then(api.getPaths()).as("No paths added").isNull();

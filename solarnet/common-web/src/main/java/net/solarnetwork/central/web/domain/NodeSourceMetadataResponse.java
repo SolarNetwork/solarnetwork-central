@@ -1,5 +1,5 @@
 /* ==================================================================
- * UserMetadataResponse.java - 16/12/2026 6:10:31 pm
+ * NodeSourceMetadataResponse.java - 16/12/2026 6:10:27 pm
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,14 +20,13 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
+package net.solarnetwork.central.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.MetadataResponse;
 
 /**
- * The metadata of a user.
+ * Node datum metadata.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -36,35 +35,24 @@ import net.solarnetwork.central.web.domain.MetadataResponse;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "UserMetadata", description = "The metadata of a user account.")
-@JsonPropertyOrder({ "userId", "created", "updated", "m", "pm", "t" })
-public interface UserMetadataResponse extends MetadataResponse {
+@Schema(name = "NodeSourceMetadata", description = "The metadata of a node datum source.")
+@JsonPropertyOrder({ "nodeId", "sourceId", "m", "pm", "t" })
+public interface NodeSourceMetadataResponse extends MetadataResponse {
 
 	/**
-	 * Get the user ID.
+	 * Get the node ID.
 	 *
-	 * @return the value
+	 * @return the node ID
 	 */
-	@Schema(description = "The user ID.", example = "123")
-	Long getUserId();
+	@Schema(description = "The node ID.", example = "123")
+	Long getNodeId();
 
 	/**
-	 * Get the creation date.
+	 * Get the source ID.
 	 *
-	 * @return the value
+	 * @return the source ID
 	 */
-	@Schema(description = "The date the metadata was created, in `yyyy-MM-dd "
-			+ "HH:mm:ss.SSS'Z'` form in the UTC time zone, "
-			+ "without the fraction of a second when it is zero.", example = "2026-12-16 09:00:00.123Z")
-	String getCreated();
-
-	/**
-	 * Get the update date.
-	 *
-	 * @return the value
-	 */
-	@Schema(description = "The date the metadata was last updated, in the " + "same form as `created`.",
-			example = "2026-12-16 09:05:00.456Z")
-	String getUpdated();
+	@Schema(description = "The source ID.", example = "/meter/1")
+	String getSourceId();
 
 }

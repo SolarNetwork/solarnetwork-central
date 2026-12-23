@@ -31,7 +31,7 @@ package net.solarnetwork.central.query.web.domain;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class QueryApiExamples {
 
@@ -456,64 +456,6 @@ public final class QueryApiExamples {
 			Pacific/Auckland,2026-12-16 00:00:00Z,2026-12-16 13:00:00
 			""";
 
-	/** A node datum metadata example. */
-	public static final String NODE_SOURCE_METADATA = """
-			{
-			  "success": true,
-			  "data": {
-			    "totalResults": 2,
-			    "startingOffset": 0,
-			    "returnedResultCount": 2,
-			    "results": [
-			      {
-			        "nodeId": 901,
-			        "sourceId": "/e2e/meter",
-			        "m": {
-			          "location": "Garage"
-			        },
-			        "pm": {
-			          "deviceInfo": {
-			            "model": "M-100",
-			            "manufacturer": "Example"
-			          }
-			        },
-			        "t": ["meter"]
-			      },
-			      {
-			        "nodeId": 901,
-			        "sourceId": "/e2e/pv"
-			      }
-			    ]
-			  }
-			}""";
-
-	/** A node datum metadata example, for one source. */
-	public static final String NODE_SOURCE_METADATA_SOURCE = """
-			{
-			  "success": true,
-			  "data": {
-			    "totalResults": 1,
-			    "startingOffset": 0,
-			    "returnedResultCount": 1,
-			    "results": [
-			      {
-			        "nodeId": 901,
-			        "sourceId": "/e2e/meter",
-			        "m": {
-			          "location": "Garage"
-			        },
-			        "pm": {
-			          "deviceInfo": {
-			            "model": "M-100",
-			            "manufacturer": "Example"
-			          }
-			        },
-			        "t": ["meter"]
-			      }
-			    ]
-			  }
-			}""";
-
 	/** A reportable interval example. */
 	public static final String REPORTABLE_INTERVAL = """
 			{
@@ -794,25 +736,6 @@ public final class QueryApiExamples {
 			        "t": ["weather"]
 			      }
 			    ]
-			  }
-			}""";
-
-	/** A user metadata example. */
-	public static final String USER_METADATA = """
-			{
-			  "success": true,
-			  "data": {
-			    "userId": 1,
-			    "created": "2026-12-16 09:00:00.123Z",
-			    "updated": "2026-12-16 09:05:00.456Z",
-			    "m": {
-			      "theme": "dark"
-			    },
-			    "pm": {
-			      "ui": {
-			        "chart": "line"
-			      }
-			    }
 			  }
 			}""";
 

@@ -110,7 +110,7 @@ import tools.jackson.databind.JsonNode;
  * }</pre>
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class SwaggerUtils {
 
@@ -646,25 +646,25 @@ public class SwaggerUtils {
 	/**
 	 * Get the operation ID for a merged pair of operations.
 	 *
-	 * @param secureId
-	 *        the secure operation ID
-	 * @param publicId
-	 *        the public operation ID
-	 * @return {@code publicId} if {@code secureId} is {@code publicId} with a
-	 *         numeric suffix like {@code _1}, otherwise {@code secureId}, or
-	 *         {@code publicId} if {@code secureId} is {@code null}
+	 * @param keptId
+	 *        the ID of the operation that is kept, such as the secure one
+	 * @param otherId
+	 *        the ID of the operation merged into it, such as the public one
+	 * @return {@code otherId} if {@code keptId} is {@code otherId} with a
+	 *         numeric suffix like {@code _1}, otherwise {@code keptId}, or
+	 *         {@code otherId} if {@code keptId} is {@code null}
 	 */
-	private static @Nullable String mergedOperationId(@Nullable String secureId,
-			@Nullable String publicId) {
-		if ( secureId == null ) {
-			return publicId;
+	private static @Nullable String mergedOperationId(@Nullable String keptId,
+			@Nullable String otherId) {
+		if ( keptId == null ) {
+			return otherId;
 		}
-		if ( publicId != null && secureId.length() > publicId.length() + 1
-				&& secureId.startsWith(publicId + '_')
-				&& StringUtils.isNumeric(secureId.substring(publicId.length() + 1)) ) {
-			return publicId;
+		if ( otherId != null && keptId.length() > otherId.length() + 1
+				&& keptId.startsWith(otherId + '_')
+				&& StringUtils.isNumeric(keptId.substring(otherId.length() + 1)) ) {
+			return otherId;
 		}
-		return secureId;
+		return keptId;
 	}
 
 	/**
@@ -687,6 +687,58 @@ public class SwaggerUtils {
 		}
 		paths.keySet().removeIf(path -> path.length() > 1 && path.endsWith("/")
 				&& paths.containsKey(path.substring(0, path.length() - 1)));
+	}
+
+	/**
+	 * Remove paths that are aliases of another path.
+	 *
+	 * <p>
+	 * A handler can be mapped to a second spelling of its path, which would
+	 * otherwise document every such operation twice. An alias is removed only
+	 * when the document has the path it is an alias of. The kept path's
+	 * operations take the operation IDs of the alias where those are the same
+	 * ID without the numeric suffix that Springdoc gives to methods mapped to
+	 * several paths.
+	 * </p>
+	 *
+	 * <p>
+	 * This method should run before
+	 * {@link #mergeAccessPaths(OpenAPI, String, String)}, so the paths are the
+	 * full ones.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 * @param aliases
+	 *        a mapping of alias path to the path to document in its place
+	 * @since 1.6
+	 */
+	public static void removeAliasPaths(OpenAPI api, Map<String, String> aliases) {
+		final Paths paths = api.getPaths();
+		if ( paths == null ) {
+			return;
+		}
+		for ( Entry<String, String> e : aliases.entrySet() ) {
+			final PathItem alias = paths.get(e.getKey());
+			final PathItem kept = paths.get(e.getValue());
+			if ( alias == null ) {
+				continue;
+			}
+			if ( kept == null ) {
+				log.warn("Not removing alias path [{}]: path [{}] is not documented", e.getKey(),
+						e.getValue());
+				continue;
+			}
+			final Map<HttpMethod, Operation> aliasOps = alias.readOperationsMap();
+			for ( Entry<HttpMethod, Operation> op : kept.readOperationsMap().entrySet() ) {
+				final Operation aliasOp = aliasOps.get(op.getKey());
+				if ( aliasOp != null ) {
+					op.getValue().setOperationId(
+							mergedOperationId(op.getValue().getOperationId(), aliasOp.getOperationId()));
+				}
+			}
+			paths.remove(e.getKey());
+		}
 	}
 
 	/**

@@ -44,11 +44,11 @@ import net.solarnetwork.central.biz.UserMetadataBiz;
 import net.solarnetwork.central.dao.BasicUserMetadataFilter;
 import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
-import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.query.web.domain.UserMetadataResultResponse;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.domain.ApiDocs;
+import net.solarnetwork.central.web.domain.ApiExamples;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 
@@ -56,7 +56,7 @@ import net.solarnetwork.domain.Result;
  * Controller for read-only user metadata access.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Controller("v1UserMetadataController")
 @RequestMapping("/api/v1/sec/users/meta")
@@ -111,7 +111,7 @@ public class UserMetadataController {
 	@ApiResponse(responseCode = "200", description = "The metadata of the user.",
 			content = @Content(schema = @Schema(implementation = UserMetadataResultResponse.class),
 					examples = @ExampleObject(name = "view", summary = "User metadata",
-							value = QueryApiExamples.USER_METADATA)))
+							value = ApiExamples.USER_METADATA)))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/", "/{userId}" }, method = RequestMethod.GET)

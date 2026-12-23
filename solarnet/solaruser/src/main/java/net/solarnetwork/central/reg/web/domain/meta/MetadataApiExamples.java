@@ -1,5 +1,5 @@
 /* ==================================================================
- * NodeSourceMetadataResponse.java - 16/12/2026 6:10:27 pm
+ * MetadataApiExamples.java - 24/12/2026 9:40:15 am
  *
  * Copyright 2026 SolarNetwork.net Dev Team
  *
@@ -20,40 +20,48 @@
  * ==================================================================
  */
 
-package net.solarnetwork.central.query.web.domain;
-
-import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import io.swagger.v3.oas.annotations.media.Schema;
-import net.solarnetwork.central.web.domain.MetadataResponse;
+package net.solarnetwork.central.reg.web.domain.meta;
 
 /**
- * Node datum metadata.
- *
- * <p>
- * This is an API documentation type only: nothing implements it.
- * </p>
+ * API documentation examples for the metadata methods.
  *
  * @author matt
  * @version 1.0
  */
-@Schema(name = "NodeSourceMetadata", description = "The metadata of a node datum source.")
-@JsonPropertyOrder({ "nodeId", "sourceId", "m", "pm", "t" })
-public interface NodeSourceMetadataResponse extends MetadataResponse {
+public final class MetadataApiExamples {
 
-	/**
-	 * Get the node ID.
-	 *
-	 * @return the node ID
-	 */
-	@Schema(description = "The node ID.", example = "123")
-	Long getNodeId();
+	private MetadataApiExamples() {
+		// not available
+	}
 
-	/**
-	 * Get the source ID.
-	 *
-	 * @return the source ID
-	 */
-	@Schema(description = "The source ID.", example = "/meter/1")
-	String getSourceId();
+	/** A node datum metadata request example. */
+	public static final String DATUM_METADATA_INPUT = """
+			{
+			  "m": {
+			    "location": "Garage"
+			  },
+			  "pm": {
+			    "deviceInfo": {
+			      "model": "M-100",
+			      "manufacturer": "Example"
+			    }
+			  },
+			  "t": [
+			    "meter"
+			  ]
+			}""";
+
+	/** A user metadata request example. */
+	public static final String USER_METADATA_INPUT = """
+			{
+			  "m": {
+			    "theme": "dark"
+			  },
+			  "pm": {
+			    "ui": {
+			      "chart": "line"
+			    }
+			  }
+			}""";
 
 }

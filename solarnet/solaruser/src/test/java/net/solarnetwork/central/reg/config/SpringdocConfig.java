@@ -45,16 +45,20 @@ import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
 import net.solarnetwork.central.domain.SolarLocation;
 import net.solarnetwork.central.domain.SolarNode;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
+import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
+import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodesController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
+import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
@@ -87,6 +91,8 @@ import net.solarnetwork.central.user.domain.UserNodeTransfer;
 import net.solarnetwork.central.user.domain.UserSecret;
 import net.solarnetwork.central.web.SwaggerUtils;
 import net.solarnetwork.central.web.domain.NodeMetadataResponse;
+import net.solarnetwork.central.web.domain.NodeSourceMetadataResponse;
+import net.solarnetwork.central.web.domain.UserMetadataResponse;
 import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SecurityPolicy;
@@ -111,7 +117,7 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration
 public class SpringdocConfig {
@@ -146,9 +152,18 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
-			ConfigurationController.class, NewNodeController.class, NodeMetadataController.class,
-			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
-			UserSecretsController.class);
+			ConfigurationController.class, DatumMetadataController.class, NewNodeController.class,
+			NodeMetadataController.class, NodesController.class, UserAuthTokenController.class,
+			UserFluxSettingsController.class, UserMetadataController.class, UserSecretsController.class);
+
+	/**
+	 * The paths that are a second spelling of another path, as a mapping of
+	 * alias to the path documented in its place.
+	 *
+	 * @since 1.1
+	 */
+	public static final Map<String, String> ALIAS_PATHS = Map.of("/api/v1/sec/user/meta",
+			"/api/v1/sec/users/meta");
 
 	/**
 	 * The domain types documented by API-only types, as a mapping of domain
@@ -171,10 +186,12 @@ public class SpringdocConfig {
 			entry(UserFluxAggregatePublishConfiguration.class,
 				FluxAggregatePublishSettingsResponse.class),
 			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
+			entry(GeneralNodeDatumMetadataFilterMatch.class, NodeSourceMetadataResponse.class),
 			entry(SolarLocation.class, SolarLocationResponse.class),
 			entry(SolarNode.class, SolarNodeResponse.class),
 			entry(SolarNodeMetadata.class, NodeMetadataResponse.class),
 			entry(User.class, UserResponse.class),
+			entry(UserMetadataEntity.class, UserMetadataResponse.class),
 			entry(UserNode.class, UserNodeResponse.class),
 			entry(UserNodeCertificate.class, UserNodeCertificateResponse.class),
 			entry(UserNodeConfirmation.class, UserNodeConfirmationResponse.class),
@@ -236,6 +253,7 @@ public class SpringdocConfig {
 	 *
 	 * <ol>
 	 * <li>remove the trailing-slash copies of paths</li>
+	 * <li>remove the {@link #ALIAS_PATHS}</li>
 	 * <li>write the {@link #FORMAT_EXTENSION_PATHS}, such as
 	 * {@code /associate.*}, with a {@code format} path parameter instead</li>
 	 * <li>remove header parameters like {@code Accept} that clients cannot
@@ -269,6 +287,7 @@ public class SpringdocConfig {
 			@Value("${server.servlet.context-path:}") String contextPath) {
 		return (api) -> {
 			SwaggerUtils.removeTrailingSlashPaths(api);
+			SwaggerUtils.removeAliasPaths(api, ALIAS_PATHS);
 			formatExtensionPaths(api);
 			SwaggerUtils.removeIgnoredHeaderParameters(api);
 			SwaggerUtils.explodeObjectQueryParameters(api);

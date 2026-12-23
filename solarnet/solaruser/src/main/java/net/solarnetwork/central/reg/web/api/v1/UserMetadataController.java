@@ -25,6 +25,7 @@ package net.solarnetwork.central.reg.web.api.v1;
 import static net.solarnetwork.domain.Result.success;
 import java.util.NoSuchElementException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -33,13 +34,25 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.biz.UserMetadataBiz;
 import net.solarnetwork.central.dao.BasicUserMetadataFilter;
 import net.solarnetwork.central.domain.UserFilterCommand;
 import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.domain.UserMetadataFilter;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.meta.MetadataApiExamples;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
+import net.solarnetwork.central.web.domain.ApiExamples;
+import net.solarnetwork.central.web.domain.ResultResponse;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -47,13 +60,25 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 /**
  * Controller for user metadata.
  *
+ * <p>
+ * An actor can only use its own account's metadata, so the API documentation
+ * has only the methods for the active user. Those that take a user ID accept
+ * only the actor's own, and are hidden from it.
+ * </p>
+ *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.18
  */
 @GlobalExceptionRestController
 @Controller("v1UserMetadataController")
 @RequestMapping(value = { "/api/v1/sec/user/meta", "/api/v1/sec/users/meta" })
+// @formatter:off
+@Tag(name = "user-meta", description = """
+		Methods to manage user metadata: metadata associated with a SolarNetwork user account.""",
+		externalDocs = @ExternalDocumentation(description = "Metadata",
+				url = ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL + "#metadata"))
+// @formatter:on
 public class UserMetadataController {
 
 	private final UserMetadataBiz userMetadataBiz;
@@ -82,6 +107,7 @@ public class UserMetadataController {
 	 *        any sort or limit criteria
 	 * @return the results
 	 */
+	@Operation(hidden = true)
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET, params = "userIds")
 	public Result<FilterResults<UserMetadataEntity, Long>> findMetadata(UserFilterCommand criteria) {
@@ -100,8 +126,22 @@ public class UserMetadataController {
 	 *
 	 * @return the result
 	 */
+	// @formatter:off
+	@Operation(operationId = "userMetadataView",
+			summary = "View user metadata",
+			description = """
+					Get the metadata of the token's user account. Without metadata, the response has no
+					`data`. If the token has a policy with `userMetadataPaths`, only the metadata at
+					those paths is included.""",
+			externalDocs = @ExternalDocumentation(description = "User metadata view",
+					url = UserApiDocs.USER_API_URL + "#user-metadata-view"))
+	@ApiResponse(responseCode = "200", description = "The metadata of the user.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = @ExampleObject(name = "view", summary = "User metadata",
+					value = ApiExamples.USER_METADATA)))
+	// @formatter:on
 	@ResponseBody
-	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET, params = { "!userIds", "!userId" })
+	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET, params = "!userIds")
 	public Result<UserMetadataEntity> getMetadata() {
 		return getMetadata(SecurityUtils.getCurrentActorUserId());
 	}
@@ -113,6 +153,7 @@ public class UserMetadataController {
 	 *        any user ID
 	 * @return the result
 	 */
+	@Operation(hidden = true)
 	@ResponseBody
 	@RequestMapping(value = { "/{userId}" }, method = RequestMethod.GET)
 	public Result<UserMetadataEntity> getMetadata(@PathVariable Long userId) {
@@ -132,13 +173,31 @@ public class UserMetadataController {
 	}
 
 	/**
-	 * Add metadata to the current user. The metadata is merged only, and will
-	 * not replace existing values.
+	 * Add metadata to the current user. The metadata is merged: values replace
+	 * existing values with the same key, and tags are added.
 	 *
 	 * @param meta
 	 *        the metadata to merge
 	 * @return the results
 	 */
+	// @formatter:off
+	@Operation(operationId = "userMetadataAdd",
+			summary = "Add user metadata",
+			description = """
+					Merge metadata into the metadata of the token's user account, creating it if the
+					account has none. Each value given replaces the value with the same key, other
+					values are kept, and the tags given are added.""",
+			externalDocs = @ExternalDocumentation(description = "User metadata add",
+					url = UserApiDocs.USER_API_URL + "#user-metadata-add"))
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					examples = @ExampleObject(name = "metadata", summary = "Metadata",
+							value = MetadataApiExamples.USER_METADATA_INPUT)))
+	@ApiResponse(responseCode = "200", description = "The metadata was saved.",
+			content = @Content(schema = @Schema(implementation = ResultResponse.class),
+					examples = @ExampleObject(name = "success", summary = "Success",
+							value = ApiExamples.SUCCESS)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.POST)
 	public Result<Object> addMetadata(@RequestBody GeneralDatumMetadata meta) {
@@ -146,8 +205,8 @@ public class UserMetadataController {
 	}
 
 	/**
-	 * Add metadata to a user. The metadata is merged only, and will not replace
-	 * existing values.
+	 * Add metadata to a user. The metadata is merged: values replace existing
+	 * values with the same key, and tags are added.
 	 *
 	 * @param userId
 	 *        the user ID
@@ -155,6 +214,7 @@ public class UserMetadataController {
 	 *        the metadata to merge
 	 * @return the results
 	 */
+	@Operation(hidden = true)
 	@ResponseBody
 	@RequestMapping(value = { "/{userId}" }, method = RequestMethod.POST)
 	public Result<Object> addMetadata(@PathVariable Long userId,
@@ -171,6 +231,23 @@ public class UserMetadataController {
 	 *        the metadata to store
 	 * @return the results
 	 */
+	// @formatter:off
+	@Operation(operationId = "userMetadataStore",
+			summary = "Store user metadata",
+			description = """
+					Replace the metadata of the token's user account with the metadata given, creating
+					it if the account has none.""",
+			externalDocs = @ExternalDocumentation(description = "User metadata store",
+					url = UserApiDocs.USER_API_URL + "#user-metadata-store"))
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					examples = @ExampleObject(name = "metadata", summary = "Metadata",
+							value = MetadataApiExamples.USER_METADATA_INPUT)))
+	@ApiResponse(responseCode = "200", description = "The metadata was saved.",
+			content = @Content(schema = @Schema(implementation = ResultResponse.class),
+					examples = @ExampleObject(name = "success", summary = "Success",
+							value = ApiExamples.SUCCESS)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.PUT)
 	public Result<Object> replaceMetadata(@RequestBody GeneralDatumMetadata meta) {
@@ -187,6 +264,7 @@ public class UserMetadataController {
 	 *        the metadata to store
 	 * @return the results
 	 */
+	@Operation(hidden = true)
 	@ResponseBody
 	@RequestMapping(value = { "/{userId}" }, method = RequestMethod.PUT)
 	public Result<Object> replaceMetadata(@PathVariable Long userId,
@@ -200,6 +278,19 @@ public class UserMetadataController {
 	 *
 	 * @return the results
 	 */
+	// @formatter:off
+	@Operation(operationId = "userMetadataDelete",
+			summary = "Delete user metadata",
+			description = """
+					Delete all the metadata of the token's user account. An account without metadata
+					also succeeds.""",
+			externalDocs = @ExternalDocumentation(description = "User metadata delete",
+					url = UserApiDocs.USER_API_URL + "#user-metadata-delete"))
+	@ApiResponse(responseCode = "200", description = "The metadata was deleted.",
+			content = @Content(schema = @Schema(implementation = ResultResponse.class),
+					examples = @ExampleObject(name = "success", summary = "Success",
+							value = ApiExamples.SUCCESS)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE)
 	public Result<Object> deleteMetadata() {
@@ -213,6 +304,7 @@ public class UserMetadataController {
 	 *        the user ID
 	 * @return the results
 	 */
+	@Operation(hidden = true)
 	@ResponseBody
 	@RequestMapping(value = { "/{userId}" }, method = RequestMethod.DELETE)
 	public Result<Object> deleteMetadata(@PathVariable Long userId) {

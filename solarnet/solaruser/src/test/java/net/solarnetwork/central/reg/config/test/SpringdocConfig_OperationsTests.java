@@ -35,6 +35,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
@@ -75,7 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
  * configured by {@link SpringdocConfig}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -142,8 +143,8 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 
 	/**
 	 * Map each "METHOD /path" of the API to its handler methods, with paths
-	 * relative to the access server URL, and the {@link #NON_API_PATHS} as
-	 * documented.
+	 * relative to the access server URL, and the {@link #NON_API_PATHS} and
+	 * {@link SpringdocConfig#ALIAS_PATHS} as documented.
 	 *
 	 * <p>
 	 * A path and method can have more than one handler, chosen by request
@@ -156,6 +157,8 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 				.entrySet() ) {
 			Set<RequestMethod> methods = e.getKey().getMethodsCondition().getMethods();
 			for ( String pattern : e.getKey().getPatternValues() ) {
+				pattern = SpringdocConfig.ALIAS_PATHS.getOrDefault(Strings.CS.removeEnd(pattern, "/"),
+						pattern);
 				Matcher m = API_PATH.matcher(pattern);
 				final String path;
 				if ( m.matches() ) {
@@ -761,6 +764,116 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(List.of(responseSchema("POST /nodes/meta/{nodeId}"),
 				responseSchema("PUT /nodes/meta/{nodeId}"),
 				responseSchema("DELETE /nodes/meta/{nodeId}")))
+			.as("Writes give a result without data")
+			.containsOnly("Result")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void operations_tokenOptional() {
+		// WHEN
+		List<String> optional = ops.entrySet().stream()
+				.filter(e -> e.getValue().path("security").valueStream().anyMatch(JsonNode::isEmpty))
+				.map(Entry::getKey).toList();
+
+		// THEN
+		// @formatter:off
+		then(optional)
+			.as("Only operations that read public data can be called without a token")
+			.containsExactlyInAnyOrder(
+					"GET /config",
+					"GET /datum/meta/{nodeId}",
+					"GET /datum/meta/{nodeId}/{sourceId}")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMetadata_operations() {
+		// GIVEN
+		final String nodePath = "/datum/meta/{nodeId}";
+		final String sourcePath = nodePath + "/{sourceId}";
+
+		// THEN
+		// @formatter:off
+		then(List.of(responseSchema("GET " + nodePath), responseSchema("GET " + sourcePath)))
+			.as("Reads give a page of metadata")
+			.containsOnly("NodeSourceMetadataPagedListResult")
+			;
+		then(parameterNames("GET " + nodePath))
+			.as("Read criteria as SolarQuery's")
+			.containsExactly("nodeId", "sourceId", "includeStreamAliases")
+			;
+		for ( String method : List.of("POST", "PUT", "DELETE") ) {
+			then(parameterNames(method + " " + nodePath))
+				.as("%s takes the source as a query parameter", method)
+				.containsExactly("nodeId", "sourceId")
+				;
+			then(ops.get(method + " " + nodePath).path("parameters").valueStream()
+					.allMatch(p -> p.path("required").asBoolean()))
+				.as("%s requires the source", method)
+				.isTrue()
+				;
+			then(ops.get(method + " " + nodePath).path("servers").valueStream()
+					.map(s -> s.path("url").asString()).toList())
+				.as("%s has only the secure path", method)
+				.containsExactly("/solaruser/api/v1/sec")
+				;
+			then(List.of(responseSchema(method + " " + nodePath),
+					responseSchema(method + " " + sourcePath)))
+				.as("%s gives a result without data", method)
+				.containsOnly("Result")
+				;
+		}
+		for ( String method : List.of("GET", "POST", "PUT", "DELETE") ) {
+			then(ops.get(method + " " + nodePath).path("deprecated").asBoolean(false))
+				.as("%s with the source as a query parameter is current", method)
+				.isFalse()
+				;
+			then(ops.get(method + " " + sourcePath).path("deprecated").asBoolean(false))
+				.as("%s with the source in the path is deprecated", method)
+				.isTrue()
+				;
+		}
+		then(List.of(requestSchema("POST " + nodePath), requestSchema("PUT " + nodePath),
+				requestSchema("POST " + sourcePath), requestSchema("PUT " + sourcePath)))
+			.as("Add and store take general metadata")
+			.containsOnly("GeneralMetadata")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void userMetadata_operations() {
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("Methods for the token's own user documented, under one spelling of the path")
+			.filteredOn(k -> k.contains("/user/meta") || k.contains("/users/meta"))
+			.containsExactlyInAnyOrder("GET /users/meta", "POST /users/meta", "PUT /users/meta",
+					"DELETE /users/meta")
+			;
+		then(ops.entrySet().stream().filter(e -> e.getKey().endsWith("/users/meta"))
+				.map(e -> e.getValue().path("operationId").asString()).toList())
+			.as("Operation IDs have no suffix for the other spelling")
+			.containsExactlyInAnyOrder("userMetadataView", "userMetadataAdd", "userMetadataStore",
+					"userMetadataDelete")
+			;
+		then(responseSchema("GET /users/meta"))
+			.as("View gives the metadata")
+			.isEqualTo("UserMetadataResult")
+			;
+		then(parameterNames("GET /users/meta"))
+			.as("View takes no parameters")
+			.isEmpty()
+			;
+		then(List.of(requestSchema("POST /users/meta"), requestSchema("PUT /users/meta")))
+			.as("Add and store take general metadata")
+			.containsOnly("GeneralMetadata")
+			;
+		then(List.of(responseSchema("POST /users/meta"), responseSchema("PUT /users/meta"),
+				responseSchema("DELETE /users/meta")))
 			.as("Writes give a result without data")
 			.containsOnly("Result")
 			;

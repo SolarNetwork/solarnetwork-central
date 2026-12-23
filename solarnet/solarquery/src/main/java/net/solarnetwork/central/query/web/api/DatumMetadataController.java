@@ -49,8 +49,8 @@ import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch
 import net.solarnetwork.central.datum.domain.NodeSourcePK;
 import net.solarnetwork.central.query.web.domain.NodeSourceMetadataPagedListResultResponse;
 import net.solarnetwork.central.query.web.domain.QueryApiDocs;
-import net.solarnetwork.central.query.web.domain.QueryApiExamples;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiExamples;
 import net.solarnetwork.central.web.domain.StreamAliasParameters;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
@@ -59,7 +59,7 @@ import net.solarnetwork.domain.Result;
  * Controller for datum metadata actions.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Controller("v1DatumMetadataController")
 @RequestMapping({ "/api/v1/pub/datum/meta/{nodeId}", "/api/v1/sec/datum/meta/{nodeId}" })
@@ -123,10 +123,10 @@ public class DatumMetadataController {
 							implementation = NodeSourceMetadataPagedListResultResponse.class),
 					examples = {
 						@ExampleObject(name = "list", summary = "Node datum metadata",
-								value = QueryApiExamples.NODE_SOURCE_METADATA),
+								value = ApiExamples.NODE_SOURCE_METADATA),
 						@ExampleObject(name = "source",
 								summary = "Node datum metadata for one source",
-								value = QueryApiExamples.NODE_SOURCE_METADATA_SOURCE) }))
+								value = ApiExamples.NODE_SOURCE_METADATA_SOURCE) }))
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET)
@@ -177,7 +177,7 @@ public class DatumMetadataController {
 							implementation = NodeSourceMetadataPagedListResultResponse.class),
 					examples = @ExampleObject(name = "source",
 							summary = "Node datum metadata for one source",
-							value = QueryApiExamples.NODE_SOURCE_METADATA_SOURCE)))
+							value = ApiExamples.NODE_SOURCE_METADATA_SOURCE)))
 	// @formatter:on
 	@Deprecated
 	@ResponseBody
