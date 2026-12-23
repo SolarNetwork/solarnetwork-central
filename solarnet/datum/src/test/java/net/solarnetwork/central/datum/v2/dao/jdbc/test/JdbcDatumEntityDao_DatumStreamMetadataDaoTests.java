@@ -117,7 +117,7 @@ import net.solarnetwork.util.StringUtils;
  * {@link DatumStreamMetadataDao}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1136,6 +1136,80 @@ public class JdbcDatumEntityDao_DatumStreamMetadataDaoTests extends BaseDatumJdb
 		assertThat("Stream source ID matches", metas.get(0).getSourceId(), equalTo(TEST_SOURCE_ID));
 		assertThat("JSON persisted", getStringMap(metas.get(0).getMetaJson()),
 				equalTo(getStringMap(json)));
+	}
+
+	@Test
+	public void replaceJson_node_remove() {
+		// GIVEN
+		dao.replaceJsonMeta(new NodeSourcePK(TEST_NODE_ID, TEST_SOURCE_ID), "{\"foo\":\"bar\"}");
+
+		// WHEN
+		dao.replaceJsonMeta(new NodeSourcePK(TEST_NODE_ID, TEST_SOURCE_ID), null);
+
+		// THEN
+		// @formatter:off
+		and.then(DatumDbUtils.listNodeMetadata(jdbcTemplate))
+			.as("Stream kept")
+			.singleElement()
+			.as("Metadata removed")
+			.returns(null, from(ObjectDatumStreamMetadata::getMetaJson))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replaceJson_node_remove_unknownSource() {
+		// GIVEN
+		final String json = "{\"foo\":\"bar\"}";
+		dao.replaceJsonMeta(new NodeSourcePK(TEST_NODE_ID, TEST_SOURCE_ID), json);
+
+		// WHEN
+		dao.replaceJsonMeta(new NodeSourcePK(TEST_NODE_ID, "not.a.source"), null);
+
+		// THEN
+		// @formatter:off
+		and.then(DatumDbUtils.listNodeMetadata(jdbcTemplate))
+			.as("Stream not created for unknown source")
+			.singleElement()
+			.as("Existing stream is for other source")
+			.returns(TEST_SOURCE_ID, from(ObjectDatumStreamMetadata::getSourceId))
+			.as("Metadata of other source unchanged")
+			.returns(getStringMap(json), from(m -> getStringMap(m.getMetaJson())))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replaceJson_location_remove() {
+		// GIVEN
+		dao.replaceJsonMeta(new LocationSourcePK(TEST_LOC_ID, TEST_SOURCE_ID), "{\"foo\":\"bar\"}");
+
+		// WHEN
+		dao.replaceJsonMeta(new LocationSourcePK(TEST_LOC_ID, TEST_SOURCE_ID), null);
+
+		// THEN
+		// @formatter:off
+		and.then(DatumDbUtils.listLocationMetadata(jdbcTemplate))
+			.as("Stream kept")
+			.singleElement()
+			.as("Metadata removed")
+			.returns(null, from(ObjectDatumStreamMetadata::getMetaJson))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replaceJson_location_remove_unknownSource() {
+		// WHEN
+		dao.replaceJsonMeta(new LocationSourcePK(TEST_LOC_ID, "not.a.source"), null);
+
+		// THEN
+		// @formatter:off
+		and.then(DatumDbUtils.listLocationMetadata(jdbcTemplate))
+			.as("Stream not created for unknown source")
+			.isEmpty()
+			;
+		// @formatter:on
 	}
 
 	@Test

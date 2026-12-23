@@ -33,10 +33,16 @@ import net.solarnetwork.central.datum.v2.dao.ObjectMetadataCriteria;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
 /**
- * Update the JSON value of a datum metadata stream as an UPSERT.
+ * Update the JSON value of a datum metadata stream.
+ *
+ * <p>
+ * Given a JSON value this is an UPSERT, creating the stream if it does not
+ * exist. Without one, the JSON value of an existing stream is removed, and no
+ * stream is created.
+ * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 3.8
  */
 public final class UpdateObjectStreamMetadataJson implements PreparedStatementCreator, SqlProvider {
@@ -56,7 +62,8 @@ public final class UpdateObjectStreamMetadataJson implements PreparedStatementCr
 	 * @param filter
 	 *        the filter
 	 * @param json
-	 *        the JSON to save
+	 *        the JSON to save, or {@code null} to remove the JSON of an
+	 *        existing stream
 	 * @throws IllegalArgumentException
 	 *         if {@code filter} is {@code null}
 	 */
@@ -74,7 +81,8 @@ public final class UpdateObjectStreamMetadataJson implements PreparedStatementCr
 	 * @param kind
 	 *        the kind
 	 * @param json
-	 *        the JSON to save
+	 *        the JSON to save, or {@code null} to remove the JSON of an
+	 *        existing stream
 	 *
 	 * @throws IllegalArgumentException
 	 *         if {@code filter} is {@code null}
@@ -100,27 +108,37 @@ public final class UpdateObjectStreamMetadataJson implements PreparedStatementCr
 		return "da_datm_meta";
 	}
 
+	private String sqlObjectIdColumnName() {
+		return (kind == ObjectDatumKind.Location ? "loc_id" : "node_id");
+	}
+
 	@Override
 	public String getSql() {
-		StringBuilder buf = new StringBuilder();
+		final StringBuilder buf = new StringBuilder();
+		if ( json == null ) {
+			sqlRemove(buf);
+		} else {
+			sqlUpsert(buf);
+		}
+		return buf.toString();
+	}
+
+	private void sqlRemove(StringBuilder buf) {
+		buf.append("UPDATE solardatm.").append(sqlTableName()).append(" SET\n");
+		buf.append("	jdata = NULL,\n");
+		buf.append("	updated = CURRENT_TIMESTAMP\n");
+		buf.append("WHERE ").append(sqlObjectIdColumnName()).append(" = ?\n");
+		buf.append("	AND source_id = ?");
+	}
+
+	private void sqlUpsert(StringBuilder buf) {
 		buf.append("INSERT INTO solardatm.").append(sqlTableName()).append(" (");
-		if ( kind == ObjectDatumKind.Location ) {
-			buf.append("loc_id");
-		} else {
-			buf.append("node_id");
-		}
-		buf.append(", source_id, jdata)\n");
+		buf.append(sqlObjectIdColumnName()).append(", source_id, jdata)\n");
 		buf.append("VALUES (?, ?, ?::jsonb)\n");
-		buf.append("ON CONFLICT (");
-		if ( kind == ObjectDatumKind.Location ) {
-			buf.append("loc_id");
-		} else {
-			buf.append("node_id");
-		}
+		buf.append("ON CONFLICT (").append(sqlObjectIdColumnName());
 		buf.append(", source_id) DO UPDATE SET\n");
 		buf.append("	jdata = EXCLUDED.jdata,\n");
 		buf.append("	updated = CURRENT_TIMESTAMP");
-		return buf.toString();
 	}
 
 	@Override
@@ -128,7 +146,9 @@ public final class UpdateObjectStreamMetadataJson implements PreparedStatementCr
 		PreparedStatement stmt = con.prepareStatement(getSql());
 		stmt.setObject(1, filter.getObjectId());
 		stmt.setString(2, filter.getSourceId());
-		stmt.setString(3, json);
+		if ( json != null ) {
+			stmt.setString(3, json);
+		}
 		return stmt;
 	}
 

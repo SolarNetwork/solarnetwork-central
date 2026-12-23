@@ -37,7 +37,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * DAO API for datum stream metadata.
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  * @since 2.8
  */
 public interface DatumStreamMetadataDao {
@@ -143,6 +143,11 @@ public interface DatumStreamMetadataDao {
 
 	/**
 	 * Replace the JSON metadata associated with an object datum stream.
+	 *
+	 * <p>
+	 * A stream that does not exist is created to hold the {@code json}. When
+	 * {@code json} is {@code null} no stream is created.
+	 * </p>
 	 *
 	 * @param id
 	 *        the ID of the stream to update

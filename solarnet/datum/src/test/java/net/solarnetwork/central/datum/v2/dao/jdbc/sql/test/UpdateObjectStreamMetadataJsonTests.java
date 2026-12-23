@@ -27,8 +27,14 @@ import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.assertj.core.api.BDDAssertions.and;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -45,8 +51,9 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test casees for the {@link UpdateObjectStreamMetadataJson} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@SuppressWarnings("static-access")
 public class UpdateObjectStreamMetadataJsonTests {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
@@ -152,6 +159,60 @@ public class UpdateObjectStreamMetadataJsonTests {
 				equalToTextResource("update-loc-meta-json.sql", TestSqlResources.class));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		verify(con, stmt);
+	}
+
+	@Test
+	public void prep_node_remove() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeId(1L);
+		filter.setSourceId("a");
+		filter.setObjectKind(ObjectDatumKind.Node);
+
+		Connection con = mock(Connection.class);
+		PreparedStatement stmt = mock(PreparedStatement.class);
+		given(con.prepareStatement(any())).willReturn(stmt);
+
+		// WHEN
+		UpdateObjectStreamMetadataJson sql = new UpdateObjectStreamMetadataJson(filter, null);
+		PreparedStatement result = sql.createPreparedStatement(con);
+
+		// THEN
+		log.debug("Generated SQL:\n{}", sql.getSql());
+		assertThat("SQL updates only", sql.getSql(),
+				equalToTextResource("update-node-meta-json-remove.sql", TestSqlResources.class));
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+		then(con).should().prepareStatement(sql.getSql());
+		then(stmt).should().setObject(1, 1L);
+		then(stmt).should().setString(2, "a");
+		verifyNoMoreInteractions(stmt);
+	}
+
+	@Test
+	public void prep_location_remove() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setLocationId(1L);
+		filter.setSourceId("a");
+		filter.setObjectKind(ObjectDatumKind.Location);
+
+		Connection con = mock(Connection.class);
+		PreparedStatement stmt = mock(PreparedStatement.class);
+		given(con.prepareStatement(any())).willReturn(stmt);
+
+		// WHEN
+		UpdateObjectStreamMetadataJson sql = new UpdateObjectStreamMetadataJson(filter, null);
+		PreparedStatement result = sql.createPreparedStatement(con);
+
+		// THEN
+		log.debug("Generated SQL:\n{}", sql.getSql());
+		assertThat("SQL updates only", sql.getSql(),
+				equalToTextResource("update-loc-meta-json-remove.sql", TestSqlResources.class));
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+		then(con).should().prepareStatement(sql.getSql());
+		then(stmt).should().setObject(1, 1L);
+		then(stmt).should().setString(2, "a");
+		verifyNoMoreInteractions(stmt);
 	}
 
 }
