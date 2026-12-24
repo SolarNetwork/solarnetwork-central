@@ -27,6 +27,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -39,7 +41,7 @@ import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
  * Web test cases for the {@link LocationDatumController}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -70,6 +72,20 @@ public class LocationDatumControllerWebTests extends AbstractJUnit5CentralTransa
 			.andExpect(jsonPath("$.success", is(false)))
 			.andExpect(jsonPath("$.code", is("VAL.00008")))
 			.andExpect(jsonPath("$.message", is("Missing required parameter [locationId].")))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/sources", "/list" })
+	public void locationIdWrongType(String path) throws Exception {
+		// @formatter:off
+		mvc.perform(get("/api/v1/pub/location/datum" + path)
+				.param("locationId", "x")
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("The 'locationId' value is not valid.")))
 			;
 		// @formatter:on
 	}

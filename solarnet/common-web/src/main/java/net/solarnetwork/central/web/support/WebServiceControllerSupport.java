@@ -25,6 +25,8 @@ package net.solarnetwork.central.web.support;
 import static net.solarnetwork.central.web.WebUtils.GLOBAL_WEB_LOG;
 import static net.solarnetwork.central.web.WebUtils.requestDescription;
 import static net.solarnetwork.central.web.WebUtils.userPrincipalName;
+import static net.solarnetwork.central.web.support.WebServiceGlobalControllerSupport.message;
+import static net.solarnetwork.central.web.support.WebServiceGlobalControllerSupport.typeMismatchMessage;
 import static net.solarnetwork.domain.Result.error;
 import java.sql.SQLException;
 import java.time.DateTimeException;
@@ -76,12 +78,17 @@ import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonPointer;
+import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.ValueInstantiationException;
 
 /**
  * A base class to support web service style controllers.
  *
  * @author matt
- * @version 3.2
+ * @version 3.3
  */
 @RestControllerAdvice(annotations = GlobalExceptionRestController.class)
 @Order(100)
@@ -177,14 +184,20 @@ public final class WebServiceControllerSupport {
 	}
 
 	/**
-	 * Handle an {@link TypeMismatchException}.
+	 * Handle a {@link TypeMismatchException}.
+	 *
+	 * <p>
+	 * This has to be handled here, as well as in
+	 * {@link WebServiceGlobalControllerSupport}, or else the exception could be
+	 * handled as one of its causes, such as a {@link DateTimeParseException}.
+	 * </p>
 	 *
 	 * @param e
 	 *        the exception
 	 * @param request
 	 *        the request
-	 * @param response
-	 *        the response
+	 * @param locale
+	 *        the locale
 	 * @return an error response object
 	 * @since 1.4
 	 */
@@ -192,9 +205,9 @@ public final class WebServiceControllerSupport {
 	@ResponseBody
 	@ResponseStatus(code = HttpStatus.UNPROCESSABLE_CONTENT)
 	public Result<Void> handleTypeMismatchException(TypeMismatchException e, WebRequest request,
-			HttpServletResponse response) {
+			Locale locale) {
 		GLOBAL_WEB_LOG.debug("TypeMismatchException in request {}", requestDescription(request), e);
-		return error(null, "Illegal argument: " + e.getMessage());
+		return error(null, typeMismatchMessage(e, messageSource, locale));
 	}
 
 	/**
@@ -273,13 +286,15 @@ public final class WebServiceControllerSupport {
 	}
 
 	/**
-	 * Handle a {@link HttpMessageNotReadableException}, from malformed JSON
-	 * input.
+	 * Handle a {@link HttpMessageNotReadableException}, from missing, malformed
+	 * or invalid JSON input.
 	 *
 	 * @param e
 	 *        the exception
 	 * @param request
 	 *        the request
+	 * @param locale
+	 *        the locale
 	 * @return an error response object
 	 * @since 1.6
 	 */
@@ -287,7 +302,17 @@ public final class WebServiceControllerSupport {
 	@ResponseBody
 	@ResponseStatus(code = HttpStatus.UNPROCESSABLE_CONTENT)
 	public Result<Void> handleHttpMessageNotReadableException(HttpMessageNotReadableException e,
-			WebRequest request) {
+			WebRequest request, Locale locale) {
+		final Throwable cause = e.getCause();
+		if ( cause == null ) {
+			GLOBAL_WEB_LOG.debug("Missing body in request {}", requestDescription(request), e);
+			return error(null, message(messageSource, "error.web.missing-body",
+					"The request body is required.", locale));
+		} else if ( cause instanceof DatabindException || cause instanceof InputCoercionException ) {
+			// the JSON syntax is valid, but a value within it is not
+			GLOBAL_WEB_LOG.debug("Invalid JSON value in request {}", requestDescription(request), e);
+			return error(null, invalidJsonMessage((JacksonException) cause, locale));
+		}
 		Throwable t = e.getMostSpecificCause();
 		if ( t instanceof JacksonException ex ) {
 			return handleJsonParseException(ex, request);
@@ -297,6 +322,75 @@ public final class WebServiceControllerSupport {
 		GLOBAL_WEB_LOG.warn("HttpMessageNotReadableException in request {}: {}",
 				requestDescription(request), e.toString());
 		return error(null, "Malformed request: " + e.getMessage());
+	}
+
+	/**
+	 * Get the message for JSON that has a value that is not valid.
+	 *
+	 * @param e
+	 *        the exception from reading the JSON
+	 * @param locale
+	 *        the locale
+	 * @return the message
+	 */
+	private @Nullable String invalidJsonMessage(JacksonException e, Locale locale) {
+		if ( e instanceof ValueInstantiationException ex && !ex.getType().isEnumType()
+				&& ex.getCause() instanceof IllegalArgumentException iae && iae.getMessage() != null ) {
+			// a constructor did not accept an argument, and its message says which
+			return iae.getMessage();
+		}
+		final String path = jsonPropertyPath(e);
+		if ( path.isEmpty() ) {
+			return message(messageSource, "error.web.invalid-body", "The request body is not valid.",
+					locale);
+		}
+		// there is no exception type for a missing value, only these messages
+		final String msg = e.getOriginalMessage();
+		if ( msg.startsWith("Missing required creator property")
+				|| msg.startsWith("Cannot map `null` into type") ) {
+			return message(messageSource, "validation.property.required",
+					"The ''{0}'' property is required.", locale, path);
+		}
+		return typeMismatchMessage(path, messageSource, locale);
+	}
+
+	/**
+	 * Get the path of the JSON property that caused an exception.
+	 *
+	 * @param e
+	 *        the exception
+	 * @return the path, like {@code foo.bar[0]}, or an empty string if the
+	 *         exception is about the JSON as a whole
+	 */
+	private static String jsonPropertyPath(JacksonException e) {
+		JsonPointer path = JsonPointer.empty();
+		for ( JacksonException.Reference ref : e.getPath() ) {
+			if ( ref.getPropertyName() != null ) {
+				path = path.appendProperty(ref.getPropertyName());
+			} else if ( ref.getIndex() >= 0 ) {
+				path = path.appendIndex(ref.getIndex());
+			}
+		}
+		if ( e.processor() instanceof JsonParser p ) {
+			// custom deserializers do not add the property they were reading to the path,
+			// so use the position of the parser if that goes deeper
+			final JsonPointer position = p.streamReadContext().pathAsPointer();
+			if ( position.length() > path.length() ) {
+				path = position;
+			}
+		}
+		final StringBuilder buf = new StringBuilder();
+		for ( ; !path.matches(); path = path.tail() ) {
+			if ( path.mayMatchElement() ) {
+				buf.append('[').append(path.getMatchingIndex()).append(']');
+				continue;
+			}
+			if ( !buf.isEmpty() ) {
+				buf.append('.');
+			}
+			buf.append(path.getMatchingProperty());
+		}
+		return buf.toString();
 	}
 
 	/**

@@ -28,10 +28,12 @@ import static net.solarnetwork.central.web.WebUtils.requestDescription;
 import static net.solarnetwork.central.web.WebUtils.userPrincipalName;
 import static net.solarnetwork.domain.Result.error;
 import java.io.IOException;
+import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.event.Level;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
@@ -91,7 +93,7 @@ import net.solarnetwork.util.NumberUtils;
  * </p>
  *
  * @author matt
- * @version 1.16
+ * @version 1.17
  */
 @RestControllerAdvice
 @Order(1000)
@@ -460,6 +462,89 @@ public class WebServiceGlobalControllerSupport implements ResponseBodyAdvice<Obj
 					locale);
 		}
 		return error("VAL.00008", msg);
+	}
+
+	/**
+	 * Handle a {@link TypeMismatchException}, such as from a path variable or
+	 * request parameter that can not be converted to the required type.
+	 *
+	 * @param e
+	 *        the exception
+	 * @param request
+	 *        the request
+	 * @param locale
+	 *        the request locale
+	 * @return an error response object
+	 * @since 1.17
+	 */
+	@ExceptionHandler(TypeMismatchException.class)
+	@ResponseBody
+	@ResponseStatus(code = HttpStatus.UNPROCESSABLE_CONTENT)
+	public Result<?> handleTypeMismatchException(TypeMismatchException e, WebRequest request,
+			Locale locale) {
+		GLOBAL_WEB_LOG.debug("TypeMismatchException in request {}", requestDescription(request), e);
+		return error(null, typeMismatchMessage(e, messageSource, locale));
+	}
+
+	/**
+	 * Get the message for a type mismatch exception.
+	 *
+	 * @param e
+	 *        the exception
+	 * @param messageSource
+	 *        the message source, or {@code null} to use the default message
+	 * @param locale
+	 *        the locale
+	 * @return the message
+	 */
+	static @Nullable String typeMismatchMessage(TypeMismatchException e,
+			@Nullable MessageSource messageSource, Locale locale) {
+		final Object name = (e.getPropertyName() != null ? e.getPropertyName() : e.getValue());
+		return typeMismatchMessage(String.valueOf(name), messageSource, locale);
+	}
+
+	/**
+	 * Get the message for a value that is not valid for its type.
+	 *
+	 * <p>
+	 * This uses the same {@code typeMismatch} message code that Spring uses for
+	 * form and query objects, so an application can define one message for all.
+	 * </p>
+	 *
+	 * @param name
+	 *        the name of the value, such as a parameter or property name
+	 * @param messageSource
+	 *        the message source, or {@code null} to use the default message
+	 * @param locale
+	 *        the locale
+	 * @return the message
+	 */
+	static @Nullable String typeMismatchMessage(String name, @Nullable MessageSource messageSource,
+			Locale locale) {
+		return message(messageSource, TypeMismatchException.ERROR_CODE,
+				"The ''{0}'' value is not valid.", locale, name);
+	}
+
+	/**
+	 * Get a message.
+	 *
+	 * @param messageSource
+	 *        the message source, or {@code null} to use the default message
+	 * @param code
+	 *        the message code
+	 * @param defaultMessage
+	 *        the message pattern to use if the message source does not have the
+	 *        code
+	 * @param locale
+	 *        the locale
+	 * @param args
+	 *        the message arguments
+	 * @return the message
+	 */
+	static @Nullable String message(@Nullable MessageSource messageSource, String code,
+			String defaultMessage, Locale locale, Object... args) {
+		return (messageSource != null ? messageSource.getMessage(code, args, defaultMessage, locale)
+				: new MessageFormat(defaultMessage, locale).format(args));
 	}
 
 	/**

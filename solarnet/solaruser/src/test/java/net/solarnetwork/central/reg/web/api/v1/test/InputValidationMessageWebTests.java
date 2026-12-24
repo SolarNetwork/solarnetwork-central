@@ -254,6 +254,57 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 		}
 	}
 
+	private static Stream<Arguments> unreadable() {
+		final String settings = "/api/v1/sec/user/flux/agg/pub/settings";
+		final String instructions = "/api/v1/sec/instr";
+		// @formatter:off
+		return Stream.of(
+				// path variables and request parameters of the wrong type
+				arguments(GET, "/api/v1/sec/nodes/meta/x", null,
+						"The 'nodeId' value is not valid."),
+				arguments(POST, "/api/v1/sec/user/auth-tokens/generate/x", null,
+						"The 'type' value is not valid."),
+				arguments(GET, instructions + "/viewActive?nodeId=x", null,
+						"The 'nodeId' value is not valid."),
+				arguments(GET, instructions + "/viewActive?nodeIds=1,x", null,
+						"The 'nodeIds' value is not valid."),
+
+				// JSON values of the wrong type
+				arguments(POST, settings, "{\"publish\":\"x\"}",
+						"The 'publish' value is not valid."),
+				arguments(POST, settings, "{\"nodeIds\":[1,\"x\"]}",
+						"The 'nodeIds[1]' value is not valid."),
+				arguments(POST, instructions + "/add", "{\"topic\":\"a\",\"nodeId\":\"x\"}",
+						"The 'nodeId' value is not valid."),
+				arguments(POST, "/api/v1/sec/location/meta/request", "{\"location\":{\"lat\":\"x\"}}",
+						"The 'location.lat' value is not valid."),
+
+				// JSON of the wrong type, or without any
+				arguments(POST, settings, "[]",
+						"The request body is not valid."),
+				arguments(POST, settings, "",
+						"The request body is required.")
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "[{index}] {0} {1} {2}")
+	@MethodSource
+	@WithMockSecurityUser
+	public void unreadable(HttpMethod method, String uri, @Nullable String json, String message)
+			throws Exception {
+		// @formatter:off
+		mvc.perform(request(method, URI.create(uri))
+				.accept(MediaType.APPLICATION_JSON)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json != null ? json : ""))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is(message)))
+			;
+		// @formatter:on
+	}
+
 	/**
 	 * Resolve the message of every constraint on an element, and on the
 	 * elements within it, in the same way as Spring does for a violation.
