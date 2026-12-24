@@ -26,14 +26,21 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import javax.cache.Cache;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace;
@@ -43,6 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.flux.vernemq.webhook.domain.Actor;
 import net.solarnetwork.flux.vernemq.webhook.domain.Qos;
 import net.solarnetwork.flux.vernemq.webhook.domain.Response;
 import net.solarnetwork.flux.vernemq.webhook.domain.ResponseStatus;
@@ -61,7 +69,7 @@ import net.solarnetwork.flux.vernemq.webhook.test.TestSupport;
  * JDBC integration tests.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @SpringJUnitConfig
 @JdbcTest
@@ -375,6 +383,37 @@ public class JdbcAuthServiceIntegrationTests extends TestSupport {
 		assertThat("No modifiers", r.getModifiers(), nullValue());
 	}
 
+	private void savePolicyJson(String tokenId, String policyJson) {
+		jdbcOps.update("UPDATE solaruser.user_auth_token SET jpolicy = ?::jsonb WHERE auth_token = ?",
+				policyJson, tokenId);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "[],NEXT", "5,NEXT", "null,OK" })
+	public void authenticateStoredPolicy(String policyJson, ResponseStatus expected) {
+		// GIVEN
+		final Long userId = 123L;
+		DbUtils.createUser(jdbcOps, userId);
+		final String tokenId = "test.token";
+		DbUtils.createToken(jdbcOps, tokenId, "foobar", userId, true, DbUtils.READ_NODE_DATA_TOKEN_TYPE,
+				null);
+		savePolicyJson(tokenId, policyJson);
+		final long reqDate = LocalDateTime.of(2018, 12, 10, 11, 34).atZone(ZoneOffset.UTC)
+				.toEpochSecond();
+
+		final RegisterRequest req = RegisterRequest.builder().withClientId(tokenId).withUsername(tokenId)
+				.withPassword(password(reqDate,
+						"924e73bef6f4a10d0c477ee2205a9dc3709967fb9627617fc8565de50507e41b"))
+				.build();
+
+		// WHEN
+		final Response r = authService.authenticateRequest(req);
+
+		// THEN
+		then(r).as("Token allowed only if its policy can be read").returns(expected,
+				from(Response::getStatus));
+	}
+
 	private TopicSettings topics(String... topics) {
 		List<TopicSubscriptionSetting> settings = Arrays.stream(topics).map(
 				s -> TopicSubscriptionSetting.builder().withTopic(s).withQos(Qos.AtLeastOnce).build())
@@ -525,6 +564,34 @@ public class JdbcAuthServiceIntegrationTests extends TestSupport {
       })
       ;
     // @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "[],NEXT", "5,NEXT", "null,OK" })
+	public void subscribeStoredPolicy(String policyJson, ResponseStatus expected) {
+		// GIVEN
+		final Long userId = 123L;
+		DbUtils.createUser(jdbcOps, userId);
+		DbUtils.createUserNode(jdbcOps, userId, 1L);
+		final String tokenId = createReadToken(userId, "secret", null);
+		savePolicyJson(tokenId, policyJson);
+
+		@SuppressWarnings("unchecked")
+		final Cache<String, Actor> actorCache = Mockito.mock(Cache.class);
+		authService.setActorCache(actorCache);
+
+		final SubscribeRequest req = SubscribeRequest.builder().withClientId(tokenId)
+				.withUsername(tokenId).withTopics(topics("node/1/datum/0/foo")).build();
+
+		// WHEN
+		final Response r = authService.authorizeRequest(req);
+
+		// THEN
+		then(r).as("Token allowed only if its policy can be read").returns(expected,
+				from(Response::getStatus));
+		if ( expected == ResponseStatus.NEXT ) {
+			verify(actorCache, never()).put(any(), any());
+		}
 	}
 
 	@Test

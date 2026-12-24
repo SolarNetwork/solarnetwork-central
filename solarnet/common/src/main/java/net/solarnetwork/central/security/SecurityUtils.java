@@ -63,7 +63,7 @@ import net.solarnetwork.util.CollectionUtils;
  * Security helper methods.
  *
  * @author matt
- * @version 3.3
+ * @version 3.4
  */
 public class SecurityUtils {
 
@@ -765,14 +765,7 @@ public class SecurityUtils {
 	 * @since 3.2
 	 */
 	public static boolean policyIsUnrestricted(@Nullable SecurityPolicy policy) {
-		if ( policy == null ) {
-			return true;
-		}
-		return policy.getAggregations() == null && policy.getApiPaths() == null
-				&& policy.getLocationPrecisions() == null && policy.getMinAggregation() == null
-				&& policy.getMinLocationPrecision() == null && policy.getNodeIds() == null
-				&& policy.getNodeMetadataPaths() == null && policy.getSourceIds() == null
-				&& policy.getUserMetadataPaths() == null;
+		return SecurityPolicyUtils.policyIsUnrestricted(policy);
 	}
 
 	/**

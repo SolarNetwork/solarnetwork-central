@@ -22,12 +22,17 @@ import java.sql.SQLException;
 import org.springframework.jdbc.core.RowMapper;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.SecurityPolicy;
+import tools.jackson.core.JacksonException;
 
 /**
  * {@link RowMapper} for {@link SnTokenDetails}.
  *
+ * <p>
+ * A {@link JacksonException} is thrown if a policy can not be read.
+ * </p>
+ *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class SnTokenDetailsRowMapper implements RowMapper<SnTokenDetails> {
 
@@ -88,7 +93,7 @@ public class SnTokenDetailsRowMapper implements RowMapper<SnTokenDetails> {
 		String policyJson = rs.getString(policyCol);
 		SecurityPolicy policy = null;
 		if ( policyJson != null ) {
-			policy = JsonUtils.getObjectFromJSON(policyJson, SecurityPolicy.class);
+			policy = JsonUtils.JSON_OBJECT_MAPPER.readValue(policyJson, SecurityPolicy.class);
 		}
 	// @formatter:off
     return SnTokenDetails.builder()
