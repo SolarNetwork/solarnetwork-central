@@ -1192,9 +1192,9 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(parameterNames("GET " + path))
 			.as("List criteria exploded into the parameters that work, with those of a single record")
 			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "startDate", "endDate",
-					"localStartDate", "localEndDate", "datumAuxiliaryType", "metadataFilter",
+					"localStartDate", "localEndDate", "type", "metadataFilter",
 					"withoutTotalResultsCount", "max", "offset", "sorts[0].sortKey",
-					"sorts[0].descending", "sorts[1].sortKey", "sorts[1].descending", "date", "type")
+					"sorts[0].descending", "sorts[1].sortKey", "sorts[1].descending", "date")
 			;
 		then(ops.get("GET " + path).path("parameters").valueStream())
 			.as("No parameter is required, as a list and a single record need different ones")

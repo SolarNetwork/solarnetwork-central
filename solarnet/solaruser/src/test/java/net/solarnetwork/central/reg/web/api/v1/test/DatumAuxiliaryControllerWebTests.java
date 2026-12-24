@@ -66,6 +66,7 @@ import net.solarnetwork.central.datum.v2.domain.DatumAuxiliaryPK;
 import net.solarnetwork.central.reg.web.api.v1.DatumAuxiliaryController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.central.test.security.WithMockSecurityUser;
+import net.solarnetwork.domain.datum.DatumAuxiliaryType;
 import net.solarnetwork.domain.datum.DatumSamples;
 
 /**
@@ -135,7 +136,11 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 	}
 
 	private DatumAuxiliary insertRecord(UUID streamId) {
-		final DatumAuxiliary record = new DatumAuxiliaryEntity(streamId, DATE, Reset, DATE,
+		return insertRecord(streamId, Reset);
+	}
+
+	private DatumAuxiliary insertRecord(UUID streamId, DatumAuxiliaryType type) {
+		final DatumAuxiliary record = new DatumAuxiliaryEntity(streamId, DATE, type, DATE,
 				wattHours(1000), wattHours(1), null, null);
 		insertDatumAuxiliary(log, jdbcTemplate, List.of(record));
 		return record;
@@ -461,6 +466,50 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 				;
 			// @formatter:on
 		}
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			``                                  | Reset
+			&type=                              | Reset
+			&type=Reset                         | Reset
+			&type=Mark                          | Mark
+			&datumAuxiliaryType=Mark            | Mark
+			&datumAuxiliaryType=Mark&type=Reset | Mark
+			&datumAuxiliaryType=Reset&type=Mark | Reset
+			""")
+	public void list_type(String params, String expectedType) throws Exception {
+		// GIVEN
+		insertRecord(streamId, Reset);
+		insertRecord(streamId, Mark);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(URI.create(PATH + "?nodeId=" + nodeId
+						+ "&startDate=2026-12-01&endDate=2026-12-03" + params))
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.results[*].type", contains(expectedType)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "x", "reset", "Reset,Mark" })
+	public void list_invalidType(String type) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(URI.create(PATH + "?nodeId=" + nodeId
+						+ "&startDate=2026-12-01&endDate=2026-12-03&type=" + type))
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("The 'type' value is not valid.")))
+			;
+		// @formatter:on
 	}
 
 	@ParameterizedTest

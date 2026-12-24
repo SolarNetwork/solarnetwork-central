@@ -163,8 +163,8 @@ public class DatumAuxiliaryController {
 	 *
 	 * <p>
 	 * The API documentation of this form is part of
-	 * {@link #findNodeDatumAuxiliary(DatumFilterCommand)}, which has the same
-	 * path.
+	 * {@link #findNodeDatumAuxiliary(DatumFilterCommand, DatumAuxiliaryType)},
+	 * which has the same path.
 	 * </p>
 	 *
 	 * @param type
@@ -193,6 +193,9 @@ public class DatumAuxiliaryController {
 	 *
 	 * @param criteria
 	 *        the search criteria
+	 * @param type
+	 *        the type to find, if {@code criteria} does not have a
+	 *        {@code datumAuxiliaryType}
 	 * @return the results
 	 */
 	// @formatter:off
@@ -203,8 +206,8 @@ public class DatumAuxiliaryController {
 
 					**To list records**, give at least one node ID and a date range: both `startDate` and
 					`endDate`, or both `localStartDate` and `localEndDate`. Only `Reset` records are listed,
-					unless `datumAuxiliaryType` is given. The records are sorted by datum stream, then date,
-					by default.
+					unless another `type` is given. The records are sorted by datum stream, then date, by
+					default.
 
 					**To view one record**, give its `date`, `nodeId`, and `sourceId`, and its `type` if that
 					is not `Reset`. The response has that record alone, not a page of records, and the other
@@ -225,12 +228,12 @@ public class DatumAuxiliaryController {
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.GET, params = "!date")
 	public Result<FilterResults<GeneralNodeDatumAuxiliaryFilterMatch, GeneralNodeDatumAuxiliaryPK>> findNodeDatumAuxiliary(
-			DatumFilterCommand criteria) {
+			DatumFilterCommand criteria, @Parameter(hidden = true) @RequestParam(value = "type",
+					required = false, defaultValue = "Reset") DatumAuxiliaryType type) {
 		Long userId = SecurityUtils.getCurrentActorUserId();
 		criteria.setUserId(userId);
 		if ( criteria.getDatumAuxiliaryType() == null ) {
-			// default to Reset
-			criteria.setDatumAuxiliaryType(DatumAuxiliaryType.Reset);
+			criteria.setDatumAuxiliaryType(type);
 		}
 		FilterResults<GeneralNodeDatumAuxiliaryFilterMatch, GeneralNodeDatumAuxiliaryPK> results = datumAuxiliaryBiz
 				.findGeneralNodeDatumAuxiliary(criteria, criteria.getSortDescriptors(),

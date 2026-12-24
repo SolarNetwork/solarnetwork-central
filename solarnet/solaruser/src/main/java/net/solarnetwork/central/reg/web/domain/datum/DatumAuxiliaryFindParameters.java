@@ -44,9 +44,9 @@ import net.solarnetwork.central.web.domain.SourceIdsParameters;
  */
 @Schema(name = "DatumAuxiliaryFindParameters", description = "Datum auxiliary record search criteria.")
 @JsonPropertyOrder({ "nodeId", "nodeIds", "sourceId", "sourceIds", "startDate", "endDate",
-		"localStartDate", "localEndDate", "datumAuxiliaryType", "metadataFilter",
-		"withoutTotalResultsCount", "max", "offset", "sorts[0].sortKey", "sorts[0].descending",
-		"sorts[1].sortKey", "sorts[1].descending", "date", "type" })
+		"localStartDate", "localEndDate", "type", "metadataFilter", "withoutTotalResultsCount", "max",
+		"offset", "sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey", "sorts[1].descending",
+		"date" })
 public interface DatumAuxiliaryFindParameters extends NodeIdsParameters, SourceIdsParameters,
 		DateRangeParameters, LocalDateRangeParameters, PagingParameters, SortParameters {
 
@@ -76,9 +76,10 @@ public interface DatumAuxiliaryFindParameters extends NodeIdsParameters, SourceI
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The " + DatumApiDocs.AUXILIARY_TYPE_LINK + " to list.",
+	@Schema(description = "The " + DatumApiDocs.AUXILIARY_TYPE_LINK
+			+ " of the records to list, or of the single record to view.",
 			allowableValues = { "Annotation", "Flag", "Mark", "Note", "Reset" }, defaultValue = "Reset")
-	String getDatumAuxiliaryType();
+	String getType();
 
 	/**
 	 * Get the metadata filter.
@@ -127,15 +128,5 @@ public interface DatumAuxiliaryFindParameters extends NodeIdsParameters, SourceI
 	@Schema(description = "To view a single record instead of a list, its event date, "
 			+ DatumApiDocs.EVENT_DATE_FORM)
 	String getDate();
-
-	/**
-	 * Get the type of a single record.
-	 *
-	 * @return the value
-	 */
-	@Schema(description = "The " + DatumApiDocs.AUXILIARY_TYPE_LINK
-			+ " of the record to view. Used only with `date`: a list uses `datumAuxiliaryType`.",
-			allowableValues = { "Annotation", "Flag", "Mark", "Note", "Reset" }, defaultValue = "Reset")
-	String getType();
 
 }
