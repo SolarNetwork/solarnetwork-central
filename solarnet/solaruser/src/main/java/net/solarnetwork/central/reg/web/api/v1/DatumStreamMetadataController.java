@@ -213,15 +213,14 @@ public class DatumStreamMetadataController {
 			summary = "Update the metadata of a node datum stream",
 			description = """
 					Change the node ID, source ID, or datum property names of a datum stream. Names can
-					be changed, and new names added to the end of a list, but none can be removed. The
-					stream's datum refer to the names by position, so a changed name applies to the
-					datum the stream already has.
+					be changed, and new names added to the end of a list, including one that has no
+					names yet. None can be removed. The stream's datum refer to the names by position,
+					so a changed name applies to the datum the stream already has.
 
 					**Nothing is changed**, and the response has no `data`, when any of the lists has
-					fewer names than the stream has now, or is for a kind of property the stream has
-					never had. A stream that does not exist, or belongs to another account, gets a
-					`403` response, as does a node of another account. IDs that another stream or an
-					alias has get a `422`.""",
+					fewer names than the stream has now. A stream that does not exist, or belongs to
+					another account, gets a `403` response, as does a node of another account. IDs that
+					another stream or an alias has get a `422`.""",
 			externalDocs = @ExternalDocumentation(description = "Datum stream metadata update",
 					url = UserApiDocs.USER_API_URL + "#datum-stream-metadata-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,

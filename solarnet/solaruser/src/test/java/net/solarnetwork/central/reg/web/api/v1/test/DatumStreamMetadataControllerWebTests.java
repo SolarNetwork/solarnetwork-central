@@ -122,6 +122,7 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 		return jdbcTemplate.queryForMap("""
 				SELECT node_id, source_id, array_to_string(names_i, ',') AS names_i
 					, array_to_string(names_a, ',') AS names_a
+					, array_to_string(names_s, ',') AS names_s
 				FROM solardatm.da_datm_meta
 				WHERE stream_id = ?
 				""", id);
@@ -174,6 +175,7 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 			.as(msg)
 			.contains(entry("source_id", SOURCE_ID), entry("names_i", "watts,volts"),
 					entry("names_a", "wattHours"))
+			.containsEntry("names_s", null)
 			;
 		// @formatter:on
 	}
@@ -392,6 +394,44 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 			.as("Source ID and instantaneous names replaced, others unchanged")
 			.contains(entry("node_id", nodeId), entry("source_id", "/test/new"),
 					entry("names_i", "power,volts"), entry("names_a", "wattHours"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAttributes_namesForMissingList() throws Exception {
+		// WHEN
+		// @formatter:off
+		perform(HttpMethod.POST, streamId, Map.of("s", "phase,state"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.i", contains("watts", "volts")))
+			.andExpect(jsonPath("$.data.a", contains("wattHours")))
+			.andExpect(jsonPath("$.data.s", contains("phase", "state")))
+			;
+
+		// THEN
+		then(stream(streamId))
+			.as("Status names added to stream that had none, others unchanged")
+			.contains(entry("names_i", "watts,volts"), entry("names_a", "wattHours"),
+					entry("names_s", "phase,state"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAttributes_emptyListForMissingList() throws Exception {
+		// WHEN
+		// @formatter:off
+		perform(HttpMethod.POST, PATH + '/' + streamId, Map.of(), Map.of("i", "power,volts", "s", ""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.i", contains("power", "volts")))
+			.andExpect(jsonPath("$.data.s").doesNotExist())
+			;
+
+		// THEN
+		then(stream(streamId))
+			.as("Instantaneous names replaced when empty status list given for stream that has none")
+			.containsEntry("names_i", "power,volts")
 			;
 		// @formatter:on
 	}

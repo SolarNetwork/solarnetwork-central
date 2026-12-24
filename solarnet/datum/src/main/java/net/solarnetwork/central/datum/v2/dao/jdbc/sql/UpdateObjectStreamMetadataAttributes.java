@@ -38,8 +38,15 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Update the object and/or source ID values, and/or property names, of a datum
  * metadata stream as an UPDATE, returning the updated row.
  *
+ * <p>
+ * Property names can be changed and added, but not removed: nothing is updated
+ * if any given list has fewer names than the stream has. A stream without a
+ * list, as when it has never had that type of property, counts as having no
+ * names.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 2.0
  */
 public final class UpdateObjectStreamMetadataAttributes
@@ -188,13 +195,13 @@ public final class UpdateObjectStreamMetadataAttributes
 		buf.append("FROM z\n");
 		buf.append("WHERE ").append(sqlTableName()).append(".stream_id = z.stream_id\n");
 		if ( instantaneousProperties != null ) {
-			buf.append("\tAND cardinality(names_i) <= ?\n");
+			buf.append("\tAND COALESCE(cardinality(names_i), 0) <= ?\n");
 		}
 		if ( accumulatingProperties != null ) {
-			buf.append("\tAND cardinality(names_a) <= ?\n");
+			buf.append("\tAND COALESCE(cardinality(names_a), 0) <= ?\n");
 		}
 		if ( statusProperties != null ) {
-			buf.append("\tAND cardinality(names_s) <= ?\n");
+			buf.append("\tAND COALESCE(cardinality(names_s), 0) <= ?\n");
 		}
 		buf.append("RETURNING ").append(sqlTableName()).append(".stream_id, ")
 				.append(sqlObjectIdColumnName());

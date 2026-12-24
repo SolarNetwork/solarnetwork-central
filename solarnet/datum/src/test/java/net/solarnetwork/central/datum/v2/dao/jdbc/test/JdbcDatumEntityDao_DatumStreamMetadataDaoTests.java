@@ -55,9 +55,11 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.springframework.util.StringUtils.commaDelimitedListToStringArray;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -79,6 +81,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -1601,6 +1606,116 @@ public class JdbcDatumEntityDao_DatumStreamMetadataDaoTests extends BaseDatumJdb
 			})
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Get lists of property names.
+	 *
+	 * @param lists
+	 *        the comma-delimited instantaneous, accumulating, and status names,
+	 *        with {@code null} for a missing list
+	 * @return the names
+	 */
+	private static String[][] names(String... lists) {
+		return Arrays.stream(lists)
+				.map(names -> names != null ? commaDelimitedListToStringArray(names) : null)
+				.toArray(String[][]::new);
+	}
+
+	private UUID insertStreamWithNames(ObjectDatumKind kind, String[][] names) {
+		setupTestNode(); // for TZ
+		final UUID streamId = randomUUID();
+		insertObjectDatumStreamMetadata(log, jdbcTemplate,
+				singleton(new BasicObjectDatumStreamMetadata(streamId, TEST_TZ, kind,
+						kind == ObjectDatumKind.Node ? TEST_NODE_ID : TEST_LOC_ID, TEST_SOURCE_ID,
+						names[0], names[1], names[2])));
+		return streamId;
+	}
+
+	private ObjectDatumStreamMetadata persistedStream(ObjectDatumKind kind, UUID streamId) {
+		final BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setStreamId(streamId);
+		filter.setObjectKind(kind);
+		return dao.findStreamMetadata(filter);
+	}
+
+	private static void thenHasNames(String msg, ObjectDatumStreamMetadata meta, String[][] expected) {
+		// @formatter:off
+		and.then(meta)
+			.as(msg)
+			.isNotNull()
+			.extracting(
+					  m -> m.propertyNamesForType(DatumSamplesType.Instantaneous)
+					, m -> m.propertyNamesForType(DatumSamplesType.Accumulating)
+					, m -> m.propertyNamesForType(DatumSamplesType.Status)
+					)
+			.containsExactly((Object[]) expected)
+			;
+		// @formatter:on
+	}
+
+	private static List<Arguments> updateAttributes_propNames_missingList() {
+		final List<Arguments> result = new ArrayList<>();
+		for ( ObjectDatumKind kind : ObjectDatumKind.values() ) {
+			// @formatter:off
+			result.addAll(List.of(
+				  // the names of the stream, the names given, and the names expected
+				  arguments(kind, names(null, "a", "s"), names("x,y", null, null), names("x,y", "a", "s"))
+				, arguments(kind, names("i", null, "s"), names(null, "x,y", null), names("i", "x,y", "s"))
+				, arguments(kind, names("i", "a", null), names(null, null, "x,y"), names("i", "a", "x,y"))
+				, arguments(kind, names(null, null, null), names("x", "y", "z"), names("x", "y", "z"))
+				  // an empty list where there are no names does not stop the other changes
+				, arguments(kind, names("i", null, null), names("x", "", ""), names("x", null, null))
+				));
+			// @formatter:on
+		}
+		return result;
+	}
+
+	@ParameterizedTest
+	@MethodSource
+	public void updateAttributes_propNames_missingList(ObjectDatumKind kind, String[][] names,
+			String[][] newNames, String[][] expected) {
+		// GIVEN
+		final UUID streamId = insertStreamWithNames(kind, names);
+
+		// WHEN
+		final ObjectDatumStreamMetadata result = dao.updateAttributes(kind, streamId, null, null,
+				newNames[0], newNames[1], newNames[2]);
+
+		// THEN
+		thenHasNames("Updated meta returned with names added", result, expected);
+		thenHasNames("Names added", persistedStream(kind, streamId), expected);
+	}
+
+	private static List<Arguments> updateAttributes_propNames_missingList_tooFewOtherNames() {
+		final List<Arguments> result = new ArrayList<>();
+		for ( ObjectDatumKind kind : ObjectDatumKind.values() ) {
+			result.add(arguments(kind, names("i,j", null, "s"), names("x", "y", null)));
+			result.add(arguments(kind, names("i", null, "s"), names(null, "y", "")));
+		}
+		return result;
+	}
+
+	@ParameterizedTest
+	@MethodSource
+	public void updateAttributes_propNames_missingList_tooFewOtherNames(ObjectDatumKind kind,
+			String[][] names, String[][] newNames) {
+		// GIVEN
+		final UUID streamId = insertStreamWithNames(kind, names);
+
+		// WHEN
+		final ObjectDatumStreamMetadata result = dao.updateAttributes(kind, streamId, null, null,
+				newNames[0], newNames[1], newNames[2]);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("No result returned because another list has too few names")
+			.isNull()
+			;
+		// @formatter:on
+		thenHasNames("All names unchanged", persistedStream(kind, streamId), names);
 	}
 
 	private List<ObjectDatumStreamMetadata> insertLocationStreams(Object[][] locSources) {
