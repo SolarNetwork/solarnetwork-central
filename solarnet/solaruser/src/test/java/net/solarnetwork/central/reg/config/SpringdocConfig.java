@@ -42,11 +42,14 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
+import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
+import net.solarnetwork.central.datum.domain.StaleAggregateDatum;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantEntity;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantStream;
@@ -60,6 +63,8 @@ import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
+import net.solarnetwork.central.reg.web.api.v1.DatumAuxiliaryController;
+import net.solarnetwork.central.reg.web.api.v1.DatumMaintenanceController;
 import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.DatumStreamAliasController;
 import net.solarnetwork.central.reg.web.api.v1.DatumStreamMetadataController;
@@ -72,6 +77,8 @@ import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
+import net.solarnetwork.central.reg.web.domain.datum.StaleAggregateDatumResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.location.LocationRequestInfoInput;
@@ -171,7 +178,8 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
-			ConfigurationController.class, DatumMetadataController.class,
+			ConfigurationController.class, DatumAuxiliaryController.class,
+			DatumMaintenanceController.class, DatumMetadataController.class,
 			DatumStreamAliasController.class, DatumStreamMetadataController.class,
 			LocationMetadataController.class, NewNodeController.class, NodeMetadataController.class,
 			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
@@ -191,6 +199,7 @@ public class SpringdocConfig {
 	// @formatter:off
 	public static final Map<String, String> ALIAS_PATHS = Map.of(
 			"/api/v1/pub/location/meta/query", "/api/v1/pub/location/meta",
+			"/api/v1/sec/datum/maint/agg/mark-stale", "/api/v1/sec/datum/maint/agg/stale",
 			"/api/v1/sec/datum/stream/meta/node", "/api/v1/sec/datum/stream/meta/node/{streamId}",
 			"/api/v1/sec/location/meta/query", "/api/v1/sec/location/meta",
 			"/api/v1/sec/user/meta", "/api/v1/sec/users/meta");
@@ -218,6 +227,7 @@ public class SpringdocConfig {
 				FluxAggregatePublishSettingsResponse.class),
 			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
 			entry(GeneralLocationDatumMetadataFilterMatch.class, LocationSourceMetadataResponse.class),
+			entry(GeneralNodeDatumAuxiliary.class, DatumAuxiliaryResponse.class),
 			entry(GeneralNodeDatumMetadataFilterMatch.class, NodeSourceMetadataResponse.class),
 			entry(LocationRequest.class, LocationRequestResponse.class),
 			entry(LocationRequestInfo.class, LocationRequestInfoInput.class),
@@ -229,6 +239,7 @@ public class SpringdocConfig {
 			entry(SolarLocation.class, SolarLocationResponse.class),
 			entry(SolarNode.class, SolarNodeResponse.class),
 			entry(SolarNodeMetadata.class, NodeMetadataResponse.class),
+			entry(StaleAggregateDatum.class, StaleAggregateDatumResponse.class),
 			entry(User.class, UserResponse.class),
 			entry(UserMetadataEntity.class, UserMetadataResponse.class),
 			entry(UserNode.class, UserNodeResponse.class),
@@ -310,6 +321,8 @@ public class SpringdocConfig {
 	 * <li>document each pair of {@code /sec/} and {@code /pub/} paths once,
 	 * under a server URL with an {@code access} variable to choose between
 	 * them</li>
+	 * <li>write the examples of string properties as text, as swagger-core
+	 * turns an example that is JSON text into a JSON object</li>
 	 * <li>rename the generic envelope schemas, such as
 	 * {@code ResultFilterResultsUserAuthTokenString}, after the type of their
 	 * data, such as {@code UserAuthTokenPagedListResult}</li>
@@ -335,6 +348,7 @@ public class SpringdocConfig {
 			describeNonApiErrorResponses(api);
 			SwaggerUtils.addTokenSecurity(api);
 			SwaggerUtils.mergeAccessPaths(api, contextPath, API_BASE_PATH);
+			stringExamplesAsText(api);
 			SwaggerUtils.renameEnvelopeSchemas(api);
 			sortTagsAndPaths(api);
 		};
@@ -424,6 +438,37 @@ public class SpringdocConfig {
 				op.getResponses().addApiResponse("403", new ApiResponse().description("""
 						The request was refused, as the description explains. The response has no
 						body."""));
+			}
+		}
+	}
+
+	/**
+	 * Write the examples of string properties as text.
+	 *
+	 * <p>
+	 * A form field can hold JSON text, but swagger-core parses an example that
+	 * is JSON text, so the document would have a JSON object as the example of
+	 * a string.
+	 * </p>
+	 *
+	 * @param api
+	 *        the API to update
+	 */
+	@SuppressWarnings("rawtypes")
+	private static void stringExamplesAsText(OpenAPI api) {
+		if ( api.getComponents() == null || api.getComponents().getSchemas() == null ) {
+			return;
+		}
+		for ( Schema<?> schema : api.getComponents().getSchemas().values() ) {
+			if ( schema.getProperties() == null ) {
+				continue;
+			}
+			for ( Schema prop : schema.getProperties().values() ) {
+				final Object example = prop.getExample();
+				if ( example != null && !(example instanceof String) && prop.getTypes() != null
+						&& prop.getTypes().contains("string") ) {
+					prop.setExample(example.toString());
+				}
 			}
 		}
 	}

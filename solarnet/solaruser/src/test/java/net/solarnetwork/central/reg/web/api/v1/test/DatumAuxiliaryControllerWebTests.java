@@ -229,6 +229,91 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 	}
 
 	@Test
+	public void store_json_defaultType() throws Exception {
+		// WHEN
+		// @formatter:off
+		performJson(post(PATH), """
+				{"created":%d,"nodeId":%d,"sourceId":"%s"}
+				""".formatted(DATE.toEpochMilli(), nodeId, SOURCE_ID))
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			;
+		then(listDatumAuxiliary(jdbcTemplate))
+			.as("Record without a type stored as a reset")
+			.singleElement()
+			.returns(new DatumAuxiliaryPK(streamId, DATE, Reset), from(DatumAuxiliary::getId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void store_json_viewedRecord() throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		// WHEN
+		// a client can view a record, change it, and store it again with its other properties
+		// @formatter:off
+		performJson(post(PATH), """
+				{
+				  "created": "2026-12-01 10:15:00Z",
+				  "nodeId": %d,
+				  "sourceId": "%s",
+				  "type": "Reset",
+				  "localDate": "2026-12-01",
+				  "localTime": "23:15:00",
+				  "updated": "2026-12-01 10:16:00Z",
+				  "notes": "Changed.",
+				  "final": {"a": {"wattHours": 1000}},
+				  "start": {"a": {"wattHours": 2}}
+				}
+				""".formatted(nodeId, SOURCE_ID))
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			;
+		// @formatter:on
+		thenOnlyRecord("Record updated", streamId, DATE, 1000, 2, "Changed.");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{}              | created  | The event date is required.
+			{}              | nodeId   | The node ID is required.
+			{}              | sourceId | The source ID must not be empty.
+			{"sourceId":""} | sourceId | The source ID must not be empty.
+			""")
+	public void store_json_invalid(String json, String location, String message) throws Exception {
+		// WHEN
+		// @formatter:off
+		performJson(post(PATH), json)
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[?(@.location == '" + location + "')].message",
+					contains(message)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void store_json_sourceIdTooLong() throws Exception {
+		// WHEN
+		// @formatter:off
+		performJson(post(PATH), """
+				{"created":%d,"nodeId":%d,"sourceId":"%s"}
+				""".formatted(DATE.toEpochMilli(), nodeId, "x".repeat(65)))
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message",
+					is("The source ID must be no more than 64 characters long.")))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void store_form() throws Exception {
 		// WHEN
 		// @formatter:off
@@ -362,18 +447,20 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 		insertRecord(newStreamId);
 		insertRecord(otherStreamId);
 
-		// WHEN
-		// @formatter:off
-		mvc.perform(get(URI.create(PATH + "?nodeId=" + nodeId + '&' + dates))
-				.accept(MediaType.APPLICATION_JSON))
-			// THEN
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.success", is(true)))
-			.andExpect(jsonPath("$.data.results", hasSize(2)))
-			.andExpect(jsonPath("$.data.results[*].sourceId",
-					containsInAnyOrder(SOURCE_ID, NEW_SOURCE_ID)))
-			;
-		// @formatter:on
+		for ( String path : List.of(PATH, PATH + '/') ) {
+			// WHEN
+			// @formatter:off
+			mvc.perform(get(URI.create(path + "?nodeId=" + nodeId + '&' + dates))
+					.accept(MediaType.APPLICATION_JSON))
+				// THEN
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success", is(true)))
+				.andExpect(jsonPath("$.data.results", hasSize(2)))
+				.andExpect(jsonPath("$.data.results[*].sourceId",
+						containsInAnyOrder(SOURCE_ID, NEW_SOURCE_ID)))
+				;
+			// @formatter:on
+		}
 	}
 
 	@ParameterizedTest

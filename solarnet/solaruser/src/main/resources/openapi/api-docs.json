@@ -27,6 +27,20 @@
     "name" : "config",
     "description" : "Methods to discover application settings, such as service URLs."
   }, {
+    "name" : "datum-auxiliary",
+    "description" : "Methods to manage datum auxiliary records: events at a specific point in time of a node's datum\nstream, such as a meter being replaced or reset.",
+    "externalDocs" : {
+      "description" : "Datum auxiliary",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-auxiliary"
+    }
+  }, {
+    "name" : "datum-maintenance",
+    "description" : "Methods to list the datum aggregates that are waiting to be re-computed, and to have more of\nthem re-computed.",
+    "externalDocs" : {
+      "description" : "SolarNet aggregation",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-aggregation"
+    }
+  }, {
     "name" : "datum-meta",
     "description" : "Methods to manage node datum metadata: metadata associated with a specific source ID of a\nspecific node ID.",
     "externalDocs" : {
@@ -395,6 +409,2365 @@
           "url" : "/solaruser/api/v1/pub",
           "description" : "pub: public data, without a security token"
         }, {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/auxiliary" : {
+      "get" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "List datum auxiliary records",
+        "description" : "List the datum auxiliary records that match search criteria, or view one record.\n\n**To list records**, give at least one node ID and a date range: both `startDate` and\n`endDate`, or both `localStartDate` and `localEndDate`. Only `Reset` records are listed,\nunless `datumAuxiliaryType` is given. The records are sorted by datum stream, then date,\nby default.\n\n**To view one record**, give its `date`, `nodeId`, and `sourceId`, and its `type` if that\nis not `Reset`. The response has that record alone, not a page of records, and the other\nparameters are ignored. A record that does not exist gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-list"
+        },
+        "operationId" : "datumAuxiliaryList",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "query",
+          "description" : "The ID of a single node. Required with `date`.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "nodeIds",
+          "in" : "query",
+          "description" : "A list of node IDs. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The ID of a single source to restrict the results to. A [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) can be used to restrict the results to only source IDs that match the pattern. Required with `date`, as an exact source ID.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sourceIds",
+          "in" : "query",
+          "description" : "A list of source IDs to restrict the results to. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "startDate",
+          "in" : "query",
+          "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "endDate",
+          "in" : "query",
+          "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "localStartDate",
+          "in" : "query",
+          "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "localEndDate",
+          "in" : "query",
+          "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "datumAuxiliaryType",
+          "in" : "query",
+          "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type) to list.",
+          "schema" : {
+            "type" : "string",
+            "default" : "Reset",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ]
+          }
+        }, {
+          "name" : "metadataFilter",
+          "in" : "query",
+          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "withoutTotalResultsCount",
+          "in" : "query",
+          "description" : "If `true` then a page of results, when `max` is given, does **not** include a\n`totalResults` value, so the query runs faster. To get every page of results, request\npages until one has fewer than the requested `max` results.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "max",
+          "in" : "query",
+          "description" : "A positive integer for the maximum number of results to return. The server might\nlimit the number of returned results and ignore this value if it is too large.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "description" : "A non-negative integer for the starting offset of the results to return. Combined\nwith `max`, this returns individual _pages_ of the overall results.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          }
+        }, {
+          "name" : "sorts[0].sortKey",
+          "in" : "query",
+          "description" : "The name of a property to sort the results by. The results can be sorted by up to two keys here; more can be added as\n`sorts[2].sortKey` and so on. See [sort query parameters](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API-global-objects#sort-query-parameters).",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "node", "source", "stream", "time" ]
+          }
+        }, {
+          "name" : "sorts[0].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[0].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "sorts[1].sortKey",
+          "in" : "query",
+          "description" : "A second property name to sort the results by, after `sorts[0].sortKey`.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "created", "node", "source", "stream", "time" ]
+          }
+        }, {
+          "name" : "sorts[1].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[1].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "date",
+          "in" : "query",
+          "description" : "To view a single record instead of a list, its event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type) of the record to view. Used only with `date`: a list uses `datumAuxiliaryType`.",
+          "schema" : {
+            "type" : "string",
+            "default" : "Reset",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ]
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching records, or the record at `date`.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryFindResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Datum auxiliary records",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 1,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 1,
+                        "results" : [ {
+                          "created" : "2026-12-24 02:30:00Z",
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "type" : "Reset",
+                          "localDate" : "2026-12-24",
+                          "localTime" : "15:30:00",
+                          "updated" : "2026-12-24 17:59:48.811355Z",
+                          "notes" : "Meter replaced.",
+                          "final" : {
+                            "a" : {
+                              "wattHours" : 5632000
+                            }
+                          },
+                          "start" : {
+                            "a" : {
+                              "wattHours" : 0
+                            }
+                          },
+                          "meta" : {
+                            "m" : {
+                              "serial" : "ABC-123"
+                            }
+                          }
+                        } ]
+                      }
+                    }
+                  },
+                  "record" : {
+                    "summary" : "One record, with date given",
+                    "description" : "record",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "created" : "2026-12-24 02:30:00Z",
+                        "nodeId" : 123,
+                        "sourceId" : "/meter/1",
+                        "type" : "Reset",
+                        "updated" : "2026-12-24 17:59:48.811355Z",
+                        "notes" : "Meter replaced.",
+                        "final" : {
+                          "a" : {
+                            "wattHours" : 5632000
+                          }
+                        },
+                        "start" : {
+                          "a" : {
+                            "wattHours" : 0
+                          }
+                        },
+                        "meta" : {
+                          "m" : {
+                            "serial" : "ABC-123"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryFindResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryFindResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "Store a datum auxiliary record",
+        "description" : "Save a datum auxiliary record. The `created`, `nodeId`, `sourceId`, and `type` values\nidentify a record: if there already is one with the same values, the new record replaces\nit, along with all its other properties. The node must be one of the account's, with a\ndatum stream for the source ID, or the response is a `403`.\n\nA `Reset` record splits a datum stream in two, so that replacing or resetting a device\ndoes not affect the difference calculated between its readings: `final` has the last\nreadings before the event, and `start` the first readings after it. Saving one causes the\naggregate data around its date to be re-computed.\n\n**Do not** give a `Reset` record the exact date of a datum, as the differences calculated\ncan then be wrong. Use a date between the last datum before the event and the first datum\nafter it.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary store",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-store"
+        },
+        "operationId" : "datumAuxiliaryStore",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumAuxiliaryInput"
+              },
+              "examples" : {
+                "reset" : {
+                  "summary" : "A replaced meter",
+                  "description" : "reset",
+                  "value" : {
+                    "created" : "2026-12-24 02:30:00Z",
+                    "nodeId" : 123,
+                    "sourceId" : "/meter/1",
+                    "type" : "Reset",
+                    "notes" : "Meter replaced.",
+                    "final" : {
+                      "a" : {
+                        "wattHours" : 5632000
+                      }
+                    },
+                    "start" : {
+                      "a" : {
+                        "wattHours" : 0
+                      }
+                    },
+                    "meta" : {
+                      "m" : {
+                        "serial" : "ABC-123"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumAuxiliaryFormParameters"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The record was saved.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "Delete a datum auxiliary record",
+        "description" : "Delete one datum auxiliary record. Deleting a `Reset` record causes the aggregate data\naround its date to be re-computed. A record that does not exist gets a `403` response.\n\nThe record can also be given as a JSON request body, with `created`, `nodeId`, `sourceId`,\nand `type` properties, instead of the query parameters.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-delete"
+        },
+        "operationId" : "datumAuxiliaryDelete",
+        "parameters" : [ {
+          "name" : "type",
+          "in" : "query",
+          "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "Reset",
+            "enum" : [ "Reset", "Mark", "Annotation", "Flag", "Note" ]
+          }
+        }, {
+          "name" : "nodeId",
+          "in" : "query",
+          "description" : "The node ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "date",
+          "in" : "query",
+          "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "2026-12-24T02:30:00Z"
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "/meter/1"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The record was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/auxiliary/move" : {
+      "post" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "Move a datum auxiliary record",
+        "description" : "Change the date, node, source, or type of a datum auxiliary record: the `from` record is\ndeleted, and the `to` record is saved in its place. The `to` record needs all of its\nproperties, as none are copied from the `from` record, and it replaces any existing record\nwith the same `created`, `nodeId`, `sourceId`, and `type` values.\n\nIf there is no `from` record, then nothing is saved, and the `data` of the response is\n`false`. The node of each record must be one of the account's, with a datum stream for the\nsource ID, or the response is a `403`.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary move",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-move"
+        },
+        "operationId" : "datumAuxiliaryMove",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumAuxiliaryMoveInput"
+              },
+              "examples" : {
+                "move" : {
+                  "summary" : "Move a record to a later date",
+                  "description" : "move",
+                  "value" : {
+                    "from" : {
+                      "created" : "2026-12-24 02:30:00Z",
+                      "nodeId" : 123,
+                      "sourceId" : "/meter/1",
+                      "type" : "Reset"
+                    },
+                    "to" : {
+                      "created" : "2026-12-24 02:45:00Z",
+                      "nodeId" : 123,
+                      "sourceId" : "/meter/1",
+                      "type" : "Reset",
+                      "notes" : "Meter replaced.",
+                      "final" : {
+                        "a" : {
+                          "wattHours" : 5632000
+                        }
+                      },
+                      "start" : {
+                        "a" : {
+                          "wattHours" : 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumAuxiliaryMoveFormParameters"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "`data` is `true` if the record was moved, or `false` if there is no such record.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BooleanResult"
+                },
+                "examples" : {
+                  "moved" : {
+                    "summary" : "Record moved",
+                    "description" : "moved",
+                    "value" : {
+                      "success" : true,
+                      "data" : true
+                    }
+                  },
+                  "notMoved" : {
+                    "summary" : "No such record",
+                    "description" : "notMoved",
+                    "value" : {
+                      "success" : true,
+                      "data" : false
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BooleanResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BooleanResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/auxiliary/{type}/{nodeId}/{date}/{sourceId}" : {
+      "get" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "View a datum auxiliary record",
+        "description" : "View one datum auxiliary record. A record that does not exist gets a `403` response.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL path.\nUse the list datum auxiliary records method with a `date` query parameter instead, for\nexample `/datum/auxiliary?type=Reset&nodeId=123&date=2026-12-24T02:30:00Z&sourceId=/meter/1`.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-view"
+        },
+        "operationId" : "datumAuxiliaryViewByPath",
+        "parameters" : [ {
+          "name" : "type",
+          "in" : "path",
+          "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "Reset", "Mark", "Annotation", "Flag", "Note" ]
+          },
+          "example" : "Reset"
+        }, {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The node ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "date",
+          "in" : "path",
+          "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "2026-12-24T02:30:00Z"
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "meter"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The record.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryResult"
+                },
+                "examples" : {
+                  "record" : {
+                    "summary" : "Datum auxiliary record",
+                    "description" : "record",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "created" : "2026-12-24 02:30:00Z",
+                        "nodeId" : 123,
+                        "sourceId" : "/meter/1",
+                        "type" : "Reset",
+                        "updated" : "2026-12-24 17:59:48.811355Z",
+                        "notes" : "Meter replaced.",
+                        "final" : {
+                          "a" : {
+                            "wattHours" : 5632000
+                          }
+                        },
+                        "start" : {
+                          "a" : {
+                            "wattHours" : 0
+                          }
+                        },
+                        "meta" : {
+                          "m" : {
+                            "serial" : "ABC-123"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumAuxiliaryResult"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "datum-auxiliary" ],
+        "summary" : "Delete a datum auxiliary record",
+        "description" : "Delete one datum auxiliary record. Deleting a `Reset` record causes the aggregate data\naround its date to be re-computed. A record that does not exist gets a `403` response.\n\n**Deprecated:** a source ID that contains `/` characters cannot be used in a URL path.\nUse the delete a datum auxiliary record method with query parameters instead, for example\n`/datum/auxiliary?type=Reset&nodeId=123&date=2026-12-24T02:30:00Z&sourceId=/meter/1`.",
+        "externalDocs" : {
+          "description" : "Datum auxiliary delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-auxiliary-delete"
+        },
+        "operationId" : "datumAuxiliaryDeleteByPath",
+        "parameters" : [ {
+          "name" : "type",
+          "in" : "path",
+          "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "Reset", "Mark", "Annotation", "Flag", "Note" ]
+          },
+          "example" : "Reset"
+        }, {
+          "name" : "nodeId",
+          "in" : "path",
+          "description" : "The node ID.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 123
+        }, {
+          "name" : "date",
+          "in" : "path",
+          "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "2026-12-24T02:30:00Z"
+        }, {
+          "name" : "sourceId",
+          "in" : "path",
+          "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "meter"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The record was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "deprecated" : true,
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/datum/maint/agg/stale" : {
+      "get" : {
+        "tags" : [ "datum-maintenance" ],
+        "summary" : "List stale datum aggregates",
+        "description" : "List the aggregate periods of node datum streams that are _stale_: waiting to be\nre-computed. SolarNetwork marks a period as stale when its datum change, and re-computes\nit soon afterwards, so there are usually few or none.\n\nAt least one node ID is required, and the other criteria are optional. `localStartDate`\nand `localEndDate` only work together.",
+        "externalDocs" : {
+          "description" : "Datum maintenance aggregates stale list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-maintenance-aggregates-stale-list"
+        },
+        "operationId" : "staleDatumAggregateList",
+        "parameters" : [ {
+          "name" : "nodeId",
+          "in" : "query",
+          "description" : "The ID of a single node.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "nodeIds",
+          "in" : "query",
+          "description" : "A list of node IDs. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "description" : "The ID of a single source to restrict the results to. A [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) can be used to restrict the results to only source IDs that match the pattern.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sourceIds",
+          "in" : "query",
+          "description" : "A list of source IDs to restrict the results to. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "startDate",
+          "in" : "query",
+          "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "endDate",
+          "in" : "query",
+          "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "localStartDate",
+          "in" : "query",
+          "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "localEndDate",
+          "in" : "query",
+          "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "description" : "The aggregation level to list: `h` for hours, `d` for days, or `m` for months. All levels\nare listed if not given.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "h", "d", "m" ]
+          }
+        }, {
+          "name" : "withoutTotalResultsCount",
+          "in" : "query",
+          "description" : "If `true` then a page of results, when `max` is given, does **not** include a\n`totalResults` value, so the query runs faster. To get every page of results, request\npages until one has fewer than the requested `max` results.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "max",
+          "in" : "query",
+          "description" : "A positive integer for the maximum number of results to return. The server might\nlimit the number of returned results and ignore this value if it is too large.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "description" : "A non-negative integer for the starting offset of the results to return. Combined\nwith `max`, this returns individual _pages_ of the overall results.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          }
+        }, {
+          "name" : "sorts[0].sortKey",
+          "in" : "query",
+          "description" : "The name of a property to sort the results by. The `time` key is the start of the period. The default order is by `kind`, `time`, then `stream`. The results can be sorted by up to two keys here; more can be added as\n`sorts[2].sortKey` and so on. See [sort query parameters](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API-global-objects#sort-query-parameters).",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "kind", "stream", "time" ]
+          }
+        }, {
+          "name" : "sorts[0].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[0].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "sorts[1].sortKey",
+          "in" : "query",
+          "description" : "A second property name to sort the results by, after `sorts[0].sortKey`.",
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "kind", "stream", "time" ]
+          }
+        }, {
+          "name" : "sorts[1].descending",
+          "in" : "query",
+          "description" : "If `true`, sort `sorts[1].sortKey` in descending order. The default is ascending order.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching stale aggregate periods.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaleDatumAggregatePagedListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Stale datum aggregates",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 3,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 3,
+                        "results" : [ {
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "startDate" : "2026-12-23 11:00:00Z",
+                          "kind" : "d"
+                        }, {
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "startDate" : "2026-12-24 01:00:00Z",
+                          "kind" : "h"
+                        }, {
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "startDate" : "2026-12-24 02:00:00Z",
+                          "kind" : "h"
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaleDatumAggregatePagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaleDatumAggregatePagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-maintenance" ],
+        "summary" : "Mark datum aggregates as stale",
+        "description" : "Mark the aggregate periods of node datum streams in a date range as _stale_, so they are\nre-computed. This is not normally needed, as SolarNetwork does it whenever datum change.\nUse it if some aggregate data does not match the datum it was computed from.\n\nAt least one node ID and a date range are required: both `startDate` and `endDate`, or\nboth `localStartDate` and `localEndDate`.\n\nThe periods are re-computed after the response, so the data takes some time to change:\nthe longer the date range and the more sources there are, the longer it takes. The list\nstale datum aggregates method shows the periods still to be done. Marking a long date\nrange of several sources can take too long for one request, which then gets a `504`\nresponse, so mark it in smaller parts.",
+        "externalDocs" : {
+          "description" : "Datum maintenance aggregates stale mark",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-maintenance-aggregates-stale-mark"
+        },
+        "operationId" : "staleDatumAggregateMark",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StaleDatumAggregateMarkParameters"
+              },
+              "examples" : {
+                "source" : {
+                  "summary" : "One source, for part of a month",
+                  "description" : "source",
+                  "value" : {
+                    "nodeId" : 123,
+                    "sourceId" : "/meter/1",
+                    "startDate" : "2026-12-01",
+                    "endDate" : "2026-12-25"
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The aggregate periods, if any, were marked as stale.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
           "url" : "/solaruser/api/v1/sec",
           "description" : "sec: signed with a security token"
         } ]
@@ -19784,6 +22157,451 @@
         },
         "required" : [ "success" ]
       },
+      "BooleanResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `Boolean`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumAuxiliary" : {
+        "type" : "object",
+        "description" : "A datum auxiliary record: an event at a specific point in time of a datum stream.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone, without the\nfraction of a second when it is zero.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ],
+            "example" : "Reset"
+          },
+          "updated" : {
+            "type" : "string",
+            "description" : "The date the record was last saved, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 17:59:48.811355Z"
+          },
+          "notes" : {
+            "type" : "string",
+            "description" : "A comment that describes the event.",
+            "example" : "Meter replaced."
+          },
+          "final" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream immediately before the event date, such as the last\nreading of a meter that was replaced."
+          },
+          "start" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream at the event date, such as the first reading of a new\nmeter."
+          },
+          "meta" : {
+            "$ref" : "#/components/schemas/GeneralMetadata",
+            "description" : "[Metadata](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata) for clients to use."
+          }
+        }
+      },
+      "DatumAuxiliaryFindResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of datum auxiliary records, or one record.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "description" : "A page of records, or the one record at `date` when that is given.",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DatumAuxiliaryPagedResults"
+            }, {
+              "$ref" : "#/components/schemas/DatumAuxiliary"
+            } ]
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumAuxiliaryFormParameters" : {
+        "type" : "object",
+        "description" : "A datum auxiliary record to save, with its samples and metadata as JSON text.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+            "example" : "/meter/1",
+            "maxLength" : 64
+          },
+          "type" : {
+            "type" : "string",
+            "default" : "Reset",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ]
+          },
+          "notes" : {
+            "type" : "string",
+            "description" : "A comment that describes the event.",
+            "example" : "Meter replaced."
+          },
+          "sampleJsonFinal" : {
+            "type" : "string",
+            "description" : "The property values of the datum stream immediately before the event date, such as the last\nreading of a meter that was replaced. Only accumulating properties are saved. The value is JSON text.",
+            "example" : "{\"a\":{\"wattHours\":5632000}}"
+          },
+          "sampleJsonStart" : {
+            "type" : "string",
+            "description" : "The property values of the datum stream at the event date, such as the first reading of a new\nmeter. Only accumulating properties are saved. The value is JSON text.",
+            "example" : "{\"a\":{\"wattHours\":0}}"
+          },
+          "metaJson" : {
+            "type" : "string",
+            "description" : "[Metadata](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata) for clients to use. The value is JSON text.",
+            "example" : "{\"m\":{\"serial\":\"ABC-123\"}}"
+          }
+        },
+        "required" : [ "created", "nodeId", "sourceId" ]
+      },
+      "DatumAuxiliaryIdInput" : {
+        "type" : "object",
+        "description" : "The ID of a datum auxiliary record.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space. It can also be a number of milliseconds since the epoch.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+            "example" : "/meter/1",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "type" : {
+            "type" : "string",
+            "default" : "Reset",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+            "enum" : [ "Reset", "Mark", "Annotation", "Flag", "Note" ]
+          }
+        },
+        "required" : [ "created", "nodeId", "sourceId" ]
+      },
+      "DatumAuxiliaryInput" : {
+        "type" : "object",
+        "description" : "A datum auxiliary record to save.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space. It can also be a number of milliseconds since the epoch.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID. The node must have a datum stream with this exact source ID: a wildcard\npattern or a stream alias cannot be used.",
+            "example" : "/meter/1",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "type" : {
+            "type" : "string",
+            "default" : "Reset",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+            "enum" : [ "Reset", "Mark", "Annotation", "Flag", "Note" ]
+          },
+          "notes" : {
+            "type" : "string",
+            "description" : "A comment that describes the event.",
+            "example" : "Meter replaced."
+          },
+          "final" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream immediately before the event date, such as the last\nreading of a meter that was replaced. Only accumulating properties are saved."
+          },
+          "start" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream at the event date, such as the first reading of a new\nmeter. Only accumulating properties are saved."
+          },
+          "meta" : {
+            "$ref" : "#/components/schemas/GeneralMetadata",
+            "description" : "[Metadata](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata) for clients to use."
+          }
+        },
+        "required" : [ "created", "nodeId", "sourceId" ]
+      },
+      "DatumAuxiliaryMatch" : {
+        "type" : "object",
+        "description" : "A datum auxiliary record, with its event date in the node's local time zone.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone, without the\nfraction of a second when it is zero.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type).",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ],
+            "example" : "Reset"
+          },
+          "localDate" : {
+            "type" : "string",
+            "description" : "The event date, in `yyyy-MM-dd` form in the node's local time zone.",
+            "example" : "2026-12-24"
+          },
+          "localTime" : {
+            "type" : "string",
+            "description" : "The event time, in `HH:mm:ss.SSSSSS` form in the node's local time zone, without the fraction\nof a second when it is zero.",
+            "example" : "15:30:00"
+          },
+          "updated" : {
+            "type" : "string",
+            "description" : "The date the record was last saved, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 17:59:48.811355Z"
+          },
+          "notes" : {
+            "type" : "string",
+            "description" : "A comment that describes the event.",
+            "example" : "Meter replaced."
+          },
+          "final" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream immediately before the event date, such as the last\nreading of a meter that was replaced."
+          },
+          "start" : {
+            "$ref" : "#/components/schemas/DatumAuxiliarySamples",
+            "description" : "The property values of the datum stream at the event date, such as the first reading of a new\nmeter."
+          },
+          "meta" : {
+            "$ref" : "#/components/schemas/GeneralMetadata",
+            "description" : "[Metadata](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata) for clients to use."
+          }
+        }
+      },
+      "DatumAuxiliaryMoveFormParameters" : {
+        "type" : "object",
+        "description" : "The ID of a datum auxiliary record to move, and the record to replace it with, with its samples\nand metadata as JSON text.",
+        "properties" : {
+          "from.created" : {
+            "type" : "string",
+            "description" : "The event date of the record to move, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The seconds and the `Z` are\noptional, and a `T` can be used in place of the space.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "from.nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID of the record to move.",
+            "example" : 123
+          },
+          "from.sourceId" : {
+            "type" : "string",
+            "description" : "The source ID of the record to move.",
+            "example" : "/meter/1",
+            "maxLength" : 64
+          },
+          "from.type" : {
+            "type" : "string",
+            "default" : "Reset",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type) of the record to move.",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ]
+          },
+          "to.created" : {
+            "type" : "string",
+            "description" : "The event date of the new record, in the same form as `from.created`.",
+            "example" : "2026-12-24 02:45:00Z"
+          },
+          "to.nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID of the new record.",
+            "example" : 123
+          },
+          "to.sourceId" : {
+            "type" : "string",
+            "description" : "The source ID of the new record. The node must have a datum stream with this exact source\nID.",
+            "example" : "/meter/1",
+            "maxLength" : 64
+          },
+          "to.type" : {
+            "type" : "string",
+            "default" : "Reset",
+            "description" : "The [datum auxiliary type](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-auxiliary-type) of the new record.",
+            "enum" : [ "Annotation", "Flag", "Mark", "Note", "Reset" ]
+          },
+          "to.notes" : {
+            "type" : "string",
+            "description" : "A comment that describes the event.",
+            "example" : "Meter replaced."
+          },
+          "to.sampleJsonFinal" : {
+            "type" : "string",
+            "description" : "The property values of the datum stream immediately before the event date, such as the last\nreading of a meter that was replaced. Only accumulating properties are saved. The value is JSON text.",
+            "example" : "{\"a\":{\"wattHours\":5632000}}"
+          },
+          "to.sampleJsonStart" : {
+            "type" : "string",
+            "description" : "The property values of the datum stream at the event date, such as the first reading of a new\nmeter. Only accumulating properties are saved. The value is JSON text.",
+            "example" : "{\"a\":{\"wattHours\":0}}"
+          },
+          "to.metaJson" : {
+            "type" : "string",
+            "description" : "[Metadata](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata) for clients to use. The value is JSON text.",
+            "example" : "{\"m\":{\"serial\":\"ABC-123\"}}"
+          }
+        },
+        "required" : [ "from.created", "from.nodeId", "from.sourceId", "to.created", "to.nodeId", "to.sourceId" ]
+      },
+      "DatumAuxiliaryMoveInput" : {
+        "type" : "object",
+        "description" : "The ID of a datum auxiliary record to move, and the record to replace it with.",
+        "properties" : {
+          "from" : {
+            "$ref" : "#/components/schemas/DatumAuxiliaryIdInput",
+            "description" : "The ID of the record to move."
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/DatumAuxiliaryInput",
+            "description" : "The record to save in its place, with all of its properties: none are copied from the moved\nrecord."
+          }
+        },
+        "required" : [ "from", "to" ]
+      },
+      "DatumAuxiliaryPagedResults" : {
+        "type" : "object",
+        "description" : "A page of datum auxiliary records.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The records.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumAuxiliaryMatch"
+            }
+          }
+        }
+      },
+      "DatumAuxiliaryResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `DatumAuxiliary`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumAuxiliary"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumAuxiliarySamples" : {
+        "type" : "object",
+        "description" : "The property values on one side of a datum auxiliary record's event date.",
+        "properties" : {
+          "a" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "description" : "The accumulating property values, such as meter readings, by property name.",
+            "example" : {
+              "wattHours" : 5632000
+            }
+          }
+        }
+      },
       "DatumStreamAlias" : {
         "type" : "object",
         "description" : "A [datum stream alias](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-stream-alias): a node and source ID that refer to the datum stream of another node and source ID.",
@@ -21895,6 +24713,132 @@
             "type" : "string",
             "description" : "The time zone identifier of the node's location.",
             "example" : "Pacific/Auckland"
+          }
+        }
+      },
+      "StaleDatumAggregate" : {
+        "type" : "object",
+        "description" : "An aggregate period of a datum stream that is waiting to be re-computed.",
+        "properties" : {
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "startDate" : {
+            "type" : "string",
+            "description" : "The start of the period, in `yyyy-MM-dd HH:mm:ss'Z'` form in the UTC time zone. Days and\nmonths start at midnight in the node's local time zone.",
+            "example" : "2026-12-24 02:00:00Z"
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "The aggregation level: `h` for an hour, `d` for a day, or `M` for a month.",
+            "enum" : [ "h", "d", "M" ],
+            "example" : "h"
+          }
+        }
+      },
+      "StaleDatumAggregateMarkParameters" : {
+        "type" : "object",
+        "description" : "The criteria of the datum aggregates to mark as stale.",
+        "properties" : {
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of a single node."
+          },
+          "nodeIds" : {
+            "type" : "string",
+            "description" : "A comma-delimited list of node IDs."
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The ID of a single source to mark. A [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) can be used to mark all the sources with IDs that match the pattern."
+          },
+          "sourceIds" : {
+            "type" : "string",
+            "description" : "A comma-delimited list of source IDs to mark. All the sources of the nodes are marked if no\nsource ID is given."
+          },
+          "startDate" : {
+            "type" : "string",
+            "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone."
+          },
+          "endDate" : {
+            "type" : "string",
+            "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date must be provided in the UTC time zone."
+          },
+          "localStartDate" : {
+            "type" : "string",
+            "description" : "An **inclusive** starting date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream."
+          },
+          "localEndDate" : {
+            "type" : "string",
+            "description" : "An **exclusive** ending date to use in the query, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each datum stream."
+          },
+          "type" : {
+            "type" : "string",
+            "default" : "h",
+            "description" : "The aggregation level to mark: `h` for hours, `d` for days, or `m` for months. Hours are\ncomputed from datum, days from hours, and months from days. Re-computing an hour also\nre-computes its day, and re-computing a day its month.",
+            "enum" : [ "h", "d", "m" ]
+          }
+        }
+      },
+      "StaleDatumAggregatePagedListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of `StaleDatumAggregate` results.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/StaleDatumAggregatePagedResults"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "StaleDatumAggregatePagedResults" : {
+        "type" : "object",
+        "description" : "A page of `StaleDatumAggregate` results.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The results.",
+            "items" : {
+              "$ref" : "#/components/schemas/StaleDatumAggregate"
+            }
           }
         }
       },

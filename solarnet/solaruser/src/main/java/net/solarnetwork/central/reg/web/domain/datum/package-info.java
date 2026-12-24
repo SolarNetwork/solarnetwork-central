@@ -21,7 +21,7 @@
  */
 
 /**
- * SolarUser datum auxiliary web API types.
+ * SolarUser datum auxiliary and maintenance web API types.
  */
 
 @org.jspecify.annotations.NullMarked

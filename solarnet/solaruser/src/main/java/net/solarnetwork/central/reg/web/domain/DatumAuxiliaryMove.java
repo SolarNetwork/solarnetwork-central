@@ -23,6 +23,7 @@
 package net.solarnetwork.central.reg.web.domain;
 
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryIdInput;
@@ -36,12 +37,18 @@ import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryInput;
  * @since 1.37
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumAuxiliaryMoveInput",
+		description = "The ID of a datum auxiliary record to move, and the record to replace it with.")
 public class DatumAuxiliaryMove {
 
+	@Schema(description = "The ID of the record to move.")
 	@NotNull
 	@Valid
 	private @Nullable DatumAuxiliaryIdInput from;
 
+	@Schema(description = """
+			The record to save in its place, with all of its properties: none are copied from the moved
+			record.""")
 	@NotNull
 	@Valid
 	private @Nullable DatumAuxiliaryInput to;

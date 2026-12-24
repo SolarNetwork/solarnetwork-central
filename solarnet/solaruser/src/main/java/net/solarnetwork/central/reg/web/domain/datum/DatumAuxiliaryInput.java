@@ -24,6 +24,8 @@ package net.solarnetwork.central.reg.web.domain.datum;
 
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.v2.support.DatumJsonUtils;
 import net.solarnetwork.domain.datum.DatumSamples;
@@ -33,17 +35,29 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * A datum auxiliary record, from JSON or a form.
  *
  * <p>
- * A form can provide the samples and metadata as JSON text.
+ * A form can provide the samples and metadata as JSON text. The API
+ * documentation of the form is in {@link DatumAuxiliaryFormParameters}.
  * </p>
  *
  * @author matt
  * @version 1.0
  */
+@Schema(name = "DatumAuxiliaryInput", description = "A datum auxiliary record to save.")
+@JsonPropertyOrder({ "created", "nodeId", "sourceId", "type", "notes", "final", "start", "meta" })
 public class DatumAuxiliaryInput extends DatumAuxiliaryIdInput {
 
+	@Schema(description = DatumApiDocs.SAMPLES_FINAL,
+			implementation = DatumAuxiliarySamplesResponse.class)
 	private @Nullable DatumSamples samplesFinal;
+
+	@Schema(description = DatumApiDocs.SAMPLES_START,
+			implementation = DatumAuxiliarySamplesResponse.class)
 	private @Nullable DatumSamples samplesStart;
+
+	@Schema(description = DatumApiDocs.NOTES, example = "Meter replaced.")
 	private @Nullable String notes;
+
+	@Schema(description = DatumApiDocs.METADATA)
 	private @Nullable GeneralDatumMetadata meta;
 
 	/**
@@ -100,6 +114,7 @@ public class DatumAuxiliaryInput extends DatumAuxiliaryIdInput {
 	 * @param json
 	 *        the samples to set, as JSON
 	 */
+	@Schema(hidden = true)
 	public final void setSampleJsonFinal(@Nullable String json) {
 		this.samplesFinal = fromJson(json, DatumSamples.class);
 	}
@@ -131,6 +146,7 @@ public class DatumAuxiliaryInput extends DatumAuxiliaryIdInput {
 	 * @param json
 	 *        the samples to set, as JSON
 	 */
+	@Schema(hidden = true)
 	public final void setSampleJsonStart(@Nullable String json) {
 		this.samplesStart = fromJson(json, DatumSamples.class);
 	}
@@ -179,6 +195,7 @@ public class DatumAuxiliaryInput extends DatumAuxiliaryIdInput {
 	 * @param json
 	 *        the metadata to set, as JSON
 	 */
+	@Schema(hidden = true)
 	public final void setMetaJson(@Nullable String json) {
 		this.meta = fromJson(json, GeneralDatumMetadata.class);
 	}

@@ -25,6 +25,7 @@ package net.solarnetwork.central.reg.web.domain.datum;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -38,18 +39,24 @@ import net.solarnetwork.domain.datum.DatumAuxiliaryType;
  * @version 1.0
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumAuxiliaryIdInput", description = "The ID of a datum auxiliary record.")
 public class DatumAuxiliaryIdInput {
 
+	@Schema(description = DatumApiDocs.EVENT_DATE_JSON, implementation = String.class,
+			example = "2026-12-24 02:30:00Z")
 	@NotNull
 	private @Nullable Instant created;
 
+	@Schema(description = DatumApiDocs.NODE_ID, example = "123")
 	@NotNull
 	private @Nullable Long nodeId;
 
+	@Schema(description = DatumApiDocs.SOURCE_ID, example = "/meter/1")
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String sourceId;
 
+	@Schema(description = DatumApiDocs.AUXILIARY_TYPE, defaultValue = "Reset")
 	private @Nullable DatumAuxiliaryType type;
 
 	/**

@@ -561,6 +561,40 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		// @formatter:on
 	}
 
+	@Test
+	public void schemas_stringExamplesAreText() {
+		// GIVEN
+		Map<String, JsonNode> examples = new LinkedHashMap<>();
+		for ( Entry<String, JsonNode> s : root.path("components").path("schemas").properties() ) {
+			for ( Entry<String, JsonNode> p : s.getValue().path("properties").properties() ) {
+				if ( !"string".equals(p.getValue().path("type").asString("")) ) {
+					continue;
+				}
+				if ( p.getValue().has("example") ) {
+					examples.put(s.getKey() + "." + p.getKey(), p.getValue().path("example"));
+				}
+			}
+		}
+
+		// THEN
+		// @formatter:off
+		then(examples)
+			.as("String properties have examples")
+			.isNotEmpty()
+			.allSatisfy((name, example) -> {
+				then(example.isString())
+					.as("%s example is text, even if the text is JSON", name)
+					.isTrue()
+					;
+				then(example.asString())
+					.as("%s example is not quoted", name)
+					.doesNotStartWith("\"")
+					;
+			})
+			;
+		// @formatter:on
+	}
+
 	private String responseSchema(String op) {
 		return successResponse(ops.get(op)).path("content").path(MediaType.APPLICATION_JSON_VALUE)
 				.path("schema").path("$ref").asString("").replace("#/components/schemas/", "");
@@ -1132,6 +1166,181 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(schema("DatumStreamAliasGrantInput").path("properties").propertyNames())
 			.as("Grant details without the validation method")
 			.containsExactlyInAnyOrder("enabled", "allowPublic", "granteeId", "nodeIds", "sourceIds")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumAuxiliary_operations() {
+		// GIVEN
+		final String path = "/datum/auxiliary";
+		final String itemPath = path + "/{type}/{nodeId}/{date}/{sourceId}";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All auxiliary methods documented, with one operation for each path and method")
+			.filteredOn(k -> k.contains(path))
+			.containsExactlyInAnyOrder("GET " + path, "POST " + path, "DELETE " + path,
+					"POST " + path + "/move", "GET " + itemPath, "DELETE " + itemPath)
+			;
+		then(ops.keySet().stream().filter(k -> k.contains(path)
+				&& ops.get(k).path("deprecated").asBoolean(false)))
+			.as("Methods with the source ID in the path are deprecated")
+			.containsExactlyInAnyOrder("GET " + itemPath, "DELETE " + itemPath)
+			;
+		then(parameterNames("GET " + path))
+			.as("List criteria exploded into the parameters that work, with those of a single record")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "startDate", "endDate",
+					"localStartDate", "localEndDate", "datumAuxiliaryType", "metadataFilter",
+					"withoutTotalResultsCount", "max", "offset", "sorts[0].sortKey",
+					"sorts[0].descending", "sorts[1].sortKey", "sorts[1].descending", "date", "type")
+			;
+		then(ops.get("GET " + path).path("parameters").valueStream())
+			.as("No parameter is required, as a list and a single record need different ones")
+			.noneMatch(p -> p.path("required").asBoolean(false))
+			;
+		then(responseSchema("GET " + path))
+			.as("List gives a page of records, or a single record")
+			.isEqualTo("DatumAuxiliaryFindResult")
+			;
+		then(schema("DatumAuxiliaryFindResult").path("properties").path("data").path("oneOf")
+				.valueStream().map(n -> n.path("$ref").asString()))
+			.as("Data is a page of records, or a single record")
+			.containsExactly("#/components/schemas/DatumAuxiliaryPagedResults",
+					"#/components/schemas/DatumAuxiliary")
+			;
+		then(responseSchema("GET " + itemPath))
+			.as("View gives a record")
+			.isEqualTo("DatumAuxiliaryResult")
+			;
+		then(parameterNames("DELETE " + path))
+			.as("Delete takes the record ID")
+			.containsExactlyInAnyOrder("type", "nodeId", "date", "sourceId")
+			;
+		then(responseSchema("POST " + path + "/move"))
+			.as("Move gives a flag")
+			.isEqualTo("BooleanResult")
+			;
+		then(List.of(responseSchema("POST " + path), responseSchema("DELETE " + path),
+				responseSchema("DELETE " + itemPath)))
+			.as("Store and deletes give a result without data")
+			.containsOnly("Result")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumAuxiliary_requests() {
+		// GIVEN
+		final String path = "/datum/auxiliary";
+		final String movePath = path + "/move";
+
+		// THEN
+		// @formatter:off
+		for ( String op : List.of("POST " + path, "POST " + movePath) ) {
+			then(ops.get(op).path("requestBody").path("content").propertyNames())
+				.as("%s takes JSON or a form", op)
+				.containsExactly(MediaType.APPLICATION_JSON_VALUE,
+						MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+				;
+			then(parameterNames(op))
+				.as("%s fields are in the body, not parameters", op)
+				.isEmpty()
+				;
+		}
+		then(List.of(requestSchema("POST " + path), formSchema("POST " + path),
+				requestSchema("POST " + movePath), formSchema("POST " + movePath)))
+			.as("Request schemas")
+			.containsExactly("DatumAuxiliaryInput", "DatumAuxiliaryFormParameters",
+					"DatumAuxiliaryMoveInput", "DatumAuxiliaryMoveFormParameters")
+			;
+		then(schema("DatumAuxiliaryInput").path("properties").propertyNames())
+			.as("JSON has samples as objects, without the text fields of a form")
+			.containsExactly("created", "nodeId", "sourceId", "type", "notes", "final", "start", "meta")
+			;
+		then(schema("DatumAuxiliaryFormParameters").path("properties").propertyNames())
+			.as("Form has samples as text")
+			.containsExactly("created", "nodeId", "sourceId", "type", "notes", "sampleJsonFinal",
+					"sampleJsonStart", "metaJson")
+			;
+		for ( String name : List.of("DatumAuxiliaryInput", "DatumAuxiliaryFormParameters") ) {
+			then(schema(name).path("required").valueStream().map(JsonNode::asString))
+				.as("%s has the same required properties as the handler", name)
+				.containsExactlyInAnyOrder("created", "nodeId", "sourceId")
+				;
+			then(schema(name).path("properties").path("sourceId").path("maxLength").asInt())
+				.as("%s source ID limited", name)
+				.isEqualTo(64)
+				;
+			then(schema(name).path("properties").path("type").path("default").asString())
+				.as("%s type has a default", name)
+				.isEqualTo("Reset")
+				;
+		}
+		then(schema("DatumAuxiliaryMoveInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Both records required")
+			.containsExactlyInAnyOrder("from", "to")
+			;
+		then(schema("DatumAuxiliaryMoveFormParameters").path("required").valueStream()
+				.map(JsonNode::asString))
+			.as("Both record IDs required")
+			.containsExactlyInAnyOrder("from.created", "from.nodeId", "from.sourceId", "to.created",
+					"to.nodeId", "to.sourceId")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumMaintenance_operations() {
+		// GIVEN
+		final String path = "/datum/maint/agg/stale";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("Methods documented without the mark-stale alias")
+			.filteredOn(k -> k.contains("/datum/maint"))
+			.containsExactlyInAnyOrder("GET " + path, "POST " + path)
+			;
+		then(parameterNames("GET " + path))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "startDate", "endDate",
+					"localStartDate", "localEndDate", "type", "withoutTotalResultsCount", "max",
+					"offset", "sorts[0].sortKey", "sorts[0].descending", "sorts[1].sortKey",
+					"sorts[1].descending")
+			;
+		then(responseSchema("GET " + path))
+			.as("List gives a page of stale aggregates")
+			.isEqualTo("StaleDatumAggregatePagedListResult")
+			;
+		then(ops.get("POST " + path).path("operationId").asString())
+			.as("Operation ID not changed by the alias")
+			.isEqualTo("staleDatumAggregateMark")
+			;
+		then(parameterNames("POST " + path))
+			.as("Mark fields are in the form body, not parameters")
+			.isEmpty()
+			;
+		then(formSchema("POST " + path))
+			.as("Mark takes criteria")
+			.isEqualTo("StaleDatumAggregateMarkParameters")
+			;
+		then(schema("StaleDatumAggregateMarkParameters").path("properties").propertyNames())
+			.as("Mark fields")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "startDate", "endDate",
+					"localStartDate", "localEndDate", "type")
+			;
+		for ( String prop : List.of("nodeIds", "sourceIds") ) {
+			then(schema("StaleDatumAggregateMarkParameters").path("properties").path(prop).path("type")
+					.asString())
+				.as("%s documented as delimited text, not an array a client could fill in as JSON", prop)
+				.isEqualTo("string")
+				;
+		}
+		then(responseSchema("POST " + path))
+			.as("Mark gives a result without data")
+			.isEqualTo("Result")
 			;
 		// @formatter:on
 	}
