@@ -19,6 +19,7 @@ package net.solarnetwork.flux.vernemq.webhook.service.impl.test;
 
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -32,6 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.domain.SecurityPolicy;
@@ -39,12 +42,13 @@ import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.flux.vernemq.webhook.service.impl.SnTokenDetails;
 import net.solarnetwork.flux.vernemq.webhook.service.impl.SnTokenDetailsRowMapper;
 import net.solarnetwork.flux.vernemq.webhook.test.TestSupport;
+import tools.jackson.core.JacksonException;
 
 /**
  * Test cases for the {@link SnTokenDetailsRowMapper} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @ExtendWith(MockitoExtension.class)
 public class SnTokenDetailsRowMapperTests extends TestSupport {
@@ -107,4 +111,36 @@ public class SnTokenDetailsRowMapperTests extends TestSupport {
       ;
     // @formatter:on
 	}
+
+	@Test
+	public void rowWithJsonNullPolicy() throws SQLException {
+		// GIVEN
+		given(resultSet.getString(SnTokenDetailsRowMapper.DEFAULT_TOKEN_TYPE_COL))
+				.willReturn("ReadNodeData");
+		given(resultSet.getString(SnTokenDetailsRowMapper.DEFAULT_POLICY_COL)).willReturn("null");
+
+		// WHEN
+		final SnTokenDetails result = new SnTokenDetailsRowMapper("token").mapRow(resultSet, 1);
+
+		// THEN
+		then(result.getPolicy()).as("JSON null is the same as no policy").isNull();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[]", "\"x\"", "5", "{\"nodeIds\":[2]" })
+	public void rowWithUnreadablePolicy(String policyJson) throws SQLException {
+		// GIVEN
+		given(resultSet.getString(SnTokenDetailsRowMapper.DEFAULT_TOKEN_TYPE_COL))
+				.willReturn("ReadNodeData");
+		given(resultSet.getString(SnTokenDetailsRowMapper.DEFAULT_POLICY_COL)).willReturn(policyJson);
+
+		// THEN
+		// @formatter:off
+		thenThrownBy(() -> new SnTokenDetailsRowMapper("token").mapRow(resultSet, 1))
+			.as("Policy that can not be read is an error")
+			.isInstanceOf(JacksonException.class)
+			;
+		// @formatter:on
+	}
+
 }

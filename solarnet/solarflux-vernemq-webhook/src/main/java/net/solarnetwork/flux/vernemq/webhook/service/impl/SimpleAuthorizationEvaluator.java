@@ -25,6 +25,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
+import net.solarnetwork.central.security.SecurityPolicyUtils;
+import net.solarnetwork.central.support.AntPatternUtils;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.flux.vernemq.webhook.domain.Actor;
 import net.solarnetwork.flux.vernemq.webhook.domain.ActorType;
@@ -50,7 +52,12 @@ import net.solarnetwork.util.StringUtils;
  * enabled</li>
  * <li><code>user/{userId}/{topic}</code> - with user token</li>
  * </ul>
- * 
+ *
+ * <p>
+ * A policy can not be applied to a <code>{topic}</code>, so those are only
+ * allowed when the actor's policy has no restrictions.
+ * </p>
+ *
  * <p>
  * To support wildcard node IDs, {@link #setUserTopicPrefix(boolean)} must be
  * set to {@literal true}. When enabled, all successfully authorized topics will
@@ -66,9 +73,16 @@ import net.solarnetwork.util.StringUtils;
  * Then a {@literal +} wildcard may be used for the topic node ID, as long as
  * the actor's policy does not restrict it.
  * </p>
- * 
+ *
+ * <p>
+ * Wildcards may also be used for the topic source ID. If the actor's policy
+ * restricts the source IDs, then one policy source ID must match everything the
+ * topic can match. For example, the policy source ID {@code /a/*} allows the
+ * topic source ID {@code /a/+} but not {@code /a/#}.
+ * </p>
+ *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 
@@ -165,7 +179,7 @@ public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 					if ( um.matches() ) {
 						userTopicMatch = true;
 						String topicUserId = um.group(1);
-						if ( !topicUserAllowed(actor, topic, topicUserId) ) {
+						if ( !userTopicAllowed(actor, topic, topicUserId) ) {
 							qos = Qos.NotAllowed;
 						}
 						if ( userTopicPrefix && (topicUserId == null || topicUserId.isEmpty()) ) {
@@ -257,6 +271,25 @@ public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 		return true;
 	}
 
+	private boolean userTopicAllowed(Actor actor, String topic, String topicUserId) {
+		if ( !topicUserAllowed(actor, topic, topicUserId) ) {
+			return false;
+		}
+		if ( !userTopicPrefix && (topicUserId == null || topicUserId.isEmpty()) ) {
+			// userTopicPrefix must be enabled so the topic is limited to the actor's user ID
+			AUDIT_LOG.info("Topic [{}] access denied to {}: user topic without user ID not enabled",
+					topic, actor);
+			return false;
+		}
+		if ( !SecurityPolicyUtils.policyIsUnrestricted(actor.getPolicy()) ) {
+			AUDIT_LOG.info(
+					"Topic [{}] access denied to {}: user topic not allowed with restricted policy",
+					topic, actor);
+			return false;
+		}
+		return true;
+	}
+
 	private boolean topicNodeAllowed(Actor actor, String topic, String topicNode) {
 		Set<Long> restrictedNodeIds = (actor.getPolicy() != null ? actor.getPolicy().getNodeIds()
 				: null);
@@ -303,12 +336,14 @@ public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 		if ( policySources == null || policySources.isEmpty() ) {
 			return true;
 		}
-		// to make source wildcard step * NOT match MQTT wildcard path, insert path for all #
-		String topicSourceToMatch = topicSource.replaceAll("#", "#/#");
+		// a topic with wildcards is allowed if a policy source matches everything it can match
+		final String topicSourcePattern = antPatternForTopicSource(topicSource);
+		final boolean wildcard = !topicSourcePattern.equals(topicSource);
 		PathMatcher pathMatcher = createPathMatcher();
 		for ( String policySource : policySources ) {
 			if ( pathMatcher.isPattern(policySource) ) {
-				if ( pathMatcher.match(policySource, topicSourceToMatch) ) {
+				if ( wildcard ? AntPatternUtils.covers(policySource, topicSourcePattern)
+						: pathMatcher.match(policySource, topicSource) ) {
 					return true;
 				}
 			} else if ( policySource.equals(topicSource) ) {
@@ -318,6 +353,37 @@ public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 		AUDIT_LOG.info("Topic [{}] access denied to {}: source policy restrictions: {}", topic, actor,
 				StringUtils.commaDelimitedStringFromCollection(policySources));
 		return false;
+	}
+
+	/**
+	 * Get an Ant pattern that matches everything a topic source can match.
+	 *
+	 * <p>
+	 * A {@code +} level is the same as an Ant {@code *}, which also matches an
+	 * empty level, and a {@code #} level is the same as {@code **}. The pattern
+	 * can match more than the topic source does, because any {@code *} or
+	 * {@code ?} in the topic source is just text.
+	 * </p>
+	 *
+	 * @param topicSource
+	 *        the topic source
+	 * @return the pattern, which is the same as {@code topicSource} if that has
+	 *         no topic wildcards
+	 */
+	private static String antPatternForTopicSource(String topicSource) {
+		if ( "/#".equals(topicSource) ) {
+			// matches every source, and a source always has at least one level
+			return "/*/**";
+		}
+		final String[] levels = topicSource.split("/", -1);
+		for ( int i = 0; i < levels.length; i++ ) {
+			if ( levels[i].contains("#") ) {
+				levels[i] = "**";
+			} else if ( levels[i].contains("+") ) {
+				levels[i] = "*";
+			}
+		}
+		return String.join("/", levels);
 	}
 
 	private boolean topicAggregationAllowed(Actor actor, String topic, String topicAgg) {

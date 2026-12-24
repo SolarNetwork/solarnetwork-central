@@ -21,17 +21,23 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -48,7 +54,7 @@ import net.solarnetwork.flux.vernemq.webhook.service.impl.SimpleAuthorizationEva
  * Test cases for the {@link SimpleAuthorizationEvaluator} class.
  * 
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class SimpleAuthorizationEvaluatorTests {
 
@@ -590,6 +596,147 @@ public class SimpleAuthorizationEvaluatorTests {
 		thenSubscribeTopic(request, result, Qos.AtLeastOnce, "Topic allowed with source path wildcard");
 	}
 
+	/**
+	 * Verify wildcard topics where the policy source matches everything the
+	 * topic can match.
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/*,         /A/+
+			/A/*/*,       /A/+/+
+			/A/*/*,       /A/B/+
+			/A/*/*,       /A/+/B
+			/*/*,         /+/+
+			/*/*,         /A/+
+			/A/*/*/*,     /A/+/+/+
+			/A/*/*/*,     /A/B/+/C
+			/A/*/B,       /A/+/B
+			/A/?/*,       /A/B/+
+			/A/**,        /A/#
+			/A/**,        /A/+
+			/A/**,        /A/+/#
+			/A/**,        /A/B/#
+			/A/**,        /A/+/B
+			/A/**,        /A//+
+			/A/*/**,      /A/+
+			/A/*/**,      /A/+/#
+			/A/*/**,      /A/B/#
+			/A/**/*,      /A/+/#
+			/A/**/B,      /A/+/B
+			/A/**/B,      /A/+/+/B
+			/**,          /#
+			/*/**,        /#
+			/**/*,        /#
+			/**,          /+
+			/**,          /A/#
+			/A/#,         /A/#
+			""")
+	public void subscribeWithPolicyWithSourceWildTopicAllowed(String policySource, String topicSource) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), 2L);
+		final TopicSettings request = requestForTopics("node/2/datum/0" + topicSource);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.AtLeastOnce,
+				"Topic allowed when policy source matches everything it can match");
+	}
+
+	/**
+	 * Verify wildcard topics that can match something the policy source does
+	 * not, including wildcards that are not a complete topic level.
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/B,         /A/+
+			/A/B,         /A/#
+			/A/*,         /A/#
+			/A/*,         /A/+/+
+			/A/*,         /A//+
+			/A/*,         /+/B
+			/A/*/*,       /A/#
+			/*/*,         /#
+			/A/*/*/*,     /A/+/#
+			/A/*/B,       /A/+/+
+			/A/*/**,      /A/#
+			/A/**/*,      /A/#
+			/A/**/B,      /A/#
+			/A/**,        /#
+			/A/**,        /+/B
+			/A/?,         /A/+
+			/A/?/B,       /A/+/B
+			/A/?/?,       /A/#
+			/A/B?,        /A/+
+			/A/B*,        /A/+
+			/A/?/*,       /A/*/+
+			/A/*,         /A/B#
+			/A/B?,        /A/B+
+			""")
+	public void subscribeWithPolicyWithSourceWildTopicDenied(String policySource, String topicSource) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), 2L);
+		final TopicSettings request = requestForTopics("node/2/datum/0" + topicSource);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.NotAllowed,
+				"Topic denied when it can match something the policy source does not");
+	}
+
+	/**
+	 * Verify the policy source wildcards are just text in a topic, so without
+	 * any topic wildcard the topic matches only itself.
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/*,         /A/*
+			/A/*,         /A/**
+			/A/?,         /A/*
+			/A/*/*,       /A/**/?
+			""")
+	public void subscribeWithPolicyWithSourceTextTopicAllowed(String policySource, String topicSource) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), 2L);
+		final TopicSettings request = requestForTopics("node/2/datum/0" + topicSource);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.AtLeastOnce,
+				"Topic allowed when policy source matches its text");
+	}
+
+	@Test
+	public void subscribeWithPolicyWithSourcesWildTopics() {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources("/A/*", "/B/**", "/C"), 2L);
+		final TopicSettings request = requestForTopics("node/2/datum/0/A/+", "node/2/datum/0/A/#",
+				"node/2/datum/0/B/#", "node/2/datum/0/C", "node/2/datum/0/+");
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		// @formatter:off
+		then(result.getSettings())
+			.as("Topic allowed when any one policy source matches everything it can match")
+			.extracting(TopicSubscriptionSetting::getTopic, TopicSubscriptionSetting::getQos)
+			.containsExactly(
+				tuple("node/2/datum/0/A/+", Qos.AtLeastOnce),
+				tuple("node/2/datum/0/A/#", Qos.NotAllowed),
+				tuple("node/2/datum/0/B/#", Qos.AtLeastOnce),
+				tuple("node/2/datum/0/C", Qos.AtLeastOnce),
+				tuple("node/2/datum/0/+", Qos.NotAllowed)
+			)
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void subscribeWithPolicyMinAggregationNone() {
 		SecurityPolicy policy = policyForMinAggregation(Aggregation.None);
@@ -878,6 +1025,135 @@ public class SimpleAuthorizationEvaluatorTests {
 		thenSubscribeTopic(request, result, Qos.NotAllowed, "Topic not allowed and omits user prefix");
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "user/1/event", "user/1/event/#", "user/1/#", "user/1/node/2/#",
+			"user/1/node/2/datum/#", "user/1/+/2/datum/0/foo" })
+	public void subscribeUserTopicWithPolicyDenied(String topic) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources("/foo"), ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics(topic);
+		service.setUserTopicPrefix(true);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.NotAllowed,
+				"User topic not allowed with restricted policy");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "event", "event/#", "#", "node/2/#", "node/2/datum/#", "+/2/datum/0/foo" })
+	public void subscribeUserTopicNoPrefixWithPolicyDenied(String topic) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources("/foo"), ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics(topic);
+		service.setUserTopicPrefix(true);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeUserTopic(request, result, Qos.NotAllowed,
+				"User topic not allowed with restricted policy");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			nodeIds              | [2]
+			sourceIds            | ["/foo"]
+			aggregations         | ["Day"]
+			minAggregation       | "Day"
+			locationPrecisions   | ["Country"]
+			minLocationPrecision | "Country"
+			nodeMetadataPaths    | ["/pm/**"]
+			userMetadataPaths    | ["/pm/**"]
+			apiPaths             | ["/foo/**"]
+			""")
+	public void subscribeUserTopicWithAnyPolicyRestrictionDenied(String property, String value) {
+		// GIVEN
+		final SecurityPolicy policy = JsonUtils
+				.getObjectFromJSON("{\"%s\":%s}".formatted(property, value), SecurityPolicy.class);
+		final ActorDetails actor = actor(policy, ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics("user/1/event/foo");
+		service.setUserTopicPrefix(true);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.NotAllowed,
+				"User topic not allowed with any restriction in policy");
+	}
+
+	@Test
+	public void subscribeUserTopicWithUnrestrictedPolicyAllowed() {
+		// GIVEN
+		final SecurityPolicy policy = new BasicSecurityPolicy.Builder()
+				.withNotAfter(Instant.now().plusSeconds(60)).withRefreshAllowed(false).build();
+		final ActorDetails actor = actor(policy, ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics("user/1/event/foo");
+		service.setUserTopicPrefix(true);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.AtLeastOnce,
+				"User topic allowed when policy only has an expiration and refresh constraint");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "event/#", "#", "node/2/datum/#", "user/+/event/#", "$SYS/#" })
+	public void subscribeUserTopicNoPrefixUserTopicPrefixNotEnabled(String topic) {
+		// GIVEN
+		final ActorDetails actor = actor(null, ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics(topic);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.NotAllowed,
+				"User topic without user ID not allowed when prefix not enabled");
+	}
+
+	@Test
+	public void subscribeUserTopicUserTopicPrefixNotEnabled() {
+		// GIVEN
+		final ActorDetails actor = actor(null, ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics("user/1/event/#");
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, Qos.AtLeastOnce,
+				"User topic with user ID allowed when prefix not enabled");
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			user/1/node/2/datum/0/foo,    AtLeastOnce
+			user/1/node/2/datum/+/foo,    AtLeastOnce
+			user/1/node/+/datum/0/foo,    AtLeastOnce
+			user/1/node/2/datum/0/bar,    NotAllowed
+			user/1/node/2/datum/0/#,      NotAllowed
+			""")
+	public void subscribeDatumTopicUserTokenWithPolicy(String topic, Qos expected) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources("/foo"), ActorType.UserToken, 2L);
+		final TopicSettings request = requestForTopics(topic);
+		service.setUserTopicPrefix(true);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		thenSubscribeTopic(request, result, expected,
+				"Datum topic follows the policy restrictions for a user token");
+	}
+
 	@Test
 	public void publishActorNotAllowed() {
 		ActorDetails actor = actor(null, false, 2L);
@@ -921,6 +1197,44 @@ public class SimpleAuthorizationEvaluatorTests {
 		Message result = service.evaluatePublish(actor, request);
 
 		then(result).as("Result not available").isNull();
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/B,         /A/B
+			/A/*,         /A/B
+			/A/?,         /A/B
+			/A/**,        /A/B/C
+			""")
+	public void publishWithPolicyWithSourceAllowed(String policySource, String topicSource) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), true, 2L);
+		final Message request = requestMessage("node/2/datum/0" + topicSource);
+
+		// WHEN
+		final Message result = service.evaluatePublish(actor, request);
+
+		// THEN
+		then(result).as("Topic allowed by policy source").isSameAs(request);
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/B,         /A/C
+			/A/*,         /A/B/C
+			/A/?,         /A/BC
+			/A/**,        /B
+			""")
+	public void publishWithPolicyWithSourceDenied(String policySource, String topicSource) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), true, 2L);
+		final Message request = requestMessage("node/2/datum/0" + topicSource);
+
+		// WHEN
+		final Message result = service.evaluatePublish(actor, request);
+
+		// THEN
+		then(result).as("Topic denied by policy source").isNull();
 	}
 
 	@Test

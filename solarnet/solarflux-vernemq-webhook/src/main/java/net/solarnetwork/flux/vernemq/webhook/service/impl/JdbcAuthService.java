@@ -32,6 +32,8 @@ import javax.cache.Cache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.core.RowMapper;
 import com.github.veqryn.net.Cidr4;
 import net.solarnetwork.flux.vernemq.webhook.domain.Actor;
 import net.solarnetwork.flux.vernemq.webhook.domain.Message;
@@ -46,6 +48,7 @@ import net.solarnetwork.flux.vernemq.webhook.service.AuditService;
 import net.solarnetwork.flux.vernemq.webhook.service.AuthService;
 import net.solarnetwork.flux.vernemq.webhook.service.AuthorizationEvaluator;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
+import tools.jackson.core.JacksonException;
 
 /**
  * {@link AuthService} implementation that uses JDBC to authenticate and
@@ -59,7 +62,7 @@ import net.solarnetwork.security.Snws2AuthorizationBuilder;
  * </p>
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class JdbcAuthService implements AuthService {
 
@@ -311,7 +314,7 @@ public class JdbcAuthService implements AuthService {
 		}
 
 		log.debug("Authenticating [{}] @ {}{}", username, snHost, snPath);
-		List<SnTokenDetails> results = jdbcOps.query(con -> {
+		final SnTokenDetails details = tokenResult(username, con -> {
 			PreparedStatement stmt = con.prepareStatement(authenticateCall, ResultSet.TYPE_FORWARD_ONLY,
 					ResultSet.CONCUR_READ_ONLY);
 			stmt.setString(1, username);
@@ -322,12 +325,11 @@ public class JdbcAuthService implements AuthService {
 			return stmt;
 		}, new SnTokenDetailsRowMapper(username));
 
-		if ( results.isEmpty() ) {
+		if ( details == null ) {
 			return Response.NEXT;
 		}
 
 		// verify not expired
-		SnTokenDetails details = results.getFirst();
 		if ( details.getPolicy() != null && !details.getPolicy().isValidAt(now()) ) {
 			return Response.NEXT;
 		}
@@ -356,6 +358,32 @@ public class JdbcAuthService implements AuthService {
 		return result;
 	}
 
+	/**
+	 * Get a token query result.
+	 *
+	 * @param <T>
+	 *        the result type
+	 * @param tokenId
+	 *        the token ID
+	 * @param query
+	 *        the query
+	 * @param rowMapper
+	 *        the row mapper
+	 * @return the first result, or {@code null} if there is none or the policy
+	 *         of the token can not be read
+	 */
+	private <T> T tokenResult(String tokenId, PreparedStatementCreator query, RowMapper<T> rowMapper) {
+		try {
+			final List<T> results = jdbcOps.query(query, rowMapper);
+			return (results.isEmpty() ? null : results.getFirst());
+		} catch ( JacksonException e ) {
+			// a policy that can not be read is not an unrestricted policy
+			log.error("Error reading security policy of token [{}]: {}", tokenId, e.getMessage());
+			AUDIT_LOG.info("Access denied to [{}]: security policy can not be read", tokenId);
+			return null;
+		}
+	}
+
 	private Actor actorForTokenId(String tokenId) {
 		final Cache<String, Actor> cache = getActorCache();
 		final String actorCacheKey = cacheKeyForTokenId(tokenId);
@@ -365,21 +393,17 @@ public class JdbcAuthService implements AuthService {
 				return actor;
 			}
 		}
-		List<Actor> results = jdbcOps.query(con -> {
+		final Actor actor = tokenResult(tokenId, con -> {
 			PreparedStatement stmt = con.prepareStatement(authorizeCall, ResultSet.TYPE_FORWARD_ONLY,
 					ResultSet.CONCUR_READ_ONLY);
 			stmt.setString(1, tokenId);
 			return stmt;
 		}, new ActorDetailsRowMapper(tokenId));
 
-		if ( !results.isEmpty() ) {
-			Actor actor = results.getFirst();
-			if ( cache != null && actorCacheKey != null ) {
-				cache.put(actorCacheKey, actor);
-			}
-			return actor;
+		if ( actor != null && cache != null && actorCacheKey != null ) {
+			cache.put(actorCacheKey, actor);
 		}
-		return null;
+		return actor;
 	}
 
 	private Actor actorForNodeId(Long nodeId) {
