@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.datum.stream.domain;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -35,22 +36,32 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * DTO for {@link ObjectDatumStreamAliasEntity}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumStreamAliasInput", description = """
+		The node and source ID of an alias, and of the datum stream it points to. Choose a node and
+		source ID for the alias that no datum stream or other alias has.""")
 public class ObjectDatumStreamAliasEntityInput {
 
+	@Schema(description = "The node ID of the alias, which must be a node of the account.",
+			example = "321")
 	@NotNull
 	private @Nullable Long objectId;
 
+	@Schema(description = "The source ID of the alias.", example = "/mine/meter")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String sourceId;
 
+	@Schema(description = """
+			The node ID of the datum stream the alias points to: a node of the account, or of another
+			account that has granted the stream to it.""", example = "123")
 	@NotNull
 	private @Nullable Long originalObjectId;
 
+	@Schema(description = "The source ID of the datum stream the alias points to.", example = "/meter/1")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)

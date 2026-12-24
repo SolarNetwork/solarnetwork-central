@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.datum.stream.domain;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -37,20 +38,35 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for {@link ObjectDatumStreamAliasGrantEntity}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumStreamAliasGrantInput", description = """
+		A grant that allows another account to create aliases of some of the account's datum
+		streams. At least one of `nodeIds` and `sourceIds` is required, and a stream must match both
+		when both are given. All the properties are saved: omitted flags are saved as `false`.""")
 public class ObjectDatumStreamAliasGrantEntityInput
 		extends BaseUserRelatedStdInput<ObjectDatumStreamAliasGrantEntity, UserLongCompositePK> {
 
+	@Schema(description = """
+			`true` to let aliases on public nodes resolve too. **Anyone can then read the streams,
+			without a token, through any public node of the grantee that has an alias of them.**""")
 	private boolean allowPublic;
 
+	@Schema(description = "The ID of the other account, which can then create the aliases.",
+			example = "1")
 	@NotNull
 	private @Nullable Long granteeId;
 
+	@Schema(description = """
+			The IDs of the nodes whose streams the grant covers, all of them nodes of the account.
+			Omit for all the account's nodes.""", example = "[123]")
 	@Size(min = 1, max = 1000)
 	private Long @Nullable [] nodeIds;
 
+	@Schema(description = """
+			The source IDs the grant covers, which can be wildcard patterns such as `meter/*`. Omit
+			for all sources.""", example = "[\"meter/*\"]")
 	@Size(min = 1, max = 100)
 	private @Nullable List<@NotBlank @Size(max = 64) String> sourceIds;
 
@@ -87,6 +103,7 @@ public class ObjectDatumStreamAliasGrantEntityInput
 	 *
 	 * @return {@code true} if node or source IDs are provided
 	 */
+	@Schema(hidden = true)
 	@AssertTrue
 	public boolean isNodeOrSourceIdsProvided() {
 		return (nodeIds != null || sourceIds != null);

@@ -957,6 +957,186 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
+	public void datumStreamMetadata_operations() {
+		// GIVEN
+		final String path = "/datum/stream/meta/node/{streamId}";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("Methods documented with the stream ID in the path only")
+			.filteredOn(k -> k.contains("/datum/stream/meta"))
+			.containsExactlyInAnyOrder("GET " + path, "POST " + path, "PATCH " + path)
+			;
+		then(List.of(ops.get("GET " + path).path("operationId").asString(),
+				ops.get("POST " + path).path("operationId").asString(),
+				ops.get("PATCH " + path).path("operationId").asString()))
+			.as("Operation IDs not changed by the form with the stream ID as a parameter")
+			.containsExactly("datumStreamMetadataView", "datumStreamMetadataUpdate",
+					"datumStreamMetadataUpdateIds")
+			;
+		then(List.of(responseSchema("GET " + path), responseSchema("POST " + path)))
+			.as("View and update give the stream metadata")
+			.containsOnly("DatumStreamMetadataResult")
+			;
+		then(responseSchema("PATCH " + path))
+			.as("ID update gives the stream IDs")
+			.isEqualTo("DatumStreamMetadataIdResult")
+			;
+		for ( String method : List.of("POST", "PATCH") ) {
+			then(parameterNames(method + " " + path))
+				.as("%s fields are in the form body, not parameters", method)
+				.containsExactly("streamId")
+				;
+		}
+		then(formSchema("PATCH " + path))
+			.as("ID update takes the IDs")
+			.isEqualTo("DatumStreamMetadataIdsInput")
+			;
+		then(formSchema("POST " + path))
+			.as("Update takes the IDs and property names")
+			.isEqualTo("DatumStreamMetadataInput")
+			;
+		then(schema("DatumStreamMetadataInput").path("properties").propertyNames())
+			.as("Update fields")
+			.containsExactly("nodeId", "sourceId", "i", "a", "s")
+			;
+		for ( String prop : List.of("i", "a", "s") ) {
+			then(schema("DatumStreamMetadataInput").path("properties").path(prop).path("type").asString())
+				.as("%s documented as delimited text, not an array a client could fill in as JSON", prop)
+				.isEqualTo("string")
+				;
+		}
+		then(schema("DatumStreamMetadataIdsInput").path("properties").path("sourceId").path("maxLength")
+				.asInt())
+			.as("Source ID limited")
+			.isEqualTo(64)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumStreamAlias_operations() {
+		// GIVEN
+		final String listPath = "/datum/stream/alias";
+		final String itemPath = listPath + "/{aliasId}";
+		final String bulkPath = listPath + "/bulk";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All alias methods documented")
+			.filteredOn(k -> k.contains(listPath) && !k.contains("/grants"))
+			.containsExactlyInAnyOrder("GET " + listPath, "POST " + listPath, "DELETE " + listPath,
+					"POST " + bulkPath, "GET " + itemPath, "PUT " + itemPath, "DELETE " + itemPath)
+			;
+		then(parameterNames("GET " + listPath))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "streamId", "streamIds",
+					"streamAliasMatchType", "withoutTotalResultsCount", "max", "offset")
+			;
+		then(parameterNames("DELETE " + listPath))
+			.as("Delete criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "streamId", "streamIds",
+					"streamAliasMatchType")
+			;
+		then(responseSchema("GET " + listPath))
+			.as("List gives a page of aliases")
+			.isEqualTo("DatumStreamAliasPagedListResult")
+			;
+		then(ops.get("GET " + listPath).path("responses").path("200").path("content").propertyNames())
+			.as("List offers CSV")
+			.contains("text/csv")
+			;
+		then(List.of(responseSchema("POST " + listPath), responseSchema("GET " + itemPath),
+				responseSchema("PUT " + itemPath)))
+			.as("Create, view, and update give the alias")
+			.containsOnly("DatumStreamAliasResult")
+			;
+		then(responseSchema("POST " + bulkPath))
+			.as("Bulk create gives a list of aliases")
+			.isEqualTo("DatumStreamAliasListResult")
+			;
+		then(List.of(responseSchema("DELETE " + listPath), responseSchema("DELETE " + itemPath)))
+			.as("Deletes give a result without data")
+			.containsOnly("Result")
+			;
+		then(ops.get("POST " + listPath).path("responses").propertyNames())
+			.as("Create responds with 201 only")
+			.contains("201")
+			.doesNotContain("200")
+			;
+		then(List.of(requestSchema("POST " + listPath), requestSchema("PUT " + itemPath)))
+			.as("Create and update take the alias details")
+			.containsOnly("DatumStreamAliasInput")
+			;
+		then(schema("DatumStreamAliasInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Required alias details")
+			.containsExactlyInAnyOrder("objectId", "sourceId", "originalObjectId", "originalSourceId")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumStreamAliasGrant_operations() {
+		// GIVEN
+		final String listPath = "/datum/stream/alias/grants";
+		final String itemPath = listPath + "/{grantId}";
+		final String enablePath = itemPath + "/enabled/{enabled}";
+		final String receivedPath = listPath + "/received";
+		final String streamsPath = receivedPath + "/streams";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All grant methods documented")
+			.filteredOn(k -> k.contains(listPath))
+			.containsExactlyInAnyOrder("GET " + listPath, "POST " + listPath, "GET " + receivedPath,
+					"GET " + streamsPath, "GET " + itemPath, "PUT " + itemPath, "DELETE " + itemPath,
+					"POST " + enablePath)
+			;
+		then(parameterNames("GET " + listPath))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("grantId", "grantIds", "granteeId", "granteeIds", "enabled", "max",
+					"offset")
+			;
+		then(parameterNames("GET " + receivedPath))
+			.as("Received list criteria do not include the grantee or enabled criteria it ignores")
+			.containsExactly("userId", "userIds", "grantId", "grantIds", "max", "offset")
+			;
+		then(parameterNames("GET " + streamsPath))
+			.as("Stream list also takes the node to create the aliases on")
+			.containsExactly("objectId", "userId", "userIds", "grantId", "grantIds", "max", "offset")
+			;
+		then(List.of(responseSchema("GET " + listPath), responseSchema("GET " + receivedPath)))
+			.as("Lists give a page of grants")
+			.containsOnly("DatumStreamAliasGrantPagedListResult")
+			;
+		then(responseSchema("GET " + streamsPath))
+			.as("Stream list gives a page of streams")
+			.isEqualTo("DatumStreamAliasGrantStreamPagedListResult")
+			;
+		then(List.of(responseSchema("POST " + listPath), responseSchema("GET " + itemPath),
+				responseSchema("PUT " + itemPath), responseSchema("POST " + enablePath)))
+			.as("Create, view, update, and enable give the grant")
+			.containsOnly("DatumStreamAliasGrantResult")
+			;
+		then(responseSchema("DELETE " + itemPath))
+			.as("Delete gives a result without data")
+			.isEqualTo("Result")
+			;
+		then(List.of(requestSchema("POST " + listPath), requestSchema("PUT " + itemPath)))
+			.as("Create and update take the grant details")
+			.containsOnly("DatumStreamAliasGrantInput")
+			;
+		then(schema("DatumStreamAliasGrantInput").path("properties").propertyNames())
+			.as("Grant details without the validation method")
+			.containsExactlyInAnyOrder("enabled", "allowPublic", "granteeId", "nodeIds", "sourceIds")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void userMetadata_operations() {
 		// THEN
 		// @formatter:off

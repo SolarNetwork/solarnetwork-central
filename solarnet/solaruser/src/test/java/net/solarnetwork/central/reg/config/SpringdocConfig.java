@@ -47,8 +47,12 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantEntity;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantStream;
 import net.solarnetwork.central.domain.LocationRequest;
 import net.solarnetwork.central.domain.LocationRequestInfo;
+import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.domain.SolarLocation;
 import net.solarnetwork.central.domain.SolarNode;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
@@ -57,6 +61,8 @@ import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
 import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
+import net.solarnetwork.central.reg.web.api.v1.DatumStreamAliasController;
+import net.solarnetwork.central.reg.web.api.v1.DatumStreamMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.LocationMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodesController;
@@ -80,6 +86,9 @@ import net.solarnetwork.central.reg.web.domain.node.UserNodeTransferResponse;
 import net.solarnetwork.central.reg.web.domain.node.UserResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
+import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasGrantResponse;
+import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasGrantStreamResponse;
+import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasResponse;
 import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
@@ -96,6 +105,8 @@ import net.solarnetwork.central.user.domain.UserNodeInfo;
 import net.solarnetwork.central.user.domain.UserNodeTransfer;
 import net.solarnetwork.central.user.domain.UserSecret;
 import net.solarnetwork.central.web.SwaggerUtils;
+import net.solarnetwork.central.web.domain.DatumStreamMetadataIdResponse;
+import net.solarnetwork.central.web.domain.DatumStreamMetadataResponse;
 import net.solarnetwork.central.web.domain.LocationSourceMetadataResponse;
 import net.solarnetwork.central.web.domain.NodeMetadataResponse;
 import net.solarnetwork.central.web.domain.NodeSourceMetadataResponse;
@@ -104,6 +115,7 @@ import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
+import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
 /**
  * Configuration for Springdoc OpenAPI v3 generation.
@@ -160,19 +172,26 @@ public class SpringdocConfig {
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
 			ConfigurationController.class, DatumMetadataController.class,
+			DatumStreamAliasController.class, DatumStreamMetadataController.class,
 			LocationMetadataController.class, NewNodeController.class, NodeMetadataController.class,
 			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
 			UserMetadataController.class, UserSecretsController.class);
 
 	/**
-	 * The paths that are a second spelling of another path, as a mapping of
-	 * alias to the path documented in its place.
+	 * The paths that are a second form of another path, as a mapping of alias
+	 * to the path documented in its place.
+	 *
+	 * <p>
+	 * An alias is a second spelling of the path, or takes one of its path
+	 * variables as a request parameter.
+	 * </p>
 	 *
 	 * @since 1.1
 	 */
 	// @formatter:off
 	public static final Map<String, String> ALIAS_PATHS = Map.of(
 			"/api/v1/pub/location/meta/query", "/api/v1/pub/location/meta",
+			"/api/v1/sec/datum/stream/meta/node", "/api/v1/sec/datum/stream/meta/node/{streamId}",
 			"/api/v1/sec/location/meta/query", "/api/v1/sec/location/meta",
 			"/api/v1/sec/user/meta", "/api/v1/sec/users/meta");
 	// @formatter:on
@@ -202,6 +221,11 @@ public class SpringdocConfig {
 			entry(GeneralNodeDatumMetadataFilterMatch.class, NodeSourceMetadataResponse.class),
 			entry(LocationRequest.class, LocationRequestResponse.class),
 			entry(LocationRequestInfo.class, LocationRequestInfoInput.class),
+			entry(ObjectDatumStreamAliasEntity.class, DatumStreamAliasResponse.class),
+			entry(ObjectDatumStreamAliasGrantEntity.class, DatumStreamAliasGrantResponse.class),
+			entry(ObjectDatumStreamAliasGrantStream.class, DatumStreamAliasGrantStreamResponse.class),
+			entry(ObjectDatumStreamMetadata.class, DatumStreamMetadataResponse.class),
+			entry(ObjectDatumStreamMetadataId.class, DatumStreamMetadataIdResponse.class),
 			entry(SolarLocation.class, SolarLocationResponse.class),
 			entry(SolarNode.class, SolarNodeResponse.class),
 			entry(SolarNodeMetadata.class, NodeMetadataResponse.class),

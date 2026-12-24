@@ -23,6 +23,7 @@
 package net.solarnetwork.central.dao;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 
 /**
@@ -33,7 +34,7 @@ import net.solarnetwork.central.domain.UserRelatedCompositeKey;
  * @param <K>
  *        the key type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract class BaseUserRelatedStdInput<C extends BaseUserModifiableEntity<C, K> & UserRelatedStdEntity<C, K>, K extends UserRelatedCompositeKey<K>>
 		implements UserRelatedStdInput<C, K> {
@@ -45,6 +46,7 @@ public abstract class BaseUserRelatedStdInput<C extends BaseUserModifiableEntity
 		super();
 	}
 
+	@Schema(description = "`true` to save it as enabled. It is saved as disabled when omitted.")
 	private boolean enabled;
 
 	/**
