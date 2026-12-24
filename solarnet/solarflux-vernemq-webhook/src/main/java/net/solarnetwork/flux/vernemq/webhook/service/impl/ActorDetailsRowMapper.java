@@ -30,12 +30,17 @@ import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.flux.vernemq.webhook.domain.Actor;
 import net.solarnetwork.flux.vernemq.webhook.domain.ActorDetails;
 import net.solarnetwork.flux.vernemq.webhook.domain.ActorType;
+import tools.jackson.core.JacksonException;
 
 /**
  * {@link RowMapper} for {@link ActorDetails}.
  *
+ * <p>
+ * A {@link JacksonException} is thrown if a policy can not be read.
+ * </p>
+ *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class ActorDetailsRowMapper implements RowMapper<Actor> {
 
@@ -109,7 +114,7 @@ public class ActorDetailsRowMapper implements RowMapper<Actor> {
 		String policyJson = rs.getString(policyCol);
 		SecurityPolicy policy = null;
 		if ( policyJson != null ) {
-			policy = JsonUtils.getObjectFromJSON(policyJson, SecurityPolicy.class);
+			policy = JsonUtils.JSON_OBJECT_MAPPER.readValue(policyJson, SecurityPolicy.class);
 		}
 
 		ActorType actorType = ActorType.forValue(tokenType);
