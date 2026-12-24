@@ -93,7 +93,10 @@ public class DaoDatumAuxiliaryBiz implements DatumAuxiliaryBiz {
 		filter.setObjectKind(ObjectDatumKind.Node);
 		Iterable<ObjectDatumStreamMetadata> metas = metaDao.findDatumStreamMetadata(filter);
 		for ( ObjectDatumStreamMetadata meta : metas ) {
-			return meta;
+			// the DAO supports source ID patterns, but an ID must name exactly one stream
+			if ( id.getSourceId().equals(meta.getSourceId()) ) {
+				return meta;
+			}
 		}
 		throw new AuthorizationException(Reason.UNKNOWN_OBJECT, id);
 	}

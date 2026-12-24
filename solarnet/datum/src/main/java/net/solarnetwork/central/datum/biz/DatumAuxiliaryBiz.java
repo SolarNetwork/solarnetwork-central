@@ -34,6 +34,12 @@ import net.solarnetwork.domain.SortDescriptor;
 /**
  * API for manipulating datum auxiliary data.
  *
+ * <p>
+ * The methods that work on a single record match its source ID exactly. Source
+ * ID patterns are supported only by
+ * {@link #findGeneralNodeDatumAuxiliary(GeneralNodeDatumAuxiliaryFilter, List, Long, Integer)}.
+ * </p>
+ *
  * @author matt
  * @version 1.3
  * @since 1.35

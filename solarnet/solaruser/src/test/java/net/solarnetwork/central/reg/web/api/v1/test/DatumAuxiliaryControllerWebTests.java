@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -185,6 +186,11 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 				toNodeId, NEW_SOURCE_ID);
 	}
 
+	private static List<String> sourcePatterns() {
+		// all match SOURCE_ID
+		return List.of("/test/mete?", "/test/*", "/**");
+	}
+
 	private void thenOnlyRecord(String msg, UUID streamId, Instant date, long wattHoursFinal,
 			long wattHoursStart, String notes) {
 		// @formatter:off
@@ -283,6 +289,25 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void store_sourcePattern(String sourceId) throws Exception {
+		// WHEN
+		// @formatter:off
+		performJson(post(PATH), """
+				{"created":%d,"nodeId":%d,"sourceId":"%s","type":"Reset"}
+				""".formatted(DATE.toEpochMilli(), nodeId, sourceId))
+			// THEN
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			;
+		then(listDatumAuxiliary(jdbcTemplate))
+			.as("Record not stored on a stream that matches the pattern")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void view() throws Exception {
 		// GIVEN
@@ -304,6 +329,26 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 			.andExpect(jsonPath("$.data.type", is(Reset.name())))
 			.andExpect(jsonPath("$.data.final.a.wattHours", is(1000)))
 			.andExpect(jsonPath("$.data.start.a.wattHours", is(1)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void view_sourcePattern(String sourceId) throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(PATH)
+				.param("nodeId", nodeId.toString())
+				.param("sourceId", sourceId)
+				.param("date", DATE.toString())
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
 			;
 		// @formatter:on
 	}
@@ -427,6 +472,27 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 	}
 
 	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void move_sourcePattern(String sourceId) throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		final String json = moveJson(nodeId, nodeId);
+
+		// WHEN
+		for ( String known : List.of(SOURCE_ID, NEW_SOURCE_ID) ) {
+			// @formatter:off
+			performJson(post(PATH + "/move"), json.replace('"' + known + '"', '"' + sourceId + '"'))
+				// THEN
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.success", is(false)))
+				;
+			// @formatter:on
+		}
+		thenOnlyRecord("Record not changed", streamId, DATE, 1000, 1, null);
+	}
+
+	@ParameterizedTest
 	@CsvSource(delimiter = '|', quoteCharacter = '`',
 			textBlock = """
 					{}                     | from          | The ID of the record to move is required.
@@ -505,6 +571,33 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 			;
 		// @formatter:on
 		thenOnlyRecord("Record of another type not deleted", streamId, DATE, 1000, 1, null);
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void delete_sourcePattern(String sourceId) throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		// WHEN
+		// @formatter:off
+		performJson(delete(PATH), """
+				{"created":%d,"nodeId":%d,"sourceId":"%s"}
+				""".formatted(DATE.toEpochMilli(), nodeId, sourceId))
+			// THEN
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			;
+		mvc.perform(delete(PATH)
+				.queryParam("nodeId", nodeId.toString())
+				.queryParam("sourceId", sourceId)
+				.queryParam("date", DATE.toString())
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			;
+		// @formatter:on
+		thenOnlyRecord("Record not deleted", streamId, DATE, 1000, 1, null);
 	}
 
 	@Test

@@ -38,6 +38,7 @@ import static org.mockito.Mockito.times;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,8 @@ import net.solarnetwork.central.datum.v2.dao.ObjectMetadataCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectStreamCriteria;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliary;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliaryPK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.datum.DatumAuxiliaryType;
@@ -140,6 +143,10 @@ public class DaoDatumAuxiliaryBizTests {
 		meta.putInfoValue("bim", "pow");
 		return new DatumAuxiliaryEntity(streamId, date, DatumAuxiliaryType.Reset, now(), sf, ss, "Note.",
 				meta);
+	}
+
+	private static ObjectDatumStreamMetadata streamMeta(String sourceId) {
+		return emptyMeta(UUID.randomUUID(), "UTC", ObjectDatumKind.Node, TEST_NODE_ID, sourceId);
 	}
 
 	private void asssertCriteria(NodeMetadataCriteria metaCriteria) {
@@ -217,6 +224,53 @@ public class DaoDatumAuxiliaryBizTests {
 		then(metaDao).should().findDatumStreamMetadata(metaCriteriaCaptor.capture());
 		asssertCriteria(metaCriteriaCaptor.getValue());
 		assertConverted(genAux, ent);
+	}
+
+	@Test
+	public void get_sourcePattern() {
+		// GIVEN
+		final GeneralNodeDatumAuxiliaryPK id = new GeneralNodeDatumAuxiliaryPK(TEST_NODE_ID, now(),
+				"a/*");
+
+		// the DAO finds streams that match the source ID as a pattern
+		given(metaDao.findDatumStreamMetadata(any()))
+				.willReturn(List.of(streamMeta("a/1"), streamMeta("a/2")));
+
+		// WHEN
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> biz.getGeneralNodeDatumAuxiliary(id))
+			.as("Stream that only matches the source ID as a pattern is not used")
+			.asInstanceOf(throwable(AuthorizationException.class))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			;
+		then(datumAuxiliaryDao).shouldHaveNoInteractions();
+		// @formatter:on
+	}
+
+	@Test
+	public void get_sourceNamedLikePattern() {
+		// GIVEN
+		final GeneralNodeDatumAuxiliaryPK id = new GeneralNodeDatumAuxiliaryPK(TEST_NODE_ID, now(),
+				"a/*");
+
+		// the DAO also finds the stream whose own source ID is the same as the pattern
+		final ObjectDatumStreamMetadata meta = streamMeta("a/*");
+		given(metaDao.findDatumStreamMetadata(any())).willReturn(List.of(streamMeta("a/1"), meta));
+
+		final DatumAuxiliaryEntity ent = testAuxEntity(id.getCreated(), meta.getStreamId());
+		given(datumAuxiliaryDao.get(ent.getId())).willReturn(ent);
+
+		// WHEN
+		final GeneralNodeDatumAuxiliary result = biz.getGeneralNodeDatumAuxiliary(id);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Record of the stream with exactly that source ID returned")
+			.returns("a/*", from(GeneralNodeDatumAuxiliary::getSourceId))
+			;
+		// @formatter:on
 	}
 
 	@Test
