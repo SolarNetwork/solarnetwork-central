@@ -2497,17 +2497,20 @@
                           "nodeId" : 123,
                           "sourceId" : "/meter/1",
                           "startDate" : "2026-12-23 11:00:00Z",
-                          "kind" : "d"
+                          "kind" : "d",
+                          "created" : "2026-12-24 02:30:41.519024Z"
                         }, {
                           "nodeId" : 123,
                           "sourceId" : "/meter/1",
                           "startDate" : "2026-12-24 01:00:00Z",
-                          "kind" : "h"
+                          "kind" : "h",
+                          "created" : "2026-12-24 02:31:07.284913Z"
                         }, {
                           "nodeId" : 123,
                           "sourceId" : "/meter/1",
                           "startDate" : "2026-12-24 02:00:00Z",
-                          "kind" : "h"
+                          "kind" : "h",
+                          "created" : "2026-12-24 02:31:07.284913Z"
                         } ]
                       }
                     }
@@ -24741,6 +24744,11 @@
             "description" : "The aggregation level: `h` for an hour, `d` for a day, or `M` for a month.",
             "enum" : [ "h", "d", "M" ],
             "example" : "h"
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the period was marked as stale, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 02:31:07.284913Z"
           }
         }
       },

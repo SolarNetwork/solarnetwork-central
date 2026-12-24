@@ -45,6 +45,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumMaintenanceDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.support.DatumUtils;
 import net.solarnetwork.dao.BasicFilterResults;
+import net.solarnetwork.dao.Entity;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
 import net.solarnetwork.domain.datum.DatumStreamMetadata;
@@ -55,7 +56,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * DAO based implementation of {@link DatumMaintenanceBiz}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.6
  */
 public class DaoDatumMaintenanceBiz implements DatumMaintenanceBiz {
@@ -111,7 +112,9 @@ public class DaoDatumMaintenanceBiz implements DatumMaintenanceBiz {
 				if ( meta != null ) {
 					StaleAggregateDatum stale = new StaleAggregateDatum(meta.getObjectId(),
 							d.getTimestamp(), meta.getSourceId(), d.getKind().getKey());
-					stale.setCreated(d.getTimestamp());
+					if ( d instanceof Entity<?> e ) {
+						stale.setCreated(e.getCreated());
+					}
 					data.add(stale);
 				}
 			}

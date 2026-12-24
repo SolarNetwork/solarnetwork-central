@@ -36,11 +36,11 @@ import net.solarnetwork.central.dao.BaseObjectEntity;
  * A "stale" aggregate datum record.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  * @since 1.39
  */
 @JsonIgnoreProperties({ "id", "modified" })
-@JsonPropertyOrder({ "nodeId", "sourceId", "startDate", "kind" })
+@JsonPropertyOrder({ "nodeId", "sourceId", "startDate", "kind", "created" })
 public class StaleAggregateDatum extends BaseObjectEntity<GeneralNodeDatumKindPK> {
 
 	@Serial
@@ -64,8 +64,8 @@ public class StaleAggregateDatum extends BaseObjectEntity<GeneralNodeDatumKindPK
 	 *
 	 * @param nodeId
 	 *        the node ID
-	 * @param created
-	 *        the creation date
+	 * @param startDate
+	 *        the start date
 	 * @param sourceId
 	 *        the source ID
 	 * @param kind
@@ -75,9 +75,9 @@ public class StaleAggregateDatum extends BaseObjectEntity<GeneralNodeDatumKindPK
 	 */
 	@JsonCreator
 	public StaleAggregateDatum(@JsonProperty("nodeId") Long nodeId,
-			@JsonProperty("startDate") Instant created, @JsonProperty("sourceId") String sourceId,
+			@JsonProperty("startDate") Instant startDate, @JsonProperty("sourceId") String sourceId,
 			@JsonProperty("kind") String kind) {
-		this(new GeneralNodeDatumKindPK(nodeId, created, sourceId, kind));
+		this(new GeneralNodeDatumKindPK(nodeId, startDate, sourceId, kind));
 	}
 
 	@Override

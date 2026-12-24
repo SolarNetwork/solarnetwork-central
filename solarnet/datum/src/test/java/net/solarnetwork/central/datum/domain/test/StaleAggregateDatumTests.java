@@ -24,7 +24,6 @@ package net.solarnetwork.central.datum.domain.test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.nullValue;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -42,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link StaleAggregateDatum} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class StaleAggregateDatumTests {
 
@@ -74,7 +73,8 @@ public class StaleAggregateDatumTests {
 		String json = objectMapper.writeValueAsString(stale);
 		assertThat("JSON value", json,
 				equalTo("{\"nodeId\":-1,\"sourceId\":\"test.source\",\"startDate\":\""
-						+ TEST_TIMESTAMP_STRING + "\",\"kind\":\"test.kind\"}"));
+						+ TEST_TIMESTAMP_STRING + "\",\"kind\":\"test.kind\",\"created\":\""
+						+ DateUtils.ISO_DATE_TIME_ALT_UTC.format(stale.getCreated()) + "\"}"));
 
 	}
 
@@ -91,7 +91,7 @@ public class StaleAggregateDatumTests {
 		assertThat("Source ID", datum.getSourceId(), equalTo(TEST_SOURCE_ID));
 		assertThat("Start date", datum.getStartDate(), equalTo(TEST_TIMESTAMP));
 		assertThat("Kind", datum.getKind(), equalTo(TEST_KIND));
-		assertThat("Created", datum.getCreated(), nullValue());
+		assertThat("Created", datum.getCreated(), equalTo(now));
 	}
 
 }

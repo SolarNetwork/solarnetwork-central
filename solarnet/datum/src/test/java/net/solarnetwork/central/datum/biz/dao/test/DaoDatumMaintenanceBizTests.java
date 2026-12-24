@@ -24,6 +24,8 @@ package net.solarnetwork.central.datum.biz.dao.test;
 
 import static java.time.Instant.now;
 import static java.util.Collections.singleton;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -32,6 +34,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -63,7 +68,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link DaoDatumMaintenanceBiz} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DaoDatumMaintenanceBizTests {
 
@@ -124,7 +129,8 @@ public class DaoDatumMaintenanceBizTests {
 		StaleAggregateDatum s = results.iterator().next();
 		assertThat("Node ID returned from meta", s.getNodeId(), equalTo(meta.getObjectId()));
 		assertThat("Source ID returned from meta", s.getSourceId(), equalTo(meta.getSourceId()));
-		assertThat("Timestamp returned from datum", s.getCreated(), equalTo(daoDatum.getTimestamp()));
+		assertThat("Start date returned from datum", s.getStartDate(), equalTo(daoDatum.getTimestamp()));
+		assertThat("Creation date returned from datum", s.getCreated(), equalTo(daoDatum.getCreated()));
 		assertThat("Kind returned from datum", s.getKind(), equalTo(daoDatum.getKind().getKey()));
 
 		DatumStreamCriteria f = filterCaptor.getValue();
@@ -170,7 +176,8 @@ public class DaoDatumMaintenanceBizTests {
 		StaleAggregateDatum s = results.iterator().next();
 		assertThat("Node ID returned from meta", s.getNodeId(), equalTo(meta.getObjectId()));
 		assertThat("Source ID returned from meta", s.getSourceId(), equalTo(meta.getSourceId()));
-		assertThat("Timestamp returned from datum", s.getCreated(), equalTo(daoDatum.getTimestamp()));
+		assertThat("Start date returned from datum", s.getStartDate(), equalTo(daoDatum.getTimestamp()));
+		assertThat("Creation date returned from datum", s.getCreated(), equalTo(daoDatum.getCreated()));
 		assertThat("Kind returned from datum", s.getKind(), equalTo(daoDatum.getKind().getKey()));
 
 		DatumStreamCriteria f = filterCaptor.getValue();
@@ -183,5 +190,45 @@ public class DaoDatumMaintenanceBizTests {
 
 		assertThat("Same criteria used to find datum and meta", filterCaptor.getValue(),
 				sameInstance(metaFilterCaptor.getValue()));
+	}
+
+	@Test
+	public void findStale_notEntity() {
+		// GIVEN
+		replayAll();
+
+		final UUID streamId = UUID.randomUUID();
+		final StreamKindPK id = new StreamKindPK(streamId, now().truncatedTo(ChronoUnit.HOURS),
+				Aggregation.Hour.getKey());
+
+		// a stale datum that is not an Entity, so without a creation date
+		final net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum daoDatum = () -> id;
+
+		final DatumMaintenanceDao staleDao = mock(DatumMaintenanceDao.class);
+		given(staleDao.findStaleAggregateDatum(any()))
+				.willReturn(new BasicFilterResults<>(List.of(daoDatum)));
+
+		final ObjectDatumStreamMetadata meta = new BasicObjectDatumStreamMetadata(streamId,
+				"America/New_York", ObjectDatumKind.Node, 1L, "a", null, null, null);
+		final DatumStreamMetadataDao streamDao = mock(DatumStreamMetadataDao.class);
+		given(streamDao.findDatumStreamMetadata(any())).willReturn(List.of(meta));
+
+		// WHEN
+		final DatumFilterCommand criteria = new DatumFilterCommand();
+		criteria.setNodeId(1L);
+		final FilterResults<StaleAggregateDatum, GeneralNodeDatumKindPK> results = new DaoDatumMaintenanceBiz(
+				staleDao, streamDao).findStaleAggregateDatum(criteria, null, null, null);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Stale datum returned")
+			.singleElement()
+			.as("Start date returned from datum")
+			.returns(id.getTimestamp(), from(StaleAggregateDatum::getStartDate))
+			.as("No creation date, as the datum has none")
+			.returns(null, from(StaleAggregateDatum::getCreated))
+			;
+		// @formatter:on
 	}
 }

@@ -195,19 +195,22 @@ public final class DatumApiExamples {
 			        "nodeId": 123,
 			        "sourceId": "/meter/1",
 			        "startDate": "2026-12-23 11:00:00Z",
-			        "kind": "d"
+			        "kind": "d",
+			        "created": "2026-12-24 02:30:41.519024Z"
 			      },
 			      {
 			        "nodeId": 123,
 			        "sourceId": "/meter/1",
 			        "startDate": "2026-12-24 01:00:00Z",
-			        "kind": "h"
+			        "kind": "h",
+			        "created": "2026-12-24 02:31:07.284913Z"
 			      },
 			      {
 			        "nodeId": 123,
 			        "sourceId": "/meter/1",
 			        "startDate": "2026-12-24 02:00:00Z",
-			        "kind": "h"
+			        "kind": "h",
+			        "created": "2026-12-24 02:31:07.284913Z"
 			      }
 			    ]
 			  }

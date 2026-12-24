@@ -1314,6 +1314,10 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.as("List gives a page of stale aggregates")
 			.isEqualTo("StaleDatumAggregatePagedListResult")
 			;
+		then(schema("StaleDatumAggregate").path("properties").propertyNames())
+			.as("Stale aggregate has the properties of the response")
+			.containsExactly("nodeId", "sourceId", "startDate", "kind", "created")
+			;
 		then(ops.get("POST " + path).path("operationId").asString())
 			.as("Operation ID not changed by the alias")
 			.isEqualTo("staleDatumAggregateMark")

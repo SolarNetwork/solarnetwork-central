@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.domain.datum;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 
 /**
  * A stale datum aggregate period.
@@ -37,7 +38,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(name = "StaleDatumAggregate",
 		description = "An aggregate period of a datum stream that is waiting to be re-computed.")
-@JsonPropertyOrder({ "nodeId", "sourceId", "startDate", "kind" })
+@JsonPropertyOrder({ "nodeId", "sourceId", "startDate", "kind", "created" })
 public interface StaleAggregateDatumResponse {
 
 	/**
@@ -74,5 +75,14 @@ public interface StaleAggregateDatumResponse {
 	@Schema(description = "The aggregation level: `h` for an hour, `d` for a day, or `M` for a month.",
 			allowableValues = { "h", "d", "M" }, example = "h")
 	String getKind();
+
+	/**
+	 * Get the date the period was marked as stale.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "The date the period was marked as stale, " + UserApiDocs.TIMESTAMP_FORM + ".",
+			example = "2026-12-24 02:31:07.284913Z")
+	String getCreated();
 
 }
