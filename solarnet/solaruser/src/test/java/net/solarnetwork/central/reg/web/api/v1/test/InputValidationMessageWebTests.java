@@ -1,0 +1,360 @@
+/* ==================================================================
+ * InputValidationMessageWebTests.java - 24/12/2026 4:36:20 pm
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.api.v1.test;
+
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
+import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.MessageSource;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.core.MethodParameter;
+import org.springframework.core.env.Profiles;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Controller;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
+import org.springframework.validation.DefaultMessageCodesResolver;
+import org.springframework.web.method.annotation.ModelFactory;
+import jakarta.validation.Validator;
+import jakarta.validation.metadata.CascadableDescriptor;
+import jakarta.validation.metadata.ConstraintDescriptor;
+import jakarta.validation.metadata.ContainerDescriptor;
+import jakarta.validation.metadata.ContainerElementTypeDescriptor;
+import jakarta.validation.metadata.ElementDescriptor;
+import jakarta.validation.metadata.MethodDescriptor;
+import jakarta.validation.metadata.MethodType;
+import jakarta.validation.metadata.ParameterDescriptor;
+import jakarta.validation.metadata.PropertyDescriptor;
+import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import net.solarnetwork.central.test.security.WithMockSecurityUser;
+
+/**
+ * Verify the application messages turn the validation errors of web inputs into
+ * sentences.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransactionalTest {
+
+	private static final String CONTROLLER_PACKAGE = "net.solarnetwork.central.reg.web";
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private Validator validator;
+
+	@Autowired
+	private MessageSource messageSource;
+
+	private static String chars(int count) {
+		return "x".repeat(count);
+	}
+
+	/**
+	 * Perform an invalid request.
+	 *
+	 * @param method
+	 *        the HTTP method
+	 * @param uri
+	 *        the path and parameters
+	 * @param json
+	 *        the JSON request body, if any
+	 * @param messages
+	 *        all the error messages to expect, in any order
+	 */
+	private void performInvalid(HttpMethod method, String uri, @Nullable String json,
+			List<String> messages) throws Exception {
+		final MockHttpServletRequestBuilder req = request(method, URI.create(uri))
+				.accept(MediaType.APPLICATION_JSON);
+		if ( json != null ) {
+			req.contentType(MediaType.APPLICATION_JSON).content(json);
+		}
+		// @formatter:off
+		final ResultActions result = mvc.perform(req)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(messages.toArray())))
+			;
+		// @formatter:on
+		for ( String message : messages ) {
+			result.andExpect(jsonPath("$.message", containsString(message)));
+		}
+	}
+
+	private static Stream<Arguments> invalidForms() {
+		final String tokens = "/api/v1/sec/user/auth-tokens";
+		final String nodes = "/api/v1/sec/nodes";
+		final String stream = "/api/v1/sec/datum/stream/meta/node/" + UUID.randomUUID();
+		// @formatter:off
+		return Stream.of(
+				arguments(POST, tokens + "/info", List.of(
+						"The token ID is required.")),
+				arguments(POST, tokens + "/info?tokenId=" + chars(21) + "&name=" + chars(129)
+						+ "&description=" + chars(513), List.of(
+						"The token ID must be no more than 20 characters long.",
+						"The token name must be no more than 128 characters long.",
+						"The token description must be no more than 512 characters long.")),
+				arguments(POST, tokens + "/status", List.of(
+						"The token ID is required.",
+						"The token status is required.")),
+				arguments(POST, tokens + "/status?status=Active&tokenId=" + chars(21), List.of(
+						"The token ID must be no more than 20 characters long.")),
+
+				arguments(POST, nodes + "/create-cert", List.of(
+						"The time zone is required.",
+						"The country code is required.",
+						"The certificate password is required.")),
+				arguments(POST, nodes + "/create-cert?keystorePassword=secret&country=NZL&timeZone="
+						+ chars(65), List.of(
+						"The time zone must be no more than 64 characters long.",
+						"The time zone is not a valid time zone ID, such as America/New_York or"
+								+ " Pacific/Auckland.",
+						"The country code must be 2 characters long.",
+						"The country code is not a valid two-letter ISO 3166 country code, such as"
+								+ " US or NZ.")),
+				arguments(POST, nodes + "/archived", List.of(
+						"At least one node ID is required.",
+						"The archived status is required.")),
+				arguments(POST, nodes + "/archived?archived=true&nodeIds=1,,2", List.of(
+						"Node IDs must not be empty.")),
+				arguments(POST, nodes + "/cert/1", List.of(
+						"The certificate password is required.")),
+				arguments(POST, nodes + "/cert/renew/1", List.of(
+						"The certificate password is required.")),
+
+				arguments(POST, stream + "?sourceId=", List.of(
+						"The source ID must not be empty.")),
+				arguments(POST, stream + "?sourceId=" + chars(65), List.of(
+						"The source ID must be no more than 64 characters long.")),
+				arguments(PATCH, stream + "?sourceId=", List.of(
+						"The source ID must not be empty.")),
+				arguments(PATCH, stream + "?sourceId=" + chars(65), List.of(
+						"The source ID must be no more than 64 characters long.")),
+
+				// values of the wrong type
+				arguments(POST, tokens + "/status?tokenId=t&status=x", List.of(
+						"The 'status' value is not valid.")),
+				arguments(POST, nodes + "/archived?archived=x&nodeIds=1,x", List.of(
+						"The 'archived' value is not valid.",
+						"The 'nodeIds' value is not valid.")),
+				arguments(PATCH, stream + "?nodeId=x", List.of(
+						"The 'nodeId' value is not valid.")),
+				arguments(GET, "/api/v1/sec/datum/stream/alias?nodeId=x", List.of(
+						"The 'nodeId' value is not valid."))
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "[{index}] {0} {2}")
+	@MethodSource("invalidForms")
+	@WithMockSecurityUser
+	public void form(HttpMethod method, String uri, List<String> messages) throws Exception {
+		performInvalid(method, uri, null, messages);
+	}
+
+	private static Stream<Arguments> invalidJson() {
+		final String user = "/api/v1/sec/user";
+		// @formatter:off
+		return Stream.of(
+				arguments(user + "/flux/agg/pub/settings", """
+						{"nodeIds":[1,null], "sourceIds":["","%s"], "publish":true}
+						""".formatted(chars(65)), List.of(
+						"Node IDs must not be empty.",
+						"Source IDs must not be empty.",
+						"Source IDs must be no more than 64 characters long.")),
+				arguments(user + "/expire/configs/data", """
+						{"name":"", "serviceIdentifier":"%s"}
+						""".formatted(chars(129)), List.of(
+						"The Expiration Policy name must not be empty.",
+						"The Expiration Policy service ID must be no more than 128 characters long."))
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "[{index}] {0} {2}")
+	@MethodSource("invalidJson")
+	@WithMockSecurityUser
+	public void json(String uri, String json, List<String> messages) throws Exception {
+		performInvalid(POST, uri, json, messages);
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			POST,   /api/v1/sec/datum/meta/1
+			PUT,    /api/v1/sec/datum/meta/1
+			DELETE, /api/v1/sec/datum/meta/1
+			POST,   /api/v1/sec/location/meta/1
+			PUT,    /api/v1/sec/location/meta/1
+			DELETE, /api/v1/sec/location/meta/1
+			""")
+	@WithMockSecurityUser
+	public void sourceIdParameter(HttpMethod method, String path) throws Exception {
+		performInvalid(method, path + "?sourceId=", "{}", List.of("The source ID must not be empty."));
+		for ( String uri : List.of(path + "?sourceId=" + chars(65), path + '/' + chars(65)) ) {
+			performInvalid(method, uri, "{}",
+					List.of("The source ID must be no more than 64 characters long."));
+		}
+	}
+
+	/**
+	 * Resolve the message of every constraint on an element, and on the
+	 * elements within it, in the same way as Spring does for a violation.
+	 *
+	 * @param objectName
+	 *        the object name to use in the message codes
+	 * @param path
+	 *        the path of the element in the object, empty for the object itself
+	 * @param element
+	 *        the element
+	 * @param messages
+	 *        the map to add the messages to, by their most specific code
+	 */
+	private <E extends ElementDescriptor & CascadableDescriptor & ContainerDescriptor> void resolveMessages(
+			String objectName, String path, E element, Map<String, String> messages) {
+		for ( ConstraintDescriptor<?> constraint : element.getConstraintDescriptors() ) {
+			final String[] codes = new DefaultMessageCodesResolver().resolveMessageCodes(
+					constraint.getAnnotation().annotationType().getSimpleName(), objectName, path,
+					element.getElementClass());
+			final Map<String, Object> attributes = new TreeMap<>(constraint.getAttributes());
+			attributes.keySet().removeAll(Set.of("message", "groups", "payload"));
+			final List<Object> args = new ArrayList<>(attributes.values());
+			args.addFirst(path);
+			messages.put(codes[0], messageSource.getMessage(
+					new DefaultMessageSourceResolvable(codes, args.toArray(), "none"), Locale.ENGLISH));
+		}
+		if ( element.isCascaded() ) {
+			for ( PropertyDescriptor prop : validator.getConstraintsForClass(element.getElementClass())
+					.getConstrainedProperties() ) {
+				resolveMessages(objectName,
+						path.isEmpty() ? prop.getPropertyName() : path + '.' + prop.getPropertyName(),
+						prop, messages);
+			}
+		}
+		for ( ContainerElementTypeDescriptor item : element.getConstrainedContainerElementTypes() ) {
+			resolveMessages(objectName, path + "[0]", item, messages);
+		}
+	}
+
+	/**
+	 * Get the object name Spring uses for a controller method parameter.
+	 */
+	private static String objectName(Class<?> controller, MethodDescriptor method,
+			ParameterDescriptor param) {
+		final Class<?>[] types = method.getParameterDescriptors().stream()
+				.map(ElementDescriptor::getElementClass).toArray(Class<?>[]::new);
+		return ModelFactory.getNameForParameter(new MethodParameter(
+				ReflectionUtils.findMethod(controller, method.getName(), types), param.getIndex()));
+	}
+
+	@Test
+	public void everyConstraintHasMessage() {
+		// GIVEN
+		// look at the controllers of all profiles, not only those active here
+		final var scanner = new ClassPathScanningCandidateComponentProvider(false,
+				new StandardEnvironment() {
+
+					@Override
+					public boolean acceptsProfiles(Profiles profiles) {
+						return true;
+					}
+
+				});
+		scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
+		final Map<String, String> messages = new TreeMap<>();
+
+		// WHEN
+		for ( BeanDefinition def : scanner.findCandidateComponents(CONTROLLER_PACKAGE) ) {
+			final Class<?> controller = ClassUtils.resolveClassName(def.getBeanClassName(), null);
+			for ( MethodDescriptor method : validator.getConstraintsForClass(controller)
+					.getConstrainedMethods(MethodType.NON_GETTER) ) {
+				for ( ParameterDescriptor param : method.getParameterDescriptors() ) {
+					if ( param.isCascaded() ) {
+						// a form, query, or request body object
+						resolveMessages(objectName(controller, method, param), "", param, messages);
+					} else if ( param.hasConstraints() ) {
+						// a request parameter or path variable
+						resolveMessages(
+								ClassUtils.getShortNameAsProperty(controller) + '#' + method.getName(),
+								param.getName(), param, messages);
+					}
+					for ( ContainerElementTypeDescriptor item : param
+							.getConstrainedContainerElementTypes() ) {
+						// a request body list
+						resolveMessages(ClassUtils.getShortNameAsProperty(item.getElementClass()), "",
+								item, messages);
+					}
+				}
+			}
+		}
+
+		// THEN
+		// @formatter:off
+		then(messages.entrySet())
+			.as("Constraints found")
+			.isNotEmpty()
+			.filteredOn(e -> !e.getValue().matches("[A-Z].*\\."))
+			.as("No constraint without a sentence for a message")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+}
