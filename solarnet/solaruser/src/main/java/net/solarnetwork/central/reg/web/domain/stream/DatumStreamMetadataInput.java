@@ -22,9 +22,13 @@
 
 package net.solarnetwork.central.reg.web.domain.stream;
 
+import java.util.Arrays;
+import java.util.List;
+import org.hibernate.validator.constraints.UniqueElements;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 
 /**
  * Node and source IDs and property names to set on a datum stream, from a form.
@@ -40,21 +44,27 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	// the lists are documented as delimited text, because API clients can fill in an
 	// array form field with JSON text, whose brackets and quotes would be saved
 
+	// a name cannot repeat in a list, as that merges two properties into one, and drops
+	// the values of one of them from any aggregate that has both
+
 	@Schema(implementation = String.class, description = """
 			The instantaneous datum property names, as a comma-delimited list in order: at least as
 			many as the stream has now. Omit to leave them unchanged.""",
 			example = "watts,voltage,current")
-	private String @Nullable [] i;
+	@UniqueElements
+	private @Nullable List<@NotBlank String> i;
 
 	@Schema(implementation = String.class, description = """
 			The accumulating datum property names, as a comma-delimited list in order: at least as
 			many as the stream has now. Omit to leave them unchanged.""", example = "wattHours")
-	private String @Nullable [] a;
+	@UniqueElements
+	private @Nullable List<@NotBlank String> a;
 
 	@Schema(implementation = String.class, description = """
 			The status datum property names, as a comma-delimited list in order: at least as many as
 			the stream has now. Omit to leave them unchanged.""", example = "phase")
-	private String @Nullable [] s;
+	@UniqueElements
+	private @Nullable List<@NotBlank String> s;
 
 	/**
 	 * Constructor.
@@ -69,7 +79,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 * @return the names, or {@code null} to leave them unchanged
 	 */
 	public final String @Nullable [] getI() {
-		return i;
+		return (i != null ? i.toArray(String[]::new) : null);
 	}
 
 	/**
@@ -79,7 +89,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 *        the names to set, or {@code null} to leave them unchanged
 	 */
 	public final void setI(String @Nullable [] i) {
-		this.i = i;
+		this.i = (i != null ? Arrays.asList(i) : null);
 	}
 
 	/**
@@ -88,7 +98,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 * @return the names, or {@code null} to leave them unchanged
 	 */
 	public final String @Nullable [] getA() {
-		return a;
+		return (a != null ? a.toArray(String[]::new) : null);
 	}
 
 	/**
@@ -98,7 +108,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 *        the names to set, or {@code null} to leave them unchanged
 	 */
 	public final void setA(String @Nullable [] a) {
-		this.a = a;
+		this.a = (a != null ? Arrays.asList(a) : null);
 	}
 
 	/**
@@ -107,7 +117,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 * @return the names, or {@code null} to leave them unchanged
 	 */
 	public final String @Nullable [] getS() {
-		return s;
+		return (s != null ? s.toArray(String[]::new) : null);
 	}
 
 	/**
@@ -117,7 +127,7 @@ public class DatumStreamMetadataInput extends DatumStreamMetadataIdsInput {
 	 *        the names to set, or {@code null} to leave them unchanged
 	 */
 	public final void setS(String @Nullable [] s) {
-		this.s = s;
+		this.s = (s != null ? Arrays.asList(s) : null);
 	}
 
 }

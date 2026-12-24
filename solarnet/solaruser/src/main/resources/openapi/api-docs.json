@@ -6758,7 +6758,7 @@
       "post" : {
         "tags" : [ "datum-stream-meta" ],
         "summary" : "Update the metadata of a node datum stream",
-        "description" : "Change the node ID, source ID, or datum property names of a datum stream. Names can\nbe changed, and new names added to the end of a list, including one that has no\nnames yet. None can be removed. The stream's datum refer to the names by position,\nso a changed name applies to the datum the stream already has.\n\n**Nothing is changed**, and the response has no `data`, when any of the lists has\nfewer names than the stream has now. A stream that does not exist, or belongs to\nanother account, gets a `403` response, as does a node of another account. IDs that\nanother stream or an alias has get a `422`.",
+        "description" : "Change the node ID, source ID, or datum property names of a datum stream. Names can\nbe changed, and new names added to the end of a list, including one that has no\nnames yet. None can be removed. The stream's datum refer to the names by position,\nso a changed name applies to the datum the stream already has.\n\n**Nothing is changed**, and the response has no `data`, when any of the lists has\nfewer names than the stream has now. A stream that does not exist, or belongs to\nanother account, gets a `403` response, as does a node of another account. IDs that\nanother stream or an alias has get a `422`, as does a blank name, or a name given\ntwice in one list.",
         "externalDocs" : {
           "description" : "Datum stream metadata update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-stream-metadata-update"

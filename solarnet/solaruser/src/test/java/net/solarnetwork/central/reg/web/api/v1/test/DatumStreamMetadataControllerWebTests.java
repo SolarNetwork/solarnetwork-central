@@ -32,6 +32,7 @@ import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HE
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,6 +44,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -432,6 +435,57 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 		then(stream(streamId))
 			.as("Instantaneous names replaced when empty status list given for stream that has none")
 			.containsEntry("names_i", "power,volts")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			# field, names, error location, error code, error message
+			i, 'x,,y',  i[1].<list element>, NotBlank, Instantaneous property names must not be empty.
+			i, 'x, ,y', i[1].<list element>, NotBlank, Instantaneous property names must not be empty.
+			i, 'x,y,',  i[2].<list element>, NotBlank, Instantaneous property names must not be empty.
+			a, ',x',    a[0].<list element>, NotBlank, Accumulating property names must not be empty.
+			s, 'x,',    s[1].<list element>, NotBlank, Status property names must not be empty.
+			i, 'x,y,x', i, UniqueElements, Instantaneous property names must be unique.
+			a, 'x,x',   a, UniqueElements, Accumulating property names must be unique.
+			s, 'x, x',  s, UniqueElements, Status property names must be unique.
+			""")
+	public void updateAttributes_blankOrRepeatedNames(String field, String names, String location,
+			String code, String message) throws Exception {
+		// WHEN
+		// @formatter:off
+		for ( ResultActions result : List.of(
+				perform(HttpMethod.POST, PATH + '/' + streamId, Map.of(), Map.of(field, names)),
+				perform(HttpMethod.POST, PATH, Map.of("streamId", streamId.toString(), field, names),
+						Map.of())) ) {
+			result
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.success", is(false)))
+				.andExpect(jsonPath("$.code", is("VAL.00004")))
+				.andExpect(jsonPath("$.message", is(message)))
+				.andExpect(jsonPath("$.errors", hasSize(1)))
+				.andExpect(jsonPath("$.errors[0].location", is(location)))
+				.andExpect(jsonPath("$.errors[0].code", is(code)))
+				.andExpect(jsonPath("$.errors[0].message", is(message)))
+				;
+		}
+		// @formatter:on
+
+		// THEN
+		thenStreamUnchanged("Stream unchanged by blank or repeated names", streamId);
+	}
+
+	@Test
+	public void updateAttributes_sameNameInTwoLists() throws Exception {
+		// WHEN
+		perform(HttpMethod.POST, streamId, Map.of("i", "x, X", "a", "x")).andExpect(status().isOk());
+
+		// THEN
+		// @formatter:off
+		then(stream(streamId))
+			.as("A name can be in two lists, and letter case makes a different name")
+			.contains(entry("names_i", "x,X"), entry("names_a", "x"))
 			;
 		// @formatter:on
 	}
