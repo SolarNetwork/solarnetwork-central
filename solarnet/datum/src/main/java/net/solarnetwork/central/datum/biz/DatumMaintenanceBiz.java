@@ -48,10 +48,11 @@ public interface DatumMaintenanceBiz {
 	 * </p>
 	 *
 	 * @param criteria
-	 *        the criteria of datum to mark stale, with both a start and end
-	 *        date or both a local start and end date
+	 *        the criteria of datum to mark stale, with a source ID and either
+	 *        both a start and end date or both a local start and end date
 	 * @throws net.solarnetwork.central.ValidationException
-	 *         if {@code criteria} does not have a complete date range
+	 *         if {@code criteria} does not have a source ID or a complete date
+	 *         range
 	 */
 	void markDatumAggregatesStale(GeneralNodeDatumFilter criteria);
 

@@ -47,7 +47,7 @@ import net.solarnetwork.central.test.tenant.TestTenant;
  * database.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DatumMaintenanceBizSecurityPolicyTests extends BaseDatumSecurityPolicyTestSupport {
 
@@ -65,6 +65,8 @@ public class DatumMaintenanceBizSecurityPolicyTests extends BaseDatumSecurityPol
 	private static DatumFilterCommand filter(Long nodeId) {
 		final DatumFilterCommand filter = new DatumFilterCommand();
 		filter.setNodeId(nodeId);
+		// a source ID is required, so match them all to rely on the node ID alone
+		filter.setSourceIds(new String[] { "**", "/**" });
 		filter.setStartDate(DEFAULT_START.toInstant());
 		filter.setEndDate(DEFAULT_START.plusHours(1).toInstant());
 		return filter;

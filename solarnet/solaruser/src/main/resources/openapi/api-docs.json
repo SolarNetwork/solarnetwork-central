@@ -2532,7 +2532,7 @@
       "post" : {
         "tags" : [ "datum-maintenance" ],
         "summary" : "Mark datum aggregates as stale",
-        "description" : "Mark the aggregate periods of node datum streams in a date range as _stale_, so they are\nre-computed. This is not normally needed, as SolarNetwork does it whenever datum change.\nUse it if some aggregate data does not match the datum it was computed from.\n\nAt least one node ID and a date range are required: both `startDate` and `endDate`, or\nboth `localStartDate` and `localEndDate`.\n\nThe periods are re-computed after the response, so the data takes some time to change:\nthe longer the date range and the more sources there are, the longer it takes. The list\nstale datum aggregates method shows the periods still to be done. Marking a long date\nrange of several sources can take too long for one request, which then gets a `504`\nresponse, so mark it in smaller parts.",
+        "description" : "Mark the aggregate periods of node datum streams in a date range as _stale_, so they are\nre-computed. This is not normally needed, as SolarNetwork does it whenever datum change.\nUse it if some aggregate data does not match the datum it was computed from.\n\nAt least one node ID, at least one source ID, and a date range are required. The date\nrange is both `startDate` and `endDate`, or both `localStartDate` and `localEndDate`. To\nmark all the sources of a node, match them with `sourceIds=**,/**`.\n\nThe periods are re-computed after the response, so the data takes some time to change:\nthe longer the date range and the more sources there are, the longer it takes. The list\nstale datum aggregates method shows the periods still to be done. Marking a long date\nrange of several sources can take too long for one request, which then gets a `504`\nresponse, so mark it in smaller parts.",
         "externalDocs" : {
           "description" : "Datum maintenance aggregates stale mark",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#datum-maintenance-aggregates-stale-mark"
@@ -24762,7 +24762,7 @@
           },
           "sourceIds" : {
             "type" : "string",
-            "description" : "A comma-delimited list of source IDs to mark. All the sources of the nodes are marked if no\nsource ID is given."
+            "description" : "A comma-delimited list of source IDs, or wildcard patterns, to mark."
           },
           "startDate" : {
             "type" : "string",

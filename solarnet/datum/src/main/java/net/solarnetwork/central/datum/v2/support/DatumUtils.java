@@ -35,6 +35,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,6 +46,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindException;
 import org.springframework.validation.Errors;
 import net.solarnetwork.central.ValidationException;
@@ -512,6 +514,26 @@ public final class DatumUtils {
 		}
 		final Errors errors = new BindException(criteria, "filter");
 		errors.reject("error.filter.dateRange.required", "A date range is required.");
+		throw new ValidationException(errors);
+	}
+
+	/**
+	 * Validate that a criteria has a source ID.
+	 *
+	 * @param criteria
+	 *        the criteria to validate
+	 * @throws ValidationException
+	 *         if {@code criteria} does not have at least one source ID that is
+	 *         not blank
+	 * @since 2.16
+	 */
+	public static void requireSourceId(ObjectStreamCriteria criteria) {
+		final String[] sourceIds = criteria.getSourceIds();
+		if ( sourceIds != null && Arrays.stream(sourceIds).anyMatch(StringUtils::hasText) ) {
+			return;
+		}
+		final Errors errors = new BindException(criteria, "filter");
+		errors.reject("error.filter.sourceId.required", "A source ID is required.");
 		throw new ValidationException(errors);
 	}
 

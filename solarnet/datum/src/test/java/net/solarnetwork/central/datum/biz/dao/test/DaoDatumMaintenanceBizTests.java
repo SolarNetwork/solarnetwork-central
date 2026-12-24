@@ -52,6 +52,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.validation.ObjectError;
 import net.solarnetwork.central.ValidationException;
@@ -291,6 +293,34 @@ public class DaoDatumMaintenanceBizTests {
 			.as("Aggregation from criteria type")
 			.returns(Aggregation.Day, from(DatumStreamCriteria::getAggregation))
 			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " ", " , " })
+	public void markStale_sourceRequired(String sourceIds) {
+		// GIVEN
+		replayAll();
+
+		final DatumFilterCommand criteria = dateRange(Instant.parse("2026-12-01T00:00:00Z"),
+				Instant.parse("2026-12-02T00:00:00Z"), null, null);
+		criteria.setSourceIds(sourceIds != null ? sourceIds.split(",") : null);
+
+		final DatumMaintenanceDao staleDao = mock(DatumMaintenanceDao.class);
+		final DaoDatumMaintenanceBiz service = new DaoDatumMaintenanceBiz(staleDao,
+				mock(DatumStreamMetadataDao.class));
+
+		// WHEN
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> service.markDatumAggregatesStale(criteria))
+			.as("Mark without a source ID is refused")
+			.asInstanceOf(throwable(ValidationException.class))
+			.extracting(e -> e.getErrors().getGlobalError())
+			.returns("error.filter.sourceId.required", from(ObjectError::getCode))
+			;
+		then(staleDao).shouldHaveNoInteractions();
 		// @formatter:on
 	}
 

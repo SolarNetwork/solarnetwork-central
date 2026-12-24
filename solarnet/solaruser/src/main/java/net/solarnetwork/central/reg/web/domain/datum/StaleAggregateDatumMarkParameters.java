@@ -72,9 +72,8 @@ public interface StaleAggregateDatumMarkParameters
 	 * @return the value
 	 */
 	@Override
-	@Schema(description = """
-			A comma-delimited list of source IDs to mark. All the sources of the nodes are marked if no
-			source ID is given.""", implementation = String.class)
+	@Schema(description = "A comma-delimited list of source IDs, or wildcard patterns, to mark.",
+			implementation = String.class)
 	String[] getSourceIds();
 
 	/**

@@ -162,8 +162,9 @@ public class DatumMaintenanceController {
 					re-computed. This is not normally needed, as SolarNetwork does it whenever datum change.
 					Use it if some aggregate data does not match the datum it was computed from.
 
-					At least one node ID and a date range are required: both `startDate` and `endDate`, or
-					both `localStartDate` and `localEndDate`.
+					At least one node ID, at least one source ID, and a date range are required. The date
+					range is both `startDate` and `endDate`, or both `localStartDate` and `localEndDate`. To
+					mark all the sources of a node, match them with `sourceIds=**,/**`.
 
 					The periods are re-computed after the response, so the data takes some time to change:
 					the longer the date range and the more sources there are, the longer it takes. The list

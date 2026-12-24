@@ -118,18 +118,24 @@ public class DatumMaintenanceControllerWebTests extends AbstractJUnit5CentralTra
 		// @formatter:on
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "startDate=2026-12-01&endDate=2026-12-02",
-			"localStartDate=2026-12-01&localEndDate=2026-12-02" })
-	public void markStale(String dates) throws Exception {
-		// GIVEN
+	private Instant insertHour() {
 		final Instant startDate = Instant.parse("2026-12-01T10:00:00Z");
 		jdbcTemplate.update("INSERT INTO solardatm.agg_datm_hourly (stream_id, ts_start) VALUES (?, ?)",
 				streamId, Timestamp.from(startDate));
+		return startDate;
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "sourceId=/test/meter&startDate=2026-12-01&endDate=2026-12-02",
+			"sourceIds=/test/meter,&localStartDate=2026-12-01&localEndDate=2026-12-02",
+			"sourceIds=**,/**&startDate=2026-12-01&endDate=2026-12-02" })
+	public void markStale(String criteria) throws Exception {
+		// GIVEN
+		final Instant startDate = insertHour();
 
 		// WHEN
 		// @formatter:off
-		mvc.perform(post(URI.create(STALE_PATH + "?nodeId=" + nodeId + '&' + dates))
+		mvc.perform(post(URI.create(STALE_PATH + "?nodeId=" + nodeId + '&' + criteria))
 				.accept(MediaType.APPLICATION_JSON))
 			// THEN
 			.andExpect(status().isOk())
@@ -139,6 +145,29 @@ public class DatumMaintenanceControllerWebTests extends AbstractJUnit5CentralTra
 			.as("Hour in date range marked")
 			.singleElement()
 			.returns(new StreamKindPK(streamId, startDate, "h"), from(StaleAggregateDatum::getId))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "&sourceId=", "&sourceId=%20", "&sourceIds=", "&sourceIds=," })
+	public void markStale_sourceRequired(String params) throws Exception {
+		// GIVEN
+		insertHour();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(URI.create(STALE_PATH + "?nodeId=" + nodeId
+						+ "&startDate=2026-12-01&endDate=2026-12-02" + params))
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("A source ID is required.")))
+			;
+		then(listStaleAggregateDatum(jdbcTemplate))
+			.as("Nothing marked")
+			.isEmpty()
 			;
 		// @formatter:on
 	}
