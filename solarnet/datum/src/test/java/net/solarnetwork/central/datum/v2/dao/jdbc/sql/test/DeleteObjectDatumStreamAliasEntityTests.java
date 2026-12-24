@@ -57,7 +57,7 @@ import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType;
  * Test cases for the {@link DeleteObjectDatumStreamAliasEntity} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -366,6 +366,53 @@ public class DeleteObjectDatumStreamAliasEntityTests {
 
 		thenStatementShouldSetAndFreeArray(1, aliasStreamIdsArray);
 		thenStatementShouldSetAndFreeArray(2, streamIdsArray);
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void delete_user_sourcePatterns() throws SQLException {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(randomLong());
+		filter.setSourceIds(new String[] { randomString(), "/foo/*" });
+
+		givenPrepareStatement();
+		givenCreateSqlArray(filter.getSourceIds(), sourceIdsArray).willReturn(aliasSourceIdsArray);
+
+		// WHEN
+		final PreparedStatement result = new DeleteObjectDatumStreamAliasEntity(filter)
+				.createPreparedStatement(con);
+
+		// THEN
+		thenShouldPrepareSql("object-datum-stream-alias-delete-user-sourcePatterns.sql");
+
+		then(stmt).should().setObject(1, filter.getUserId());
+		thenStatementShouldSetAndFreeArray(2, sourceIdsArray);
+		thenStatementShouldSetAndFreeArray(3, aliasSourceIdsArray);
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void delete_user_sourcePattern_originalOnly() throws SQLException {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(randomLong());
+		filter.setSourceId("/foo/*");
+		filter.setStreamAliasMatchType(ObjectDatumStreamAliasMatchType.OriginalOnly);
+
+		givenPrepareStatement();
+
+		// WHEN
+		final PreparedStatement result = new DeleteObjectDatumStreamAliasEntity(filter)
+				.createPreparedStatement(con);
+
+		// THEN
+		thenShouldPrepareSql("object-datum-stream-alias-delete-user-sourcePattern-originalOnly.sql");
+
+		then(stmt).should().setObject(1, filter.getUserId());
+		then(stmt).should().setObject(2, filter.getSourceId());
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}

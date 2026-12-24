@@ -2519,14 +2519,14 @@
         }, {
           "name" : "sourceId",
           "in" : "query",
-          "description" : "A single source ID to match exactly.",
+          "description" : "A single source ID or [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) to match.",
           "schema" : {
             "type" : "string"
           }
         }, {
           "name" : "sourceIds",
           "in" : "query",
-          "description" : "A list of source IDs to match exactly. Give a comma-delimited list, or repeat the parameter.",
+          "description" : "A list of source IDs to match. [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) values can be used. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {
@@ -3150,14 +3150,14 @@
         }, {
           "name" : "sourceId",
           "in" : "query",
-          "description" : "A single source ID to match exactly.",
+          "description" : "A single source ID or [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) to match.",
           "schema" : {
             "type" : "string"
           }
         }, {
           "name" : "sourceIds",
           "in" : "query",
-          "description" : "A list of source IDs to match exactly. Give a comma-delimited list, or repeat the parameter.",
+          "description" : "A list of source IDs to match. [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) values can be used. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {

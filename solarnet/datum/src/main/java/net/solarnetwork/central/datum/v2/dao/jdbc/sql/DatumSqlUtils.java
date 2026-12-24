@@ -76,7 +76,7 @@ import net.solarnetwork.util.SearchFilter.VisitorCallback;
  * SQL utilities for datum.
  *
  * @author matt
- * @version 2.12
+ * @version 2.13
  * @since 3.8
  */
 public final class DatumSqlUtils {
@@ -513,6 +513,44 @@ public final class DatumSqlUtils {
 					: LOCATION_AGGREGATE_STREAM_SORT_KEY_MAPPING);
 		}
 		return (nonAgg ? NODE_STREAM_SORT_KEY_MAPPING : NODE_AGGREGATE_STREAM_SORT_KEY_MAPPING);
+	}
+
+	/**
+	 * Generate SQL {@literal WHERE} criteria for matching a set of source IDs,
+	 * any of which can be a wildcard pattern.
+	 *
+	 * <p>
+	 * The buffer is populated with a pattern of {@literal \tAND c = ?\n}, or
+	 * {@literal \tAND c ~ ...\n} if any source ID is a pattern. Source IDs are
+	 * matched as security policies match them, so letter case matters.
+	 * </p>
+	 *
+	 * @param sourceIds
+	 *        the source IDs or source ID patterns to match any of, to be
+	 *        prepared as an optimized array parameter
+	 * @param colName
+	 *        the SQL column name
+	 * @param buf
+	 *        the buffer to append the SQL to
+	 * @return the number of JDBC query parameters generated
+	 * @see CommonJdbcUtils#prepareOptimizedArrayParameter(Connection,
+	 *      PreparedStatement, int, String[])
+	 * @since 2.13
+	 */
+	public static int whereOptimizedSourceIdsMatch(String @Nullable [] sourceIds, String colName,
+			StringBuilder buf) {
+		if ( sourceIds == null
+				|| Arrays.stream(sourceIds).noneMatch(DatumUtils.WILDCARD_PATTERN_MATCHER::isPattern) ) {
+			return CommonSqlUtils.whereOptimizedArrayContains(sourceIds, colName, buf);
+		}
+		buf.append("\tAND ").append(colName).append(" ~ ");
+		if ( sourceIds.length > 1 ) {
+			buf.append("ANY(solarcommon.ant_patterns_to_regexps(?))");
+		} else {
+			buf.append("solarcommon.ant_pattern_to_regexp(?)");
+		}
+		buf.append("\n");
+		return 1;
 	}
 
 	/**

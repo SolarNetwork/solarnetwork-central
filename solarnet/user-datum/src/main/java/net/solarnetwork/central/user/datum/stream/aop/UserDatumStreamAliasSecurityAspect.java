@@ -30,8 +30,8 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.annotation.Pointcut;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamAliasEntityDao;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamAliasFilter;
@@ -40,19 +40,15 @@ import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.domain.SolarNodeOwnership;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
-import net.solarnetwork.central.security.SecurityPolicyEnforcer;
-import net.solarnetwork.central.security.SecurityPolicyMetadataType;
-import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.datum.stream.biz.UserDatumStreamAliasBiz;
 import net.solarnetwork.central.user.datum.stream.domain.ObjectDatumStreamAliasEntityInput;
 import net.solarnetwork.central.user.datum.stream.domain.ObjectDatumStreamAliasGrantEntityInput;
-import net.solarnetwork.domain.SecurityPolicy;
 
 /**
  * Security enforcing AOP aspect for {@link UserDatumStreamAliasBiz}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Aspect
 @Component
@@ -75,6 +71,10 @@ public class UserDatumStreamAliasSecurityAspect extends AuthorizationSupport {
 			ObjectDatumStreamAliasEntityDao aliasDao) {
 		super(nodeOwnershipDao);
 		this.aliasDao = requireNonNullArgument(aliasDao, "aliasDao");
+		AntPathMatcher antMatch = new AntPathMatcher();
+		antMatch.setCachePatterns(false);
+		antMatch.setCaseSensitive(true);
+		setPathMatcher(antMatch);
 	}
 
 	/**
@@ -232,7 +232,8 @@ public class UserDatumStreamAliasSecurityAspect extends AuthorizationSupport {
 	 * have the same owner as the alias node, and write access to it is
 	 * required, or else the original stream must be available to the alias
 	 * node, which is verified before the stream is touched so the outcome
-	 * reveals nothing about streams that are not available.
+	 * reveals nothing about streams that are not available. A security policy
+	 * that restricts source IDs must allow the original source ID.
 	 * </p>
 	 *
 	 * @param userId
@@ -257,26 +258,10 @@ public class UserDatumStreamAliasSecurityAspect extends AuthorizationSupport {
 		requireNodeWriteAccess(input.getObjectId());
 		requireOriginalNodeAccess(input);
 
-		if ( input.getOriginalSourceId() == null && input.getSourceId() == null ) {
-			return;
-		}
-
-		final SecurityPolicy policy = getActiveSecurityPolicy();
-		if ( policy == null || ((policy.getNodeIds() == null || policy.getNodeIds().isEmpty())
-				&& (policy.getSourceIds() == null || policy.getSourceIds().isEmpty())) ) {
-			return;
-		}
-
-		final Authentication authentication = SecurityUtils.getCurrentAuthentication();
-		final Object principal = (authentication != null ? authentication.getPrincipal() : null);
-		final var enforcer = new SecurityPolicyEnforcer(policy, principal, input, getPathMatcher(),
-				SecurityPolicyMetadataType.Node, this::requireNodeReadAccess,
-				(ids) -> getNodeOwnershipDao().getDatumStreamMetadataIds(ids));
-
-		if ( input.getOriginalSourceId() != null ) {
-			enforcer.verifySourceIds(new String[] { input.getOriginalSourceId() });
-		} else {
-			enforcer.verifySourceIds(new String[] { input.getSourceId() });
+		final String sourceId = (input.getOriginalSourceId() != null ? input.getOriginalSourceId()
+				: input.getSourceId());
+		if ( sourceId != null ) {
+			requireSourceAccess(sourceId);
 		}
 	}
 

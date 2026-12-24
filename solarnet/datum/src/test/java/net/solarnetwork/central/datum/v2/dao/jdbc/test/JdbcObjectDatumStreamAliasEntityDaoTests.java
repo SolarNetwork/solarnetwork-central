@@ -27,6 +27,9 @@ import static java.util.Map.entry;
 import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.datum.v2.dao.jdbc.test.DatumJdbcTestUtils.allObjectDatumStreamAliasData;
 import static net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata.emptyMeta;
+import static net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType.AliasOnly;
+import static net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType.OriginalOnly;
+import static net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType.OriginalOrAlias;
 import static net.solarnetwork.central.domain.EntityConstants.isAssigned;
 import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
 import static net.solarnetwork.central.test.CommonTestUtils.RNG;
@@ -37,13 +40,16 @@ import static net.solarnetwork.domain.datum.ObjectDatumKind.Node;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -52,6 +58,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
@@ -72,7 +81,7 @@ import net.solarnetwork.util.UuidGenerator;
  * Test cases for the {@link JdbcObjectDatumStreamAliasEntityDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @ExtendWith(MockitoExtension.class)
 public class JdbcObjectDatumStreamAliasEntityDaoTests extends BaseDatumJdbcTestSupport {
@@ -690,6 +699,119 @@ public class JdbcObjectDatumStreamAliasEntityDaoTests extends BaseDatumJdbcTestS
 			;
 		// @formatter:on
 
+	}
+
+	private Map<String, ObjectDatumStreamAliasEntity> setupSourcePatternAliases() {
+		final Instant now = MS_CLOCK.instant();
+		final Long nodeId = randomLong();
+		setupTestNode(nodeId, locId);
+		setupUserNodeEntity(nodeId, userId);
+		final Long aliasNodeId = randomLong();
+		setupTestNode(aliasNodeId, locId);
+		setupUserNodeEntity(aliasNodeId, userId);
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate,
+				List.of(emptyMeta(randomUUID(), TEST_TZ, Node, nodeId, "/a/1"),
+						emptyMeta(randomUUID(), TEST_TZ, Node, nodeId, "/b/1")));
+
+		final Map<String, ObjectDatumStreamAliasEntity> result = new LinkedHashMap<>();
+		// @formatter:off
+		for ( Entry<String, String> e : List.of(
+				entry("/x/1", "/a/1"),
+				entry("/X/2", "/b/1"),
+				entry("/x/deep/1", "/b/1"),
+				entry("/y/1", "/b/1"),
+				entry("x/1", "/b/1")
+			) ) {
+			// @formatter:on
+			final var alias = new ObjectDatumStreamAliasEntity(randomUUID(), now, now, Node, aliasNodeId,
+					e.getKey(), nodeId, e.getValue());
+			dao.save(alias);
+			result.put(alias.getSourceId(), alias);
+		}
+		return result;
+	}
+
+	private static List<Arguments> sourcePatterns() {
+		// @formatter:off
+		return List.of(
+			  // requested sources, match type, expected alias sources
+			  arguments(List.of("/x/*"), OriginalOrAlias, Set.of("/x/1"))
+			, arguments(List.of("/x/**"), OriginalOrAlias, Set.of("/x/1", "/x/deep/1"))
+			, arguments(List.of("/x/?"), OriginalOrAlias, Set.of("/x/1"))
+			, arguments(List.of("/*/1"), AliasOnly, Set.of("/x/1", "/y/1"))
+			, arguments(List.of("/a/*"), OriginalOrAlias, Set.of("/x/1"))
+			, arguments(List.of("/a/*"), OriginalOnly, Set.of("/x/1"))
+			, arguments(List.of("/a/*"), AliasOnly, Set.of())
+			, arguments(List.of("/x/*"), OriginalOnly, Set.of())
+			, arguments(List.of("/x/*", "/y/1"), OriginalOrAlias, Set.of("/x/1", "/y/1"))
+			, arguments(List.of("/y/*", "/a/*"), OriginalOrAlias, Set.of("/x/1", "/y/1"))
+			, arguments(List.of("/y/1"), OriginalOrAlias, Set.of("/y/1"))
+			, arguments(List.of("/nope/*"), OriginalOrAlias, Set.of())
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void findFiltered_sourcePatterns(List<String> sourceIds,
+			ObjectDatumStreamAliasMatchType matchType, Set<String> expected) {
+		// GIVEN
+		setupSourcePatternAliases();
+
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(userId);
+		filter.setSourceIds(sourceIds.toArray(String[]::new));
+		filter.setStreamAliasMatchType(matchType);
+		filter.setMax(1);
+		filter.setWithoutTotalResultsCount(false);
+
+		// WHEN
+		final FilterResults<ObjectDatumStreamAliasEntity, UUID> page = dao.findFiltered(filter);
+		filter.setMax(null);
+		final FilterResults<ObjectDatumStreamAliasEntity, UUID> results = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Aliases with matching source IDs returned")
+			.extracting(ObjectDatumStreamAliasEntity::getSourceId)
+			.containsExactlyInAnyOrderElementsOf(expected)
+			;
+		then(page.getTotalResults())
+			.as("Total results count matches the same source IDs")
+			.isEqualTo(expected.size())
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatterns")
+	public void deleteFiltered_sourcePatterns(List<String> sourceIds,
+			ObjectDatumStreamAliasMatchType matchType, Set<String> expected) {
+		// GIVEN
+		final Set<String> all = setupSourcePatternAliases().keySet();
+
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(userId);
+		filter.setSourceIds(sourceIds.toArray(String[]::new));
+		filter.setStreamAliasMatchType(matchType);
+
+		// WHEN
+		final int result = dao.delete(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Aliases with matching source IDs deleted")
+			.isEqualTo(expected.size())
+			;
+		then(allObjectDatumStreamAliasData(jdbcTemplate))
+			.as("Aliases with other source IDs kept")
+			.map(row -> String.valueOf(row.get("alias_source_id")))
+			.containsExactlyInAnyOrderElementsOf(
+					all.stream().filter(s -> !expected.contains(s)).toList())
+			;
+		// @formatter:on
 	}
 
 }

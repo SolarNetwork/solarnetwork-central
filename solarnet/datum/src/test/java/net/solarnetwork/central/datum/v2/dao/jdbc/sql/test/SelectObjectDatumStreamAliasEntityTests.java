@@ -57,7 +57,7 @@ import net.solarnetwork.central.datum.v2.dao.jdbc.sql.SelectObjectDatumStreamAli
  * Test cases for the {@link SelectObjectDatumStreamAliasEntity} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -359,6 +359,56 @@ public class SelectObjectDatumStreamAliasEntityTests {
 		thenStatementShouldSetAndFreeArray(2, aliasStreamIdsArray);
 		thenStatementShouldSetAndFreeArray(3, aliasNodeIdsArray);
 		thenStatementShouldSetAndFreeArray(4, aliasSourceIdsArray);
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void find_nodesAndSourcePatterns() throws SQLException {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setNodeIds(new Long[] { randomLong(), randomLong() });
+		filter.setSourceIds(new String[] { randomString(), "/foo/*" });
+
+		givenPrepareStatement();
+		givenCreateSqlArray(filter.getNodeIds(), nodeIdsArray).willReturn(aliasNodeIdsArray);
+		givenCreateSqlArray(filter.getSourceIds(), sourceIdsArray).willReturn(aliasSourceIdsArray);
+
+		// WHEN
+		final PreparedStatement result = new SelectObjectDatumStreamAliasEntity(filter)
+				.createPreparedStatement(con);
+
+		// THEN
+		thenShouldPrepareSql("object-datum-stream-alias-select-nodesAndSourcePatterns.sql");
+
+		thenStatementShouldSetAndFreeArray(1, nodeIdsArray);
+		thenStatementShouldSetAndFreeArray(2, aliasNodeIdsArray);
+		thenStatementShouldSetAndFreeArray(3, sourceIdsArray);
+		thenStatementShouldSetAndFreeArray(4, aliasSourceIdsArray);
+		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void find_user_sourcePattern_aliasOnly() throws SQLException {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setUserId(randomLong());
+		filter.setSourceId("/foo/*");
+
+		givenPrepareStatement();
+
+		// WHEN
+		final PreparedStatement result = new SelectObjectDatumStreamAliasEntity(filter, true)
+				.createPreparedStatement(con);
+
+		// THEN
+		thenShouldPrepareSql("object-datum-stream-alias-select-user-sourcePattern-aliasOnly.sql");
+
+		then(stmt).should().setObject(1, filter.getUserId());
+		then(stmt).should().setObject(2, filter.getSourceId());
 		then(stmt).should().setFetchSize(DEFAULT_FETCH_SIZE);
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);

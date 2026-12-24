@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.datum.v2.dao.jdbc.sql;
 
+import static net.solarnetwork.central.datum.v2.dao.jdbc.sql.DatumSqlUtils.whereOptimizedSourceIdsMatch;
 import static net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType.AliasOnly;
 import static net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType.OriginalOrAlias;
 import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareOptimizedArrayParameter;
@@ -42,7 +43,7 @@ import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasMatchType;
  * filter.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class DeleteObjectDatumStreamAliasEntity implements PreparedStatementCreator, SqlProvider {
 
@@ -105,17 +106,22 @@ public class DeleteObjectDatumStreamAliasEntity implements PreparedStatementCrea
 		}
 	}
 
+	private static int whereArrayMatches(Object[] array, String col, StringBuilder where) {
+		return (array instanceof String[] sourceIds ? whereOptimizedSourceIdsMatch(sourceIds, col, where)
+				: whereOptimizedArrayContains(array, col, where));
+	}
+
 	private int sqlWhereOr(int idx, Object @Nullable [] array, String col1, String col2,
 			StringBuilder where) {
 		if ( array == null ) {
 			return idx;
 		}
 		StringBuilder or = new StringBuilder();
-		idx += whereOptimizedArrayContains(array, col1, or);
+		idx += whereArrayMatches(array, col1, or);
 		or.insert(5, "(\n\t");
 		or.append("\tOR ");
 		StringBuilder or2 = new StringBuilder();
-		idx += whereOptimizedArrayContains(array, col2, or2);
+		idx += whereArrayMatches(array, col2, or2);
 		or.append(or2.substring(4));
 		or.append(")\n");
 		where.append(or);
@@ -158,7 +164,7 @@ public class DeleteObjectDatumStreamAliasEntity implements PreparedStatementCrea
 				idx += sqlWhereOr(idx, filter.getSourceIds(), "da.alias_source_id", "da.source_id",
 						where);
 			} else {
-				idx += whereOptimizedArrayContains(filter.getSourceIds(),
+				idx += whereOptimizedSourceIdsMatch(filter.getSourceIds(),
 						(matchType == AliasOnly ? "da.alias_source_id" : "da.source_id"), where);
 			}
 		}

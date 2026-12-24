@@ -47,6 +47,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -72,7 +75,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link UserDatumStreamAliasSecurityAspect}.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1173,6 +1176,137 @@ public class UserDatumStreamAliasSecurityAspectTests implements CentralTestConst
 			.as("JoinPoint result returned")
 			.isSameAs(joinPointResult)
 			;
+		// @formatter:on
+	}
+
+	private ObjectDatumStreamAliasEntityInput sameOwnerInput(String originalSourceId) {
+		final var input = new ObjectDatumStreamAliasEntityInput();
+		input.setOriginalObjectId(randomLong());
+		input.setOriginalSourceId(originalSourceId);
+		input.setObjectId(randomLong());
+		input.setSourceId("/ok/alias");
+		for ( Long nodeId : List.of(input.getOriginalObjectId(), input.getObjectId()) ) {
+			given(nodeOwnershipDao.ownershipForNodeId(nodeId)).willReturn(
+					new BasicSolarNodeOwnership(nodeId, TEST_USER_ID, "NZ", UTC, true, false));
+		}
+		return input;
+	}
+
+	private void becomeSourcePolicyToken(String... sourceIds) {
+		becomeToken(randomString(), SecurityTokenType.User, TEST_USER_ID,
+				BasicSecurityPolicy.builder().withSourceIds(Set.of(sourceIds)).build());
+	}
+
+	@Test
+	public void saveAliasAccessCheck_withSourcePatternPolicy_ok() {
+		// GIVEN
+		final var input = sameOwnerInput("/ok/1");
+		becomeSourcePolicyToken("/ok/*");
+
+		// THEN
+		aspect.saveAliasAccessCheck(TEST_USER_ID, randomUUID(), input);
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/ok/*,   /ok/deep/1
+			/ok/*,   /other/1
+			/ok/*,   /ok/*
+			/ok/*,   /ok/**
+			/ok/1,   /ok/*
+			/ok/1,   /**
+			""")
+	public void saveAliasAccessCheck_withSourcePolicy_denied(String policySourceId,
+			String originalSourceId) {
+		// GIVEN
+		final var input = sameOwnerInput(originalSourceId);
+		becomeSourcePolicyToken(policySourceId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Original source ID outside the policy, or a pattern, denied")
+			.isThrownBy(() -> aspect.saveAliasAccessCheck(TEST_USER_ID, randomUUID(), input))
+			;
+		// @formatter:on
+	}
+
+	private String[] listedSourceIds(BasicDatumCriteria filter) throws Throwable {
+		aspect.listAliasAccessCheck(pjp, TEST_USER_ID, filter);
+		then(pjp).should().proceed(pjpArgCaptor.capture());
+		return ((ObjectDatumStreamAliasFilter) pjpArgCaptor.getValue()[1]).getSourceIds();
+	}
+
+	@Test
+	public void listAliasAccessCheck_withSourcePatternPolicy_noSourceId() throws Throwable {
+		// GIVEN
+		becomeSourcePolicyToken("/ok/*");
+
+		// WHEN
+		final String[] result = listedSourceIds(new BasicDatumCriteria());
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Restricted to policy source ID pattern")
+			.containsExactly("/ok/*")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listAliasAccessCheck_withSourcePatternPolicy_restrictedSourceId() throws Throwable {
+		// GIVEN
+		becomeSourcePolicyToken("/ok/*");
+		final var filter = new BasicDatumCriteria();
+		filter.setSourceIds(new String[] { "/ok/1", "/other/1", "/ok/a*", "/other/*" });
+
+		// WHEN
+		final String[] result = listedSourceIds(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Only source IDs and patterns covered by the policy pattern kept")
+			.containsExactlyInAnyOrder("/ok/1", "/ok/a*")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listAliasAccessCheck_withSourcePolicy_pattern() throws Throwable {
+		// GIVEN
+		becomeSourcePolicyToken("/ok/1", "/ok/2", "/other/1");
+		final var filter = new BasicDatumCriteria();
+		filter.setSourceId("/ok/*");
+
+		// WHEN
+		final String[] result = listedSourceIds(filter);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Pattern resolved to the matching policy source IDs")
+			.containsExactlyInAnyOrder("/ok/1", "/ok/2")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/ok/**", "/*/1", "/other/1" })
+	public void deleteAliasAccessCheck_withSourcePatternPolicy_denied(String sourceId) throws Throwable {
+		// GIVEN
+		becomeSourcePolicyToken("/ok/*");
+		final var filter = new BasicDatumCriteria();
+		filter.setSourceId(sourceId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Source ID or pattern that matches more than the policy denied")
+			.isThrownBy(() -> aspect.deleteAliasAccessCheck(pjp, TEST_USER_ID, filter))
+			;
+		then(pjp).shouldHaveNoInteractions();
 		// @formatter:on
 	}
 

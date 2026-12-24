@@ -1606,4 +1606,52 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 		api(token, HttpMethod.POST, ALIAS_PATH + "/bulk", inputs).andExpect(status().is4xxClientError());
 	}
 
+	private List<String> listedAliasSources(final Token token, final Map<String, String> params)
+			throws Exception {
+		final String json = apiGet(token, ALIAS_PATH, params).andExpect(status().isOk()).andReturn()
+				.getResponse().getContentAsString();
+		return objectMapper.readTree(json).path("data").path("results").valueStream()
+				.map(n -> n.path("sourceId").asString()).toList();
+	}
+
+	@Test
+	public void sourcePatterns() throws Exception {
+		// GIVEN
+		final Token token = createToken(userId);
+		final Token policyToken = new Token(randomString(20), randomString());
+		insertSecurityTokenWithPolicy(jdbcTemplate, policyToken.id(), policyToken.secret(), userId,
+				Active.name(), User.name(),
+				BasicSecurityPolicy.builder().withSourceIds(Set.of("/a/*")).build());
+
+		final Long nodeId = createUserNodes(1).getFirst();
+		final Instant now = Instant.now();
+		for ( String sourceId : List.of("/a/1", "/b/1") ) {
+			DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate,
+					List.of(emptyMeta(randomUUID(), TEST_TZ, Node, nodeId, sourceId)));
+			aliasDao.save(new ObjectDatumStreamAliasEntity(randomUUID(), now, now, Node, nodeId,
+					sourceId + "/alias", nodeId, sourceId));
+		}
+
+		// WHEN
+		final var all = listedAliasSources(token, Map.of());
+		final var matching = listedAliasSources(token, Map.of("sourceId", "/b/**"));
+		final var policyAll = listedAliasSources(policyToken, Map.of());
+		final var policyMatching = listedAliasSources(policyToken, Map.of("sourceIds", "/a/1,/b/*"));
+
+		// THEN
+		// @formatter:off
+		apiGet(policyToken, ALIAS_PATH, Map.of("sourceId", "/**")).andExpect(status().isForbidden());
+		then(all).as("All aliases").containsExactly("/a/1/alias", "/b/1/alias");
+		then(matching).as("Aliases matching requested pattern").containsExactly("/b/1/alias");
+		then(policyAll).as("Aliases matching policy pattern").containsExactly("/a/1/alias");
+		then(policyMatching).as("Requested sources limited to policy").containsExactly("/a/1/alias");
+
+		api(policyToken, HttpMethod.DELETE, ALIAS_PATH, null).andExpect(status().isOk());
+		then(listedAliasSources(token, Map.of()))
+			.as("Only aliases matching policy pattern deleted")
+			.containsExactly("/b/1/alias")
+			;
+		// @formatter:on
+	}
+
 }

@@ -62,7 +62,7 @@ public interface DatumStreamAliasCriteriaParameters {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A single source ID to match exactly.")
+	@Schema(description = "A single source ID or " + ApiDocs.WILDCARD_PATTERN_LINK + " to match.")
 	String getSourceId();
 
 	/**
@@ -70,7 +70,8 @@ public interface DatumStreamAliasCriteriaParameters {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of source IDs to match exactly. " + ApiDocs.LIST_FORMS)
+	@Schema(description = "A list of source IDs to match. " + ApiDocs.WILDCARD_PATTERN_LINK
+			+ " values can be used. " + ApiDocs.LIST_FORMS)
 	String[] getSourceIds();
 
 	/**

@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.datum.stream.aop.test;
 
 import static java.util.stream.Collectors.toSet;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
@@ -40,7 +41,10 @@ import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.ObjectDatumStreamAliasGrantEntityDao;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcObjectDatumStreamAliasEntityDao;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
+import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestTenant;
@@ -49,6 +53,7 @@ import net.solarnetwork.central.user.datum.stream.aop.UserDatumStreamAliasSecuri
 import net.solarnetwork.central.user.datum.stream.biz.UserDatumStreamAliasBiz;
 import net.solarnetwork.central.user.datum.stream.biz.impl.DaoUserDatumStreamAliasBiz;
 import net.solarnetwork.central.user.datum.stream.domain.ObjectDatumStreamAliasEntityInput;
+import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
 /**
@@ -57,7 +62,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * database.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserDatumStreamAliasBizSecurityPolicyTests extends AbstractJUnit5JdbcDaoTestSupport {
@@ -191,6 +196,104 @@ public class UserDatumStreamAliasBizSecurityPolicyTests extends AbstractJUnit5Jd
 			;
 		then(aliasDao.get(bAlias.getStreamId()))
 			.as("Other user's alias not deleted")
+			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	private ObjectDatumStreamAliasEntity saveAlias(TestTenant tenant, String originalSourceId,
+			String sourceId) {
+		final Instant now = Instant.now();
+		final ObjectDatumStreamAliasEntity alias = new ObjectDatumStreamAliasEntity(UUID.randomUUID(),
+				now, now, ObjectDatumKind.Node, tenant.privateNodeId(), sourceId, tenant.privateNodeId(),
+				originalSourceId);
+		aliasDao.save(alias);
+		return alias;
+	}
+
+	private static void becomeSourcePolicyToken(TestTenant tenant, String... sourceIds) {
+		SecurityUtils.becomeToken(randomString(), SecurityTokenType.User, tenant.userId(),
+				BasicSecurityPolicy.builder().withSourceIds(Set.of(sourceIds)).build());
+	}
+
+	@Test
+	public void listAliases_sourcePatternPolicy_policySourceAliasesOnly() {
+		// GIVEN
+		final var metAlias = saveAlias(a, a.sourceIds().getLast(), "/m/1");
+		becomeSourcePolicyToken(a, "/%s/met/*".formatted(a.name()));
+
+		// WHEN
+		var results = biz.listAliases(a.userId(), new BasicDatumCriteria());
+
+		// THEN
+		// @formatter:off
+		then(ids(results))
+			.as("Only aliases of sources matching the policy pattern returned")
+			.containsExactly(metAlias.getStreamId())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listAliases_sourcePolicy_pattern() {
+		// GIVEN
+		saveAlias(a, a.sourceIds().getLast(), "/m/1");
+		becomeSourcePolicyToken(a, a.sourceIds().getFirst());
+		final BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setSourceId("/%s/**".formatted(a.name()));
+
+		// WHEN
+		var results = biz.listAliases(a.userId(), filter);
+
+		// THEN
+		// @formatter:off
+		then(ids(results))
+			.as("Pattern matches only the policy source")
+			.containsExactlyInAnyOrder(aAlias.getStreamId(), aPolicyAlias.getStreamId())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveAlias_sourcePatternPolicy() {
+		// GIVEN
+		becomeSourcePolicyToken(a, "/%s/met/*".formatted(a.name()));
+		final ObjectDatumStreamAliasEntityInput input = new ObjectDatumStreamAliasEntityInput();
+		input.setOriginalObjectId(a.privateNodeId());
+		input.setOriginalSourceId(a.sourceIds().getLast());
+		input.setObjectId(a.privateNodeId());
+		input.setSourceId("/%s/met/alias".formatted(a.name()));
+
+		// WHEN
+		final var result = biz.saveAlias(a.userId(), EntityConstants.UNASSIGNED_UUID_ID, input);
+
+		// THEN
+		// @formatter:off
+		then(aliasDao.get(result.getStreamId()))
+			.as("Alias of source matching the policy pattern saved")
+			.returns(input.getOriginalSourceId(), from(ObjectDatumStreamAliasEntity::getOriginalSourceId))
+			.returns(input.getSourceId(), from(ObjectDatumStreamAliasEntity::getSourceId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteAliases_sourcePatternPolicy_otherSourceAliasesKept() {
+		// GIVEN
+		final var metAlias = saveAlias(a, a.sourceIds().getLast(), "/m/1");
+		becomeSourcePolicyToken(a, "/%s/met/*".formatted(a.name()));
+
+		// WHEN
+		biz.deleteAliases(a.userId(), new BasicDatumCriteria());
+
+		// THEN
+		// @formatter:off
+		then(aliasDao.get(metAlias.getStreamId()))
+			.as("Alias of source matching the policy pattern deleted")
+			.isNull()
+			;
+		then(aliasDao.get(aAlias.getStreamId()))
+			.as("Alias of other source not deleted")
 			.isNotNull()
 			;
 		// @formatter:on
