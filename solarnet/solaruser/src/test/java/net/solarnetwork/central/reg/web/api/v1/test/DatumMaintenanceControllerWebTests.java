@@ -22,24 +22,33 @@
 
 package net.solarnetwork.central.reg.web.api.v1.test;
 
+import static net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils.listStaleAggregateDatum;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.security.WithMockSecurityUser.DEFAULT_USER_ID;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum;
+import net.solarnetwork.central.datum.v2.domain.StreamKindPK;
 import net.solarnetwork.central.reg.web.api.v1.DatumMaintenanceController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.central.test.security.WithMockSecurityUser;
@@ -105,6 +114,48 @@ public class DatumMaintenanceControllerWebTests extends AbstractJUnit5CentralTra
 			.andExpect(jsonPath("$.data.results[0].startDate", is("2026-12-01 10:00:00Z")))
 			.andExpect(jsonPath("$.data.results[0].kind", is("h")))
 			.andExpect(jsonPath("$.data.results[0].created", is("2026-12-02 03:04:05.678912Z")))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "startDate=2026-12-01&endDate=2026-12-02",
+			"localStartDate=2026-12-01&localEndDate=2026-12-02" })
+	public void markStale(String dates) throws Exception {
+		// GIVEN
+		final Instant startDate = Instant.parse("2026-12-01T10:00:00Z");
+		jdbcTemplate.update("INSERT INTO solardatm.agg_datm_hourly (stream_id, ts_start) VALUES (?, ?)",
+				streamId, Timestamp.from(startDate));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(URI.create(STALE_PATH + "?nodeId=" + nodeId + '&' + dates))
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			;
+		then(listStaleAggregateDatum(jdbcTemplate))
+			.as("Hour in date range marked")
+			.singleElement()
+			.returns(new StreamKindPK(streamId, startDate, "h"), from(StaleAggregateDatum::getId))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "", "&startDate=2026-12-01", "&endDate=2026-12-02", "&localStartDate=2026-12-01",
+					"&localEndDate=2026-12-02", "&startDate=2026-12-01&localEndDate=2026-12-02" })
+	public void markStale_dateRangeRequired(String params) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(URI.create(STALE_PATH + "?nodeId=" + nodeId + "&sourceId=" + SOURCE_ID + params))
+				.accept(MediaType.APPLICATION_JSON))
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("A date range is required.")))
 			;
 		// @formatter:on
 	}

@@ -45,6 +45,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.domain.AuditDatumRecordCounts;
 import net.solarnetwork.central.datum.domain.CombinedDatumContributors;
 import net.solarnetwork.central.datum.domain.CombiningFilter;
@@ -116,7 +119,7 @@ import net.solarnetwork.util.SearchFilter.LogicOperator;
  * General datum utility methods.
  *
  * @author matt
- * @version 2.15
+ * @version 2.16
  * @since 2.8
  */
 public final class DatumUtils {
@@ -491,6 +494,25 @@ public final class DatumUtils {
 		if ( agg != null ) {
 			filter.setAggregation(agg);
 		}
+	}
+
+	/**
+	 * Validate that a criteria has a complete date range.
+	 *
+	 * @param criteria
+	 *        the criteria to validate
+	 * @throws ValidationException
+	 *         if {@code criteria} does not have both a start and end date or
+	 *         both a local start and end date
+	 * @since 2.16
+	 */
+	public static void requireDateRange(ObjectStreamCriteria criteria) {
+		if ( criteria.hasDateOrLocalDateRange() ) {
+			return;
+		}
+		final Errors errors = new BindException(criteria, "filter");
+		errors.reject("error.filter.dateRange.required", "A date range is required.");
+		throw new ValidationException(errors);
 	}
 
 	/**

@@ -34,7 +34,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * API for datum maintenance tasks.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 1.38
  */
 public interface DatumMaintenanceBiz {
@@ -48,7 +48,10 @@ public interface DatumMaintenanceBiz {
 	 * </p>
 	 *
 	 * @param criteria
-	 *        the criteria of datum to mark stale
+	 *        the criteria of datum to mark stale, with both a start and end
+	 *        date or both a local start and end date
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if {@code criteria} does not have a complete date range
 	 */
 	void markDatumAggregatesStale(GeneralNodeDatumFilter criteria);
 

@@ -24,8 +24,9 @@ package net.solarnetwork.central.datum.biz.dao.test;
 
 import static java.time.Instant.now;
 import static java.util.Collections.singleton;
+import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
-import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.InstanceOfAssertFactories.throwable;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -36,8 +37,10 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +50,11 @@ import org.easymock.EasyMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.biz.dao.DaoDatumMaintenanceBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumKindPK;
@@ -70,6 +78,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * @author matt
  * @version 2.1
  */
+@SuppressWarnings("static-access")
 public class DaoDatumMaintenanceBizTests {
 
 	private DatumMaintenanceDao datumDao;
@@ -221,7 +230,7 @@ public class DaoDatumMaintenanceBizTests {
 
 		// THEN
 		// @formatter:off
-		then(results)
+		and.then(results)
 			.as("Stale datum returned")
 			.singleElement()
 			.as("Start date returned from datum")
@@ -231,4 +240,93 @@ public class DaoDatumMaintenanceBizTests {
 			;
 		// @formatter:on
 	}
+
+	private static DatumFilterCommand dateRange(Instant start, Instant end, LocalDateTime localStart,
+			LocalDateTime localEnd) {
+		final DatumFilterCommand criteria = new DatumFilterCommand();
+		criteria.setNodeId(1L);
+		criteria.setSourceId("a");
+		criteria.setStartDate(start);
+		criteria.setEndDate(end);
+		criteria.setLocalStartDate(localStart);
+		criteria.setLocalEndDate(localEnd);
+		return criteria;
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+			"2026-12-01T00:00:00Z,2026-12-02T00:00:00Z,                    ,                    ",
+			"                    ,                    ,2026-12-01T00:00:00 ,2026-12-02T00:00:00 ",
+			// @formatter:on
+	})
+	public void markStale(Instant start, Instant end, LocalDateTime localStart, LocalDateTime localEnd) {
+		// GIVEN
+		replayAll();
+
+		final DatumFilterCommand criteria = dateRange(start, end, localStart, localEnd);
+		criteria.setType("d");
+
+		final DatumMaintenanceDao staleDao = mock(DatumMaintenanceDao.class);
+
+		// WHEN
+		new DaoDatumMaintenanceBiz(staleDao, mock(DatumStreamMetadataDao.class))
+				.markDatumAggregatesStale(criteria);
+
+		// THEN
+		final ArgumentCaptor<DatumStreamCriteria> filterCaptor = ArgumentCaptor
+				.forClass(DatumStreamCriteria.class);
+		// @formatter:off
+		then(staleDao).should().markDatumAggregatesStale(filterCaptor.capture());
+		and.then(filterCaptor.getValue())
+			.as("Node ID from criteria")
+			.returns(1L, from(DatumStreamCriteria::getNodeId))
+			.as("Source ID from criteria")
+			.returns("a", from(DatumStreamCriteria::getSourceId))
+			.as("Dates from criteria")
+			.returns(start, from(DatumStreamCriteria::getStartDate))
+			.returns(end, from(DatumStreamCriteria::getEndDate))
+			.returns(localStart, from(DatumStreamCriteria::getLocalStartDate))
+			.returns(localEnd, from(DatumStreamCriteria::getLocalEndDate))
+			.as("Aggregation from criteria type")
+			.returns(Aggregation.Day, from(DatumStreamCriteria::getAggregation))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+			"                    ,                    ,                    ,                    ",
+			"2026-12-01T00:00:00Z,                    ,                    ,                    ",
+			"                    ,2026-12-02T00:00:00Z,                    ,                    ",
+			"                    ,                    ,2026-12-01T00:00:00 ,                    ",
+			"                    ,                    ,                    ,2026-12-02T00:00:00 ",
+			"2026-12-01T00:00:00Z,                    ,                    ,2026-12-02T00:00:00 ",
+			// @formatter:on
+	})
+	public void markStale_dateRangeRequired(Instant start, Instant end, LocalDateTime localStart,
+			LocalDateTime localEnd) {
+		// GIVEN
+		replayAll();
+
+		final DatumFilterCommand criteria = dateRange(start, end, localStart, localEnd);
+
+		final DatumMaintenanceDao staleDao = mock(DatumMaintenanceDao.class);
+		final DaoDatumMaintenanceBiz service = new DaoDatumMaintenanceBiz(staleDao,
+				mock(DatumStreamMetadataDao.class));
+
+		// WHEN
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> service.markDatumAggregatesStale(criteria))
+			.as("Mark without a complete date range is refused")
+			.asInstanceOf(throwable(ValidationException.class))
+			.extracting(e -> e.getErrors().getGlobalError())
+			.returns("error.filter.dateRange.required", from(ObjectError::getCode))
+			;
+		then(staleDao).shouldHaveNoInteractions();
+		// @formatter:on
+	}
+
 }

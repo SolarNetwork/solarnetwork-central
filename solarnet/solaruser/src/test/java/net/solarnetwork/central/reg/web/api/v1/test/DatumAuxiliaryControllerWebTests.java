@@ -759,4 +759,56 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			nodeId,date           | sourceId
+			nodeId,date,sourceIds | sourceId
+			nodeId,sourceId       | date
+			date,sourceId         | nodeId
+			nodeId                | date
+			date                  | nodeId
+			sourceId              | nodeId
+			""")
+	public void delete_parameters_missing(String names, String missing) throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		final Map<String, String> values = Map.of("nodeId", nodeId.toString(), "date", DATE.toString(),
+				"sourceId", SOURCE_ID, "sourceIds", SOURCE_ID);
+		final MockHttpServletRequestBuilder request = delete(PATH).accept(MediaType.APPLICATION_JSON);
+		for ( String name : names.split(",") ) {
+			request.queryParam(name, values.get(name));
+		}
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(request)
+			// THEN
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("Missing required parameter [" + missing + "].")))
+			;
+		// @formatter:on
+		thenOnlyRecord("Record not deleted", streamId, DATE, 1000, 1, null);
+	}
+
+	@Test
+	public void delete_json_incompleteParameters() throws Exception {
+		// GIVEN
+		insertRecord(streamId);
+
+		// WHEN
+		// @formatter:off
+		performJson(delete(PATH).queryParam("nodeId", nodeId.toString()), """
+				{"created":%d,"nodeId":%d,"sourceId":"%s"}
+				""".formatted(DATE.toEpochMilli(), nodeId, SOURCE_ID))
+			// THEN
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("Missing required parameter [date].")))
+			;
+		// @formatter:on
+		thenOnlyRecord("Record in body not deleted", streamId, DATE, 1000, 1, null);
+	}
+
 }

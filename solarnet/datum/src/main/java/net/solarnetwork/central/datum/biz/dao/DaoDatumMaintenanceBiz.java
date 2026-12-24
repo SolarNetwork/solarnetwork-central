@@ -86,6 +86,7 @@ public class DaoDatumMaintenanceBiz implements DatumMaintenanceBiz {
 	@Override
 	public void markDatumAggregatesStale(GeneralNodeDatumFilter criteria) {
 		BasicDatumCriteria c = requireNonNullArgument(criteriaFromFilter(criteria), "criteria");
+		DatumUtils.requireDateRange(c);
 		DatumUtils.populateAggregationType(criteria, c);
 		int count = datumDao.markDatumAggregatesStale(c);
 		log.info("Marked {} aggregate datum stale for criteria {}", count, c);

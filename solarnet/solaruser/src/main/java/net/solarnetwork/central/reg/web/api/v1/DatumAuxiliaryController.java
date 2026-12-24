@@ -457,6 +457,13 @@ public class DatumAuxiliaryController {
 	/**
 	 * Remove a specific auxiliary record, using request parameters.
 	 *
+	 * <p>
+	 * This does not map on the parameters it requires, so a request with only
+	 * some of them gets an error that names one that is missing. A request with
+	 * none of them is for
+	 * {@link #removeNodeDatumAuxiliary(DatumAuxiliaryIdInput)}.
+	 * </p>
+	 *
 	 * @param type
 	 *        the type
 	 * @param nodeId
@@ -495,8 +502,7 @@ public class DatumAuxiliaryController {
 							value = ApiExamples.SUCCESS)))
 	// @formatter:on
 	@ResponseBody
-	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE,
-			params = { "nodeId", "date", "sourceId" })
+	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE)
 	public Result<Void> removeNodeDatumAuxiliaryFormPost(
 			@RequestParam(value = "type", required = false,
 					defaultValue = "Reset") DatumAuxiliaryType type,
