@@ -81,7 +81,7 @@ import tools.jackson.databind.ObjectMapper;
  * class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -434,6 +434,85 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 			.doesNotContainKey("data")
 			;
 		// @formatter:on
+	}
+
+	private void thenStreamExists(final ResultActions result) throws Exception {
+		// @formatter:off
+		then(result
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(content().contentType(MediaType.APPLICATION_JSON))
+				.andReturn().getResponse().getContentAsString())
+			.asInstanceOf(JSON)
+			.isObject()
+			.as("Failure result")
+			.containsEntry("success", false)
+			.as("Duplicate key violation because a stream has the node/source")
+			.containsEntry("code", "DAO.00101")
+			.as("No data provided")
+			.doesNotContainKey("data")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void createAlias_streamAlreadyExists() throws Exception {
+		// GIVEN
+		final Token token = createToken(userId);
+		final List<Long> nodeIds = createUserNodes(2);
+		final var meta = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getFirst(), randomSourceId());
+		final var other = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getLast(), randomSourceId());
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, List.of(meta, other));
+
+		// WHEN
+		final ResultActions result = api(token, HttpMethod.POST, ALIAS_PATH,
+				Map.of("originalObjectId", meta.getObjectId(), "originalSourceId", meta.getSourceId(),
+						"objectId", other.getObjectId(), "sourceId", other.getSourceId()));
+
+		// THEN
+		thenStreamExists(result);
+	}
+
+	@Test
+	public void updateAlias_streamAlreadyExists() throws Exception {
+		// GIVEN
+		final Token token = createToken(userId);
+		final List<Long> nodeIds = createUserNodes(2);
+		final var meta = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getFirst(), randomSourceId());
+		final var other = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getLast(), randomSourceId());
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, List.of(meta, other));
+
+		final Instant now = Instant.now();
+		final var alias = new ObjectDatumStreamAliasEntity(randomUUID(), now, now, Node,
+				nodeIds.getLast(), randomSourceId(), meta.getObjectId(), meta.getSourceId());
+		aliasDao.save(alias);
+
+		// WHEN
+		final ResultActions result = api(token, HttpMethod.PUT, ALIAS_PATH + '/' + alias.getStreamId(),
+				Map.of("originalObjectId", meta.getObjectId(), "originalSourceId", meta.getSourceId(),
+						"objectId", other.getObjectId(), "sourceId", other.getSourceId()));
+
+		// THEN
+		thenStreamExists(result);
+	}
+
+	@Test
+	public void bulkAliases_streamAlreadyExists() throws Exception {
+		// GIVEN
+		final Token token = createToken(userId);
+		final List<Long> nodeIds = createUserNodes(2);
+		final var meta = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getFirst(), randomSourceId());
+		final var other = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getLast(), randomSourceId());
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, List.of(meta, other));
+
+		// WHEN
+		final ResultActions result = api(token, HttpMethod.POST, ALIAS_PATH + "/bulk",
+				List.of(aliasBody(meta.getObjectId(), meta.getSourceId(), nodeIds.getLast()),
+						Map.of("originalObjectId", meta.getObjectId(), "originalSourceId",
+								meta.getSourceId(), "objectId", other.getObjectId(), "sourceId",
+								other.getSourceId())));
+
+		// THEN
+		thenStreamExists(result);
 	}
 
 	@Test

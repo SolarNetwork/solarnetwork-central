@@ -40,8 +40,8 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "DatumStreamAliasInput", description = """
-		The node and source ID of an alias, and of the datum stream it points to. Choose a node and
-		source ID for the alias that no datum stream or other alias has.""")
+		The node and source ID of an alias, and of the datum stream it points to. No
+		datum stream or other alias can have the node and source ID of the alias.""")
 public class ObjectDatumStreamAliasEntityInput {
 
 	@Schema(description = "The node ID of the alias, which must be a node of the account.",

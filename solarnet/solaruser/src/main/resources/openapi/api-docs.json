@@ -2863,7 +2863,7 @@
       "post" : {
         "tags" : [ "datum-stream-alias" ],
         "summary" : "Create a datum stream alias",
-        "description" : "Create an alias of a datum stream. An alias of another account's stream needs a grant from\nthat account, and a token without a security policy, or with one that has only\n`notAfter` and `refreshAllowed`.\n\nThe stream must exist, and no other alias can have the same node and source ID, or the\nresponse is a `422`. A node that is not the account's, or a stream that is not granted to\nit, gets a `403`.",
+        "description" : "Create an alias of a datum stream. An alias of another account's stream needs a grant from\nthat account, and a token without a security policy, or with one that has only\n`notAfter` and `refreshAllowed`.\n\nThe stream must exist, and no stream or other alias can have the node and source ID of the\nalias, or the response is a `422`. A node that is not the account's, or a stream that is\nnot granted to it, gets a `403`.",
         "externalDocs" : {
           "description" : "Datum stream alias create",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Stream-Alias-API#create"
@@ -20090,7 +20090,7 @@
       },
       "DatumStreamAliasInput" : {
         "type" : "object",
-        "description" : "The node and source ID of an alias, and of the datum stream it points to. Choose a node and\nsource ID for the alias that no datum stream or other alias has.",
+        "description" : "The node and source ID of an alias, and of the datum stream it points to. No\ndatum stream or other alias can have the node and source ID of the alias.",
         "properties" : {
           "objectId" : {
             "type" : "integer",

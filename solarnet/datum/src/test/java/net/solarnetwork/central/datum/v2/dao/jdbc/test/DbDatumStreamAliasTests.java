@@ -24,6 +24,7 @@ package net.solarnetwork.central.datum.v2.dao.jdbc.test;
 
 import static java.time.temporal.ChronoUnit.DAYS;
 import static java.time.temporal.ChronoUnit.HOURS;
+import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.datum.v2.dao.AuditDatumEntity.ioAuditDatum;
 import static net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata.emptyMeta;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
@@ -43,6 +44,7 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import net.solarnetwork.central.datum.dao.jdbc.test.BaseDatumJdbcTestSupport;
 import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.BasicObjectDatumStreamAliasGrantFilter;
@@ -60,7 +62,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the datum stream alias database objects.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DbDatumStreamAliasTests extends BaseDatumJdbcTestSupport {
 
@@ -399,6 +401,110 @@ public class DbDatumStreamAliasTests extends BaseDatumJdbcTestSupport {
 				otherUserStream.getStreamId().toString(), alias.getStreamId().toString()))
 						.as("Alias cannot change to the stream ID of a real stream")
 						.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	public void save_alias_nodeSourceOfStream() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1));
+		final ObjectDatumStreamMetadata other = stream(ownedNode(TEST_USER_1), "s/other");
+
+		// WHEN/THEN
+		thenThrownBy(() -> alias(randomUUID(), orig, other.getObjectId(), other.getSourceId()))
+				.as("Alias cannot use the node and source ID of a real stream")
+				.isInstanceOf(DuplicateKeyException.class)
+				.hasMessageContaining("already exists as a datum stream");
+	}
+
+	@Test
+	public void save_alias_nodeOrSourceOfStream() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1));
+		final ObjectDatumStreamMetadata other = stream(ownedNode(TEST_USER_1), "s/other");
+
+		// WHEN
+		final var sameNode = alias(randomUUID(), orig, other.getObjectId(), "s/alias");
+		final var sameSource = alias(randomUUID(), orig, orig.getObjectId(), other.getSourceId());
+
+		// THEN
+		then(metaAliased(sameNode.getStreamId())).as("Alias can share only the node ID of a stream")
+				.hasSize(1);
+		then(metaAliased(sameSource.getStreamId())).as("Alias can share only the source ID of a stream")
+				.hasSize(1);
+	}
+
+	@Test
+	public void update_alias_nodeSourceOfStream() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1));
+		final ObjectDatumStreamMetadata other = stream(ownedNode(TEST_USER_1), "s/other");
+		final var alias = alias(randomUUID(), orig, other.getObjectId(), "s/alias");
+
+		// WHEN/THEN
+		thenThrownBy(() -> new JdbcObjectDatumStreamAliasEntityDao(jdbcTemplate)
+				.save(new ObjectDatumStreamAliasEntity(alias.getStreamId(), alias.getCreated(),
+						Instant.now(), Node, other.getObjectId(), other.getSourceId(),
+						orig.getObjectId(), orig.getSourceId())))
+								.as("Alias cannot change to the node and source ID of a real stream")
+								.isInstanceOf(DuplicateKeyException.class)
+								.hasMessageContaining("already exists as a datum stream");
+	}
+
+	@Test
+	public void update_alias_nodeOfStream() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1), "s/same");
+		final ObjectDatumStreamMetadata other = stream(ownedNode(TEST_USER_1), "s/same");
+		final var alias = alias(randomUUID(), orig, ownedNode(TEST_USER_1), "s/same");
+
+		// WHEN/THEN
+		thenThrownBy(() -> jdbcTemplate.update(
+				"UPDATE solardatm.da_datm_alias SET alias_node_id = ? WHERE stream_id = ?::uuid",
+				other.getObjectId(), alias.getStreamId().toString()))
+						.as("Changing only the node ID cannot take the IDs of a real stream")
+						.isInstanceOf(DuplicateKeyException.class);
+	}
+
+	@Test
+	public void update_alias_sameIds() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1));
+		final ObjectDatumStreamMetadata other = stream(ownedNode(TEST_USER_1), "s/other");
+		final var alias = alias(randomUUID(), orig, ownedNode(TEST_USER_1), "s/alias");
+
+		// WHEN
+		new JdbcObjectDatumStreamAliasEntityDao(jdbcTemplate).save(new ObjectDatumStreamAliasEntity(
+				alias.getStreamId(), alias.getCreated(), Instant.now(), Node, alias.getObjectId(),
+				alias.getSourceId(), other.getObjectId(), other.getSourceId()));
+
+		// THEN
+		// @formatter:off
+		then(metaAliased(alias.getStreamId()))
+			.as("Alias that keeps its own IDs points to other stream")
+			.singleElement()
+			.returns(other.getStreamId(), m -> m.get("orig_stream_id"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void rename_originalStream_aliasFollows() {
+		// GIVEN
+		final ObjectDatumStreamMetadata orig = stream(ownedNode(TEST_USER_1));
+		final var alias = alias(orig, ownedNode(TEST_USER_1));
+
+		// WHEN
+		jdbcTemplate.update("UPDATE solardatm.da_datm_meta SET source_id = ? WHERE stream_id = ?::uuid",
+				"s/renamed", orig.getStreamId().toString());
+
+		// THEN
+		// @formatter:off
+		then(metaAliased(alias.getStreamId()))
+			.as("Alias still resolves to renamed stream")
+			.singleElement()
+			.returns(orig.getStreamId(), m -> m.get("orig_stream_id"))
+			;
+		// @formatter:on
 	}
 
 	@Test

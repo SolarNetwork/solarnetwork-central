@@ -181,9 +181,9 @@ public class DatumStreamAliasController {
 					that account, and a token without a security policy, or with one that has only
 					`notAfter` and `refreshAllowed`.
 
-					The stream must exist, and no other alias can have the same node and source ID, or the
-					response is a `422`. A node that is not the account's, or a stream that is not granted to
-					it, gets a `403`.""",
+					The stream must exist, and no stream or other alias can have the node and source ID of the
+					alias, or the response is a `422`. A node that is not the account's, or a stream that is
+					not granted to it, gets a `403`.""",
 			externalDocs = @ExternalDocumentation(description = "Datum stream alias create",
 					url = UserApiDocs.STREAM_ALIAS_API_URL + "#create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(

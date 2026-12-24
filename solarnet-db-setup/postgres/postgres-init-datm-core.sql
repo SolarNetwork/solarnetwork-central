@@ -298,6 +298,32 @@ CREATE TRIGGER da_datm_alias_stream_id_checker
     EXECUTE PROCEDURE solardatm.da_datm_alias_validate_stream_id();
 
 /**
+ * Disallow saving a datum stream alias with the node/source combo of a node datum stream.
+ */
+CREATE OR REPLACE FUNCTION solardatm.da_datm_alias_validate_node_source()
+	RETURNS "trigger"  LANGUAGE 'plpgsql' VOLATILE AS $$
+BEGIN
+	IF EXISTS (
+			SELECT 1 FROM solardatm.da_datm_meta
+			WHERE node_id = NEW.alias_node_id AND source_id = NEW.alias_source_id
+		) THEN
+		RAISE EXCEPTION 'Node % source "%" already exists as a datum stream.', NEW.alias_node_id, NEW.alias_source_id
+		USING ERRCODE = 'unique_violation',
+			SCHEMA = 'solardatm',
+			TABLE = 'da_datm_alias',
+			HINT = 'Use a different alias node/source combination.';
+	END IF;
+	RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER da_datm_alias_node_source_checker
+    BEFORE INSERT OR UPDATE OF alias_node_id, alias_source_id
+    ON solardatm.da_datm_alias
+    FOR EACH ROW
+    EXECUTE PROCEDURE solardatm.da_datm_alias_validate_node_source();
+
+/**
  * Node IDs of deleted datum stream aliases, so usage audited on those streams can still be
  * attributed to the alias node.
  *
