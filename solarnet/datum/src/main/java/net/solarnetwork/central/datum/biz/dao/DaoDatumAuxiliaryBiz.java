@@ -33,6 +33,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.biz.DatumAuxiliaryBiz;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryFilter;
@@ -58,7 +61,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * DAO based implementation of {@link DatumAuxiliaryBiz}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.4
  */
 public class DaoDatumAuxiliaryBiz implements DatumAuxiliaryBiz {
@@ -161,6 +164,7 @@ public class DaoDatumAuxiliaryBiz implements DatumAuxiliaryBiz {
 		final BasicDatumCriteria c = requireNonNullArgument(
 				DatumUtils.criteriaFromFilter(criteria, sortDescriptors, offset, max), "criteria");
 		c.setObjectKind(ObjectDatumKind.Node);
+		requireDateRange(c);
 
 		// search on demand for streams based on found aux stream IDs
 		final BasicDatumCriteria metaCriteria = new BasicDatumCriteria();
@@ -183,6 +187,15 @@ public class DaoDatumAuxiliaryBiz implements DatumAuxiliaryBiz {
 
 		return new BasicFilterResults<>(data, r.getTotalResults(), r.getStartingOffset(),
 				r.getReturnedResultCount());
+	}
+
+	private static void requireDateRange(BasicDatumCriteria criteria) {
+		if ( criteria.hasDateOrLocalDateRange() ) {
+			return;
+		}
+		final Errors errors = new BindException(criteria, "filter");
+		errors.reject("error.filter.dateRange.required", "A date range is required.");
+		throw new ValidationException(errors);
 	}
 
 }

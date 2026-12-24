@@ -23,34 +23,64 @@
 package net.solarnetwork.central.reg.web.domain;
 
 import org.jspecify.annotations.Nullable;
-import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
-import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryPK;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryIdInput;
+import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryInput;
 
 /**
  * DTO for a datum auxiliary move operation.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  * @since 1.37
  */
+@SuppressWarnings("MultipleNullnessAnnotations")
 public class DatumAuxiliaryMove {
 
-	private @Nullable GeneralNodeDatumAuxiliaryPK from;
-	private @Nullable GeneralNodeDatumAuxiliary to;
+	@NotNull
+	@Valid
+	private @Nullable DatumAuxiliaryIdInput from;
 
-	public @Nullable GeneralNodeDatumAuxiliaryPK getFrom() {
+	@NotNull
+	@Valid
+	private @Nullable DatumAuxiliaryInput to;
+
+	/**
+	 * Get the ID of the record to move.
+	 *
+	 * @return the ID
+	 */
+	public final @Nullable DatumAuxiliaryIdInput getFrom() {
 		return from;
 	}
 
-	public void setFrom(@Nullable GeneralNodeDatumAuxiliaryPK from) {
+	/**
+	 * Set the ID of the record to move.
+	 *
+	 * @param from
+	 *        the ID to set
+	 */
+	public final void setFrom(@Nullable DatumAuxiliaryIdInput from) {
 		this.from = from;
 	}
 
-	public @Nullable GeneralNodeDatumAuxiliary getTo() {
+	/**
+	 * Get the record to replace the moved record with.
+	 *
+	 * @return the record
+	 */
+	public final @Nullable DatumAuxiliaryInput getTo() {
 		return to;
 	}
 
-	public void setTo(@Nullable GeneralNodeDatumAuxiliary to) {
+	/**
+	 * Set the record to replace the moved record with.
+	 *
+	 * @param to
+	 *        the record to set
+	 */
+	public final void setTo(@Nullable DatumAuxiliaryInput to) {
 		this.to = to;
 	}
 

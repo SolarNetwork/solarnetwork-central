@@ -27,6 +27,7 @@ import static java.util.Collections.singleton;
 import static net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata.emptyMeta;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.throwable;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,16 +36,21 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.biz.DatumAuxiliaryBiz;
 import net.solarnetwork.central.datum.biz.dao.DaoDatumAuxiliaryBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
@@ -72,7 +78,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link DaoDatumAuxiliaryBiz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -379,6 +385,41 @@ public class DaoDatumAuxiliaryBizTests {
 
 		then(metaDao).should().findStreamMetadata(metaFilterCaptor.capture());
 		asssertCriteria(metaFilterCaptor.getValue(), streamId);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+			"                    ,                    ,                    ,                    ",
+			"2026-12-01T00:00:00Z,                    ,                    ,                    ",
+			"                    ,2026-12-02T00:00:00Z,                    ,                    ",
+			"                    ,                    ,2026-12-01T00:00:00 ,                    ",
+			"                    ,                    ,                    ,2026-12-02T00:00:00 ",
+			"2026-12-01T00:00:00Z,                    ,                    ,2026-12-02T00:00:00 ",
+			// @formatter:on
+	})
+	public void find_dateRangeRequired(Instant start, Instant end, LocalDateTime localStart,
+			LocalDateTime localEnd) {
+		// GIVEN
+		DatumFilterCommand criteria = new DatumFilterCommand();
+		criteria.setNodeId(TEST_NODE_ID);
+		criteria.setSourceId(TEST_SOURCE_ID);
+		criteria.setStartDate(start);
+		criteria.setEndDate(end);
+		criteria.setLocalStartDate(localStart);
+		criteria.setLocalEndDate(localEnd);
+
+		// WHEN
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> biz.findGeneralNodeDatumAuxiliary(criteria, null, null, null))
+			.as("Query without a complete date range is refused")
+			.asInstanceOf(throwable(ValidationException.class))
+			.extracting(e -> e.getErrors().getGlobalError())
+			.returns("error.filter.dateRange.required", from(ObjectError::getCode))
+			;
+		then(datumAuxiliaryDao).shouldHaveNoInteractions();
 		// @formatter:on
 	}
 

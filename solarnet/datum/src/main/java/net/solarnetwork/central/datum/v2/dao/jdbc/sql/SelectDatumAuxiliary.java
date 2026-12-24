@@ -44,7 +44,7 @@ import net.solarnetwork.util.SearchFilter;
  * {@link DatumAuxiliaryCriteria} filter.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  * @since 3.8
  */
 public final class SelectDatumAuxiliary
@@ -102,6 +102,7 @@ public final class SelectDatumAuxiliary
 		int idx = 0;
 		if ( filter.getDatumAuxiliaryType() != null ) {
 			where.append("\tAND datum.atype = ?::solardatm.da_datm_aux_type\n");
+			idx += 1;
 		}
 		idx += filter.hasLocalDateRange()
 				? DatumSqlUtils.whereLocalDateRange(filter, Aggregation.None,

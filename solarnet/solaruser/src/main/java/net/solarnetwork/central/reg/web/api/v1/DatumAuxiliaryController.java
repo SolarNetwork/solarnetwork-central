@@ -23,6 +23,7 @@
 package net.solarnetwork.central.reg.web.api.v1;
 
 import static net.solarnetwork.domain.Result.success;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.time.Instant;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -33,12 +34,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 import net.solarnetwork.central.datum.biz.DatumAuxiliaryBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliaryPK;
 import net.solarnetwork.central.reg.web.domain.DatumAuxiliaryMove;
+import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryIdInput;
+import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryInput;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.dao.FilterResults;
@@ -49,7 +53,7 @@ import net.solarnetwork.domain.datum.DatumAuxiliaryType;
  * Web controller for datum auxiliary record management.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.35
  */
 @GlobalExceptionRestController
@@ -165,8 +169,8 @@ public class DatumAuxiliaryController {
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.POST,
 			consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-	public Result<Void> storeNodeDatumAuxiliaryFormPost(GeneralNodeDatumAuxiliary auxiliary) {
-		return storeNodeDatumAuxiliary(auxiliary);
+	public Result<Void> storeNodeDatumAuxiliaryFormPost(@Valid DatumAuxiliaryInput auxiliary) {
+		return storeNodeDatumAuxiliary(auxiliary.toEntity());
 	}
 
 	/**
@@ -179,8 +183,9 @@ public class DatumAuxiliaryController {
 	@ResponseBody
 	@RequestMapping(value = "/move", method = RequestMethod.POST,
 			consumes = "!" + MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-	public Result<Boolean> moveNodeDatumAuxiliary(@RequestBody DatumAuxiliaryMove move) {
-		boolean moved = datumAuxiliaryBiz.moveGeneralNodeDatumAuxiliary(move.getFrom(), move.getTo());
+	public Result<Boolean> moveNodeDatumAuxiliary(@Valid @RequestBody DatumAuxiliaryMove move) {
+		boolean moved = datumAuxiliaryBiz.moveGeneralNodeDatumAuxiliary(
+				nonnull(move.getFrom(), "from").toId(), nonnull(move.getTo(), "to").toEntity());
 		return success(moved);
 	}
 
@@ -194,7 +199,7 @@ public class DatumAuxiliaryController {
 	@ResponseBody
 	@RequestMapping(value = "/move", method = RequestMethod.POST,
 			consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-	public Result<Boolean> moveNodeDatumAuxiliaryFormPost(DatumAuxiliaryMove move) {
+	public Result<Boolean> moveNodeDatumAuxiliaryFormPost(@Valid DatumAuxiliaryMove move) {
 		return moveNodeDatumAuxiliary(move);
 	}
 
@@ -230,8 +235,8 @@ public class DatumAuxiliaryController {
 	@ResponseBody
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE,
 			params = { "!nodeId", "!date", "!sourceId" })
-	public Result<Void> removeNodeDatumAuxiliary(@RequestBody GeneralNodeDatumAuxiliaryPK id) {
-		datumAuxiliaryBiz.removeGeneralNodeDatumAuxiliary(id);
+	public Result<Void> removeNodeDatumAuxiliary(@Valid @RequestBody DatumAuxiliaryIdInput id) {
+		datumAuxiliaryBiz.removeGeneralNodeDatumAuxiliary(id.toId());
 		return success();
 	}
 

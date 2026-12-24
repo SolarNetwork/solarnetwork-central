@@ -59,7 +59,7 @@ import net.solarnetwork.domain.datum.DatumAuxiliaryType;
  * Test cases for the {@link SelectDatumAuxiliary} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -131,6 +131,36 @@ public class SelectDatumAuxiliaryTests {
 					SQL_COMMENT))
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void prep_nodesAndSourcesAndType() throws SQLException {
+		// GIVEN
+		BasicDatumCriteria filter = new BasicDatumCriteria();
+		filter.setNodeIds(new Long[] { 1L, 2L });
+		filter.setSourceIds(new String[] { "a/*", "b" });
+		filter.setDatumAuxiliaryType(DatumAuxiliaryType.Reset);
+
+		given(con.prepareStatement(any(), eq(ResultSet.TYPE_FORWARD_ONLY),
+				eq(ResultSet.CONCUR_READ_ONLY), eq(ResultSet.CLOSE_CURSORS_AT_COMMIT))).willReturn(stmt);
+
+		given(con.createArrayOf(eq("bigint"), aryEq(filter.getNodeIds()))).willReturn(nodeIdsArray);
+
+		given(con.createArrayOf(eq("text"), aryEq(filter.getSourceIds()))).willReturn(sourceIdsArray);
+
+		// WHEN
+		PreparedStatement result = new SelectDatumAuxiliary(filter).createPreparedStatement(con);
+
+		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture(), eq(ResultSet.TYPE_FORWARD_ONLY),
+				eq(ResultSet.CONCUR_READ_ONLY), eq(ResultSet.CLOSE_CURSORS_AT_COMMIT));
+		thenSqlEqualsResource(sqlCaptor.getValue(), "select-datum-aux-nodesAndSourcesAndType.sql");
+
+		then(stmt).should().setArray(eq(1), same(nodeIdsArray));
+		then(stmt).should().setArray(eq(2), same(sourceIdsArray));
+		then(stmt).should().setString(3, DatumAuxiliaryType.Reset.name());
+
+		and.then(result).as("Connection statement returned").isSameAs(stmt);
 	}
 
 	@Test

@@ -35,7 +35,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * API for manipulating datum auxiliary data.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  * @since 1.35
  */
 public interface DatumAuxiliaryBiz {
@@ -93,7 +93,8 @@ public interface DatumAuxiliaryBiz {
 	 * Search for datum auxiliary data.
 	 *
 	 * @param criteria
-	 *        the search criteria
+	 *        the search criteria, with both a start and end date or both a
+	 *        local start and end date
 	 * @param sortDescriptors
 	 *        the optional sort descriptors
 	 * @param offset
@@ -101,6 +102,8 @@ public interface DatumAuxiliaryBiz {
 	 * @param max
 	 *        an optional maximum number of returned results
 	 * @return the results, never {@code null}
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if {@code criteria} does not have a complete date range
 	 */
 	FilterResults<GeneralNodeDatumAuxiliaryFilterMatch, GeneralNodeDatumAuxiliaryPK> findGeneralNodeDatumAuxiliary(
 			GeneralNodeDatumAuxiliaryFilter criteria, @Nullable List<SortDescriptor> sortDescriptors,

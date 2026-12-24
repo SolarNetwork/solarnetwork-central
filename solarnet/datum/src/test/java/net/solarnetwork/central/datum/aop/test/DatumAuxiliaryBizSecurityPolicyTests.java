@@ -47,7 +47,7 @@ import net.solarnetwork.central.test.tenant.TestTenant;
  * {@code DatumAuxiliarySecurityAspect} aspect applied, using the database.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DatumAuxiliaryBizSecurityPolicyTests extends BaseDatumSecurityPolicyTestSupport {
 
@@ -69,6 +69,8 @@ public class DatumAuxiliaryBizSecurityPolicyTests extends BaseDatumSecurityPolic
 	private static DatumFilterCommand nodes(Long... nodeIds) {
 		final DatumFilterCommand filter = new DatumFilterCommand();
 		filter.setNodeIds(nodeIds);
+		filter.setStartDate(DEFAULT_START.toInstant());
+		filter.setEndDate(DEFAULT_START.plusHours(AUX_COUNT).toInstant());
 		return filter;
 	}
 
