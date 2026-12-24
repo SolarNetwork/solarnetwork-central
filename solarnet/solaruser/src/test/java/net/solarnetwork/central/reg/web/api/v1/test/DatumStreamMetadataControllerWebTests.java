@@ -74,6 +74,8 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 
 	private static final String SOURCE_ID = "/test/meter";
 
+	private static final String ALIAS_SOURCE_ID = "/test/alias";
+
 	private static final List<HttpMethod> WRITE_METHODS = List.of(HttpMethod.PATCH, HttpMethod.POST);
 
 	private static final List<String> INVALID_SOURCE_IDS = List.of("", " ", "x".repeat(65));
@@ -119,6 +121,24 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 				VALUES (?, ?, ?, '{watts,volts}', '{wattHours}')
 				""", id, nodeId, SOURCE_ID);
 		return id;
+	}
+
+	private UUID insertAlias() {
+		final UUID id = UUID.randomUUID();
+		jdbcTemplate.update("""
+				INSERT INTO solardatm.da_datm_alias (stream_id, node_id, source_id, alias_node_id
+					, alias_source_id)
+				VALUES (?, ?, ?, ?, ?)
+				""", id, nodeId, SOURCE_ID, nodeId, ALIAS_SOURCE_ID);
+		return id;
+	}
+
+	private Map<String, Object> alias(UUID id) {
+		return jdbcTemplate.queryForMap("""
+				SELECT node_id, source_id, alias_node_id, alias_source_id
+				FROM solardatm.da_datm_alias
+				WHERE stream_id = ?
+				""", id);
 	}
 
 	private Map<String, Object> stream(UUID id) {
@@ -214,6 +234,18 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 				;
 			// @formatter:on
 		}
+	}
+
+	@Test
+	public void view_alias() throws Exception {
+		// WHEN
+		// @formatter:off
+		perform(HttpMethod.GET, insertAlias(), Map.of())
+			// THEN
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -359,6 +391,38 @@ public class DatumStreamMetadataControllerWebTests extends AbstractJUnit5Central
 
 		// THEN
 		thenStreamUnchanged("Other user's stream unchanged", otherStreamId);
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			# method, field, value
+			PATCH, sourceId, /test/new
+			POST,  sourceId, /test/new
+			POST,  i,        'power,volts'
+			""")
+	public void update_alias(HttpMethod method, String field, String value) throws Exception {
+		// GIVEN
+		final UUID aliasId = insertAlias();
+
+		// WHEN
+		// @formatter:off
+		for ( ResultActions result : List.of(
+				perform(method, aliasId, Map.of(field, value)),
+				perform(method, PATH, Map.of("streamId", aliasId.toString(), field, value), Map.of())) ) {
+			result
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.success", is(false)))
+				;
+		}
+
+		// THEN
+		then(alias(aliasId))
+			.as("Alias unchanged")
+			.contains(entry("node_id", nodeId), entry("source_id", SOURCE_ID),
+					entry("alias_node_id", nodeId), entry("alias_source_id", ALIAS_SOURCE_ID))
+			;
+		// @formatter:on
+		thenStreamUnchanged("Original stream of the alias unchanged", streamId);
 	}
 
 	@Test

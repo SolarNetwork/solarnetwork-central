@@ -23,29 +23,60 @@
 package net.solarnetwork.central.datum.aop.test;
 
 import static java.util.stream.Collectors.toSet;
+import static net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata.emptyMeta;
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import net.solarnetwork.central.datum.aop.DatumStreamMetadataSecurityAspect;
 import net.solarnetwork.central.datum.biz.DatumStreamMetadataBiz;
 import net.solarnetwork.central.datum.biz.dao.DaoDatumStreamMetadataBiz;
+import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.domain.datum.ObjectDatumKind;
+import net.solarnetwork.domain.datum.ObjectDatumStreamIdentity;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
 /**
  * Verify {@link DatumStreamMetadataBiz} restricts stream metadata to the actor,
- * using the database.
+ * and updates only node streams, using the database.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DatumStreamMetadataBizSecurityPolicyTests extends BaseDatumSecurityPolicyTestSupport {
+
+	/** The ways to update a stream. */
+	private enum StreamUpdate {
+
+		/** Change the source ID. */
+		Ids,
+
+		/** Change the instantaneous property names. */
+		Names;
+
+		private @Nullable Object perform(DatumStreamMetadataBiz biz, UUID streamId) {
+			return switch (this) {
+				case Ids -> biz.updateIdAttributes(ObjectDatumKind.Node, streamId, null, "/new");
+				case Names -> biz.updateAttributes(ObjectDatumKind.Node, streamId, null, null,
+						new String[] { "power" }, null, null);
+			};
+		}
+
+	}
 
 	private DatumStreamMetadataBiz biz;
 
@@ -178,6 +209,68 @@ public class DatumStreamMetadataBizSecurityPolicyTests extends BaseDatumSecurity
 		then(ids(results))
 			.as("Only the node's own streams returned, whatever nodes are requested")
 			.containsExactlyInAnyOrderElementsOf(streamIds(a, a.privateNodeId()))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	public void update_ownStream(StreamUpdate update) {
+		// GIVEN
+		a.userActor().become();
+		final UUID streamId = a.stream(a.privateNodeId(), a.sourceIds().getFirst()).getStreamId();
+
+		// WHEN
+		final Object result = update.perform(biz, streamId);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("The user's own stream is updated")
+			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	public void update_alias(StreamUpdate update) {
+		// GIVEN
+		a.userActor().become();
+		final ObjectDatumStreamIdentity stream = a.stream(a.privateNodeId(), a.sourceIds().getFirst());
+		final var alias = new ObjectDatumStreamAliasEntity(UUID.randomUUID(), Instant.now(), null,
+				ObjectDatumKind.Node, a.privateNodeId(), "/alias", stream.getObjectId(),
+				stream.getSourceId());
+		DatumDbUtils.insertObjectDatumStreamAliases(log, jdbcTemplate, List.of(alias));
+
+		// WHEN
+		// THEN
+		thenUnknownStream("Alias of the user's own stream", update, alias.getStreamId());
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	public void update_locationStream(StreamUpdate update) {
+		// GIVEN
+		a.userActor().become();
+
+		// a location that has the same ID as the user's node
+		final ObjectDatumStreamMetadata meta = emptyMeta(UUID.randomUUID(), "UTC",
+				ObjectDatumKind.Location, a.privateNodeId(), "/weather");
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, List.of(meta));
+
+		// WHEN
+		// THEN
+		thenUnknownStream("Location stream given as a node stream", update, meta.getStreamId());
+	}
+
+	private void thenUnknownStream(String description, StreamUpdate update, UUID streamId) {
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as(description)
+			.isThrownBy(() -> update.perform(biz, streamId))
+			.returns(AuthorizationException.Reason.UNKNOWN_OBJECT, AuthorizationException::getReason)
+			.returns(streamId, AuthorizationException::getId)
 			;
 		// @formatter:on
 	}

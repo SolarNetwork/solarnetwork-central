@@ -140,8 +140,8 @@ public class DatumStreamMetadataController {
 					its stream ID and its datum, and any aliases of it follow the change.
 
 					A stream that does not exist, or belongs to another account, gets a `403` response,
-					as does a node of another account. IDs that another stream or an alias has get a
-					`422`.""",
+					as does the ID of an alias, or of a node of another account. A new node and source
+					ID that another stream or an alias has get a `422`.""",
 			externalDocs = @ExternalDocumentation(description = "Datum stream metadata update IDs",
 					url = UserApiDocs.USER_API_URL + "#datum-stream-metadata-update-ids"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -219,9 +219,9 @@ public class DatumStreamMetadataController {
 
 					**Nothing is changed**, and the response has no `data`, when any of the lists has
 					fewer names than the stream has now. A stream that does not exist, or belongs to
-					another account, gets a `403` response, as does a node of another account. IDs that
-					another stream or an alias has get a `422`, as does a blank name, or a name given
-					twice in one list.""",
+					another account, gets a `403` response, as does the ID of an alias, or of a node of
+					another account. A new node and source ID that another stream or an alias has get a
+					`422`, as does a blank name, or a name given twice in one list.""",
 			externalDocs = @ExternalDocumentation(description = "Datum stream metadata update",
 					url = UserApiDocs.USER_API_URL + "#datum-stream-metadata-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,

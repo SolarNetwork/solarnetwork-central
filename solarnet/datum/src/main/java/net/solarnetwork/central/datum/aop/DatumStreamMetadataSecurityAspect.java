@@ -23,6 +23,7 @@
 package net.solarnetwork.central.datum.aop;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.util.Iterator;
 import java.util.UUID;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -34,18 +35,18 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.biz.DatumStreamMetadataBiz;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.security.Role;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
-import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
 /**
  * Security AOP support for {@link DatumStreamMetadataBiz}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 2.0
  */
 @Aspect
@@ -79,6 +80,11 @@ public class DatumStreamMetadataSecurityAspect extends AuthorizationSupport {
 
 	/**
 	 * Check access to modifying datum metadata.
+	 *
+	 * <p>
+	 * A node stream must exist: the ID of a stream alias or a location stream
+	 * is denied as an unknown stream.
+	 * </p>
 	 *
 	 * @param kind
 	 *        the kind
@@ -115,13 +121,16 @@ public class DatumStreamMetadataSecurityAspect extends AuthorizationSupport {
 		BasicDatumCriteria filter = new BasicDatumCriteria();
 		filter.setObjectKind(kind);
 		filter.setStreamId(streamId);
-		ObjectDatumStreamMetadata meta = metaDao.findStreamMetadata(filter);
-		if ( meta == null ) {
+
+		// don't use findStreamMetadata() here, as that finds stream aliases and any kind of stream
+		final Iterator<ObjectDatumStreamMetadataId> ids = metaDao.findDatumStreamMetadataIds(filter)
+				.iterator();
+		if ( !ids.hasNext() ) {
 			throw new AuthorizationException(AuthorizationException.Reason.UNKNOWN_OBJECT, streamId);
 		}
 
 		// must have write access to stream's current node ID
-		requireNodeWriteAccess(meta.getObjectId());
+		requireNodeWriteAccess(ids.next().getObjectId());
 		if ( objectId != null ) {
 			// must have write access to requested new node ID
 			requireNodeWriteAccess(objectId);

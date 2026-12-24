@@ -24,15 +24,16 @@ package net.solarnetwork.central.datum.aop.test;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.solarnetwork.central.datum.biz.DatumStreamMetadataBiz;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.aop.SecurityContract;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
-import net.solarnetwork.domain.datum.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamIdentity;
 
@@ -53,7 +54,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamIdentity;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class DatumStreamMetadataBizSecurityContract {
 
@@ -104,9 +105,9 @@ public final class DatumStreamMetadataBizSecurityContract {
 
 	private static Consumer<SecuredProxy<DatumStreamMetadataBiz>> streamExists(
 			ObjectDatumStreamIdentity stream) {
-		return p -> given(p.mock(DatumStreamMetadataDao.class).findStreamMetadata(any()))
-				.willReturn(new BasicObjectDatumStreamMetadata(stream.getStreamId(), "UTC",
-						stream.getKind(), stream.getObjectId(), stream.getSourceId(), null, null, null));
+		return p -> given(p.mock(DatumStreamMetadataDao.class).findDatumStreamMetadataIds(any()))
+				.willReturn(List.of(new ObjectDatumStreamMetadataId(stream.getStreamId(),
+						stream.getKind(), stream.getObjectId(), stream.getSourceId())));
 	}
 
 }
