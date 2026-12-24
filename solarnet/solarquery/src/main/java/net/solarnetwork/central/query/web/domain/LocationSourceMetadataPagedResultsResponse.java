@@ -24,6 +24,7 @@ package net.solarnetwork.central.query.web.domain;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.web.domain.LocationSourceMetadataResponse;
 import net.solarnetwork.central.web.domain.PagedResultsResponse;
 
 /**

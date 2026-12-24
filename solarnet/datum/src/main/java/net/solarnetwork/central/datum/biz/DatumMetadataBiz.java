@@ -37,6 +37,7 @@ import net.solarnetwork.central.domain.LocationRequest;
 import net.solarnetwork.central.domain.LocationRequestInfo;
 import net.solarnetwork.central.domain.LocationRequestStatus;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SortDescriptor;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -47,7 +48,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * API for manipulating general datum metadata.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public interface DatumMetadataBiz {
 
@@ -281,7 +282,10 @@ public interface DatumMetadataBiz {
 	 *        the user ID to get the request for
 	 * @param id
 	 *        the request ID
-	 * @return the matching entity, or {@code null} if not found
+	 * @return the matching entity
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such request
 	 * @since 2.1
 	 */
 	LocationRequest getLocationRequest(Long userId, Long id);
@@ -309,6 +313,12 @@ public interface DatumMetadataBiz {
 	 *        the user ID of the request to delete
 	 * @param id
 	 *        the ID of the request to delete
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such request
+	 * @throws org.springframework.dao.DataIntegrityViolationException
+	 *         if the request is not in the
+	 *         {@link LocationRequestStatus#Submitted} state
 	 * @since 2.1
 	 */
 	void removeLocationRequest(Long userId, Long id);
@@ -328,6 +338,12 @@ public interface DatumMetadataBiz {
 	 * @param info
 	 *        the request details to save
 	 * @return the saved request details
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such request
+	 * @throws org.springframework.dao.DataIntegrityViolationException
+	 *         if the request is not in the
+	 *         {@link LocationRequestStatus#Submitted} state
 	 * @since 2.1
 	 */
 	LocationRequest updateLocationRequest(Long userId, Long id, LocationRequestInfo info);

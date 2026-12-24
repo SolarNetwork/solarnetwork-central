@@ -33,6 +33,8 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.domain.NodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
@@ -53,7 +55,7 @@ import tools.jackson.databind.module.SimpleModule;
  * Test cases for the {@link SecurityPolicyEnforcer} class.
  * 
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 public class SecurityPolicyEnforcerTests {
 
@@ -380,6 +382,176 @@ public class SecurityPolicyEnforcerTests {
 		
 		thenExceptionOfType(AuthorizationException.class)
 			.isThrownBy(() -> enforcer.verifySourceIds(lessSpecificPathPattern))
+			;
+		// @formatter:on
+	}
+
+	private static SecurityPolicyEnforcer sourceEnforcer(String... policySourceIds) {
+		return patternEnforcer(new BasicSecurityPolicy.Builder()
+				.withSourceIds(new LinkedHashSet<String>(Arrays.asList(policySourceIds))).build());
+	}
+
+	/**
+	 * Verify a source ID pattern is denied when it can match a source ID the
+	 * policy does not allow.
+	 *
+	 * @param policySourceId
+	 *        the policy source ID pattern
+	 * @param sourceId
+	 *        the requested source ID pattern
+	 * @param otherSourceId
+	 *        a source ID that matches the requested pattern, but not the policy
+	 * @since 2.5
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/*,       /A/**,     /A/B/1
+			/A/B/*,     /A/B/**,   /A/B/C/1
+			/A/*/1,     /A/**,     /A/B/2
+			/A/*/1,     /A/**/1,   /A/B/C/1
+			/A/*/**,    /A/**,     /A
+			/A/**/1,    /A/B/*,    /A/B/2
+			/A/**/B/*,  /A/B/**,   /A/B/C/1
+			/A/?,       /A/*,      /A/11
+			/A/m?,      /A/m*,     /A/m11
+			/A/*/?,     /A/*/*,    /A/B/11
+			*,          **,        A/1
+			""")
+	public void verifySourceIds_widerPattern_denied(String policySourceId, String sourceId,
+			String otherSourceId) {
+		// GIVEN
+		final AntPathMatcher pathMatcher = new AntPathMatcher();
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer(policySourceId);
+
+		// THEN
+		// @formatter:off
+		then(pathMatcher.match(sourceId, otherSourceId))
+			.as("Requested pattern matches other source ID")
+			.isTrue()
+			;
+		then(pathMatcher.match(policySourceId, otherSourceId))
+			.as("Policy pattern does not match other source ID")
+			.isFalse()
+			;
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Pattern that can match more than the policy denied")
+			.isThrownBy(() -> enforcer.verifySourceIds(new String[] { sourceId }))
+			.returns(Reason.ACCESS_DENIED, AuthorizationException::getReason)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a source ID pattern is allowed when the policy allows every source
+	 * ID it can match.
+	 *
+	 * @param policySourceId
+	 *        the policy source ID pattern
+	 * @param sourceId
+	 *        the requested source ID pattern
+	 * @since 2.5
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/A/**,      /A/*
+			/A/**,      /A/**/1
+			/A/**,      /A/B/**
+			/A/*,       /A/?
+			/A/*,       /A/m*
+			/A/m*,      /A/m1*
+			/A/m*,      /A/m?
+			/A/m??,     /A/m1?
+			/A/*/1,     /A/m*/1
+			/A/**/1,    /A/*/1
+			/A/**/1,    /A/B/**/1
+			/A/*/**,    /A/B/**
+			/A/*/**,    /A/**/1
+			/A/**/*,    /A/B/**
+			/**/*,      /A/**
+			**,         A/*
+			""")
+	public void verifySourceIds_narrowerPattern_allowed(String policySourceId, String sourceId) {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer(policySourceId);
+
+		// WHEN
+		final String[] result = enforcer.verifySourceIds(new String[] { sourceId });
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Pattern that matches only what the policy allows returned unchanged")
+			.containsExactly(sourceId)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a source ID pattern that can match more than the policy is
+	 * removed, and replaced by the policy source IDs it matches.
+	 *
+	 * @since 2.5
+	 */
+	@Test
+	public void verifySourceIds_widerPatternRemoved() {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer("/A/1", "/B/1", "/A/*/2");
+
+		// WHEN
+		final String[] result = enforcer.verifySourceIds(new String[] { "/A/**", "/A/m*/2" });
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Wider pattern replaced by policy source ID, narrower pattern kept")
+			.containsExactly("/A/m*/2", "/A/1")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a policy source ID that matches a removed source ID pattern is
+	 * filled in when an allowed pattern matches only what is below it.
+	 *
+	 * @since 2.5
+	 */
+	@Test
+	public void verifySourceIds_widerPatternRemoved_parentSourceId() {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer("/A", "/A/*");
+
+		// WHEN
+		final String[] result = enforcer.verifySourceIds(new String[] { "/A/**", "/A/*" });
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Policy source ID not matched by the allowed pattern filled in")
+			.containsExactly("/A/*", "/A")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Verify a source ID with the control character the database removes from
+	 * patterns is not allowed, because the database would match something else.
+	 *
+	 * @since 2.5
+	 */
+	@Test
+	public void verifySourceIds_databaseControlCharacter_denied() {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer("/A/*", "/A/B/1?");
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Pattern the database would use as /A/** denied")
+			.isThrownBy(() -> enforcer.verifySourceIds(new String[] { "/A/*\u0001*" }))
+			;
+		then(enforcer.verifySourceIds(new String[] { "/A/B/1\u0001", "/A/B/1?" }))
+			.as("Source ID the database would use as /A/B/1 removed")
+			.containsExactly("/A/B/1?")
 			;
 		// @formatter:on
 	}

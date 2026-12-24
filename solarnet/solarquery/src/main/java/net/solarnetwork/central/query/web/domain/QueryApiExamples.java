@@ -683,62 +683,6 @@ public final class QueryApiExamples {
 			  "data": ["/e2e/weather"]
 			}""";
 
-	/** A find location datum metadata example, with a {@code query}. */
-	public static final String LOCATION_METADATA_QUERY = """
-			{
-			  "success": true,
-			  "data": {
-			    "totalResults": 1,
-			    "startingOffset": 0,
-			    "returnedResultCount": 1,
-			    "results": [
-			      {
-			        "locationId": 1,
-			        "sourceId": "/e2e/weather",
-			        "location": {
-			          "country": "NZ",
-			          "zone": "Pacific/Auckland"
-			        },
-			        "m": {
-			          "name": "E2E weather"
-			        },
-			        "pm": {
-			          "temp": {
-			            "unit": "degC"
-			          }
-			        },
-			        "t": ["weather"]
-			      }
-			    ]
-			  }
-			}""";
-
-	/** A location datum metadata example. */
-	public static final String LOCATION_METADATA = """
-			{
-			  "success": true,
-			  "data": {
-			    "totalResults": 1,
-			    "startingOffset": 0,
-			    "returnedResultCount": 1,
-			    "results": [
-			      {
-			        "locationId": 1,
-			        "sourceId": "/e2e/weather",
-			        "m": {
-			          "name": "E2E weather"
-			        },
-			        "pm": {
-			          "temp": {
-			            "unit": "degC"
-			          }
-			        },
-			        "t": ["weather"]
-			      }
-			    ]
-			  }
-			}""";
-
 	/** A refreshed signing key example. */
 	public static final String SIGNING_KEY = """
 			{

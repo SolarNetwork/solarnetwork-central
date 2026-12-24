@@ -45,6 +45,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.PathMatcher;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
+import net.solarnetwork.central.support.AntPatternUtils;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -54,10 +55,17 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Support for enforcing a {@link SecurityPolicy} on domain objects.
  *
  * @author matt
- * @version 3.3
+ * @version 3.4
  * @since 1.12
  */
 public class SecurityPolicyEnforcer implements InvocationHandler {
+
+	/**
+	 * A character the {@code solarcommon.ant_pattern_to_regexp()} database
+	 * function removes from source ID patterns, so the database would use a
+	 * different pattern than the one verified here.
+	 */
+	private static final char DATABASE_REMOVED_CHARACTER = '\u0001';
 
 	private final @Nullable Object delegate;
 	private final @Nullable SecurityPolicy policy;
@@ -457,6 +465,15 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 		return false;
 	}
 
+	private static boolean coversPattern(Set<String> patterns, String value) {
+		for ( String pattern : patterns ) {
+			if ( AntPatternUtils.covers(pattern, value) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private boolean matchesPatternStart(Set<String> patterns, String value) {
 		if ( pathMatcher != null ) {
 			for ( String pattern : patterns ) {
@@ -470,6 +487,12 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 
 	/**
 	 * Verify an arbitrary list of source IDs against the configured policy.
+	 *
+	 * <p>
+	 * A source ID pattern is only allowed if a policy pattern matches
+	 * everything it can match. Any other pattern is replaced by the policy
+	 * source IDs it matches, not including policy patterns.
+	 * </p>
 	 *
 	 * @param sourceIds
 	 *        The source IDs to verify.
@@ -533,6 +556,7 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 			for ( Iterator<String> itr = sourceIdsSet.iterator(); itr.hasNext(); ) {
 				final String sourceId = itr.next();
 				if ( policySourceIds.contains(sourceId) || (policySourceIdPatterns != null
+						&& sourceId.indexOf(DATABASE_REMOVED_CHARACTER) < 0
 						&& matchesPattern(policySourceIdPatterns, sourceId)) ) {
 					continue;
 				}
@@ -545,12 +569,13 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 
 			// resolve source ID patterns against policy
 			if ( sourceIdPatterns != null ) {
-				// if a source ID pattern exactly matches a policy source ID pattern, 
-				// or matches the start of policy pattern, allow
+				// if a policy source ID pattern matches everything a source ID pattern
+				// can match, allow
 				if ( policySourceIdPatterns != null ) {
 					for ( String sourceIdPattern : sourceIdPatterns ) {
 						if ( policySourceIdPatterns.contains(sourceIdPattern)
-								|| matchesPatternStart(policySourceIdPatterns, sourceIdPattern) ) {
+								|| (sourceIdPattern.indexOf(DATABASE_REMOVED_CHARACTER) < 0
+										&& coversPattern(policySourceIdPatterns, sourceIdPattern)) ) {
 							sourceIdsSet.add(sourceIdPattern);
 							continue;
 						}
@@ -564,7 +589,7 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 				// an existing resolved source ID, fill in that policy ID
 				for ( String policySourceId : policySourceIds ) {
 					if ( matchesPattern(sourceIdPatterns, policySourceId)
-							&& !matchesPatternStart(sourceIdsSet, policySourceId) ) {
+							&& !matchesPattern(sourceIdsSet, policySourceId) ) {
 						sourceIdsSet.add(policySourceId);
 
 					}

@@ -41,7 +41,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import net.solarnetwork.central.common.dao.BasicLocationRequestCriteria;
@@ -66,6 +65,8 @@ import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.mail.MailService;
 import net.solarnetwork.central.mail.support.BasicMailAddress;
 import net.solarnetwork.central.mail.support.ClasspathResourceMessageTemplateDataSource;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
@@ -84,7 +85,7 @@ import tools.jackson.databind.ObjectMapper;
  * DAO-based implementation of {@link DatumMetadataBiz}.
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  */
 public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 
@@ -356,26 +357,22 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 		List<LocationRequest> results = locationRequestDao.find(requireNonNullArgument(id, "id"),
 				criteria);
 		if ( results.isEmpty() ) {
-			throw new EmptyResultDataAccessException(1);
+			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, id);
 		}
 		return results.getFirst();
 	}
 
 	private LocationRequestInfo normalizedInfo(LocationRequestInfo info) {
 		LocationRequestInfo infoToSave = requireNonNullArgument(info, "info").clone();
-		if ( infoToSave.getLocationId() != null ) {
-			infoToSave.setLocation(null);
-		} else {
-			BasicLocation norm = BasicLocation
-					.normalizedLocation(requireNonNullArgument(info.getLocation(), "info.location"));
-			if ( !norm.hasLocationCriteria() || norm.getCountry() == null || norm.getTimeZoneId() == null
-					|| (norm.getRegion() == null && norm.getStateOrProvince() == null)
-					|| norm.getLocality() == null ) {
-				throw new IllegalArgumentException(
-						"Location details must be provided, i.e. country, zone, stateOrProvince, locality, etc.");
-			}
-			infoToSave.setLocation(norm);
+		BasicLocation norm = BasicLocation
+				.normalizedLocation(requireNonNullArgument(info.getLocation(), "info.location"));
+		if ( !norm.hasLocationCriteria() || norm.getCountry() == null || norm.getTimeZoneId() == null
+				|| (norm.getRegion() == null && norm.getStateOrProvince() == null)
+				|| norm.getLocality() == null ) {
+			throw new IllegalArgumentException(
+					"Location details must be provided, i.e. country, zone, stateOrProvince, locality, etc.");
 		}
+		infoToSave.setLocation(norm);
 		return infoToSave;
 	}
 
@@ -385,7 +382,6 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 		LocationRequest entity = new LocationRequest();
 		entity.setUserId(requireNonNullArgument(userId, "userId"));
 		LocationRequestInfo infoToSave = normalizedInfo(info);
-		entity.setLocationId(infoToSave.getLocationId());
 		try {
 			entity.setJsonData(objectMapper.writeValueAsString(infoToSave));
 		} catch ( JacksonException e ) {
@@ -424,14 +420,11 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 	public LocationRequest updateLocationRequest(final Long userId, final Long id,
 			final LocationRequestInfo info) {
 		LocationRequest entity = getLocationRequest(userId, id);
-		if ( entity == null ) {
-			throw new EmptyResultDataAccessException("Entity not found.", 1);
-		} else if ( entity.getStatus() != LocationRequestStatus.Submitted ) {
+		if ( entity.getStatus() != LocationRequestStatus.Submitted ) {
 			throw new DataIntegrityViolationException(String.format(
 					"Only requests with status %s can be updated.", LocationRequestStatus.Submitted));
 		}
 		LocationRequestInfo infoToSave = normalizedInfo(info);
-		entity.setLocationId(infoToSave.getLocationId());
 		try {
 			entity.setJsonData(objectMapper.writeValueAsString(infoToSave));
 		} catch ( JacksonException e ) {
@@ -445,9 +438,13 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 	public void removeLocationRequest(final Long userId, final Long id) {
 		BasicLocationRequestCriteria criteria = new BasicLocationRequestCriteria();
 		criteria.setUserId(requireNonNullArgument(userId, "userId"));
+		criteria.setRequestStatus(LocationRequestStatus.Submitted);
 		int count = locationRequestDao.delete(requireNonNullArgument(id, "id"), criteria);
 		if ( count < 1 ) {
-			throw new EmptyResultDataAccessException("Entity not found.", 1);
+			// this throws an exception if the request is unknown
+			getLocationRequest(userId, id);
+			throw new DataIntegrityViolationException(String.format(
+					"Only requests with status %s can be deleted.", LocationRequestStatus.Submitted));
 		}
 	}
 
