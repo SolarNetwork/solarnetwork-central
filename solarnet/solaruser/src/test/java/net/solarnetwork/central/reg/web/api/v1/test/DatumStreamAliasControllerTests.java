@@ -76,7 +76,7 @@ import net.solarnetwork.domain.Result;
  * Test cases for the {@link DatumStreamAliasController} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -180,6 +180,7 @@ public class DatumStreamAliasControllerTests {
 		// GIVEN
 		final Long userId = randomLong();
 		final var filter = new BasicDatumCriteria();
+		filter.setNodeId(randomLong());
 
 		// WHEN
 		becomeUser(randomString(), null, userId);

@@ -29,6 +29,7 @@ import static net.solarnetwork.central.web.SwaggerUtils.RESPONSE_MEDIA_TYPES_EXT
 import static net.solarnetwork.central.web.WebUtils.TEXT_CSV_MEDIA_TYPE_VALUE;
 import static net.solarnetwork.central.web.WebUtils.uriWithoutHost;
 import static net.solarnetwork.domain.Result.success;
+import static net.solarnetwork.util.ArrayUtils.isOnlyNull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import static org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder.fromMethodCall;
 import static org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder.on;
@@ -37,6 +38,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,6 +60,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.BasicObjectDatumStreamAliasGrantFilter;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
@@ -245,14 +249,18 @@ public class DatumStreamAliasController {
 	 * @param filter
 	 *        the search criteria
 	 * @return an empty result
+	 * @throws ValidationException
+	 *         if {@code filter} has no node, source, or stream ID
 	 */
 	// @formatter:off
 	@Operation(operationId = "datumStreamAliasDeleteMatching",
 			summary = "Delete matching datum stream aliases",
 			description = """
-					Delete the aliases on the account's nodes that match search criteria. All the kinds of
-					criteria given must match. **Without any criteria, all the account's aliases are deleted.**
-					The datum streams they point to are not changed.""",
+					Delete the aliases on the account's nodes that match search criteria. At least one node,
+					source, or stream ID is required, or the response is a `422`. All the kinds of criteria
+					given must match. The datum streams they point to are not changed.
+
+					To delete every alias, match all source IDs with `sourceIds=**,/**`.""",
 			externalDocs = @ExternalDocumentation(description = "Datum stream alias delete by filter",
 					url = UserApiDocs.STREAM_ALIAS_API_URL + "#delete-by-filter"),
 			parameters = @Parameter(name = "filter", description = "The search criteria.",
@@ -265,6 +273,14 @@ public class DatumStreamAliasController {
 	// @formatter:on
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE)
 	public Result<Void> deleteAliases(BasicDatumCriteria filter) {
+		// check here because a security policy can add criteria before the service gets the filter
+		if ( isOnlyNull(filter.getNodeIds()) && isOnlyNull(filter.getSourceIds())
+				&& isOnlyNull(filter.getStreamIds()) ) {
+			final Errors errors = new BindException(filter, "filter");
+			errors.reject("error.filter.nodeSourceOrStreamId.required",
+					"A node, source, or stream ID is required.");
+			throw new ValidationException(errors);
+		}
 		userDatumStreamAliasBiz.deleteAliases(getCurrentActorUserId(), filter);
 		return success();
 	}

@@ -40,11 +40,12 @@ import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,6 +57,8 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -187,16 +190,21 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 
 	private ResultActions apiGet(final Token token, final String path, final Map<String, String> params)
 			throws Exception {
+		return apiQuery(token, HttpMethod.GET, path, params);
+	}
+
+	private ResultActions apiQuery(final Token token, final HttpMethod method, final String path,
+			final Map<String, String> params) throws Exception {
 		final Instant now = Instant.now();
 		// @formatter:off
 		final Snws2AuthorizationBuilder auth = new Snws2AuthorizationBuilder(token.id())
-				.method(HttpMethod.GET.name())
+				.method(method.name())
 				.host("localhost")
 				.path(path)
 				.queryParams(params)
 				.useSnDate(true).date(now)
 				.saveSigningKey(token.secret());
-		final MockHttpServletRequestBuilder req = request(HttpMethod.GET, path)
+		final MockHttpServletRequestBuilder req = request(method, path)
 				.header(HttpHeaders.AUTHORIZATION, auth.build())
 				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
 				.accept(MediaType.APPLICATION_JSON);
@@ -226,6 +234,16 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 		return nonnull(jdbcTemplate.queryForObject(
 				"SELECT COUNT(*) FROM solaruser.da_datm_alias_grant WHERE user_id = ?", Integer.class,
 				userId), "Count");
+	}
+
+	private ObjectDatumStreamAliasEntity insertAlias(final Long nodeId, final String sourceId) {
+		final var meta = emptyMeta(randomUUID(), TEST_TZ, Node, nodeId, randomSourceId());
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, List.of(meta));
+		final Instant now = Instant.now();
+		final var alias = new ObjectDatumStreamAliasEntity(randomUUID(), now, now, Node, nodeId,
+				sourceId, nodeId, meta.getSourceId());
+		aliasDao.save(alias);
+		return alias;
 	}
 
 	private int aliasCountForAliasNode(Long nodeId) {
@@ -893,9 +911,7 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 	public void deleteAliases_asUnrestrictedToken_otherUserAliasesKept() throws Exception {
 		// GIVEN
 		final Instant now = Instant.now();
-		final String tokenId = randomString(20);
-		final String tokenSecret = randomString();
-		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		final Token token = createToken(userId);
 
 		final List<Long> nodeIds = createUserNodes(1);
 		final var meta = emptyMeta(randomUUID(), TEST_TZ, Node, nodeIds.getFirst(), randomSourceId());
@@ -916,17 +932,8 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 
 		// WHEN
 		// @formatter:off
-		final String path = "/api/v1/sec/datum/stream/alias";
-		final Snws2AuthorizationBuilder auth = new Snws2AuthorizationBuilder(tokenId)
-				.method(HttpMethod.DELETE.name())
-				.host("localhost")
-				.path(path)
-				.useSnDate(true).date(now)
-				.saveSigningKey(tokenSecret);
-		mvc.perform(delete(path)
-				.header(HttpHeaders.AUTHORIZATION, auth.build())
-				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
-				.accept(MediaType.APPLICATION_JSON))
+		apiQuery(token, HttpMethod.DELETE, ALIAS_PATH,
+				Map.of("streamIds", alias.getStreamId() + "," + alias2.getStreamId()))
 			.andExpect(status().isOk())
 			;
 
@@ -937,6 +944,77 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 			;
 		then(aliasDao.get(alias2.getStreamId()))
 			.as("Other user's alias not deleted")
+			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nodeId", "nodeIds", "sourceId", "sourceIds", "streamId", "streamIds" })
+	public void deleteAliases_oneCriterion(String param) throws Exception {
+		// GIVEN
+		final Token token = createToken(userId);
+		final List<Long> nodeIds = createUserNodes(2);
+		final var alias = insertAlias(nodeIds.getFirst(), "/alias/1");
+		final var otherAlias = insertAlias(nodeIds.getLast(), "/alias/2");
+
+		// WHEN
+		final Object value = switch (param) {
+			case "nodeId", "nodeIds" -> alias.getObjectId();
+			case "sourceId", "sourceIds" -> alias.getSourceId();
+			default -> alias.getStreamId();
+		};
+		apiQuery(token, HttpMethod.DELETE, ALIAS_PATH, Map.of(param, value.toString()))
+				.andExpect(status().isOk());
+
+		// THEN
+		// @formatter:off
+		then(aliasDao.get(alias.getStreamId()))
+			.as("Matching alias deleted")
+			.isNull()
+			;
+		then(aliasDao.get(otherAlias.getStreamId()))
+			.as("Other alias not deleted")
+			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "nodeId=", "nodeIds=", "nodeIds=,", "sourceIds=", "streamId=",
+			"streamIds=", "streamAliasMatchType=AliasOnly", "userId=1", "sourceid=/alias/1" })
+	public void deleteAliases_noCriteria(String param) throws Exception {
+		// GIVEN
+		final Long nodeId = createUserNodes(1).getFirst();
+		final var alias = insertAlias(nodeId, "/alias/1");
+
+		// the policy of a token does not count as criteria
+		final Token policyToken = new Token(randomString(20), randomString());
+		insertSecurityTokenWithPolicy(jdbcTemplate, policyToken.id(), policyToken.secret(), userId,
+				Active.name(), User.name(),
+				BasicSecurityPolicy.builder().withNodeIds(Set.of(nodeId)).build());
+
+		final String[] nameAndValue = param.split("=", 2);
+		final Map<String, String> params = (param.isEmpty() ? Map.of()
+				: Map.of(nameAndValue[0], nameAndValue[1]));
+
+		for ( Token token : List.of(createToken(userId), policyToken) ) {
+			for ( String path : List.of(ALIAS_PATH, ALIAS_PATH + '/') ) {
+				// WHEN
+				// @formatter:off
+				apiQuery(token, HttpMethod.DELETE, path, params)
+					.andExpect(status().isUnprocessableContent())
+					.andExpect(jsonPath("$.success", is(false)))
+					.andExpect(jsonPath("$.message", is("A node, source, or stream ID is required.")))
+					;
+				// @formatter:on
+			}
+		}
+
+		// THEN
+		// @formatter:off
+		then(aliasDao.get(alias.getStreamId()))
+			.as("Alias not deleted by request without criteria")
 			.isNotNull()
 			;
 		// @formatter:on
@@ -1646,7 +1724,8 @@ public class DatumStreamAliasControllerWebTests extends AbstractJUnit5CentralTra
 		then(policyAll).as("Aliases matching policy pattern").containsExactly("/a/1/alias");
 		then(policyMatching).as("Requested sources limited to policy").containsExactly("/a/1/alias");
 
-		api(policyToken, HttpMethod.DELETE, ALIAS_PATH, null).andExpect(status().isOk());
+		apiQuery(policyToken, HttpMethod.DELETE, ALIAS_PATH, Map.of("nodeId", nodeId.toString()))
+			.andExpect(status().isOk());
 		then(listedAliasSources(token, Map.of()))
 			.as("Only aliases matching policy pattern deleted")
 			.containsExactly("/b/1/alias")

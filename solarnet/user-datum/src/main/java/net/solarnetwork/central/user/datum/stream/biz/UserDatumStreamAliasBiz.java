@@ -41,7 +41,7 @@ import net.solarnetwork.dao.FilterResults;
  * Service API for user datum stream alias management.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface UserDatumStreamAliasBiz {
 
@@ -118,10 +118,15 @@ public interface UserDatumStreamAliasBiz {
 			List<ObjectDatumStreamAliasEntityInput> inputs);
 
 	/**
-	 * Get a list of all available alias entities for a given user.
+	 * Delete alias entities of a given user.
+	 *
+	 * <p>
+	 * Without any node, source, or stream criteria, <b>all</b> the entities of
+	 * the user are deleted, within the limits of any security policy.
+	 * </p>
 	 *
 	 * @param userId
-	 *        the user ID to get entities for
+	 *        the user ID to delete entities for
 	 * @param filter
 	 *        an optional filter
 	 */

@@ -3120,7 +3120,7 @@
       "delete" : {
         "tags" : [ "datum-stream-alias" ],
         "summary" : "Delete matching datum stream aliases",
-        "description" : "Delete the aliases on the account's nodes that match search criteria. All the kinds of\ncriteria given must match. **Without any criteria, all the account's aliases are deleted.**\nThe datum streams they point to are not changed.",
+        "description" : "Delete the aliases on the account's nodes that match search criteria. At least one node,\nsource, or stream ID is required, or the response is a `422`. All the kinds of criteria\ngiven must match. The datum streams they point to are not changed.\n\nTo delete every alias, match all source IDs with `sourceIds=**,/**`.",
         "externalDocs" : {
           "description" : "Datum stream alias delete by filter",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Stream-Alias-API#delete-by-filter"
