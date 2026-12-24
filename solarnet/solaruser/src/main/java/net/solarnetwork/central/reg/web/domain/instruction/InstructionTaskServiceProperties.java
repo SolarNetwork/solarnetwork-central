@@ -1,0 +1,87 @@
+/* ==================================================================
+ * InstructionTaskServiceProperties.java - 25/12/2026 11:25:30 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.domain.instruction;
+
+import java.util.List;
+import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * The service properties of an instruction task.
+ *
+ * <p>
+ * This is an API documentation type only: nothing implements it.
+ * </p>
+ *
+ * @author matt
+ * @version 1.0
+ */
+@Schema(name = "InstructionTaskServiceProperties",
+		description = "What to put in the instructions of a task.")
+@JsonPropertyOrder({ "instruction", "expressions", "settings" })
+public interface InstructionTaskServiceProperties {
+
+	/**
+	 * Get the instruction template.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			A template to make each instruction from. It is needed to execute the task, but can be an
+			empty object.""")
+	InstructionTaskTemplate getInstruction();
+
+	/**
+	 * Get the expressions.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			Expressions to evaluate each time the task is executed, to set parameters that are not always
+			the same. They are evaluated in order. An expression can refer to a parameter of the template,
+			or the result of an expression before it, as `#name` or as `parameters['/switch/1']`.
+
+			Functions such as these can be used as well:
+
+			 * `nowTz()` for the current date, and `now(zone)` for the date and time at the node, as in
+			   `now(zone).hour < 12`. Without `zone`, `now()` is the date and time at the server.
+			 * `nodeMetadata(path)`, `userMetadata(path)`, and `sourceMetadata(sourceId, path)` for a
+			   metadata value.
+			 * `secret(key)` for the value of a user secret with the topic `instr`.
+			 * `httpGet(url, parameters, headers)` to make an HTTP request. The `data` of its result is the
+			   JSON object of the response, as in `httpGet('https://example.com/weather').data.sky`.""")
+	List<InstructionTaskExpression> getExpressions();
+
+	/**
+	 * Get the settings.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,
+			and `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included
+			in responses.""")
+	Map<String, Object> getSettings();
+
+}

@@ -1,0 +1,373 @@
+/* ==================================================================
+ * UserNodeInstructionsControllerWebTests.java - 25/12/2026 11:52:36 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.api.v1.test;
+
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.matchesRegex;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import net.solarnetwork.central.domain.BasicClaimableJobState;
+import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
+import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import net.solarnetwork.central.test.security.WithMockSecurityUser;
+import net.solarnetwork.central.user.config.SolarNetUserConfiguration;
+import net.solarnetwork.central.user.dao.UserNodeInstructionTaskDao;
+import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
+
+/**
+ * Web API level integration tests for the
+ * {@link UserNodeInstructionsController} class.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles(SolarNetUserConfiguration.USER_INSTRUCTIONS)
+public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5CentralTransactionalTest {
+
+	private static final Long TEST_USER_ID = 1L;
+	private static final String TEST_EMAIL = "test1@localhost";
+
+	private static final String TASKS_PATH = "/api/v1/sec/user/instr/tasks";
+
+	private static final Instant EXECUTE_AT = Instant.parse("2099-01-02T03:04:05Z");
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private UserNodeInstructionTaskDao taskDao;
+
+	private Long nodeId;
+
+	@BeforeEach
+	public void setup() {
+		setupTestUser(TEST_USER_ID, TEST_EMAIL);
+		nodeId = randomLong();
+		setupTestLocation();
+		setupTestNode(nodeId);
+		setupTestUserNode(TEST_USER_ID, nodeId);
+	}
+
+	private String taskJson(String name) {
+		return """
+				{"name":"%s", "nodeId":%d, "topic":"Test", "schedule":"0 0 8 * * *", "state":"Queued",
+				"executeAt":"2099-01-02 03:04:05Z",
+				"serviceProperties":{"instruction":{"params":{"a":"one"}}}}
+				""".formatted(name, nodeId);
+	}
+
+	private UserNodeInstructionTaskEntity saveTask(BasicClaimableJobState state) {
+		final var task = new UserNodeInstructionTaskEntity(
+				UserLongCompositePK.unassignedEntityIdKey(TEST_USER_ID));
+		task.setEnabled(true);
+		task.setName("Test");
+		task.setNodeId(nodeId);
+		task.setTopic("Test");
+		task.setSchedule("300");
+		task.setState(state);
+		task.setExecuteAt(EXECUTE_AT);
+		return taskDao.get(taskDao.save(task));
+	}
+
+	private UserNodeInstructionTaskEntity savedTask(Long taskId) {
+		return taskDao.get(new UserLongCompositePK(TEST_USER_ID, taskId));
+	}
+
+	private void thenIsUnknownObject(MockHttpServletRequestBuilder request) throws Exception {
+		// GIVEN
+		final int count = taskCount();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(request
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+
+		// THEN
+		then(taskCount())
+			.as("No task created")
+			.isEqualTo(count)
+			;
+		// @formatter:on
+	}
+
+	private int taskCount() {
+		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM solaruser.user_node_instr_task",
+				Integer.class);
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void createTask() throws Exception {
+		// WHEN
+		// @formatter:off
+		final String location = mvc.perform(post(TASKS_PATH)
+				.content(taskJson("Test task"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isCreated())
+			.andExpect(header().string("Location", matchesRegex(".*" + TASKS_PATH + "/\\d+")))
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.userId", is(TEST_USER_ID.intValue())))
+			.andExpect(jsonPath("$.data.enabled", is(false)))
+			.andExpect(jsonPath("$.data.name", is("Test task")))
+			.andExpect(jsonPath("$.data.state", is("q")))
+			.andReturn().getResponse().getHeader("Location")
+			;
+
+		// THEN
+		then(savedTask(Long.valueOf(location.substring(location.lastIndexOf('/') + 1))))
+			.as("Task saved, with the ID of the location")
+			.isNotNull()
+			.returns("Test task", from(UserNodeInstructionTaskEntity::getName))
+			.returns(nodeId, from(UserNodeInstructionTaskEntity::getNodeId))
+			.returns(EXECUTE_AT, from(UserNodeInstructionTaskEntity::getExecuteAt))
+			.returns(Map.of("instruction", Map.of("params", Map.of("a", "one"))),
+					from(UserNodeInstructionTaskEntity::getServiceProps))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void createTask_invalid() throws Exception {
+		// GIVEN
+		final int count = taskCount();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(TASKS_PATH)
+				.content("""
+						{"nodeId":%d, "topic":"%s", "state":"Executing"}
+						""".formatted(nodeId, "x".repeat(65)))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
+					"The task name is required.",
+					"The task name must not be empty.",
+					"The task topic must be no more than 64 characters long.",
+					"The task schedule is required.",
+					"The task schedule must not be empty.",
+					"Invalid job state, must be one of Queued or Completed.",
+					"The task execution time is required.")))
+			;
+
+		// THEN
+		then(taskCount())
+			.as("No task created")
+			.isEqualTo(count)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void viewTask() throws Exception {
+		// GIVEN
+		saveTask(BasicClaimableJobState.Queued);
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(TASKS_PATH + '/' + task.getConfigId())
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+					{"success":true, "data":{"userId":%d, "configId":%d, "enabled":true, "name":"Test",
+					"nodeId":%d, "topic":"Test", "schedule":"300", "state":"q",
+					"executeAt":"2099-01-02 03:04:05Z"}}
+					""".formatted(TEST_USER_ID, task.getConfigId(), nodeId), JsonCompareMode.STRICT))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void viewTask_unknown() throws Exception {
+		thenIsUnknownObject(get(TASKS_PATH + '/' + randomLong()));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTask() throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Completed);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(put(TASKS_PATH + '/' + task.getConfigId())
+				.content(taskJson("Updated task"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.name", is("Updated task")))
+			;
+
+		// THEN
+		then(savedTask(task.getConfigId()))
+			.as("Task replaced, disabled as the enabled flag was not given")
+			.returns(false, from(UserNodeInstructionTaskEntity::isEnabled))
+			.returns("Updated task", from(UserNodeInstructionTaskEntity::getName))
+			.returns("0 0 8 * * *", from(UserNodeInstructionTaskEntity::getSchedule))
+			.returns(BasicClaimableJobState.Queued, from(UserNodeInstructionTaskEntity::getState))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTask_unknown() throws Exception {
+		thenIsUnknownObject(put(TASKS_PATH + '/' + randomLong()).content(taskJson("Test task")));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTaskState() throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(TASKS_PATH + '/' + task.getConfigId() + "/state")
+				.content("{\"state\":\"Completed\"}")
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.configId", is(task.getConfigId().intValue())))
+			.andExpect(jsonPath("$.data.state", is("c")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTaskState_unknown() throws Exception {
+		thenIsUnknownObject(
+				post(TASKS_PATH + '/' + randomLong() + "/state").content("{\"state\":\"Completed\"}"));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void enableTask() throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+		final UserNodeInstructionTaskEntity other = saveTask(BasicClaimableJobState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post(TASKS_PATH + '/' + task.getConfigId() + "/enabled/false")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(content().json("{\"success\":true}", JsonCompareMode.STRICT))
+			;
+
+		// THEN
+		then(savedTask(task.getConfigId()).isEnabled())
+			.as("Task disabled")
+			.isFalse()
+			;
+		then(savedTask(other.getConfigId()).isEnabled())
+			.as("Other task unchanged")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void enableTask_unknown() throws Exception {
+		thenIsUnknownObject(post(TASKS_PATH + '/' + randomLong() + "/enabled/true"));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void deleteTask() throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+		final UserNodeInstructionTaskEntity other = saveTask(BasicClaimableJobState.Queued);
+
+		// @formatter:off
+		// a second delete has nothing to delete, and is still a success
+		for ( int i = 0; i < 2; i++ ) {
+			// WHEN
+			mvc.perform(delete(TASKS_PATH + '/' + task.getConfigId())
+					.accept(MediaType.APPLICATION_JSON)
+				)
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"success\":true}", JsonCompareMode.STRICT))
+				;
+
+			// THEN
+			then(savedTask(task.getConfigId()))
+				.as("Task deleted")
+				.isNull()
+				;
+			then(savedTask(other.getConfigId()))
+				.as("Other task not deleted")
+				.isNotNull()
+				;
+		}
+		// @formatter:on
+	}
+
+}

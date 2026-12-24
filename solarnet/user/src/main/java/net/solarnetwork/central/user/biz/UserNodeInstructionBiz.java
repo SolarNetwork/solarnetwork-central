@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.biz;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.dao.UserNodeInstructionTaskFilter;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntityInput;
@@ -35,7 +36,7 @@ import net.solarnetwork.dao.FilterResults;
  * Service API for user instruction tasks.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserNodeInstructionBiz {
 
@@ -62,7 +63,10 @@ public interface UserNodeInstructionBiz {
 	 *        a set of states that must include the task's current state in
 	 *        order to change it to {@code desiredState}, or {@code null} if the
 	 *        current state of the task does not matter
-	 * @return the resulting task, or {@code null} if no such task exists
+	 * @return the resulting task
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if no
+	 *         such task exists
 	 */
 	UserNodeInstructionTaskEntity updateControlInstructionTaskState(UserLongCompositePK id,
 			BasicClaimableJobState desiredState, BasicClaimableJobState @Nullable... expectedStates);
@@ -76,6 +80,9 @@ public interface UserNodeInstructionBiz {
 	 *        must be provided
 	 * @param enabled
 	 *        the enabled status to set
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         entity ID is assigned but no such task exists
 	 */
 	void updateControlInstructionTaskEnabled(UserLongCompositePK id, boolean enabled);
 
@@ -94,6 +101,9 @@ public interface UserNodeInstructionBiz {
 	 *        order to change it to the info's given state, or {@code null} if
 	 *        the current state of the task does not matter
 	 * @return the resulting task
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         entity ID is assigned but no such task exists
 	 */
 	UserNodeInstructionTaskEntity saveControlInstructionTask(UserLongCompositePK id,
 			UserNodeInstructionTaskEntityInput input,

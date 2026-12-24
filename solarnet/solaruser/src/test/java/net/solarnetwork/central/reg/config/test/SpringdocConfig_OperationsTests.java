@@ -1350,6 +1350,192 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
+	public void nodeInstruction_operations() {
+		// GIVEN
+		final String path = "/instr";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All instruction methods documented, with one operation for each path and method")
+			.filteredOn(k -> k.matches("[A-Z]+ /instr(/.*)?"))
+			.containsExactlyInAnyOrder("GET " + path, "GET " + path + "/view",
+					"GET " + path + "/viewActive", "GET " + path + "/viewPending",
+					"POST " + path + "/add", "POST " + path + "/add/{topic}", "POST " + path + "/exec",
+					"POST " + path + "/exec/{topic}", "POST " + path + "/updateState")
+			;
+		then(parameterNames("GET " + path))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "instructionIds", "state", "states", "startDate",
+					"endDate")
+			;
+		then(parameterNames("GET " + path + "/view"))
+			.as("View takes one or many IDs")
+			.containsExactly("id", "ids")
+			;
+		for ( String op : List.of("GET " + path + "/viewActive", "GET " + path + "/viewPending") ) {
+			then(parameterNames(op))
+				.as("%s takes one or many node IDs", op)
+				.containsExactly("nodeId", "nodeIds")
+				;
+		}
+		for ( String op : List.of("GET " + path, "GET " + path + "/view", "GET " + path + "/viewActive",
+				"GET " + path + "/viewPending") ) {
+			then(ops.get(op).path("parameters").valueStream())
+				.as("%s has no required parameter, as there is a choice", op)
+				.noneMatch(p -> p.path("required").asBoolean(false))
+				;
+			then(successResponse(ops.get(op)).path("content").propertyNames())
+				.as("%s gives JSON or CBOR, as other types are not supported or have another form", op)
+				.containsExactly(MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE)
+				;
+		}
+		then(List.of(responseSchema("GET " + path), responseSchema("GET " + path + "/viewActive"),
+				responseSchema("GET " + path + "/viewPending")))
+			.as("Lists give a list of instructions")
+			.containsOnly("NodeInstructionListResult")
+			;
+		then(List.of(responseSchema("GET " + path + "/view"), responseSchema("POST " + path + "/add"),
+				responseSchema("POST " + path + "/exec")))
+			.as("View, queue, and execute give one instruction or a list")
+			.containsOnly("NodeInstructionFindResult")
+			;
+		then(schema("NodeInstructionFindResult").path("properties").path("data").path("oneOf"))
+			.as("Data is one instruction, or a list of them")
+			.isEqualTo(MAPPER.readTree("""
+					[
+						{"$ref":"#/components/schemas/NodeInstruction"},
+						{"type":"array", "items":{"$ref":"#/components/schemas/NodeInstruction"}}
+					]
+					"""))
+			;
+		then(schema("NodeInstruction").path("properties").propertyNames())
+			.as("Instruction properties are those of the serialized form")
+			.containsExactly("id", "created", "nodeId", "topic", "instructionDate", "state",
+					"statusDate", "expirationDate", "parameters", "resultParameters")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void nodeInstruction_requests() {
+		// THEN
+		// @formatter:off
+		for ( String path : List.of("/instr/add", "/instr/exec") ) {
+			for ( boolean topic : new boolean[] { false, true } ) {
+				final String op = "POST " + path + (topic ? "/{topic}" : "");
+				final List<String> params = new ArrayList<>();
+				if ( topic ) {
+					params.add("topic");
+				}
+				if ( path.equals("/instr/exec") ) {
+					params.add("resultMaxWait");
+				}
+				then(parameterNames(op))
+					.as("%s has only the topic path variable and wait time as parameters", op)
+					.containsExactlyElementsOf(params)
+					;
+				then(ops.get(op).path("requestBody").path("content").propertyNames())
+					.as("%s takes JSON or a form", op)
+					.containsExactly(MediaType.APPLICATION_JSON_VALUE,
+							MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+					;
+				then(requestSchema(op))
+					.as("%s JSON has the topic, unless it is in the path", op)
+					.isEqualTo(topic ? "TopicInstructionInput" : "NodeInstructionInput")
+					;
+				then(formSchema(op))
+					.as("%s form has the topic, unless it is in the path", op)
+					.isEqualTo(topic ? "TopicInstructionFormParameters" : "NodeInstructionFormParameters")
+					;
+			}
+		}
+		then(schema("NodeInstructionInput").path("required").valueStream().map(JsonNode::asString))
+			.as("JSON requires a node and topic")
+			.containsExactlyInAnyOrder("nodeId", "topic")
+			;
+		then(schema("NodeInstructionFormParameters").path("required").valueStream()
+				.map(JsonNode::asString))
+			.as("Form requires a topic only, as there is a choice of node parameters")
+			.containsExactly("topic")
+			;
+		then(formBodyProperties(ops.get("POST /instr/add")).keySet())
+			.as("Form has indexed instruction parameters")
+			.containsExactly("nodeId", "nodeIds", "topic", "expirationDate", "parameters[0].name",
+					"parameters[0].value", "parameters[1].name", "parameters[1].value")
+			;
+		then(parameterNames("POST /instr/updateState"))
+			.as("State update fields are in the body, not parameters")
+			.isEmpty()
+			;
+		then(formBodyProperties(ops.get("POST /instr/updateState")).keySet())
+			.as("State update takes a form with the IDs or the criteria that work")
+			.containsExactly("state", "id", "ids", "nodeId", "nodeIds", "instructionIds", "states",
+					"startDate", "endDate")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void instructionTask_operations() {
+		// GIVEN
+		final String path = "/user/instr";
+		final String tasksPath = path + "/tasks";
+		final String taskPath = tasksPath + "/{taskId}";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All instruction task methods documented")
+			.filteredOn(k -> k.contains(path))
+			.containsExactlyInAnyOrder("POST " + path + "/simulate", "GET " + tasksPath,
+					"POST " + tasksPath, "GET " + taskPath, "PUT " + taskPath, "DELETE " + taskPath,
+					"POST " + taskPath + "/state", "POST " + taskPath + "/enabled/{enabled}")
+			;
+		then(parameterNames("GET " + tasksPath))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("nodeId", "nodeIds", "topic", "topics", "taskId", "taskIds",
+					"claimableJobStates", "max", "offset")
+			;
+		then(responseSchema("GET " + tasksPath))
+			.as("List gives a page of tasks")
+			.isEqualTo("InstructionTaskPagedListResult")
+			;
+		then(List.of(responseSchema("POST " + tasksPath), responseSchema("GET " + taskPath),
+				responseSchema("PUT " + taskPath), responseSchema("POST " + taskPath + "/state")))
+			.as("Create, view, and updates give a task")
+			.containsOnly("InstructionTaskResult")
+			;
+		then(List.of(responseSchema("DELETE " + taskPath),
+				responseSchema("POST " + taskPath + "/enabled/{enabled}")))
+			.as("Delete and enable give a result without data")
+			.containsOnly("Result")
+			;
+		then(responseSchema("POST " + path + "/simulate"))
+			.as("Simulate gives the simulation results")
+			.isEqualTo("InstructionTaskSimulationResult")
+			;
+		then(ops.get("POST " + tasksPath).path("responses").path("201").path("headers").propertyNames())
+			.as("Create gives the location of the task")
+			.containsExactly("Location")
+			;
+		then(List.of(requestSchema("POST " + tasksPath), requestSchema("PUT " + taskPath),
+				requestSchema("POST " + path + "/simulate")))
+			.as("Create, update, and simulate take a task")
+			.containsOnly("InstructionTaskInput")
+			;
+		then(requestSchema("POST " + taskPath + "/state"))
+			.as("State update takes a state")
+			.isEqualTo("InstructionTaskStateInput")
+			;
+		then(schema("InstructionTaskInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Task requires the properties without a default")
+			.containsExactlyInAnyOrder("name", "nodeId", "topic", "schedule", "state", "executeAt")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void userMetadata_operations() {
 		// THEN
 		// @formatter:off

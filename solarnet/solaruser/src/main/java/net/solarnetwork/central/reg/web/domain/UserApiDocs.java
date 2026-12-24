@@ -45,6 +45,14 @@ public final class UserApiDocs {
 	public static final String USER_API_URL = ApiDocs.WIKI_URL + "SolarUser-API";
 
 	/**
+	 * The SolarUser API enumerated types wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String ENUMERATED_TYPES_URL = ApiDocs.WIKI_URL
+			+ "SolarUser-API-enumerated-types";
+
+	/**
 	 * The SolarQuery API wiki page URL, for methods SolarUser shares with
 	 * SolarQuery.
 	 *

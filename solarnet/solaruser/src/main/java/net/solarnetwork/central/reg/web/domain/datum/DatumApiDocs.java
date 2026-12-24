@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.domain.datum;
 
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.web.domain.ApiDocs;
 
 /**
@@ -42,8 +43,8 @@ public final class DatumApiDocs {
 	}
 
 	/** A Markdown link to the datum auxiliary type documentation. */
-	public static final String AUXILIARY_TYPE_LINK = "[datum auxiliary type](" + ApiDocs.WIKI_URL
-			+ "SolarUser-API-enumerated-types#datum-auxiliary-type)";
+	public static final String AUXILIARY_TYPE_LINK = "[datum auxiliary type]("
+			+ UserApiDocs.ENUMERATED_TYPES_URL + "#datum-auxiliary-type)";
 
 	/**
 	 * The form of an event date in a request, in Markdown, to follow "date".

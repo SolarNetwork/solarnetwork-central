@@ -30,10 +30,13 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
 import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HEADER_FORMATTER;
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -42,11 +45,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -55,6 +61,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.instructor.dao.NodeInstructionDao;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
@@ -63,8 +71,11 @@ import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.central.test.security.WithMockSecurityUser;
+import net.solarnetwork.codec.jackson.CborUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
+import net.solarnetwork.domain.InstructionStatus.InstructionState;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -72,7 +83,7 @@ import tools.jackson.databind.ObjectMapper;
  * class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -702,6 +713,278 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 			.isObject()
 			;
 		// @formatter:on
+	}
+
+	private NodeInstruction saveInstruction(Long nodeId, InstructionState state) {
+		final NodeInstruction instr = new NodeInstruction(randomString(), clock.instant(), nodeId);
+		instr.setCreated(instr.getInstruction().getInstructionDate());
+		instr.getInstruction().setState(state);
+		return nodeInstructionDao.get(nodeInstructionDao.save(instr));
+	}
+
+	private InstructionState instructionState(NodeInstruction instr) {
+		return InstructionState.valueOf(jdbcTemplate.queryForObject(
+				"SELECT deliver_state::text FROM solarnet.sn_node_instruction WHERE id = ?",
+				String.class, instr.getId()));
+	}
+
+	private void thenIsUnknownObject(MockHttpServletRequestBuilder request) throws Exception {
+		// @formatter:off
+		mvc.perform(request
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void viewInstruction_unknown() throws Exception {
+		thenIsUnknownObject(get("/api/v1/sec/instr/view").param("id", randomLong().toString()));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_unknown() throws Exception {
+		thenIsUnknownObject(post("/api/v1/sec/instr/updateState").param("id", randomLong().toString())
+				.param("state", "Declined"));
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState() throws Exception {
+		// GIVEN
+		final NodeInstruction instr = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction other = saveInstruction(nodeId, InstructionState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/instr/updateState")
+				.param("id", instr.getId().toString())
+				.param("state", "Declined")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(content().json("{\"success\":true}", JsonCompareMode.STRICT))
+			;
+
+		// THEN
+		then(instructionState(instr))
+			.as("State updated")
+			.isEqualTo(InstructionState.Declined)
+			;
+		then(instructionState(other))
+			.as("Other instruction unchanged")
+			.isEqualTo(InstructionState.Queued)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_idAndIds() throws Exception {
+		// GIVEN
+		final NodeInstruction one = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction two = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction three = saveInstruction(nodeId, InstructionState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/instr/updateState")
+				.param("id", one.getId().toString())
+				.param("ids", two.getId() + "," + three.getId() + "," + randomLong())
+				.param("state", "Declined")
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(content().json("{\"success\":true}", JsonCompareMode.STRICT))
+			;
+
+		// THEN
+		then(List.of(one, two, three))
+			.as("The list of IDs takes precedence over the single ID")
+			.extracting(this::instructionState)
+			.containsExactly(InstructionState.Queued, InstructionState.Declined,
+					InstructionState.Declined)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE })
+	@WithMockSecurityUser
+	public void lists(String mediaType) throws Exception {
+		// GIVEN
+		final NodeInstruction one = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction two = saveInstruction(nodeId, InstructionState.Queued);
+		final ObjectMapper mapper = (mediaType.equals(MediaType.APPLICATION_CBOR_VALUE)
+				? CborUtils.CBOR_OBJECT_MAPPER
+				: objectMapper);
+
+		// @formatter:off
+		for ( MockHttpServletRequestBuilder request : List.of(
+				get("/api/v1/sec/instr").param("nodeId", nodeId.toString()),
+				get("/api/v1/sec/instr/view").param("ids", one.getId() + "," + two.getId()),
+				get("/api/v1/sec/instr/viewActive").param("nodeId", nodeId.toString()),
+				get("/api/v1/sec/instr/viewPending").param("nodeIds", nodeId.toString())) ) {
+			// WHEN
+			final byte[] result = mvc.perform(request
+					.accept(mediaType)
+				)
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(mediaType))
+				.andReturn().getResponse().getContentAsByteArray()
+				;
+
+			// THEN
+			final JsonNode json = mapper.readTree(result);
+			then(json.path("success").booleanValue())
+				.as("Success returned")
+				.isTrue()
+				;
+			then(json.path("data"))
+				.as("Every instruction returned")
+				.extracting(n -> n.path("id").longValue())
+				.containsExactly(one.getId(), two.getId())
+				;
+		}
+		// @formatter:on
+	}
+
+	/**
+	 * Perform a request that gives an instruction, and get the response data.
+	 */
+	private JsonNode performQueue(MockHttpServletRequestBuilder request) throws Exception {
+		MvcResult result = mvc.perform(request.accept(MediaType.APPLICATION_JSON).with(csrf()))
+				.andReturn();
+		if ( result.getRequest().isAsyncStarted() ) {
+			result = mvc.perform(asyncDispatch(result)).andReturn();
+		}
+		final JsonNode json = objectMapper.readTree(result.getResponse().getContentAsByteArray());
+		// @formatter:off
+		thenObject(json)
+			.as("Success returned")
+			.returns(true, from(n -> n.path("success").booleanValue()))
+			;
+		// @formatter:on
+		return json.path("data");
+	}
+
+	private void thenIsQueued(JsonNode instr, Long nodeId) {
+		// @formatter:off
+		thenObject(instr)
+			.as("Instruction ID returned")
+			.returns(true, from(n -> n.path("id").isNumber()))
+			.as("Node ID as given")
+			.returns(nodeId, from(n -> n.path("nodeId").longValue()))
+			.as("Topic as given")
+			.returns("Test", from(n -> n.path("topic").stringValue()))
+			.as("Expiration date as given")
+			.returns("2099-01-02 03:04:05Z", from(n -> n.path("expirationDate").stringValue()))
+			.as("Queued")
+			.returns("Queued", from(n -> n.path("state").stringValue()))
+			.as("Parameters as given, without the one that has no name")
+			.returns(objectMapper.readTree("""
+					[{"name":"a", "value":"one"}, {"name":"a", "value":"two"}]
+					"""), from(n -> n.path("parameters")))
+			;
+		// @formatter:on
+	}
+
+	private static MockHttpServletRequestBuilder queueForm(String uri) {
+		// a topic in the path takes precedence
+		return queueForm(uri, uri.contains("/Test") ? "Other" : "Test");
+	}
+
+	private static MockHttpServletRequestBuilder queueForm(String uri, String topic) {
+		// @formatter:off
+		return post(uri)
+			.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+			.param("topic", topic)
+			.param("expirationDate", "2099-01-02 03:04:05")
+			.param("parameters[0].name", "a")
+			.param("parameters[0].value", "one")
+			.param("parameters[1].name", "a")
+			.param("parameters[1].value", "two")
+			.param("parameters[2].value", "three")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "/add", "/add/Test", "/exec?resultMaxWait=0", "/exec/Test?resultMaxWait=0" })
+	@WithMockSecurityUser
+	public void queue_form(String path) throws Exception {
+		// WHEN
+		final JsonNode result = performQueue(
+				queueForm("/api/v1/sec/instr" + path).param("nodeId", nodeId.toString()));
+
+		// THEN
+		thenIsQueued(result, nodeId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "/add", "/add/Test", "/exec?resultMaxWait=0", "/exec/Test?resultMaxWait=0" })
+	@WithMockSecurityUser
+	public void queue_form_nodeIds(String path) throws Exception {
+		// GIVEN
+		final Long nodeId2 = setupTestUserNode(TEST_USER_ID);
+
+		// WHEN
+		final JsonNode result = performQueue(queueForm("/api/v1/sec/instr" + path)
+				.param("nodeId", randomLong().toString()).param("nodeIds", nodeId + "," + nodeId2));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("An instruction queued for each of the node IDs, not the single node ID")
+			.hasSize(2)
+			;
+		// @formatter:on
+		thenIsQueued(result.path(0), nodeId);
+		thenIsQueued(result.path(1), nodeId2);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/add/Test", "/exec/Test?resultMaxWait=0" })
+	@WithMockSecurityUser
+	public void queue_form_bodyTopicIgnored(String path) throws Exception {
+		for ( String topic : List.of("", "Other".repeat(50)) ) {
+			for ( boolean many : new boolean[] { false, true } ) {
+				// WHEN
+				final JsonNode result = performQueue(queueForm("/api/v1/sec/instr" + path, topic)
+						.param(many ? "nodeIds" : "nodeId", nodeId.toString()));
+
+				// THEN
+				thenIsQueued(many ? result.path(0) : result, nodeId);
+			}
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "/add", "/add/Test", "/exec?resultMaxWait=0", "/exec/Test?resultMaxWait=0" })
+	@WithMockSecurityUser
+	public void queue_json(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		final JsonNode result = performQueue(post("/api/v1/sec/instr" + path)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"nodeId":%d, "topic":"%s", "expirationDate":"2099-01-02 03:04:05Z", "parameters":[
+							{"name":"a", "value":"one"}, {"name":"a", "value":"two"}
+						]}
+						""".formatted(nodeId, path.contains("/Test") ? "Other" : "Test"))
+			);
+		// @formatter:on
+
+		// THEN
+		thenIsQueued(result, nodeId);
 	}
 
 }

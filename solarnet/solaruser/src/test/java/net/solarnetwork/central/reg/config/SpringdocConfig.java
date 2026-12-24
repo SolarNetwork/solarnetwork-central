@@ -69,11 +69,13 @@ import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.DatumStreamAliasController;
 import net.solarnetwork.central.reg.web.api.v1.DatumStreamMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.LocationMetadataController;
+import net.solarnetwork.central.reg.web.api.v1.NodeInstructionController;
 import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodesController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
 import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
+import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
@@ -81,6 +83,10 @@ import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
 import net.solarnetwork.central.reg.web.domain.datum.StaleAggregateDatumResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskInput;
+import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskResponse;
+import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskSimulationResponse;
+import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskStateInput;
 import net.solarnetwork.central.reg.web.domain.location.LocationRequestInfoInput;
 import net.solarnetwork.central.reg.web.domain.location.LocationRequestResponse;
 import net.solarnetwork.central.reg.web.domain.node.SolarLocationResponse;
@@ -109,6 +115,10 @@ import net.solarnetwork.central.user.domain.UserNode;
 import net.solarnetwork.central.user.domain.UserNodeCertificate;
 import net.solarnetwork.central.user.domain.UserNodeConfirmation;
 import net.solarnetwork.central.user.domain.UserNodeInfo;
+import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
+import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntityInput;
+import net.solarnetwork.central.user.domain.UserNodeInstructionTaskSimulationOutput;
+import net.solarnetwork.central.user.domain.UserNodeInstructionTaskStateInput;
 import net.solarnetwork.central.user.domain.UserNodeTransfer;
 import net.solarnetwork.central.user.domain.UserSecret;
 import net.solarnetwork.central.web.SwaggerUtils;
@@ -181,9 +191,10 @@ public class SpringdocConfig {
 			ConfigurationController.class, DatumAuxiliaryController.class,
 			DatumMaintenanceController.class, DatumMetadataController.class,
 			DatumStreamAliasController.class, DatumStreamMetadataController.class,
-			LocationMetadataController.class, NewNodeController.class, NodeMetadataController.class,
-			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
-			UserMetadataController.class, UserSecretsController.class);
+			LocationMetadataController.class, NewNodeController.class, NodeInstructionController.class,
+			NodeMetadataController.class, NodesController.class, UserAuthTokenController.class,
+			UserFluxSettingsController.class, UserMetadataController.class,
+			UserNodeInstructionsController.class, UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -246,6 +257,11 @@ public class SpringdocConfig {
 			entry(UserNodeCertificate.class, UserNodeCertificateResponse.class),
 			entry(UserNodeConfirmation.class, UserNodeConfirmationResponse.class),
 			entry(UserNodeInfo.class, UserNodeInfoResponse.class),
+			entry(UserNodeInstructionTaskEntity.class, InstructionTaskResponse.class),
+			entry(UserNodeInstructionTaskEntityInput.class, InstructionTaskInput.class),
+			entry(UserNodeInstructionTaskSimulationOutput.class,
+				InstructionTaskSimulationResponse.class),
+			entry(UserNodeInstructionTaskStateInput.class, InstructionTaskStateInput.class),
 			entry(UserNodeTransfer.class, UserNodeTransferResponse.class));
 	// @formatter:on
 

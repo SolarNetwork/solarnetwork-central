@@ -126,6 +126,8 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 				.accept(MediaType.APPLICATION_JSON);
 		if ( json != null ) {
 			req.contentType(MediaType.APPLICATION_JSON).content(json);
+		} else if ( method == POST ) {
+			req.contentType(MediaType.APPLICATION_FORM_URLENCODED);
 		}
 		// @formatter:off
 		final ResultActions result = mvc.perform(req)
@@ -143,6 +145,7 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 		final String tokens = "/api/v1/sec/user/auth-tokens";
 		final String nodes = "/api/v1/sec/nodes";
 		final String stream = "/api/v1/sec/datum/stream/meta/node/" + UUID.randomUUID();
+		final String instructions = "/api/v1/sec/instr";
 		// @formatter:off
 		return Stream.of(
 				arguments(POST, tokens + "/info", List.of(
@@ -189,6 +192,21 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 				arguments(PATCH, stream + "?sourceId=" + chars(65), List.of(
 						"The source ID must be no more than 64 characters long.")),
 
+				arguments(POST, instructions + "/add?nodeId=1", List.of(
+						"The instruction topic is required.")),
+				arguments(POST, instructions + "/add?nodeIds=1,2&topic=" + chars(129)
+						+ "&parameters%5B0%5D.name=" + chars(257), List.of(
+						"The instruction topic must be no more than 128 characters long.",
+						"The instruction parameter name must be no more than 256 characters long.")),
+				arguments(POST, instructions + "/add/" + chars(129) + "?nodeId=1", List.of(
+						"The instruction topic must be no more than 128 characters long.")),
+				arguments(POST, instructions + "/exec?nodeId=1&topic=", List.of(
+						"The instruction topic is required.")),
+				arguments(POST, instructions + "/exec?nodeIds=1,2", List.of(
+						"The instruction topic is required.")),
+				arguments(POST, instructions + "/exec/" + chars(129) + "?nodeIds=1", List.of(
+						"The instruction topic must be no more than 128 characters long.")),
+
 				// values of the wrong type
 				arguments(POST, tokens + "/status?tokenId=t&status=x", List.of(
 						"The 'status' value is not valid.")),
@@ -197,6 +215,8 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						"The 'nodeIds' value is not valid.")),
 				arguments(PATCH, stream + "?nodeId=x", List.of(
 						"The 'nodeId' value is not valid.")),
+				arguments(POST, instructions + "/add?nodeId=1&topic=a&expirationDate=x", List.of(
+						"The 'expirationDate' value is not valid.")),
 				arguments(GET, "/api/v1/sec/datum/stream/alias?nodeId=x", List.of(
 						"The 'nodeId' value is not valid."))
 			);
@@ -212,6 +232,7 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 
 	private static Stream<Arguments> invalidJson() {
 		final String user = "/api/v1/sec/user";
+		final String instructions = "/api/v1/sec/instr";
 		// @formatter:off
 		return Stream.of(
 				arguments(user + "/flux/agg/pub/settings", """
@@ -224,7 +245,21 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						{"name":"", "serviceIdentifier":"%s"}
 						""".formatted(chars(129)), List.of(
 						"The Expiration Policy name must not be empty.",
-						"The Expiration Policy service ID must be no more than 128 characters long."))
+						"The Expiration Policy service ID must be no more than 128 characters long.")),
+				arguments(instructions + "/add", "{}", List.of(
+						"The node ID is required.",
+						"The instruction topic is required.")),
+				arguments(instructions + "/add", """
+						{"nodeId":1, "topic":"%s", "params":{"%s":"1"}}
+						""".formatted(chars(129), chars(257)), List.of(
+						"The instruction topic must be no more than 128 characters long.",
+						"The instruction parameter name must be no more than 256 characters long.")),
+				arguments(instructions + "/add/a", "{}", List.of(
+						"The node ID is required.")),
+				arguments(instructions + "/exec", "{\"nodeId\":1, \"topic\":\"\"}", List.of(
+						"The instruction topic is required.")),
+				arguments(instructions + "/exec/" + chars(129), "{\"nodeId\":1}", List.of(
+						"The instruction topic must be no more than 128 characters long."))
 			);
 		// @formatter:on
 	}

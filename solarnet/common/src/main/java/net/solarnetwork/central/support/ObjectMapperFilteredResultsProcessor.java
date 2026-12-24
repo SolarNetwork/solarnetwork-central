@@ -41,7 +41,7 @@ import tools.jackson.databind.ValueSerializer;
  * Basic {@link FilteredResultsProcessor} that serializes using Jackson JSON.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class ObjectMapperFilteredResultsProcessor<R> extends AbstractFilteredResultsProcessor<R> {
 
@@ -90,10 +90,9 @@ public class ObjectMapperFilteredResultsProcessor<R> extends AbstractFilteredRes
 	public void start(final @Nullable Long totalResultCount, final @Nullable Integer startingOffset,
 			final @Nullable Integer expectedResultCount, @Nullable Map<String, ?> attributes)
 			throws IOException {
-		int count = 1 + (expectedResultCount != null ? 1 : 0) + (startingOffset != null ? 1 : 0)
-				+ (totalResultCount != null ? 1 : 0);
-
-		generator.writeStartObject(this, count);
+		// do not give a size: it is not known yet if there will be any data, and a binary format
+		// like CBOR fails if a different number of properties is written
+		generator.writeStartObject(this);
 		generator.writeName(SUCCESS_FIELD_NAME);
 		generator.writeBoolean(true);
 

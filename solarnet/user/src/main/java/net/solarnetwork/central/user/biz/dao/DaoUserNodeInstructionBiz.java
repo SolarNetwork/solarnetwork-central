@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.biz.dao;
 
 import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
@@ -54,7 +55,7 @@ import net.solarnetwork.domain.SecurityPolicy;
  * DAO implementation of {@link UserNodeInstructionBiz}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 
@@ -102,7 +103,7 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 			throw new IllegalArgumentException("The userId and configId components must be provided.");
 		}
 
-		restrictToSecurityPolicy(instructionTaskDao.get(taskId));
+		restrictToSecurityPolicy(requireNonNullObject(instructionTaskDao.get(taskId), taskId));
 
 		// only update state if a user-settable value (start, stop)
 		if ( destState == BasicClaimableJobState.Queued
@@ -124,6 +125,9 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 
 		final UserNodeInstructionTaskEntity entity = in.toEntity(taskId);
 		restrictToSecurityPolicy(entity);
+		if ( taskId.entityIdIsAssigned() ) {
+			requireNonNullObject(instructionTaskDao.get(taskId), taskId);
+		}
 		UserLongCompositePK pk = taskId;
 		if ( expectedStates == null || expectedStates.length < 1 ) {
 			pk = instructionTaskDao.save(entity);
@@ -178,6 +182,7 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 
 		BasicUserNodeInstructionTaskFilter filter = new BasicUserNodeInstructionTaskFilter();
 		if ( id.entityIdIsAssigned() ) {
+			requireNonNullObject(instructionTaskDao.get(id), id);
 			filter.setTaskId(id.getEntityId());
 		}
 		restrictToSecurityPolicy(filter);

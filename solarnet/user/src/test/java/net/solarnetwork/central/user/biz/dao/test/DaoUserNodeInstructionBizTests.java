@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,7 @@ import net.solarnetwork.domain.SecurityPolicy;
  * Test cases for the {@link UserNodeInstructionBiz} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -368,6 +369,71 @@ public class DaoUserNodeInstructionBizTests {
 			.isSameAs(entity)
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Assert that an operation on an unknown task is refused.
+	 */
+	private void thenUnknownTaskIsRefused(UserLongCompositePK pk, ThrowingCallable operation) {
+		// @formatter:off
+		and.thenExceptionOfType(AuthorizationException.class)
+			.as("Unknown task refused")
+			.isThrownBy(operation)
+			.as("Reason is an unknown object")
+			.returns(AuthorizationException.Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.as("Error is for the task")
+			.returns(pk, from(AuthorizationException::getId))
+			;
+		// @formatter:on
+		then(instructionTaskDao).should().get(pk);
+		then(instructionTaskDao).shouldHaveNoMoreInteractions();
+	}
+
+	private UserNodeInstructionTaskEntityInput taskInput() {
+		final var input = new UserNodeInstructionTaskEntityInput();
+		input.setName(randomString());
+		input.setNodeId(randomLong());
+		input.setTopic(randomString());
+		input.setSchedule(TEST_SCHEDULE);
+		input.setState(Queued);
+		input.setExecuteAt(now());
+		return input;
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_update_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		// THEN
+		thenUnknownTaskIsRefused(pk, () -> biz.saveControlInstructionTask(pk, taskInput()));
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_expectedState_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		// THEN
+		thenUnknownTaskIsRefused(pk, () -> biz.saveControlInstructionTask(pk, taskInput(), Completed));
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_updateState_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		// THEN
+		thenUnknownTaskIsRefused(pk, () -> biz.updateControlInstructionTaskState(pk, Queued));
+	}
+
+	@Test
+	public void updateEnabled_forTask_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		// THEN
+		thenUnknownTaskIsRefused(pk, () -> biz.updateControlInstructionTaskEnabled(pk, true));
 	}
 
 	@Test
@@ -817,6 +883,8 @@ public class DaoUserNodeInstructionBizTests {
 		final Long userId = randomLong();
 		final Long entityId = randomLong();
 		final UserLongCompositePK pk = new UserLongCompositePK(userId, entityId);
+
+		given(instructionTaskDao.get(pk)).willReturn(new UserNodeInstructionTaskEntity(pk));
 
 		// WHEN
 		final boolean enabled = CommonTestUtils.randomBoolean();
