@@ -52,7 +52,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link UserNodeInstructionTaskDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcUserNodeInstructionTaskDao implements UserNodeInstructionTaskDao {
 
@@ -205,7 +205,7 @@ public class JdbcUserNodeInstructionTaskDao implements UserNodeInstructionTaskDa
 			BasicClaimableJobState @Nullable... expectedStates) {
 		var filter = new BasicUserNodeInstructionTaskFilter();
 		filter.setUserId(info.getUserId());
-		filter.setTaskId(filter.getTaskId());
+		filter.setTaskId(info.getConfigId());
 		filter.setClaimableJobStates(expectedStates);
 		var sql = new UpdateUserNodeInstructionTaskEntityState(info.getState(), filter, info);
 		return jdbcOps.update(sql) != 0;

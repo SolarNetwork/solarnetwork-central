@@ -55,7 +55,7 @@ import net.solarnetwork.dao.Entity;
  * Test cases for the {@link JdbcUserNodeInstructionTaskDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcUserNodeInstructionTaskDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -411,6 +411,95 @@ public class JdbcUserNodeInstructionTaskDaoTests extends AbstractJUnit5JdbcDaoTe
 		then(updated).as("Retrieved entity matches updated source")
 			.isEqualTo(conf)
 			.matches(c -> c.isSameAs(last), "Entity keeps original values")
+			;
+		// @formatter:on
+	}
+
+	private UserNodeInstructionTaskEntity createTask(BasicClaimableJobState state) {
+		// @formatter:off
+		final UserNodeInstructionTaskEntity entity = newUserNodeInstructionTaskEntity(
+				userId,
+				randomString(),
+				nodeId,
+				randomString(),
+				TEST_SCHEDULE,
+				state,
+				MS_CLOCK.instant().truncatedTo(ChronoUnit.SECONDS).minus(1L, ChronoUnit.DAYS),
+				null,
+				null,
+				null,
+				null
+				);
+		// @formatter:on
+		return dao.get(dao.create(userId, entity));
+	}
+
+	@Test
+	public void update_forState_otherTaskInSameState() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = createTask(BasicClaimableJobState.Executing);
+		final UserNodeInstructionTaskEntity otherTask = createTask(BasicClaimableJobState.Executing);
+
+		// WHEN
+		final UserNodeInstructionTaskEntity conf = task.copyWithId(task.getId());
+		conf.setState(BasicClaimableJobState.Queued);
+		conf.setExecuteAt(MS_CLOCK.instant().plusMillis(474));
+		conf.setLastExecuteAt(MS_CLOCK.instant().plusMillis(747));
+		conf.setMessage(randomString());
+		conf.setResultProps(Map.of("pop", "bang"));
+
+		final boolean result = dao.updateTask(conf, BasicClaimableJobState.Executing);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("True returned because row updated")
+			.isTrue()
+			;
+
+		then(dao.get(task.getId()))
+			.as("Given task has updated execution values")
+			.matches(c -> c.isSameAs(conf), "same as given task")
+			;
+
+		then(dao.get(otherTask.getId()))
+			.as("Other task of same account and state keeps original values")
+			.matches(c -> c.isSameAs(otherTask), "same as original other task")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void update_forState_noMatch_otherTaskInExpectedState() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = createTask(BasicClaimableJobState.Completed);
+		final UserNodeInstructionTaskEntity otherTask = createTask(BasicClaimableJobState.Executing);
+
+		// WHEN
+		final UserNodeInstructionTaskEntity conf = task.copyWithId(task.getId());
+		conf.setState(BasicClaimableJobState.Queued);
+		conf.setExecuteAt(MS_CLOCK.instant().plusMillis(474));
+		conf.setLastExecuteAt(MS_CLOCK.instant().plusMillis(747));
+		conf.setMessage(randomString());
+		conf.setResultProps(Map.of("pop", "bang"));
+
+		final boolean result = dao.updateTask(conf, BasicClaimableJobState.Executing);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("False returned because state of given task did not match")
+			.isFalse()
+			;
+
+		then(dao.get(task.getId()))
+			.as("Given task keeps original values")
+			.matches(c -> c.isSameAs(task), "same as original task")
+			;
+
+		then(dao.get(otherTask.getId()))
+			.as("Other task keeps original values, even though its state matched")
+			.matches(c -> c.isSameAs(otherTask), "same as original other task")
 			;
 		// @formatter:on
 	}
