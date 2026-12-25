@@ -39,8 +39,8 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  */
 @Schema(name = "NodeInstructionStateUpdateParameters",
 		description = "The new state, and the instructions to change: by their IDs, or by criteria.")
-@JsonPropertyOrder({ "state", "id", "ids", "nodeId", "nodeIds", "instructionIds", "states", "startDate",
-		"endDate" })
+@JsonPropertyOrder({ "state", "id", "ids", "nodeId", "nodeIds", "instructionId", "instructionIds",
+		"states", "startDate", "endDate" })
 public interface NodeInstructionStateUpdateParameters {
 
 	/**
@@ -89,11 +89,21 @@ public interface NodeInstructionStateUpdateParameters {
 	String getNodeIds();
 
 	/**
+	 * Get the instruction ID to match.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "With criteria, the ID of an instruction to match.")
+	Long getInstructionId();
+
+	/**
 	 * Get the instruction IDs to match.
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "With criteria, a comma-delimited list of instruction IDs to match.")
+	@Schema(description = """
+			With criteria, a comma-delimited list of instruction IDs to match. This takes precedence
+			over `instructionId`.""")
 	String getInstructionIds();
 
 	/**
@@ -102,8 +112,8 @@ public interface NodeInstructionStateUpdateParameters {
 	 * @return the value
 	 */
 	@Schema(description = """
-			With criteria, a comma-delimited list of states to match. Required with criteria: nothing
-			is changed without it.""")
+			With criteria, a comma-delimited list of states to match. Instructions in any state match
+			without it.""")
 	String getStates();
 
 	/**

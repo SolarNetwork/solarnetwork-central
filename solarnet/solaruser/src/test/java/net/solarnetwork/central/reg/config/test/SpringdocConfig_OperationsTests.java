@@ -1470,8 +1470,8 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			;
 		then(formBodyProperties(ops.get("POST /instr/updateState")).keySet())
 			.as("State update takes a form with the IDs or the criteria that work")
-			.containsExactly("state", "id", "ids", "nodeId", "nodeIds", "instructionIds", "states",
-					"startDate", "endDate")
+			.containsExactly("state", "id", "ids", "nodeId", "nodeIds", "instructionId",
+					"instructionIds", "states", "startDate", "endDate")
 			;
 		// @formatter:on
 	}

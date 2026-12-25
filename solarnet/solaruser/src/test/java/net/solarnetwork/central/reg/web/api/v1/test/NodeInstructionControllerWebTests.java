@@ -818,6 +818,181 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 		// @formatter:on
 	}
 
+	/**
+	 * Update the state of instructions matching criteria to {@code Declined},
+	 * and get the IDs of those that were updated.
+	 */
+	private List<Long> performDecline(Map<String, ?> criteria) throws Exception {
+		final var request = post("/api/v1/sec/instr/updateState").param("state", "Declined")
+				.accept(MediaType.APPLICATION_JSON);
+		criteria.forEach((name, value) -> request.param(name, value.toString()));
+		// @formatter:off
+		final byte[] result = mvc.perform(request)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andReturn().getResponse().getContentAsByteArray()
+			;
+		// @formatter:on
+		return objectMapper.readTree(result).path("data").valueStream().map(JsonNode::longValue)
+				.toList();
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_criteria_withoutStates() throws Exception {
+		// GIVEN
+		final Long nodeId2 = setupTestUserNode(TEST_USER_ID);
+		final NodeInstruction queued = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction completed = saveInstruction(nodeId, InstructionState.Completed);
+		final NodeInstruction declined = saveInstruction(nodeId, InstructionState.Declined);
+		final NodeInstruction other = saveInstruction(nodeId2, InstructionState.Queued);
+
+		// WHEN
+		final List<Long> result = performDecline(Map.of("nodeId", nodeId));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("IDs of instructions in every other state returned")
+			.containsExactlyInAnyOrder(queued.getId(), completed.getId())
+			;
+		then(List.of(queued, completed, declined, other))
+			.as("Only instructions matching the criteria updated")
+			.extracting(this::instructionState)
+			.containsExactly(InstructionState.Declined, InstructionState.Declined,
+					InstructionState.Declined, InstructionState.Queued)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_criteria_states() throws Exception {
+		// GIVEN
+		final NodeInstruction queued = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction received = saveInstruction(nodeId, InstructionState.Received);
+		final NodeInstruction completed = saveInstruction(nodeId, InstructionState.Completed);
+
+		// WHEN
+		final List<Long> result = performDecline(Map.of("states", "Queued,Received"));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("IDs of instructions in given states returned")
+			.containsExactlyInAnyOrder(queued.getId(), received.getId())
+			;
+		then(instructionState(completed))
+			.as("Instruction in other state unchanged")
+			.isEqualTo(InstructionState.Completed)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_criteria_instructionId() throws Exception {
+		// GIVEN
+		final NodeInstruction one = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction two = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction three = saveInstruction(nodeId, InstructionState.Queued);
+
+		// WHEN
+		final List<Long> result = performDecline(
+				Map.of("instructionId", one.getId(), "states", "Queued,Received"));
+		final List<Long> result2 = performDecline(
+				Map.of("instructionId", two.getId(), "instructionIds", three.getId()));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("ID of the instruction with the given ID returned")
+			.containsExactly(one.getId())
+			;
+		then(result2)
+			.as("The list of IDs takes precedence over the single ID")
+			.containsExactly(three.getId())
+			;
+		then(instructionState(two))
+			.as("Other instruction unchanged")
+			.isEqualTo(InstructionState.Queued)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateState_criteria_nodeIdsAndDates() throws Exception {
+		// GIVEN
+		final Long nodeId2 = setupTestUserNode(TEST_USER_ID);
+		final NodeInstruction one = saveInstruction(nodeId, InstructionState.Queued);
+		final NodeInstruction two = saveInstruction(nodeId2, InstructionState.Queued);
+
+		// WHEN
+		final List<Long> before = performDecline(Map.of("endDate", "2001-01-01"));
+		final List<Long> after = performDecline(Map.of("startDate", "2099-01-01"));
+		final List<Long> between = performDecline(Map.of("nodeId", nodeId, "nodeIds", nodeId2,
+				"startDate", "2001-01-01T00:00", "endDate", "2099-01-01T00:00"));
+
+		// THEN
+		// @formatter:off
+		then(before)
+			.as("No instruction before end date")
+			.isEmpty()
+			;
+		then(after)
+			.as("No instruction after start date")
+			.isEmpty()
+			;
+		then(between)
+			.as("Instruction matching all criteria updated, where node IDs take precedence over node ID")
+			.containsExactly(two.getId())
+			;
+		then(instructionState(one))
+			.as("Instruction of other node unchanged")
+			.isEqualTo(InstructionState.Queued)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|',
+			textBlock = """
+					                                | At least one node ID, instruction ID, state to match, start date, or end date is required.
+					nodeId=                         | At least one node ID, instruction ID, state to match, start date, or end date is required.
+					nodeIds=                        | The node IDs must not be empty.
+					nodeIds=&states=Queued          | The node IDs must not be empty.
+					instructionIds=&states=Queued   | The instruction IDs must not be empty.
+					states=&nodeId=1                | The states to match must not be empty.
+					states=Queued,&nodeId=1         | The states to match must not be empty.
+					states=Foo&nodeId=1             | The 'states' value is not valid.
+					instructionId=x&nodeId=1        | The 'instructionId' value is not valid.
+					""")
+	@WithMockSecurityUser
+	public void updateState_criteria_invalid(String criteria, String message) throws Exception {
+		// GIVEN
+		final NodeInstruction instr = saveInstruction(nodeId, InstructionState.Queued);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(post("/api/v1/sec/instr/updateState")
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.content("state=Declined" + (criteria != null ? "&" + criteria : ""))
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is(message)))
+			;
+
+		// THEN
+		then(instructionState(instr))
+			.as("Instruction unchanged")
+			.isEqualTo(InstructionState.Queued)
+			;
+		// @formatter:on
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE })
 	@WithMockSecurityUser

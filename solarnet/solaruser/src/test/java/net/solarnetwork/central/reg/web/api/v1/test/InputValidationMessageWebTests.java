@@ -206,6 +206,13 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						"The instruction topic is required.")),
 				arguments(POST, instructions + "/exec/" + chars(129) + "?nodeIds=1", List.of(
 						"The instruction topic must be no more than 128 characters long.")),
+				arguments(POST, instructions + "/updateState?state=Declined", List.of(
+						"At least one node ID, instruction ID, state to match, start date, or end date is required.")),
+				arguments(POST, instructions + "/updateState?state=Declined&nodeIds=&instructionIds=&states=",
+						List.of(
+						"The node IDs must not be empty.",
+						"The instruction IDs must not be empty.",
+						"The states to match must not be empty.")),
 
 				// values of the wrong type
 				arguments(POST, tokens + "/status?tokenId=t&status=x", List.of(

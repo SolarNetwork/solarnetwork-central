@@ -81,6 +81,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionApiDocs;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionApiExamples;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionInput;
+import net.solarnetwork.central.reg.web.domain.instruction.NodeInstructionCriteriaInput;
 import net.solarnetwork.central.reg.web.domain.instruction.NodeInstructionFindParameters;
 import net.solarnetwork.central.reg.web.domain.instruction.NodeInstructionFindResultResponse;
 import net.solarnetwork.central.reg.web.domain.instruction.NodeInstructionFormParameters;
@@ -763,8 +764,9 @@ public class NodeInstructionController {
 	/**
 	 * Update the state of instructions matching search criteria.
 	 *
-	 * @param filter
-	 *        the search criteria of the instructions to update
+	 * @param criteria
+	 *        the search criteria of the instructions to update; at least one is
+	 *        required
 	 * @param state
 	 *        the desired state
 	 * @return the updated instruction IDs
@@ -779,11 +781,12 @@ public class NodeInstructionController {
 
 					 * **`id`**, for one instruction. An instruction that does not exist gets a `403` response.
 					 * **`ids`**, for a list of instructions. Those that do not exist are ignored.
-					 * **Criteria**, for all the instructions of the account that match: `states`, along with
-					   any of `nodeId`, `nodeIds`, `instructionIds`, `startDate`, and `endDate`. An
-					   instruction must match all the criteria given. The `data` of the response is the IDs of
-					   the instructions that were changed, which does not include those already in the new
-					   state.""",
+					 * **Criteria**, for all the instructions of the account that match: at least one of
+					   `nodeId`, `nodeIds`, `instructionId`, `instructionIds`, `states`, `startDate`, and
+					   `endDate`. An instruction must match all the criteria given. Without `states`,
+					   instructions in any state match, including those that are already `Completed` or
+					   `Declined`. The `data` of the response is the IDs of the instructions that were
+					   changed, which does not include those already in the new state.""",
 			externalDocs = @ExternalDocumentation(description = "Update instruction state",
 					url = UserApiDocs.USER_API_URL + "#update-instruction-state"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -807,10 +810,10 @@ public class NodeInstructionController {
 	@RequestMapping(value = "/updateState", method = RequestMethod.POST, params = { "!id", "!ids" })
 	@ResponseBody
 	public Result<Collection<Long>> updateInstructionsState(
-			@Parameter(hidden = true) final SimpleInstructionFilter filter,
+			@Parameter(hidden = true) @Valid final NodeInstructionCriteriaInput criteria,
 			@Parameter(hidden = true) @RequestParam("state") InstructionState state) {
-		return success(
-				instructorBiz.updateInstructionsStateForUser(getCurrentActorUserId(), filter, state));
+		return success(instructorBiz.updateInstructionsStateForUser(getCurrentActorUserId(),
+				criteria.toFilter(), state));
 	}
 
 	/**

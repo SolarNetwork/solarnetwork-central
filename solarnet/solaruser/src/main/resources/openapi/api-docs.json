@@ -11225,7 +11225,7 @@
       "post" : {
         "tags" : [ "node-instruction" ],
         "summary" : "Update the state of instructions",
-        "description" : "Change the state of instructions, for example to `Declined` to cancel an instruction that\nits node has not received yet. Choose the instructions with **one** of these:\n\n * **`id`**, for one instruction. An instruction that does not exist gets a `403` response.\n * **`ids`**, for a list of instructions. Those that do not exist are ignored.\n * **Criteria**, for all the instructions of the account that match: `states`, along with\n   any of `nodeId`, `nodeIds`, `instructionIds`, `startDate`, and `endDate`. An\n   instruction must match all the criteria given. The `data` of the response is the IDs of\n   the instructions that were changed, which does not include those already in the new\n   state.",
+        "description" : "Change the state of instructions, for example to `Declined` to cancel an instruction that\nits node has not received yet. Choose the instructions with **one** of these:\n\n * **`id`**, for one instruction. An instruction that does not exist gets a `403` response.\n * **`ids`**, for a list of instructions. Those that do not exist are ignored.\n * **Criteria**, for all the instructions of the account that match: at least one of\n   `nodeId`, `nodeIds`, `instructionId`, `instructionIds`, `states`, `startDate`, and\n   `endDate`. An instruction must match all the criteria given. Without `states`,\n   instructions in any state match, including those that are already `Completed` or\n   `Declined`. The `data` of the response is the IDs of the instructions that were\n   changed, which does not include those already in the new state.",
         "externalDocs" : {
           "description" : "Update instruction state",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#update-instruction-state"
@@ -29715,13 +29715,18 @@
             "type" : "string",
             "description" : "With criteria, a comma-delimited list of node IDs to match. This takes precedence over\n`nodeId`."
           },
+          "instructionId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "With criteria, the ID of an instruction to match."
+          },
           "instructionIds" : {
             "type" : "string",
-            "description" : "With criteria, a comma-delimited list of instruction IDs to match."
+            "description" : "With criteria, a comma-delimited list of instruction IDs to match. This takes precedence\nover `instructionId`."
           },
           "states" : {
             "type" : "string",
-            "description" : "With criteria, a comma-delimited list of states to match. Required with criteria: nothing\nis changed without it."
+            "description" : "With criteria, a comma-delimited list of states to match. Instructions in any state match\nwithout it."
           },
           "startDate" : {
             "type" : "string",
