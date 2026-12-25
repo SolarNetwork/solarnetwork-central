@@ -62,8 +62,11 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.client.RestClient;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.common.http.BasicHttpOperations;
 import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
@@ -565,6 +568,47 @@ public class DaoUserNodeInstructionService_SpelTests implements CommonUserEvents
 		// THEN
 		thenSimulationFailed(result, task, IllegalStateException.class.getName(), expression,
 				BasicClaimableJobState.Completed);
+	}
+
+	@Test
+	public void executeTask_unknownHost() throws Exception {
+		// GIVEN
+		// a label of a DNS name is limited to 63 characters, so this fails without a DNS query
+		final String host = "x".repeat(64) + ".invalid";
+		final String expression = "httpGet('http://%s/').data['foo']".formatted(host);
+		final UserNodeInstructionTaskEntity task = taskToSimulate(
+				Map.of("instruction", Map.of(), "expressions", List.of(expression("foo", expression))));
+		task.setExecuteAt(clock.instant().minusSeconds(1));
+
+		service.setHttpOperations(new BasicHttpOperations(LoggerFactory.getLogger(getClass()),
+				userEventAppenderBiz, RestClient.create(), INSTRUCTION_ERROR_TAGS));
+
+		givenTaskExecution();
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId()))
+				.willReturn(ownershipFor(task.getNodeId(), TEST_USER_ID));
+		given(taskDao.updateTask(any(), eq(Claimed))).willReturn(true);
+
+		// WHEN
+		service.executeTask(task);
+
+		// THEN
+		then(instructorBiz).shouldHaveNoInteractions();
+		then(taskDao).should().updateTask(taskCaptor.capture(), eq(Claimed));
+		// @formatter:off
+		and.then(taskCaptor.getValue())
+			.as("Task queued to be tried again, as the host might be resolved next time")
+			.returns(BasicClaimableJobState.Queued, from(UserNodeInstructionTaskEntity::getState))
+			.as("Task tried again in a minute")
+			.returns(clock.instant().plus(1, ChronoUnit.MINUTES), from(UserNodeInstructionTaskEntity::getExecuteAt))
+			.as("Error message saved")
+			.returns(EXCEPTION_TASK_MESSAGE, from(UserNodeInstructionTaskEntity::getMessage))
+			.extracting(UserNodeInstructionTaskEntity::getResultProperties, map(String.class, Object.class))
+			.as("Reason and source saved")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					MESSAGE_DATA_KEY, "HTTP request failed because of a communication error: Unknown host [%s]".formatted(host),
+					SOURCE_DATA_KEY, expression))
+			;
+		// @formatter:on
 	}
 
 }

@@ -39,6 +39,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import java.io.IOException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.List;
 import javax.xml.transform.dom.DOMSource;
 import java.util.Map;
@@ -86,7 +87,7 @@ import tools.jackson.databind.JsonNode;
  * Test cases for the {@link BasicHttpOperations} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -671,6 +672,44 @@ public class BasicHttpOperationsTests implements HttpUserEvents {
 		and.then(result)
 			.as("Result data from HTTP response body")
 			.returns(resBody, from(Result::getData))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void httpGet_unknownHost() {
+		// GIVEN
+		final Long userId = randomLong();
+
+		// a label of a DNS name is limited to 63 characters, so this fails without a DNS query
+		final String host = "x".repeat(64) + ".invalid";
+		final String url = "http://%s/foo".formatted(host);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> ops.httpGet(url, null, null, String.class, userId, null))
+			.as("Unknown host thrown as remote service exception, like other communication errors")
+			.isInstanceOf(RemoteServiceException.class)
+			.hasMessage("HTTP request failed because of a communication error: Unknown host [%s]", host)
+			.as("Root cause is an IO exception, so callers can tell the request can be tried again")
+			.hasRootCauseInstanceOf(UnknownHostException.class)
+			;
+
+		// THEN
+		and.then(http.requests())
+			.as("No request made")
+			.isEmpty()
+			;
+
+		then(userEventAppenderBiz).should().addEvent(eq(userId), logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getValue())
+			.as("Error event tags")
+			.returns(ERROR_TAGS.toArray(String[]::new), from(LogEventInfo::getTags))
+			.as("Error event message")
+			.returns("Communication error: Unknown host [%s]".formatted(host), from(LogEventInfo::getMessage))
+			.extracting(BasicHttpOperationsTests::eventData, map(String.class, Object.class))
+			.as("Has the URL")
+			.containsEntry(HTTP_URI_DATA_KEY, url)
 			;
 		// @formatter:on
 	}

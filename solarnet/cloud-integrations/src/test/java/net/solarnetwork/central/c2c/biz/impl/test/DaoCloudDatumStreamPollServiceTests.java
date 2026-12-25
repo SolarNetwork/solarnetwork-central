@@ -47,6 +47,8 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -74,10 +76,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.encrypt.Encryptors;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.impl.DaoCloudDatumStreamPollService;
@@ -93,6 +98,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPollTaskEntity;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsUserEvents;
+import net.solarnetwork.central.c2c.http.RestClientHelper;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.biz.DatumProcessor;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
@@ -130,7 +136,7 @@ import net.solarnetwork.service.RemoteServiceException;
  * Test cases for the {@link DaoCloudDatumStreamPollService} class.
  *
  * @author matt
- * @version 1.6
+ * @version 1.7
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1556,6 +1562,100 @@ public class DaoCloudDatumStreamPollServiceTests implements CloudIntegrationsUse
 			.isInstanceOf(ExecutionException.class)
 			.cause()
 			.isSameAs(remoteServiceException)
+			;
+
+		// @formatter:on
+	}
+
+	@Test
+	public void executeTask_remoteException_unknownHost() throws Exception {
+		// GIVEN
+		// submit task
+		var future = new CompletableFuture<CloudDatumStreamPollTaskEntity>();
+		given(executor.submit(argThat((Callable<CloudDatumStreamPollTaskEntity> call) -> {
+			try {
+				future.complete(call.call());
+			} catch ( Exception e ) {
+				future.completeExceptionally(e);
+			}
+			return true;
+		}))).willReturn(future);
+
+		final Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
+
+		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), TEST_DATUM_STREAM_SERVICE_IDENTIFIER,
+				ObjectDatumKind.Node);
+		datumStream.setDatumStreamMappingId(randomLong());
+		datumStream.setSchedule("0 0/5 * * * *");
+		datumStream.setObjectId(randomLong());
+		datumStream.setSourceId(randomString());
+
+		// look up datum stream associated with task
+		given(datumStreamDao.get(datumStream.getId())).willReturn(datumStream);
+
+		// resolve datum stream settings
+		given(datumStreamSettingsDao.resolveSettings(TEST_USER_ID, datumStream.getConfigId(),
+				DEFAULT_DATUM_STREAM_SETTINGS)).willReturn(DEFAULT_DATUM_STREAM_SETTINGS);
+
+		// verify node ownership
+		final var nodeOwner = new BasicSolarNodeOwnership(datumStream.getObjectId(), TEST_USER_ID, "NZ",
+				UTC, true, false);
+		given(nodeOwnershipDao.ownershipForNodeId(datumStream.getObjectId())).willReturn(nodeOwner);
+
+		// update task state to "processing"
+		given(taskDao.updateTaskState(datumStream.getId(), Executing, Claimed)).willReturn(true);
+
+		// query for data associated with service configured on datum stream, with the HTTP helper that cloud
+		// services use; but the host cannot be resolved (a label of a DNS name is limited to 63 characters)
+		final var http = new RestClientHelper(clock, LoggerFactory.getLogger(getClass()),
+				userEventAppenderBiz, RestClient.create(), INTEGRATION_POLL_ERROR_TAGS,
+				Encryptors.noOpText(), _ -> null);
+		final URI uri = URI.create("http://%s.invalid/".formatted("x".repeat(64)));
+		given(datumStreamService.datum(same(datumStream), any())).willAnswer(_ -> http
+				.httpGet("List data", datumStream, String.class, _ -> uri, (_, res) -> res.getBody()));
+
+		// update task details
+		given(taskDao.updateTask(any(), eq(Executing))).willReturn(true);
+
+		// WHEN
+		var task = new CloudDatumStreamPollTaskEntity(datumStream.getId(), Claimed, hour,
+				hour.minusSeconds(300));
+
+		Future<CloudDatumStreamPollTaskEntity> result = service.executeTask(task);
+
+		// THEN
+		// @formatter:off
+		then(taskDao).should().updateTask(taskCaptor.capture(), eq(Executing));
+		and.then(taskCaptor.getValue())
+			.as("Task to update is copy of given task")
+			.isNotSameAs(task)
+			.as("Task to update has same ID as given task")
+			.isEqualTo(task)
+			.as("Update task state to Queued to run again, as the host might be resolved next time")
+			.returns(Queued, from(CloudDatumStreamPollTaskEntity::getState))
+			.as("Update task execute date to 1min in future")
+			.returns(clock.instant().plusSeconds(60), from(CloudDatumStreamPollTaskEntity::getExecuteAt))
+			.as("Update task start date unchanged")
+			.returns(task.getStartAt(), from(CloudDatumStreamPollTaskEntity::getStartAt))
+			.as("Error message saved")
+			.returns("Error executing poll task.", from(CloudDatumStreamPollTaskEntity::getMessage))
+			.extracting(CloudDatumStreamPollTaskEntity::getServiceProperties, map(String.class, Object.class))
+			.as("Error counted, so the task is stopped if this goes on")
+			.containsEntry("errorCount", 1L)
+			.as("Service properties saved with exception message")
+			.hasEntrySatisfying("message", m -> {
+				and.then(m).asString().contains(uri.getHost());
+			})
+			;
+
+		and.thenThrownBy(() -> {
+				result.get(1, TimeUnit.MINUTES);
+			}, "ExecutionException thrown")
+			.isInstanceOf(ExecutionException.class)
+			.cause()
+			.isInstanceOf(RemoteServiceException.class)
+			.hasRootCauseInstanceOf(UnknownHostException.class)
 			;
 
 		// @formatter:on

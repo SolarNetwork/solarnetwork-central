@@ -99,7 +99,7 @@ import net.solarnetwork.service.RemoteServiceException;
  * </p>
  * 
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class BasicHttpOperations implements HttpOperations, CommonUserEvents, HttpUserEvents {
 
@@ -666,7 +666,8 @@ public class BasicHttpOperations implements HttpOperations, CommonUserEvents, Ht
 				}
 			}
 		} catch ( UnknownHostException e ) {
-			throw new IllegalArgumentException("Unknown host [" + host + "]");
+			// treat like any other communication error, as the host might be resolved next time
+			throw new ResourceAccessException("Unknown host [" + host + "]", e);
 		}
 	}
 

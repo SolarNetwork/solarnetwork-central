@@ -481,4 +481,25 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 		// @formatter:on
 	}
 
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask_unknownHost() throws Exception {
+		// GIVEN
+		// a label of a DNS name is limited to 63 characters, so this fails without a DNS query
+		final String host = "x".repeat(64) + ".invalid";
+
+		// WHEN
+		// @formatter:off
+		whenSimulated(nodeId, """
+				{"instruction":{}, "expressions":[{"key":"a", "value":"httpGet('http://%s/').data"}]}
+				""".formatted(host))
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message", is(
+					"HTTP request failed because of a communication error: Unknown host [%s]".formatted(host))))
+			.andExpect(jsonPath("$.data.task.state", is("q")))
+			;
+		// @formatter:on
+	}
+
 }
