@@ -716,7 +716,7 @@ public class NodeInstructionController {
 	 *
 	 * <p>
 	 * The API documentation of this form is part of
-	 * {@link #updateInstructionsState(SimpleInstructionFilter, InstructionState)},
+	 * {@link #updateInstructionsState(NodeInstructionCriteriaInput, InstructionState)},
 	 * which has the same path.
 	 * </p>
 	 *
@@ -741,7 +741,7 @@ public class NodeInstructionController {
 	 *
 	 * <p>
 	 * The API documentation of this form is part of
-	 * {@link #updateInstructionsState(SimpleInstructionFilter, InstructionState)},
+	 * {@link #updateInstructionsState(NodeInstructionCriteriaInput, InstructionState)},
 	 * which has the same path.
 	 * </p>
 	 *

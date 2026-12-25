@@ -189,6 +189,7 @@
 	<update id="update-NodeInstruction-expired" parameterType="NodeInstruction">
 		UPDATE solarnet.sn_node_instruction
 		SET deliver_state = #{instruction.state}::solarnet.instruction_delivery_state
+			, modified = CURRENT_TIMESTAMP
 			, jresult_params = CAST(COALESCE(jresult_params::jsonb, '{}'::jsonb) || #{instruction.resultParametersJson}::jsonb AS json)
 		WHERE expire_date &lt; #{instruction.expirationDate}
 			AND deliver_state NOT IN (
@@ -229,6 +230,7 @@
 	<select id="update-NodeInstruction-filter" parameterType="map" resultType="long" flushCache="true">
 		UPDATE solarnet.sn_node_instruction
 		SET deliver_state = #{state}::solarnet.instruction_delivery_state
+			, modified = CURRENT_TIMESTAMP
 		FROM solaruser.user_node
 		WHERE user_node.user_id = #{userId}
 			AND sn_node_instruction.node_id = user_node.node_id

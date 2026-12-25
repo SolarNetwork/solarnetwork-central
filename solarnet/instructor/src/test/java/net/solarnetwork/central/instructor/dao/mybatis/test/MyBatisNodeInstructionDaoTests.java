@@ -73,7 +73,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * Test cases for the {@link MyBatisNodeInstructionDao} class.
  * 
  * @author matt
- * @version 2.6
+ * @version 2.7
  */
 public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -877,6 +877,7 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 		for ( int i = 0; i < 20; i++ ) {
 			NodeInstruction instr = new NodeInstruction("test", MS_CLOCK.instant(), TEST_NODE_ID,
 					expirationDate.minus(10 - i, ChronoUnit.MINUTES));
+			instr.getInstruction().setStatusDate(expirationDate.minus(1, HOURS));
 			instr.getInstruction()
 					.setState(InstructionState.values()[i % InstructionState.values().length]);
 			Long id = dao.save(instr);
@@ -926,6 +927,10 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 							.isEqualTo(criteria.getInstruction().getResultParameters())
 							;
 					})
+					.as("Status date updated from change")
+					.hasEntrySatisfying("modified", date -> {
+						then(((Timestamp)date).toInstant()).isAfter(expirationDate.minus(1, HOURS));
+					})
 					;
 			})
 			.map(row -> (Long)row.get("id"))
@@ -941,6 +946,8 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 				then(row)
 					.as("State not changed for non-expired entity")
 					.containsEntry("deliver_state", instr.getInstruction().getState().name())
+					.as("Status date not changed for non-expired entity")
+					.containsEntry("modified", Timestamp.from(expirationDate.minus(1, HOURS)))
 					;
 			})
 			;
@@ -1029,6 +1036,42 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 			.extracting(row -> (Long)row.get("id"))
 			.as("Instructions 1 and 2 updated to desired state because they match search criteria")
 			.containsOnly(ni1.getId(), ni2.getId())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateForStates_statusDate() {
+		// GIVEN
+		final Long userId = randomLong();
+		setupTestUser(userId);
+		setupTestUserNode(userId, TEST_NODE_ID);
+
+		final Instant ts = MS_CLOCK.instant().minus(1, HOURS);
+		final NodeInstruction queued = storeNewInstruction(TEST_NODE_ID, ts);
+		final NodeInstruction declined = storeNewInstruction(TEST_NODE_ID, ts, null, instr -> {
+			instr.getInstruction().setState(InstructionState.Declined);
+		});
+
+		// WHEN
+		final SimpleInstructionFilter f = new SimpleInstructionFilter();
+		f.setNodeId(TEST_NODE_ID);
+		final Collection<Long> results = dao.updateNodeInstructionsState(userId, f,
+				InstructionState.Declined);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Only the instruction in another state updated")
+			.containsExactly(queued.getId())
+			;
+		then(dao.get(queued.getId()).getInstruction().getStatusDate())
+			.as("Status date updated from change")
+			.isAfter(ts)
+			;
+		then(dao.get(declined.getId()).getInstruction().getStatusDate())
+			.as("Status date unchanged as the state did not change")
+			.isEqualTo(ts)
 			;
 		// @formatter:on
 	}

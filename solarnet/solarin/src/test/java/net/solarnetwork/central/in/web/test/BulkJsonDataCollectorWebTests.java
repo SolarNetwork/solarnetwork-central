@@ -30,7 +30,9 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomInt;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.security.WithMockAuthenticatedNode.DEFAULT_NODE_ID;
 import static net.solarnetwork.util.DateUtils.ISO_DATE_TIME_ALT_UTC;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.InstanceOfAssertFactories.INSTANT;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.math.BigDecimal;
@@ -54,6 +56,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import net.solarnetwork.central.in.web.BulkJsonDataCollector;
 import net.solarnetwork.central.instructor.dao.NodeInstructionDao;
+import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.central.test.CommonTestUtils;
@@ -69,7 +72,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link BulkJsonDataCollector}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -222,6 +225,7 @@ public class BulkJsonDataCollectorWebTests {
 		ni.setCreated(ts);
 		ni.getInstruction().setParams(Map.of("a", randomInt().toString()));
 		ni.getInstruction().setState(InstructionState.Executing);
+		ni.getInstruction().setStatusDate(ts.minus(1, ChronoUnit.HOURS));
 		ni = nodeInstructionDao.get(nodeInstructionDao.save(ni));
 
 		final String postJson = """
@@ -268,6 +272,13 @@ public class BulkJsonDataCollectorWebTests {
 					entry("id", ni.id()),
 					entry("state", state.name())
 				)
+			;
+		then(nodeInstructionDao.get(ni.id()).getInstruction())
+			.as("State updated")
+			.returns(state, from(Instruction::getState))
+			.extracting(Instruction::getStatusDate, INSTANT)
+			.as("Status date is when the state was updated")
+			.isBetween(ts, now())
 			;
 		// @formatter:on
 	}

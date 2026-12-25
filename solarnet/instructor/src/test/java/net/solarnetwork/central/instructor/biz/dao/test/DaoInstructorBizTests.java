@@ -31,14 +31,21 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.time.Instant;
+import java.time.InstantSource;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -57,7 +64,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * Test cases for the {@link DaoInstructorBiz} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -72,13 +79,15 @@ public class DaoInstructorBizTests {
 	@Captor
 	private ArgumentCaptor<NodeInstruction> nodeInstructionCaptor;
 
+	private InstantSource clock;
 	private List<NodeInstructionQueueHook> hooks;
 	private DaoInstructorBiz biz;
 
 	@BeforeEach
 	public void setup() {
+		clock = InstantSource.fixed(Instant.now().truncatedTo(ChronoUnit.HOURS));
 		hooks = new ArrayList<>();
-		biz = new DaoInstructorBiz(nodeInstructionDao, hooks, auditor);
+		biz = new DaoInstructorBiz(clock, nodeInstructionDao, hooks, auditor);
 	}
 
 	@Test
@@ -121,6 +130,32 @@ public class DaoInstructorBizTests {
 		and.then(result)
 			.as("DAO result returned")
 			.isSameAs(dbInstr)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void addInstruction_noDate() {
+		// GIVEN
+		final Long nodeId = randomLong();
+		final Instruction instr = new Instruction("foo", null);
+
+		given(nodeInstructionDao.save(any())).willReturn(randomLong());
+
+		// WHEN
+		biz.queueInstruction(nodeId, instr);
+
+		// THEN
+		then(nodeInstructionDao).should().save(nodeInstructionCaptor.capture());
+		// @formatter:off
+		and.then(nodeInstructionCaptor.getValue())
+			.as("Stored given node ID")
+			.returns(nodeId, from(NodeInstruction::getNodeId))
+			.extracting(NodeInstruction::getInstruction)
+			.as("Stored given topic")
+			.returns(instr.getTopic(), from(Instruction::getTopic))
+			.as("Instruction date is when the instruction was queued")
+			.returns(clock.instant(), from(Instruction::getInstructionDate))
 			;
 		// @formatter:on
 	}
@@ -177,6 +212,64 @@ public class DaoInstructorBizTests {
 			;
 		
 		// @formatter:on
+	}
+
+	/**
+	 * Get an instruction in a given state, last updated an hour ago.
+	 */
+	private NodeInstruction instruction(InstructionState state) {
+		final Instant date = clock.instant().minusSeconds(3600);
+		final NodeInstruction instr = new NodeInstruction("foo", date, randomLong());
+		instr.setId(randomLong());
+		instr.getInstruction().setState(state);
+		instr.getInstruction().setStatusDate(date);
+		return instr;
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	public void updateInstructionState(boolean withResultParameters) {
+		// GIVEN
+		final NodeInstruction instr = instruction(InstructionState.Queued);
+		instr.getInstruction().setResultParameters(new HashMap<>(Map.of("a", "b")));
+		given(nodeInstructionDao.get(instr.getId())).willReturn(instr);
+
+		// WHEN
+		if ( withResultParameters ) {
+			biz.updateInstructionState(instr.getId(), InstructionState.Completed, Map.of("c", "d"));
+		} else {
+			biz.updateInstructionState(instr.getId(), InstructionState.Completed);
+		}
+
+		// THEN
+		then(nodeInstructionDao).should().save(nodeInstructionCaptor.capture());
+		// @formatter:off
+		and.then(nodeInstructionCaptor.getValue())
+			.as("Same instruction saved")
+			.returns(instr.getId(), from(NodeInstruction::getId))
+			.extracting(NodeInstruction::getInstruction)
+			.as("State updated")
+			.returns(InstructionState.Completed, from(Instruction::getState))
+			.as("Result parameters added to those the instruction has")
+			.returns(withResultParameters ? Map.of("a", "b", "c", "d") : Map.of("a", "b"),
+					from(Instruction::getResultParameters))
+			.as("Status date is when the state was updated")
+			.returns(clock.instant(), from(Instruction::getStatusDate))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateInstructionState_same() {
+		// GIVEN
+		final NodeInstruction instr = instruction(InstructionState.Declined);
+		given(nodeInstructionDao.get(instr.getId())).willReturn(instr);
+
+		// WHEN
+		biz.updateInstructionState(instr.getId(), InstructionState.Declined);
+
+		// THEN
+		then(nodeInstructionDao).should(never()).save(any());
 	}
 
 	@Test

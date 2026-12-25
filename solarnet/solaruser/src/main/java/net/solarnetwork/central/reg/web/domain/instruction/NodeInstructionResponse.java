@@ -100,9 +100,8 @@ public interface NodeInstructionResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The date the state was last set, " + UserApiDocs.TIMESTAMP_FORM + """
-			. Some changes of the state do not update it, such as one made with `/instr/updateState`, or
-			when the instruction expires.""", example = "2026-12-24 21:25:34.679151Z")
+	@Schema(description = "The date the state was last set, " + UserApiDocs.TIMESTAMP_FORM + ".",
+			example = "2026-12-24 21:25:34.679151Z")
 	String getStatusDate();
 
 	/**

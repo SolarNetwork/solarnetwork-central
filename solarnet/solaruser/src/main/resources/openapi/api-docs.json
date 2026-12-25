@@ -29521,7 +29521,7 @@
           },
           "statusDate" : {
             "type" : "string",
-            "description" : "The date the state was last set, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone. Some changes of the state do not update it, such as one made with `/instr/updateState`, or\nwhen the instruction expires.",
+            "description" : "The date the state was last set, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
             "example" : "2026-12-24 21:25:34.679151Z"
           },
           "expirationDate" : {

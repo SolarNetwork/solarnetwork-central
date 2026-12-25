@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,6 +81,7 @@ import net.solarnetwork.codec.jackson.CborUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
+import net.solarnetwork.util.DateUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -816,6 +818,55 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 					InstructionState.Declined)
 			;
 		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "id", "ids", "instructionId" })
+	@WithMockSecurityUser
+	public void updateState_statusDate(String parameter) throws Exception {
+		// GIVEN
+		final Instant ts = clock.instant().minusSeconds(3600);
+		final Map<InstructionState, NodeInstruction> instructions = new EnumMap<>(
+				InstructionState.class);
+		for ( InstructionState state : List.of(InstructionState.Queued, InstructionState.Declined) ) {
+			final NodeInstruction instr = new NodeInstruction(randomString(), ts, nodeId);
+			instr.getInstruction().setState(state);
+			instr.getInstruction().setStatusDate(ts);
+			instructions.put(state, nodeInstructionDao.get(nodeInstructionDao.save(instr)));
+		}
+
+		// @formatter:off
+		for ( NodeInstruction instr : instructions.values() ) {
+			// WHEN
+			mvc.perform(post("/api/v1/sec/instr/updateState")
+					.param(parameter, instr.getId().toString())
+					.param("state", "Declined")
+					.accept(MediaType.APPLICATION_JSON)
+				)
+				.andExpect(status().isOk())
+				;
+		}
+
+		// THEN
+		then(statusDate(instructions.get(InstructionState.Queued)))
+			.as("Status date updated with the state")
+			.isAfter(ts)
+			;
+		then(statusDate(instructions.get(InstructionState.Declined)))
+			.as("Status date unchanged as the state did not change")
+			.isEqualTo(ts)
+			;
+		// @formatter:on
+	}
+
+	private Instant statusDate(NodeInstruction instr) throws Exception {
+		final byte[] result = mvc
+				.perform(get("/api/v1/sec/instr/view").param("id", instr.getId().toString())
+						.accept(MediaType.APPLICATION_JSON))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+		return DateUtils.ISO_DATE_TIME_ALT_UTC.parse(
+				objectMapper.readTree(result).path("data").path("statusDate").stringValue(),
+				Instant::from);
 	}
 
 	/**

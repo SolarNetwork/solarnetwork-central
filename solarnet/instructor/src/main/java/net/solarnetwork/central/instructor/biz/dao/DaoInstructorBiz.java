@@ -24,7 +24,7 @@ package net.solarnetwork.central.instructor.biz.dao;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
-import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -51,7 +51,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * DAO based implementation of {@link InstructorBiz}.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 public class DaoInstructorBiz implements InstructorBiz {
 
@@ -69,6 +69,7 @@ public class DaoInstructorBiz implements InstructorBiz {
 	 */
 	public static final Integer MAX_FILTER_RESULTS = 2000;
 
+	private final InstantSource clock;
 	private final NodeInstructionDao nodeInstructionDao;
 	private final List<NodeInstructionQueueHook> queueHooks;
 	private final @Nullable NodeServiceAuditor nodeServiceAuditor;
@@ -113,7 +114,29 @@ public class DaoInstructorBiz implements InstructorBiz {
 	public DaoInstructorBiz(NodeInstructionDao nodeInstructionDao,
 			@Nullable List<NodeInstructionQueueHook> queueHooks,
 			@Nullable NodeServiceAuditor nodeServiceAuditor) {
+		this(InstantSource.system(), nodeInstructionDao, queueHooks, nodeServiceAuditor);
+	}
+
+	/**
+	 * Constructor.
+	 *
+	 * @param clock
+	 *        the clock to use
+	 * @param nodeInstructionDao
+	 *        the DAO to use
+	 * @param queueHooks
+	 *        the queue hooks to use (may be {@code null})
+	 * @param nodeServiceAuditor
+	 *        the node service auditor to use (may be {@code null})
+	 * @throws IllegalArgumentException
+	 *         if {@code clock} is {@code null}
+	 * @since 2.6
+	 */
+	public DaoInstructorBiz(InstantSource clock, NodeInstructionDao nodeInstructionDao,
+			@Nullable List<NodeInstructionQueueHook> queueHooks,
+			@Nullable NodeServiceAuditor nodeServiceAuditor) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.nodeInstructionDao = nodeInstructionDao;
 		this.queueHooks = (queueHooks != null ? queueHooks : List.of());
 		this.nodeServiceAuditor = nodeServiceAuditor;
@@ -140,7 +163,7 @@ public class DaoInstructorBiz implements InstructorBiz {
 				instruction.getInstructionDate(), nodeId);
 		final Instruction instr = nodeInstruction.getInstruction();
 		if ( instr.getInstructionDate() == null ) {
-			instr.setInstructionDate(Instant.now());
+			instr.setInstructionDate(clock.instant());
 		}
 		instr.setState(InstructionState.Queued);
 		if ( instruction.getParameters() != null ) {
@@ -205,6 +228,7 @@ public class DaoInstructorBiz implements InstructorBiz {
 		}
 		if ( !state.equals(instr.getState()) ) {
 			instr.setState(state);
+			instr.setStatusDate(clock.instant());
 			nodeInstructionDao.save(nodeInstruction);
 		}
 	}
@@ -231,6 +255,7 @@ public class DaoInstructorBiz implements InstructorBiz {
 		}
 		if ( !state.equals(instr.getState()) ) {
 			instr.setState(state);
+			instr.setStatusDate(clock.instant());
 			if ( resultParameters != null ) {
 				Map<String, Object> params = instr.getResultParameters();
 				if ( params == null ) {
