@@ -28966,14 +28966,14 @@
             "additionalProperties" : {
               "type" : "string"
             },
-            "description" : "The instruction parameters, as an object with a property for each parameter. The values must\nbe strings. Use this **or** `parameters`, not both.",
+            "description" : "The instruction parameters, as an object with a property for each parameter. A value that is a\nnumber, `true`, or `false` is converted to a string. Use this **or** `parameters`, not both.",
             "example" : {
               "/switch/1" : "1"
             }
           },
           "parameters" : {
             "type" : "array",
-            "description" : "The instruction parameters, as an array of objects. The names and values must be strings. Use\nthis **or** `params`, not both. If the task has expressions, only the last of any parameters\nwith the same name is used.",
+            "description" : "The instruction parameters, as an array of objects. A value that is a number, `true`, or\n`false` is converted to a string. An object without both a `name` and a `value` is ignored.\nUse this **or** `params`, not both. If the task has expressions, only the last of any\nparameters with the same name is used.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionParameter"
             }
@@ -29645,14 +29645,14 @@
             "additionalProperties" : {
               "type" : "string"
             },
-            "description" : "The instruction parameters, as an object with a property for each parameter. The values must\nbe strings. Use this **or** `parameters`, not both.",
+            "description" : "The instruction parameters, as an object with a property for each parameter. A value that is a\nnumber, `true`, or `false` is converted to a string. Use this **or** `parameters`, not both.",
             "example" : {
               "/switch/1" : "1"
             }
           },
           "parameters" : {
             "type" : "array",
-            "description" : "The instruction parameters, as an array of objects, for example to give many parameters the\nsame name. The names and values must be strings. Use this **or** `params`, not both.",
+            "description" : "The instruction parameters, as an array of objects, for example to give many parameters the\nsame name. A value that is a number, `true`, or `false` is converted to a string. An object\nwithout both a `name` and a `value` is ignored. Use this **or** `params`, not both.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionParameter"
             }
@@ -30564,14 +30564,14 @@
             "additionalProperties" : {
               "type" : "string"
             },
-            "description" : "The instruction parameters, as an object with a property for each parameter. The values must\nbe strings. Use this **or** `parameters`, not both.",
+            "description" : "The instruction parameters, as an object with a property for each parameter. A value that is a\nnumber, `true`, or `false` is converted to a string. Use this **or** `parameters`, not both.",
             "example" : {
               "/switch/1" : "1"
             }
           },
           "parameters" : {
             "type" : "array",
-            "description" : "The instruction parameters, as an array of objects, for example to give many parameters the\nsame name. The names and values must be strings. Use this **or** `params`, not both.",
+            "description" : "The instruction parameters, as an array of objects, for example to give many parameters the\nsame name. A value that is a number, `true`, or `false` is converted to a string. An object\nwithout both a `name` and a `value` is ignored. Use this **or** `params`, not both.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionParameter"
             }

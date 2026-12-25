@@ -52,6 +52,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -985,6 +986,75 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 
 		// THEN
 		thenIsQueued(result, nodeId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "/add", "/add/Test", "/exec?resultMaxWait=0", "/exec/Test?resultMaxWait=0" })
+	@WithMockSecurityUser
+	public void queue_json_paramsNotStrings(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		final JsonNode result = performQueue(post("/api/v1/sec/instr" + path)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"nodeId":%d, "topic":"Test", "params":{
+							"int":50, "dec":2.50, "bool":true, "none":null, "text":"one"
+						}, "unknown":{"topic":"Other"}, "expirationDate":"2099-01-02 03:04:05Z"}
+						""".formatted(nodeId))
+			);
+		// @formatter:on
+
+		// THEN
+		// @formatter:off
+		thenObject(result)
+			.as("Topic as given")
+			.returns("Test", from(n -> n.path("topic").stringValue()))
+			.as("Expiration date after unknown property as given")
+			.returns("2099-01-02 03:04:05Z", from(n -> n.path("expirationDate").stringValue()))
+			.as("Numbers and booleans saved as text, without the null")
+			.returns(objectMapper.readTree("""
+					[{"name":"int", "value":"50"}, {"name":"dec", "value":"2.50"},
+					{"name":"bool", "value":"true"}, {"name":"text", "value":"one"}]
+					"""), from(n -> n.path("parameters")))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			"params":{"a":{"b":1}}                       | params.a
+			"params":{"a":[1]}                           | params.a
+			"parameters":[{"name":"a", "value":{"b":1}}] | parameters[0].value
+			"parameters":["a"]                           | parameters[0]
+			"params":"a=1"                               | params
+			""")
+	@WithMockSecurityUser
+	public void queue_json_invalidParameters(String json, String property) throws Exception {
+		for ( String path : List.of("/add", "/add/Test", "/exec", "/exec/Test") ) {
+			// WHEN
+			// @formatter:off
+			mvc.perform(post("/api/v1/sec/instr" + path)
+					.accept(MediaType.APPLICATION_JSON)
+					.with(csrf())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"nodeId\":%d, \"topic\":\"Test\", %s}".formatted(nodeId, json))
+				)
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.success", is(false)))
+				.andExpect(jsonPath("$.message", is("The '%s' value is not valid.".formatted(property))))
+				;
+			// @formatter:on
+		}
+
+		// THEN
+		// @formatter:off
+		then(jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM solarnet.sn_node_instruction WHERE node_id = ?", Long.class, nodeId))
+			.as("Nothing queued")
+			.isZero()
+			;
+		// @formatter:on
 	}
 
 }

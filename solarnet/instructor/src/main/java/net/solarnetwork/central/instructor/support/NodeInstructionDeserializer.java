@@ -42,9 +42,17 @@ import tools.jackson.databind.exc.MismatchedInputException;
 
 /**
  * Deserializer for {@link NodeInstruction} objects.
- * 
+ *
+ * <p>
+ * The instruction parameters can be given as a {@code params} object of names
+ * and values, or as a {@code parameters} array of objects with {@code name} and
+ * {@code value} properties. Values that are numbers or booleans are kept as
+ * text. A parameter without a name or a value is left out, and any other type
+ * of value is an error. Properties that are not known are ignored.
+ * </p>
+ *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction> {
 
@@ -85,8 +93,7 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 						break;
 
 					case "created":
-						p.nextToken();
-						created = InstantDeserializer.INSTANCE.deserialize(p, ctxt);
+						created = parseDate(p, ctxt);
 						break;
 
 					case "nodeId":
@@ -98,8 +105,7 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 						break;
 
 					case "instructionDate":
-						p.nextToken();
-						instructionDate = InstantDeserializer.INSTANCE.deserialize(p, ctxt);
+						instructionDate = parseDate(p, ctxt);
 						break;
 
 					case "state":
@@ -111,13 +117,11 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 						break;
 
 					case "statusDate":
-						p.nextToken();
-						statusDate = InstantDeserializer.INSTANCE.deserialize(p, ctxt);
+						statusDate = parseDate(p, ctxt);
 						break;
 
 					case "expirationDate":
-						p.nextToken();
-						expirationDate = InstantDeserializer.INSTANCE.deserialize(p, ctxt);
+						expirationDate = parseDate(p, ctxt);
 						break;
 
 					case "params":
@@ -130,12 +134,13 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 						resultParameters = p.readValueAs(JsonUtils.STRING_MAP_TYPE);
 						break;
 
+					default:
+						// not a known property
+						p.nextToken();
 				}
-			}
 
-			// jump to end object
-			while ( (t = p.currentToken()) != JsonToken.END_OBJECT ) {
-				t = p.nextToken();
+				// skip an object or array not parsed above, to continue with the next property
+				p.skipChildren();
 			}
 
 			NodeInstruction result = new NodeInstruction(topic, instructionDate, nodeId);
@@ -154,14 +159,25 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 		throw MismatchedInputException.from(p, "Unable to parse NodeInstruction (not an object)");
 	}
 
+	private static @Nullable Instant parseDate(JsonParser p, DeserializationContext ctxt)
+			throws JacksonException {
+		return p.nextToken() != JsonToken.VALUE_NULL ? InstantDeserializer.INSTANCE.deserialize(p, ctxt)
+				: null;
+	}
+
 	private static @Nullable List<InstructionParameter> parseParameters(JsonParser p)
 			throws JacksonException {
 		JsonToken t = p.nextToken();
-		return switch (t) {
-			case START_ARRAY -> parseParameterList(p);
-			case START_OBJECT -> parseParameterMap(p);
-			default -> null;
-		};
+		if ( t == JsonToken.START_ARRAY ) {
+			return parseParameterList(p);
+		} else if ( t == JsonToken.START_OBJECT ) {
+			return parseParameterMap(p);
+		} else if ( t == JsonToken.VALUE_NULL
+				|| (t == JsonToken.VALUE_STRING && p.getString().isBlank()) ) {
+			return null;
+		}
+		throw MismatchedInputException.from(p, List.class,
+				"Instruction parameters must be an object or an array.");
 	}
 
 	@SuppressWarnings("StatementSwitchToExpressionSwitch")
@@ -169,26 +185,34 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 		assert p.currentToken() == JsonToken.START_ARRAY;
 		List<InstructionParameter> result = new ArrayList<>(8);
 		JsonToken t = null;
-		String paramName = null;
-		String paramValue = null;
 		while ( (t = p.nextToken()) != JsonToken.END_ARRAY ) {
-			if ( t == JsonToken.START_OBJECT ) {
-				String f;
-				while ( (f = p.nextName()) != null ) {
-					String v = p.nextStringValue();
-					switch (f) {
-						case "name":
-							paramName = v;
-							break;
+			if ( t == JsonToken.VALUE_NULL ) {
+				continue;
+			} else if ( t != JsonToken.START_OBJECT ) {
+				throw MismatchedInputException.from(p, InstructionParameter.class,
+						"Each instruction parameter in an array must be an object.");
+			}
+			String paramName = null;
+			String paramValue = null;
+			String f;
+			while ( (f = p.nextName()) != null ) {
+				switch (f) {
+					case "name":
+						paramName = parseText(p);
+						break;
 
-						case "value":
-							paramValue = v;
-							break;
-					}
+					case "value":
+						paramValue = parseText(p);
+						break;
+
+					default:
+						// not a known property
+						p.nextToken();
+						p.skipChildren();
 				}
-				if ( paramName != null && paramValue != null ) {
-					result.add(new InstructionParameter(paramName, paramValue));
-				}
+			}
+			if ( paramName != null && paramValue != null ) {
+				result.add(new InstructionParameter(paramName, paramValue));
 			}
 		}
 		return result;
@@ -199,12 +223,30 @@ public class NodeInstructionDeserializer extends StdDeserializer<NodeInstruction
 		List<InstructionParameter> result = new ArrayList<>(8);
 		String f;
 		while ( (f = p.nextName()) != null ) {
-			String s = p.nextStringValue();
+			String s = parseText(p);
 			if ( s != null ) {
 				result.add(new InstructionParameter(f, s));
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Parse the next value as text.
+	 *
+	 * @param p
+	 *        the parser
+	 * @return the text, which for a number or boolean is how it is written in
+	 *         JSON, or {@code null} if the value is {@code null}
+	 * @throws MismatchedInputException
+	 *         if the value is an object or array
+	 */
+	private static @Nullable String parseText(JsonParser p) throws JacksonException {
+		if ( p.nextToken().isStructStart() ) {
+			throw MismatchedInputException.from(p, String.class,
+					"An instruction parameter must be a string, number, or boolean.");
+		}
+		return p.getValueAsString();
 	}
 
 }

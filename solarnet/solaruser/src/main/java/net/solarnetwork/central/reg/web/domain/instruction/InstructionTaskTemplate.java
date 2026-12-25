@@ -48,8 +48,9 @@ public interface InstructionTaskTemplate {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The instruction parameters, as an object with a property for each parameter. The values must
-			be strings. Use this **or** `parameters`, not both.""", example = "{\"/switch/1\":\"1\"}")
+			The instruction parameters, as an object with a property for each parameter. A value that is a
+			number, `true`, or `false` is converted to a string. Use this **or** `parameters`, not both.""",
+			example = "{\"/switch/1\":\"1\"}")
 	Map<String, String> getParams();
 
 	/**
@@ -58,9 +59,10 @@ public interface InstructionTaskTemplate {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The instruction parameters, as an array of objects. The names and values must be strings. Use
-			this **or** `params`, not both. If the task has expressions, only the last of any parameters
-			with the same name is used.""")
+			The instruction parameters, as an array of objects. A value that is a number, `true`, or
+			`false` is converted to a string. An object without both a `name` and a `value` is ignored.
+			Use this **or** `params`, not both. If the task has expressions, only the last of any
+			parameters with the same name is used.""")
 	List<InstructionParameterResponse> getParameters();
 
 }

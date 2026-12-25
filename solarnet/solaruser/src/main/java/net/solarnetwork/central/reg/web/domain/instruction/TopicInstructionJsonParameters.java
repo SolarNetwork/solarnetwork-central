@@ -67,8 +67,9 @@ public interface TopicInstructionJsonParameters {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The instruction parameters, as an object with a property for each parameter. The values must
-			be strings. Use this **or** `parameters`, not both.""", example = "{\"/switch/1\":\"1\"}")
+			The instruction parameters, as an object with a property for each parameter. A value that is a
+			number, `true`, or `false` is converted to a string. Use this **or** `parameters`, not both.""",
+			example = "{\"/switch/1\":\"1\"}")
 	Map<String, String> getParams();
 
 	/**
@@ -78,7 +79,8 @@ public interface TopicInstructionJsonParameters {
 	 */
 	@Schema(description = """
 			The instruction parameters, as an array of objects, for example to give many parameters the
-			same name. The names and values must be strings. Use this **or** `params`, not both.""")
+			same name. A value that is a number, `true`, or `false` is converted to a string. An object
+			without both a `name` and a `value` is ignored. Use this **or** `params`, not both.""")
 	List<InstructionParameterResponse> getParameters();
 
 }
