@@ -98,9 +98,10 @@ public interface UserNodeInstructionBiz {
 	 *        the info to save
 	 * @param expectedStates
 	 *        a set of states that must include the task's current state in
-	 *        order to change it to the info's given state, or {@code null} if
-	 *        the current state of the task does not matter
-	 * @return the resulting task
+	 *        order to save the info, or {@code null} if the current state of
+	 *        the task does not matter
+	 * @return the resulting task, which is unchanged if it was not in one of
+	 *         the {@code expectedStates}
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
 	 *         entity ID is assigned but no such task exists

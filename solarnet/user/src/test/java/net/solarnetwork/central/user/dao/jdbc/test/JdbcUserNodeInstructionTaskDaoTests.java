@@ -32,6 +32,7 @@ import static net.solarnetwork.central.user.dao.jdbc.test.UserJdbcTestUtils.newU
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -41,6 +42,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
@@ -484,6 +488,129 @@ public class JdbcUserNodeInstructionTaskDaoTests extends AbstractJUnit5JdbcDaoTe
 		conf.setResultProps(Map.of("pop", "bang"));
 
 		final boolean result = dao.updateTask(conf, BasicClaimableJobState.Executing);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("False returned because state of given task did not match")
+			.isFalse()
+			;
+
+		then(dao.get(task.getId()))
+			.as("Given task keeps original values")
+			.matches(c -> c.isSameAs(task), "same as original task")
+			;
+
+		then(dao.get(otherTask.getId()))
+			.as("Other task keeps original values, even though its state matched")
+			.matches(c -> c.isSameAs(otherTask), "same as original other task")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create a task that has been executed.
+	 */
+	private UserNodeInstructionTaskEntity createExecutedTask(BasicClaimableJobState state) {
+		final UserNodeInstructionTaskEntity task = createTask(state);
+		task.setLastExecuteAt(MS_CLOCK.instant().minusMillis(181));
+		task.setMessage(randomString());
+		task.setResultProps(Map.of("pop", "bang"));
+		dao.updateTask(task, state);
+		return dao.get(task.getId());
+	}
+
+	/**
+	 * Create a copy of a task with new configuration values, as created from
+	 * user input, so without any execution result values.
+	 */
+	private UserNodeInstructionTaskEntity newConfiguration(UserNodeInstructionTaskEntity task,
+			Long nodeId) {
+		// @formatter:off
+		final UserNodeInstructionTaskEntity conf = newUserNodeInstructionTaskEntity(
+				userId,
+				randomString(),
+				nodeId,
+				randomString(),
+				"123",
+				BasicClaimableJobState.Queued,
+				MS_CLOCK.instant().plusMillis(2474),
+				Map.of("bar", "foo"),
+				null,
+				null,
+				null
+				);
+		// @formatter:on
+		conf.setEnabled(!task.isEnabled());
+		return conf.copyWithId(task.getId());
+	}
+
+	@ParameterizedTest
+	@MethodSource("expectedStatesWithCompleted")
+	public void updateConfiguration(BasicClaimableJobState[] expectedStates) {
+		// GIVEN
+		final Long otherNodeId = CommonDbTestUtils.insertNode(jdbcTemplate,
+				CommonDbTestUtils.insertLocation(jdbcTemplate, "GB", "UTC"));
+		CommonDbTestUtils.insertUserNode(jdbcTemplate, userId, otherNodeId);
+
+		final UserNodeInstructionTaskEntity task = createExecutedTask(BasicClaimableJobState.Completed);
+		final UserNodeInstructionTaskEntity otherTask = createExecutedTask(
+				BasicClaimableJobState.Completed);
+
+		// WHEN
+		final UserNodeInstructionTaskEntity conf = newConfiguration(task, otherNodeId);
+		final boolean result = dao.updateTaskConfiguration(conf, expectedStates);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("True returned because row updated")
+			.isTrue()
+			;
+
+		// expected is updated conf props + orig execution props
+		final UserNodeInstructionTaskEntity expected = conf.copyWithId(conf.getId());
+		expected.setLastExecuteAt(task.getLastExecuteAt());
+		expected.setMessage(task.getMessage());
+		expected.setResultProps(task.getResultProps());
+
+		then(dao.get(task.getId()))
+			.as("Given task has updated configuration values, preserving execution properties")
+			.returns(conf.isEnabled(), UserNodeInstructionTaskEntity::isEnabled)
+			.matches(c -> c.isSameAs(expected), "same as given configuration")
+			;
+
+		then(dao.get(otherTask.getId()))
+			.as("Other task of same account and state keeps original values")
+			.matches(c -> c.isSameAs(otherTask), "same as original other task")
+			;
+		// @formatter:on
+	}
+
+	private static List<Arguments> expectedStatesWithCompleted() {
+		// @formatter:off
+		return List.of(
+				argumentSet("same state",
+					(Object) new BasicClaimableJobState[] { BasicClaimableJobState.Completed }),
+				argumentSet("several states",
+					(Object) new BasicClaimableJobState[] { BasicClaimableJobState.Queued,
+							BasicClaimableJobState.Completed }),
+				argumentSet("empty", (Object) new BasicClaimableJobState[0]),
+				argumentSet("null", (Object) null)
+				);
+		// @formatter:on
+	}
+
+	@Test
+	public void updateConfiguration_noMatch() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = createExecutedTask(BasicClaimableJobState.Executing);
+		final UserNodeInstructionTaskEntity otherTask = createExecutedTask(
+				BasicClaimableJobState.Completed);
+
+		// WHEN
+		final boolean result = dao.updateTaskConfiguration(newConfiguration(task, nodeId),
+				BasicClaimableJobState.Queued, BasicClaimableJobState.Completed);
 
 		// THEN
 		// @formatter:off

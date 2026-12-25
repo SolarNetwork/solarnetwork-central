@@ -23435,7 +23435,7 @@
       "put" : {
         "tags" : [ "user-instruction" ],
         "summary" : "Update an instruction task",
-        "description" : "Replace the properties of a task. All of them must be given: `enabled` is changed to `false` if it\nis left out, and `serviceProperties` are removed if they are left out. The results of when the task\nwas last executed are not changed.\n\nA task that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Replace the properties of a task. All of them must be given: `enabled` is changed to `false` if it\nis left out, and `serviceProperties` are removed if they are left out. The results of when the task\nwas last executed are not changed. The response has the task after the update. If the task was not\nin one of the `requiredStates`, it is in the response as it was, without a change.\n\nA task that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Queue instruction",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#queue-instruction"
@@ -23456,7 +23456,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/InstructionTaskInput"
+                "$ref" : "#/components/schemas/InstructionTaskUpdateInput"
               },
               "examples" : {
                 "task" : {
@@ -23484,6 +23484,27 @@
                         "value" : "nowTz().plusHours(1)"
                       } ]
                     }
+                  }
+                },
+                "requiredStates" : {
+                  "summary" : "A daily task, unless it is being executed",
+                  "description" : "requiredStates",
+                  "value" : {
+                    "name" : "Morning lights",
+                    "enabled" : true,
+                    "nodeId" : 123,
+                    "topic" : "SetControlParameter",
+                    "schedule" : "0 30 7 * * *",
+                    "state" : "Queued",
+                    "executeAt" : "2026-12-26 07:30:00Z",
+                    "serviceProperties" : {
+                      "instruction" : {
+                        "params" : {
+                          "/switch/1" : "1"
+                        }
+                      }
+                    },
+                    "requiredStates" : [ "Queued", "Completed" ]
                   }
                 }
               }
@@ -29052,6 +29073,65 @@
             }
           }
         }
+      },
+      "InstructionTaskUpdateInput" : {
+        "type" : "object",
+        "description" : "An instruction task to update.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the task.",
+            "example" : "Morning lights",
+            "maxLength" : 64
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "default" : false,
+            "description" : "`true` if the task can be executed.",
+            "example" : true
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the node to give the instructions to.",
+            "example" : 123
+          },
+          "topic" : {
+            "type" : "string",
+            "description" : "The topic of the instructions: see [node instruction topics](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-topics).",
+            "example" : "SetControlParameter",
+            "maxLength" : 64
+          },
+          "schedule" : {
+            "type" : "string",
+            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time. The fields of a cron expression are second, minute, hour, day of\nmonth, month, and day of week, so `0 0 8 * * *` is 8 AM every day.",
+            "example" : "0 0 8 * * *",
+            "maxLength" : 64
+          },
+          "state" : {
+            "type" : "string",
+            "description" : "The [task state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#claimable-job-state-type): `Queued` to execute the task when it is due, or `Completed` to stop it. The keys `q` and\n`c` can be used for these as well.",
+            "enum" : [ "Queued", "Completed", "q", "c" ],
+            "example" : "Queued"
+          },
+          "executeAt" : {
+            "type" : "string",
+            "description" : "The date to execute the task next, in `yyyy-MM-dd HH:mm:ss'Z'` form in the UTC time zone, as\nan ISO 8601 date with a time zone, or as a number of milliseconds since the epoch. After that,\nthe task is executed on its `schedule`.",
+            "example" : "2026-12-26 08:00:00Z"
+          },
+          "serviceProperties" : {
+            "$ref" : "#/components/schemas/InstructionTaskServiceProperties",
+            "description" : "What to put in the instructions."
+          },
+          "requiredStates" : {
+            "type" : "array",
+            "description" : "The states to update the task in. If the task is not in one of these, then nothing is\nchanged. Leave this out to update the task in any state.",
+            "items" : {
+              "$ref" : "#/components/schemas/InstructionTaskState"
+            }
+          }
+        },
+        "required" : [ "executeAt", "name", "nodeId", "schedule", "state", "topic" ]
       },
       "Location" : {
         "type" : "object",

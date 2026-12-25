@@ -58,6 +58,7 @@ import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskApiExa
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskFindParameters;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskInput;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskStateInput;
+import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskUpdateInput;
 import net.solarnetwork.central.user.biz.UserNodeInstructionBiz;
 import net.solarnetwork.central.user.config.SolarNetUserConfiguration;
 import net.solarnetwork.central.user.dao.BasicUserNodeInstructionTaskFilter;
@@ -280,16 +281,21 @@ public class UserNodeInstructionsController {
 			description = """
 					Replace the properties of a task. All of them must be given: `enabled` is changed to `false` if it
 					is left out, and `serviceProperties` are removed if they are left out. The results of when the task
-					was last executed are not changed.
+					was last executed are not changed. The response has the task after the update. If the task was not
+					in one of the `requiredStates`, it is in the response as it was, without a change.
 
 					""" + InstructionTaskApiDocs.UNKNOWN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Queue instruction",
 					url = UserApiDocs.USER_API_URL + "#queue-instruction"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = InstructionTaskInput.class),
-					examples = @ExampleObject(name = "task", summary = "A daily task",
-							value = InstructionTaskApiExamples.INPUT)))
+					schema = @Schema(implementation = InstructionTaskUpdateInput.class),
+					examples = {
+							@ExampleObject(name = "task", summary = "A daily task",
+									value = InstructionTaskApiExamples.INPUT),
+							@ExampleObject(name = "requiredStates",
+									summary = "A daily task, unless it is being executed",
+									value = InstructionTaskApiExamples.REQUIRED_STATES_INPUT) }))
 	@ApiResponse(responseCode = "200", description = "The saved task.",
 			useReturnTypeSchema = true,
 			content = @Content(examples = @ExampleObject(name = "task", summary = "An instruction task",

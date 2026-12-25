@@ -212,6 +212,16 @@ public class JdbcUserNodeInstructionTaskDao implements UserNodeInstructionTaskDa
 	}
 
 	@Override
+	public boolean updateTaskConfiguration(UserNodeInstructionTaskEntity task,
+			BasicClaimableJobState @Nullable... expectedStates) {
+		final var id = nonnull(requireNonNullArgument(task, "task").getId(), "id");
+		var filter = new BasicUserNodeInstructionTaskFilter();
+		filter.setClaimableJobStates(expectedStates);
+		var sql = new UpdateUserNodeInstructionTaskEntity(id, task, filter);
+		return jdbcOps.update(sql) != 0;
+	}
+
+	@Override
 	public int resetAbandondedExecutingTasks(Instant olderThan) {
 		// reset tasks in Executing or Claimed older than olderThan to Queued
 		var filter = new BasicUserNodeInstructionTaskFilter();

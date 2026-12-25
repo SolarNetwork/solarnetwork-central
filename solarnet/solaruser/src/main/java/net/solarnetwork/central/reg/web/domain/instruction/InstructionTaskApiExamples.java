@@ -68,6 +68,29 @@ public final class InstructionTaskApiExamples {
 			  }
 			}""";
 
+	/** An instruction task to save, unless the task is being executed. */
+	public static final String REQUIRED_STATES_INPUT = """
+			{
+			  "name": "Morning lights",
+			  "enabled": true,
+			  "nodeId": 123,
+			  "topic": "SetControlParameter",
+			  "schedule": "0 30 7 * * *",
+			  "state": "Queued",
+			  "executeAt": "2026-12-26 07:30:00Z",
+			  "serviceProperties": {
+			    "instruction": {
+			      "params": {
+			        "/switch/1": "1"
+			      }
+			    }
+			  },
+			  "requiredStates": [
+			    "Queued",
+			    "Completed"
+			  ]
+			}""";
+
 	/** An instruction task state to save. */
 	public static final String STATE_INPUT = """
 			{

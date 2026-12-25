@@ -136,7 +136,7 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 				throw new IllegalArgumentException(
 						"The userId and configId components must be provided.");
 			}
-			instructionTaskDao.updateTask(entity, expectedStates);
+			instructionTaskDao.updateTaskConfiguration(entity, expectedStates);
 		}
 		return nonnull(instructionTaskDao.get(pk), "Instruction task");
 	}

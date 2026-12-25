@@ -36,6 +36,7 @@ import net.solarnetwork.central.common.dao.FilterableDeleteDao;
 import net.solarnetwork.central.common.dao.GenericCompositeKey2Dao;
 import net.solarnetwork.central.common.dao.UserServiceConfigurationDao;
 import net.solarnetwork.central.dao.UserModifiableEnabledStatusDao;
+import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
@@ -45,7 +46,7 @@ import net.solarnetwork.dao.FilterableDao;
  * DAO API for {@link UserNodeInstructionTaskEntity} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserNodeInstructionTaskDao
 		extends GenericCompositeKey2Dao<UserNodeInstructionTaskEntity, UserLongCompositePK, Long, Long>,
@@ -54,6 +55,30 @@ public interface UserNodeInstructionTaskDao
 		UserModifiableEnabledStatusDao<UserNodeInstructionTaskFilter>,
 		ClaimableTaskDao<UserNodeInstructionTaskEntity, UserLongCompositePK>,
 		UserServiceConfigurationDao<UserLongCompositePK> {
+
+	/**
+	 * Update a specific task's configuration, if the task is in an expected
+	 * state.
+	 *
+	 * <p>
+	 * This will update the same properties as {@code save()}, which are those a
+	 * user can configure. The properties that hold the results of the last
+	 * execution of the task are <b>not</b> updated: use
+	 * {@link #updateTask(UserNodeInstructionTaskEntity, BasicClaimableJobState...)}
+	 * for those.
+	 * </p>
+	 *
+	 * @param task
+	 *        the task to save
+	 * @param expectedStates
+	 *        a set of states that must include the task's current state in
+	 *        order to update the task, or {@code null} if the current state of
+	 *        the task does not matter
+	 * @return {@literal true} if the task was updated
+	 * @since 1.1
+	 */
+	boolean updateTaskConfiguration(UserNodeInstructionTaskEntity task,
+			BasicClaimableJobState @Nullable... expectedStates);
 
 	@Override
 	default @Nullable Map<String, Object> serviceConfiguration(UserLongCompositePK id,

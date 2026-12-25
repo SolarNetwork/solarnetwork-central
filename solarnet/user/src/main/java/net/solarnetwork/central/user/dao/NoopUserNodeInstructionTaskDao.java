@@ -39,7 +39,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * simulations.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class NoopUserNodeInstructionTaskDao implements UserNodeInstructionTaskDao {
 
@@ -75,6 +75,12 @@ public class NoopUserNodeInstructionTaskDao implements UserNodeInstructionTaskDa
 
 	@Override
 	public boolean updateTask(UserNodeInstructionTaskEntity info,
+			BasicClaimableJobState @Nullable... expectedStates) {
+		return true;
+	}
+
+	@Override
+	public boolean updateTaskConfiguration(UserNodeInstructionTaskEntity task,
 			BasicClaimableJobState @Nullable... expectedStates) {
 		return true;
 	}

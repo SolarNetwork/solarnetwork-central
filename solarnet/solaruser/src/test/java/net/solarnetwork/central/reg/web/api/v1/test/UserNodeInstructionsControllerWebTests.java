@@ -42,6 +42,8 @@ import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -106,6 +108,10 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 				""".formatted(name, nodeId);
 	}
 
+	private String taskJson(String name, String requiredStates) {
+		return taskJson(name).replaceFirst("\\{", "{\"requiredStates\":" + requiredStates + ", ");
+	}
+
 	private UserNodeInstructionTaskEntity saveTask(BasicClaimableJobState state) {
 		final var task = new UserNodeInstructionTaskEntity(
 				UserLongCompositePK.unassignedEntityIdKey(TEST_USER_ID));
@@ -117,6 +123,19 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 		task.setState(state);
 		task.setExecuteAt(EXECUTE_AT);
 		return taskDao.get(taskDao.save(task));
+	}
+
+	/**
+	 * Save a task that was stopped by an error the last time it was executed.
+	 */
+	private UserNodeInstructionTaskEntity saveFailedTask() {
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+		task.setState(BasicClaimableJobState.Completed);
+		task.setLastExecuteAt(Instant.parse("2026-01-02T03:04:05Z"));
+		task.setMessage("Oh no!");
+		task.setResultProps(Map.of("because", "of a test"));
+		taskDao.updateTask(task);
+		return savedTask(task.getConfigId());
 	}
 
 	private UserNodeInstructionTaskEntity savedTask(Long taskId) {
@@ -280,6 +299,83 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 	@WithMockSecurityUser
 	public void updateTask_unknown() throws Exception {
 		thenIsUnknownObject(put(TASKS_PATH + '/' + randomLong()).content(taskJson("Test task")));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[\"Completed\"]", "[\"q\", \"c\"]" })
+	@WithMockSecurityUser
+	public void updateTask_requiredStates(String requiredStates) throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveFailedTask();
+		final UserNodeInstructionTaskEntity other = saveFailedTask();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(put(TASKS_PATH + '/' + task.getConfigId())
+				.content(taskJson("Updated task", requiredStates))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.name", is("Updated task")))
+			.andExpect(jsonPath("$.data.state", is("q")))
+			.andExpect(jsonPath("$.data.message", is("Oh no!")))
+			;
+
+		// THEN
+		then(savedTask(task.getConfigId()))
+			.as("Task properties replaced")
+			.returns(false, from(UserNodeInstructionTaskEntity::isEnabled))
+			.returns("Updated task", from(UserNodeInstructionTaskEntity::getName))
+			.returns("0 0 8 * * *", from(UserNodeInstructionTaskEntity::getSchedule))
+			.returns(BasicClaimableJobState.Queued, from(UserNodeInstructionTaskEntity::getState))
+			.returns(Map.of("instruction", Map.of("params", Map.of("a", "one"))),
+					from(UserNodeInstructionTaskEntity::getServiceProps))
+			.as("Results of the last execution kept")
+			.returns(task.getLastExecuteAt(), from(UserNodeInstructionTaskEntity::getLastExecuteAt))
+			.returns(task.getMessage(), from(UserNodeInstructionTaskEntity::getMessage))
+			.returns(task.getResultProps(), from(UserNodeInstructionTaskEntity::getResultProps))
+			;
+		then(savedTask(other.getConfigId()))
+			.as("Other task in the same state unchanged")
+			.matches(t -> t.isSameAs(other), "same as before")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTask_requiredStates_notInState() throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveFailedTask();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(put(TASKS_PATH + '/' + task.getConfigId())
+				.content(taskJson("Updated task", "[\"Queued\"]"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.name", is("Test")))
+			.andExpect(jsonPath("$.data.state", is("c")))
+			;
+
+		// THEN
+		then(savedTask(task.getConfigId()))
+			.as("Task unchanged")
+			.matches(t -> t.isSameAs(task), "same as before")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateTask_requiredStates_unknown() throws Exception {
+		thenIsUnknownObject(
+				put(TASKS_PATH + '/' + randomLong()).content(taskJson("Test task", "[\"Completed\"]")));
 	}
 
 	@Test

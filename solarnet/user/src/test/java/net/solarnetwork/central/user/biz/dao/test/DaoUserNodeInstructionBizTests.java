@@ -584,8 +584,8 @@ public class DaoUserNodeInstructionBizTests {
 		UserNodeInstructionTaskEntity entity = new UserNodeInstructionTaskEntity(pk);
 
 		// save and retrieve
-		given(instructionTaskDao.updateTask(any(UserNodeInstructionTaskEntity.class), eq(Completed)))
-				.willReturn(true);
+		given(instructionTaskDao.updateTaskConfiguration(any(UserNodeInstructionTaskEntity.class),
+				eq(Completed))).willReturn(true);
 		given(instructionTaskDao.get(pk)).willReturn(entity);
 
 		// WHEN
@@ -604,7 +604,7 @@ public class DaoUserNodeInstructionBizTests {
 
 		// THEN
 		// @formatter:off
-		then(instructionTaskDao).should().updateTask(instructionTaskCaptor.capture(), eq(Completed));
+		then(instructionTaskDao).should().updateTaskConfiguration(instructionTaskCaptor.capture(), eq(Completed));
 
 		and.then(instructionTaskCaptor.getValue())
 			.as("Entity ID on DAO save is argument to service")
@@ -650,8 +650,8 @@ public class DaoUserNodeInstructionBizTests {
 		becomeAuthenticatedUserToken(userId, policyForNodes(nodeId));
 
 		// save and retrieve
-		given(instructionTaskDao.updateTask(any(UserNodeInstructionTaskEntity.class), eq(Completed)))
-				.willReturn(true);
+		given(instructionTaskDao.updateTaskConfiguration(any(UserNodeInstructionTaskEntity.class),
+				eq(Completed))).willReturn(true);
 		given(instructionTaskDao.get(pk)).willReturn(entity);
 
 		// WHEN
@@ -670,7 +670,7 @@ public class DaoUserNodeInstructionBizTests {
 
 		// THEN
 		// @formatter:off
-		then(instructionTaskDao).should().updateTask(instructionTaskCaptor.capture(), eq(Completed));
+		then(instructionTaskDao).should().updateTaskConfiguration(instructionTaskCaptor.capture(), eq(Completed));
 
 		and.then(instructionTaskCaptor.getValue())
 			.as("Entity ID on DAO save is argument to service")

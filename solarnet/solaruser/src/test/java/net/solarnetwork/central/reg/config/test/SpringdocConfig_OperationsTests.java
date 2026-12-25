@@ -35,6 +35,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1523,10 +1524,13 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.as("Create gives the location of the task")
 			.containsExactly("Location")
 			;
-		then(List.of(requestSchema("POST " + tasksPath), requestSchema("PUT " + taskPath),
-				requestSchema("POST " + path + "/simulate")))
-			.as("Create, update, and simulate take a task")
+		then(List.of(requestSchema("POST " + tasksPath), requestSchema("POST " + path + "/simulate")))
+			.as("Create and simulate take a task")
 			.containsOnly("InstructionTaskInput")
+			;
+		then(requestSchema("PUT " + taskPath))
+			.as("Update takes a task and the states it is updated in")
+			.isEqualTo("InstructionTaskUpdateInput")
 			;
 		then(requestSchema("POST " + taskPath + "/state"))
 			.as("State update takes a state")
@@ -1535,6 +1539,16 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(schema("InstructionTaskInput").path("required").valueStream().map(JsonNode::asString))
 			.as("Task requires the properties without a default")
 			.containsExactlyInAnyOrder("name", "nodeId", "topic", "schedule", "state", "executeAt")
+			;
+		then(schema("InstructionTaskUpdateInput").path("required"))
+			.as("Update requires the same properties")
+			.isEqualTo(schema("InstructionTaskInput").path("required"))
+			;
+		then(schema("InstructionTaskUpdateInput").path("properties").propertyNames())
+			.as("Update takes the same properties, and the required states")
+			.containsExactlyElementsOf(Stream.concat(
+					schema("InstructionTaskInput").path("properties").propertyNames().stream(),
+					Stream.of("requiredStates")).toList())
 			;
 		// @formatter:on
 	}
