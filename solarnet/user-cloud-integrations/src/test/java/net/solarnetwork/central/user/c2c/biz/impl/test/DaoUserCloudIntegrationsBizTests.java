@@ -128,7 +128,7 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * Test cases for the {@link DaoUserCloudIntegrationsBiz} class.
  *
  * @author matt
- * @version 1.7
+ * @version 1.8
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1708,7 +1708,7 @@ public class DaoUserCloudIntegrationsBizTests {
 				randomLong(), BasicClaimableJobState.Unknown, now(), Period.ZERO);
 
 		// save and retrieve
-		given(datumStreamRakeTaskDao.updateTask(any(CloudDatumStreamRakeTaskEntity.class),
+		given(datumStreamRakeTaskDao.updateTaskConfiguration(any(CloudDatumStreamRakeTaskEntity.class),
 				eq(Completed))).willReturn(true);
 		given(datumStreamRakeTaskDao.get(pk)).willReturn(entity);
 
@@ -1727,7 +1727,8 @@ public class DaoUserCloudIntegrationsBizTests {
 
 		// THEN
 		// @formatter:off
-		then(datumStreamRakeTaskDao).should().updateTask(datumStreamRakeTaskCaptor.capture(), eq(Completed));
+		then(datumStreamRakeTaskDao).should().updateTaskConfiguration(datumStreamRakeTaskCaptor.capture(),
+				eq(Completed));
 
 		and.then(datumStreamRakeTaskCaptor.getValue())
 			.as("Entity ID on DAO save is argument to service")

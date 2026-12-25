@@ -36,10 +36,14 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HEADER_FORMATTER;
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
+import static org.assertj.core.api.Assertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,9 +64,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamRakeTaskDao;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
@@ -78,7 +85,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@link UserCloudIntegrationsControlsController} rake task actions.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -93,6 +100,9 @@ public class UserCloudIntegrationsController_RakeTaskWebTests
 
 	@Autowired
 	private CloudDatumStreamConfigurationDao datumStreamDao;
+
+	@Autowired
+	private CloudDatumStreamRakeTaskDao rakeTaskDao;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -334,6 +344,113 @@ public class UserCloudIntegrationsController_RakeTaskWebTests
 			.node("data")
 			.as("No data returned on forbidden response")
 			.isAbsent()
+			;
+		// @formatter:on
+	}
+
+	private CloudDatumStreamRakeTaskEntity createRakeTask(Long datumStreamId) {
+		final var task = new CloudDatumStreamRakeTaskEntity(unassignedEntityIdKey(userId),
+				clock.instant(), datumStreamId, BasicClaimableJobState.Queued,
+				Instant.parse("2099-01-02T03:04:05Z"), Period.ofDays(1));
+		return rakeTaskDao.get(rakeTaskDao.save(task));
+	}
+
+	private ResultActions whenUpdated(CloudDatumStreamRakeTaskEntity task,
+			CloudDatumStreamRakeTaskEntityInput input) throws Exception {
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+
+		final String path = "/api/v1/sec/user/c2c/datum-stream-rake-tasks/" + task.getConfigId();
+		final String reqJson = objectMapper.writeValueAsString(input);
+		final Instant now = Instant.now();
+
+		// @formatter:off
+		final String authHeader = new Snws2AuthorizationBuilder(tokenId)
+				.method(HttpMethod.PUT.name())
+				.host("localhost")
+				.path(path)
+				.contentType(MediaType.APPLICATION_JSON_VALUE + ";charset=UTF-8")
+				.contentSha256(DigestUtils.sha256(reqJson))
+				.useSnDate(true).date(now)
+				.saveSigningKey(tokenSecret)
+				.build();
+
+		return mvc.perform(put(path)
+				.header(HttpHeaders.AUTHORIZATION, authHeader)
+				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
+				.accept(MediaType.APPLICATION_JSON)
+				.content(reqJson)
+				.contentType(MediaType.APPLICATION_JSON)
+			);
+		// @formatter:on
+	}
+
+	private CloudDatumStreamRakeTaskEntityInput updateInput(Long datumStreamId,
+			Set<BasicClaimableJobState> requiredStates) {
+		final var input = new CloudDatumStreamRakeTaskEntityInput();
+		input.setDatumStreamId(datumStreamId);
+		input.setState(BasicClaimableJobState.Completed);
+		input.setExecuteAt(Instant.parse("2098-01-02T03:04:05Z"));
+		input.setOffset(Period.ofDays(7));
+		input.setMessage("Updated");
+		input.setRequiredStates(requiredStates);
+		return input;
+	}
+
+	@Test
+	public void updateRakeTask_requiredStates() throws Exception {
+		// GIVEN
+		final Long nodeId = createUserNodes(1).getFirst();
+		final Long datumStreamId = createDatumStream(userId, nodeId).getConfigId();
+		final Long otherDatumStreamId = createDatumStream(userId, nodeId).getConfigId();
+		final CloudDatumStreamRakeTaskEntity task = createRakeTask(datumStreamId);
+
+		// WHEN
+		final CloudDatumStreamRakeTaskEntityInput input = updateInput(otherDatumStreamId,
+				Set.of(BasicClaimableJobState.Queued));
+		// @formatter:off
+		whenUpdated(task, input)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.datumStreamId", is(otherDatumStreamId.intValue())))
+			.andExpect(jsonPath("$.data.offset", is("P7D")))
+			;
+
+		// THEN
+		then(rakeTaskDao.get(task.getId()))
+			.as("All properties saved")
+			.returns(otherDatumStreamId, from(CloudDatumStreamRakeTaskEntity::getDatumStreamId))
+			.returns(input.getState(), from(CloudDatumStreamRakeTaskEntity::getState))
+			.returns(input.getExecuteAt(), from(CloudDatumStreamRakeTaskEntity::getExecuteAt))
+			.returns(input.getOffset(), from(CloudDatumStreamRakeTaskEntity::getOffset))
+			.returns(input.getMessage(), from(CloudDatumStreamRakeTaskEntity::getMessage))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateRakeTask_requiredStates_notInState() throws Exception {
+		// GIVEN
+		final Long nodeId = createUserNodes(1).getFirst();
+		final Long datumStreamId = createDatumStream(userId, nodeId).getConfigId();
+		final Long otherDatumStreamId = createDatumStream(userId, nodeId).getConfigId();
+		final CloudDatumStreamRakeTaskEntity task = createRakeTask(datumStreamId);
+
+		// WHEN
+		// @formatter:off
+		whenUpdated(task, updateInput(otherDatumStreamId, Set.of(BasicClaimableJobState.Completed)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.datumStreamId", is(datumStreamId.intValue())))
+			.andExpect(jsonPath("$.data.offset", is("P1D")))
+			;
+
+		// THEN
+		then(rakeTaskDao.get(task.getId()))
+			.as("Task unchanged")
+			.returns(datumStreamId, from(CloudDatumStreamRakeTaskEntity::getDatumStreamId))
+			.matches(t -> t.isSameAs(task), "same as before")
 			;
 		// @formatter:on
 	}

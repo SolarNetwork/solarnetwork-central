@@ -36,6 +36,7 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.within;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +50,9 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamConfigurationDao;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamMappingConfigurationDao;
@@ -71,7 +75,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link JdbcCloudDatumStreamRakeTaskDao} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcCloudDatumStreamRakeTaskDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -807,6 +811,99 @@ public class JdbcCloudDatumStreamRakeTaskDaoTests extends AbstractJUnit5JdbcDaoT
 		then(updated).as("Retrieved entity matches updated source")
 			.isEqualTo(conf)
 			.matches(c -> c.isSameAs(last), "Entity keeps original values")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create a copy of a task with new values for every property.
+	 */
+	private CloudDatumStreamRakeTaskEntity newConfiguration(CloudDatumStreamRakeTaskEntity task,
+			BasicClaimableJobState state) {
+		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId,
+				lastMapping.getConfigId(), null);
+		final CloudDatumStreamRakeTaskEntity conf = task.copyWithId(task.getId());
+		conf.setDatumStreamId(datumStream.getConfigId());
+		conf.setState(state);
+		conf.setExecuteAt(MS_CLOCK.instant().plusMillis(474));
+		conf.setOffset(Period.ofDays(47));
+		conf.setMessage(randomString());
+		conf.setServiceProps(Map.of("bar", "foo"));
+		return conf;
+	}
+
+	@ParameterizedTest
+	@MethodSource("expectedStatesWithQueued")
+	public void updateConfiguration(BasicClaimableJobState[] expectedStates) {
+		// GIVEN
+		insert();
+		final CloudDatumStreamRakeTaskEntity otherTask = dao
+				.get(dao.save(last.copyWithId(unassignedEntityIdKey(userId))));
+
+		// WHEN
+		final CloudDatumStreamRakeTaskEntity conf = newConfiguration(last,
+				BasicClaimableJobState.Completed);
+		final boolean result = dao.updateTaskConfiguration(conf, expectedStates);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("True returned because row updated")
+			.isTrue()
+			;
+
+		then(dao.get(last.getId()))
+			.as("Given task has updated datum stream")
+			.returns(conf.getDatumStreamId(), CloudDatumStreamRakeTaskEntity::getDatumStreamId)
+			.as("Given task has updated offset")
+			.returns(conf.getOffset(), CloudDatumStreamRakeTaskEntity::getOffset)
+			.as("Given task has all updated values")
+			.matches(c -> c.isSameAs(conf), "same as given task")
+			;
+
+		then(dao.get(otherTask.getId()))
+			.as("Other task of same account and state keeps original values")
+			.returns(otherTask.getDatumStreamId(), CloudDatumStreamRakeTaskEntity::getDatumStreamId)
+			.matches(c -> c.isSameAs(otherTask), "same as original other task")
+			;
+		// @formatter:on
+	}
+
+	private static List<Arguments> expectedStatesWithQueued() {
+		// @formatter:off
+		return List.of(
+				argumentSet("same state",
+					(Object) new BasicClaimableJobState[] { BasicClaimableJobState.Queued }),
+				argumentSet("several states",
+					(Object) new BasicClaimableJobState[] { BasicClaimableJobState.Completed,
+							BasicClaimableJobState.Queued }),
+				argumentSet("empty", (Object) new BasicClaimableJobState[0]),
+				argumentSet("null", (Object) null)
+				);
+		// @formatter:on
+	}
+
+	@Test
+	public void updateConfiguration_noMatch() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		final boolean result = dao.updateTaskConfiguration(
+				newConfiguration(last, BasicClaimableJobState.Queued), BasicClaimableJobState.Claimed,
+				BasicClaimableJobState.Completed);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("False returned because row not updated because state did not match")
+			.isFalse()
+			;
+
+		then(dao.get(last.getId()))
+			.as("Task keeps original values")
+			.returns(last.getDatumStreamId(), CloudDatumStreamRakeTaskEntity::getDatumStreamId)
+			.matches(c -> c.isSameAs(last), "same as original task")
 			;
 		// @formatter:on
 	}

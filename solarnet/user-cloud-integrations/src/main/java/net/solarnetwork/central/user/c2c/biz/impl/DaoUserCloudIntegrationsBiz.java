@@ -128,7 +128,7 @@ import net.solarnetwork.settings.support.SettingUtils;
  * DAO based implementation of {@link UserCloudIntegrationsBiz}.
  *
  * @author matt
- * @version 1.13
+ * @version 1.14
  */
 public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 
@@ -876,7 +876,7 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 				throw new IllegalArgumentException(
 						"The userId and configId components must be provided.");
 			}
-			datumStreamRakeTaskDao.updateTask(entity, expectedStates);
+			datumStreamRakeTaskDao.updateTaskConfiguration(entity, expectedStates);
 		}
 		return requireNonNullObject(datumStreamRakeTaskDao.get(pk), pk);
 	}

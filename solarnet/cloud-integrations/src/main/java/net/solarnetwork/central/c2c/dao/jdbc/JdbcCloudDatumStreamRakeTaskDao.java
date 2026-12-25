@@ -53,7 +53,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link CloudDatumStreamRakeTaskDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcCloudDatumStreamRakeTaskDao implements CloudDatumStreamRakeTaskDao {
 
@@ -214,6 +214,17 @@ public class JdbcCloudDatumStreamRakeTaskDao implements CloudDatumStreamRakeTask
 		filter.setTaskId(info.getConfigId());
 		filter.setClaimableJobStates(expectedStates);
 		var sql = new UpdateCloudDatumStreamRakeTaskEntityState(info.getState(), filter, info);
+		return jdbcOps.update(sql) != 0;
+	}
+
+	@Override
+	public boolean updateTaskConfiguration(CloudDatumStreamRakeTaskEntity task,
+			BasicClaimableJobState @Nullable... expectedStates) {
+		final UserLongCompositePK pk = requireNonNullArgument(
+				requireNonNullArgument(task, "task").getId(), "task.id");
+		BasicFilter filter = new BasicFilter();
+		filter.setClaimableJobStates(expectedStates);
+		var sql = new UpdateCloudDatumStreamRakeTaskEntity(pk, task, filter);
 		return jdbcOps.update(sql) != 0;
 	}
 
