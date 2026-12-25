@@ -353,4 +353,84 @@ public final class InstructionTaskApiExamples {
 			  }
 			}""";
 
+	/** The results of a simulation of an instruction task that failed. */
+	public static final String FAILED_SIMULATION = """
+			{
+			  "success": true,
+			  "data": {
+			    "task": {
+			      "userId": 42,
+			      "configId": -9223372036854775808,
+			      "enabled": true,
+			      "name": "Morning lights",
+			      "nodeId": 123,
+			      "topic": "SetControlParameter",
+			      "schedule": "0 0 8 * * *",
+			      "state": "c",
+			      "executeAt": "2026-12-24 21:33:39.570573125Z",
+			      "serviceProperties": {
+			        "instruction": {
+			          "params": {
+			            "/switch/1": "1"
+			          }
+			        },
+			        "expressions": [
+			          {
+			            "key": "/dimmer/1",
+			            "value": "nodeMetadata('/pm/lights/level') ?: 50"
+			          },
+			          {
+			            "key": "expirationDate",
+			            "value": "nowTz().plusHour(1)"
+			          }
+			        ]
+			      },
+			      "lastExecuteAt": "2026-12-24 21:33:39.570582143Z",
+			      "message": "Error executing task.",
+			      "resultProperties": {
+			        "message": "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+			        "source": "nowTz().plusHour(1)"
+			      }
+			    },
+			    "events": [
+			      {
+			        "userId": 42,
+			        "created": "2026-12-24 21:33:39.572096Z",
+			        "eventId": "01a2a9f9-5574-7181-b758-2b76f571047c",
+			        "tags": [
+			          "error",
+			          "node",
+			          "instr"
+			        ],
+			        "message": "Error executing task.",
+			        "data": {
+			          "message": "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+			          "source": "nowTz().plusHour(1)",
+			          "nodeId": 123
+			        }
+			      }
+			    ],
+			    "expressionResults": [
+			      {
+			        "expression": "nodeMetadata('/pm/lights/level') ?: 50",
+			        "parameters": {
+			          "/switch/1": "1",
+			          "/dimmer/1": 50
+			        },
+			        "instruction": {
+			          "parameters": [
+			            {
+			              "name": "/switch/1",
+			              "value": "1"
+			            }
+			          ],
+			          "state": "Unknown",
+			          "topic": "SetControlParameter"
+			        }
+			      }
+			    ],
+			    "message": "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime"
+			  }
+			}""";
+
 }

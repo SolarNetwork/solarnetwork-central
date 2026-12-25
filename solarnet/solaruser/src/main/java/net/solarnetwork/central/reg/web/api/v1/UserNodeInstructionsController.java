@@ -124,8 +124,11 @@ public class UserNodeInstructionsController {
 					along with the results of the expressions. The `enabled`, `state`, and `executeAt` values make
 					no difference, although `state` and `executeAt` are still required.
 
-					HTTP requests made by the expressions are sent for real. A task that fails gets a `422`
-					response.""",
+					HTTP requests made by the expressions are sent for real.
+
+					**If the task fails**, the response is still a `200`, with a `message` that says why and no
+					`instruction`. The `task` is as it would be after a real failure: its `resultProperties` have
+					the `source` of the error, for example the expression that failed.""",
 			externalDocs = @ExternalDocumentation(description = "Queue instruction",
 					url = UserApiDocs.USER_API_URL + "#queue-instruction"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -135,8 +138,11 @@ public class UserNodeInstructionsController {
 							value = InstructionTaskApiExamples.INPUT)))
 	@ApiResponse(responseCode = "200", description = "The simulation results.",
 			useReturnTypeSchema = true,
-			content = @Content(examples = @ExampleObject(name = "simulation", summary = "Simulation results",
-					value = InstructionTaskApiExamples.SIMULATION)))
+			content = @Content(examples = {
+					@ExampleObject(name = "simulation", summary = "Simulation results",
+							value = InstructionTaskApiExamples.SIMULATION),
+					@ExampleObject(name = "failed", summary = "A task that failed",
+							value = InstructionTaskApiExamples.FAILED_SIMULATION) }))
 	// @formatter:on
 	@RequestMapping(value = "/simulate", method = RequestMethod.POST)
 	public Result<UserNodeInstructionTaskSimulationOutput> simulateUserNodeInstructionTask(

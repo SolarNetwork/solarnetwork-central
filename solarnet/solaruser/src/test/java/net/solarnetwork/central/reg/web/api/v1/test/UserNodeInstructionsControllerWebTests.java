@@ -26,6 +26,8 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesRegex;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -47,6 +49,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -62,7 +65,7 @@ import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
  * {@link UserNodeInstructionsController} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -73,6 +76,8 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 	private static final String TEST_EMAIL = "test1@localhost";
 
 	private static final String TASKS_PATH = "/api/v1/sec/user/instr/tasks";
+
+	private static final String SIMULATE_PATH = "/api/v1/sec/user/instr/simulate";
 
 	private static final Instant EXECUTE_AT = Instant.parse("2099-01-02T03:04:05Z");
 
@@ -367,6 +372,112 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 				.isNotNull()
 				;
 		}
+		// @formatter:on
+	}
+
+	private ResultActions whenSimulated(Long nodeId, String serviceProperties) throws Exception {
+		final int count = taskCount();
+
+		// @formatter:off
+		final ResultActions result = mvc.perform(post(SIMULATE_PATH)
+				.content("""
+						{"name":"Test", "nodeId":%d, "topic":"Test", "schedule":"0 0 8 * * *", "state":"Queued",
+						"executeAt":"2099-01-02 03:04:05Z", "serviceProperties":%s}
+						""".formatted(nodeId, serviceProperties))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			);
+
+		then(taskCount())
+			.as("No task created")
+			.isEqualTo(count)
+			;
+		then(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM solarnet.sn_node_instruction WHERE node_id = ?",
+				Integer.class, nodeId))
+			.as("No instruction queued")
+			.isZero()
+			;
+		// @formatter:on
+		return result;
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask() throws Exception {
+		// WHEN
+		// @formatter:off
+		whenSimulated(nodeId, """
+				{"instruction":{"params":{"a":"one"}}, "expressions":[{"key":"b", "value":"1 + 1"}]}
+				""")
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.task.state", is("q")))
+			.andExpect(jsonPath("$.data.task.message").doesNotExist())
+			.andExpect(jsonPath("$.data.instruction.topic", is("Test")))
+			.andExpect(jsonPath("$.data.instruction.parameters[*].value", containsInAnyOrder("one", "2")))
+			.andExpect(jsonPath("$.data.events", hasSize(1)))
+			.andExpect(jsonPath("$.data.expressionResults", hasSize(1)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask_expressionFails() throws Exception {
+		// WHEN
+		// @formatter:off
+		whenSimulated(nodeId, """
+				{"instruction":{"params":{"a":"one"}}, "expressions":[
+					{"key":"b", "value":"1 + 1"}, {"key":"c", "value":"noSuchProperty"}]}
+				""")
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(jsonPath("$.data.message", containsString("noSuchProperty")))
+			.andExpect(jsonPath("$.data.task.state", is("c")))
+			.andExpect(jsonPath("$.data.task.message", is("Error executing task.")))
+			.andExpect(jsonPath("$.data.task.resultProperties.message", containsString("noSuchProperty")))
+			.andExpect(jsonPath("$.data.task.resultProperties.source", is("noSuchProperty")))
+			.andExpect(jsonPath("$.data.instruction").doesNotExist())
+			.andExpect(jsonPath("$.data.events", hasSize(1)))
+			.andExpect(jsonPath("$.data.events[0].message", is("Error executing task.")))
+			.andExpect(jsonPath("$.data.expressionResults[*].expression", containsInAnyOrder("1 + 1")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask_noInstruction() throws Exception {
+		// WHEN
+		// @formatter:off
+		whenSimulated(nodeId, "{}")
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message", is("Missing instruction template.")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask_nodeOfOtherUser() throws Exception {
+		// GIVEN
+		final Long otherNodeId = randomLong();
+		setupTestUser(TEST_USER_ID + 1, "test2@localhost");
+		setupTestNode(otherNodeId);
+		setupTestUserNode(TEST_USER_ID + 1, otherNodeId);
+
+		// WHEN
+		// @formatter:off
+		whenSimulated(otherNodeId, "{\"instruction\":{\"params\":{\"a\":\"one\"}}}")
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message", is("ACCESS_DENIED [%d]".formatted(otherNodeId))))
+			.andExpect(jsonPath("$.data.instruction").doesNotExist())
+			;
 		// @formatter:on
 	}
 

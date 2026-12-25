@@ -1515,6 +1515,10 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.as("Simulate gives the simulation results")
 			.isEqualTo("InstructionTaskSimulationResult")
 			;
+		then(schema("InstructionTaskSimulation").path("properties").propertyNames())
+			.as("Simulation results include why the task failed")
+			.containsExactly("task", "instruction", "events", "expressionResults", "message")
+			;
 		then(ops.get("POST " + tasksPath).path("responses").path("201").path("headers").propertyNames())
 			.as("Create gives the location of the task")
 			.containsExactly("Location")

@@ -104,7 +104,7 @@ import tools.jackson.databind.ObjectMapper;
  * DAO implementation of {@link UserNodeInstructionService}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class DaoUserNodeInstructionService
 		implements UserNodeInstructionService, ServiceLifecycleObserver, UsersUserEvents {
@@ -234,12 +234,14 @@ public class DaoUserNodeInstructionService
 					generatedInstructions.add(result.getInstruction());
 					return result;
 				}, new ArrayList<>(8));
-		UserNodeInstructionTaskEntity result = null;
+		UserNodeInstructionTaskEntity result;
 		String message = null;
 		try {
 			result = job.call();
 		} catch ( Exception e ) {
-			message = e.toString();
+			// return the job's own task, which has been updated with the error details
+			result = job.task;
+			message = errorMessage(e);
 		}
 		return new UserNodeInstructionTaskSimulationOutput(result,
 				!generatedInstructions.isEmpty() ? generatedInstructions.getFirst() : null,
@@ -357,7 +359,7 @@ public class DaoUserNodeInstructionService
 						// otherwise just print exception message, to cut down on log clutter
 						log.warn("Error executing instruction task {}: {}", taskIdent, e.toString());
 					}
-					final var dataErrMsg = (e instanceof RemoteServiceException ? e : t).getMessage();
+					final var dataErrMsg = errorMessage(e);
 
 					final var oldState = task.getState();
 					task.setMessage(EXCEPTION_TASK_MESSAGE);
@@ -610,6 +612,26 @@ public class DaoUserNodeInstructionService
 				}
 			}
 		}
+	}
+
+	/**
+	 * Get a message that says why a task failed.
+	 *
+	 * @param e
+	 *        the exception thrown by the task
+	 * @return the message of a {@link RemoteServiceException}, or else of the
+	 *         root cause, falling back to the name of the exception if it does
+	 *         not have a message
+	 */
+	private static String errorMessage(Exception e) {
+		Throwable t = e;
+		if ( !(e instanceof RemoteServiceException) ) {
+			while ( t.getCause() != null ) {
+				t = t.getCause();
+			}
+		}
+		final String msg = t.getMessage();
+		return (msg != null ? msg : t.toString());
 	}
 
 	private @Nullable Trigger triggerForSchedule(final String schedule) {

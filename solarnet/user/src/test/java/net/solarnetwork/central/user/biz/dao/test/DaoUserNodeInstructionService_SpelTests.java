@@ -24,20 +24,26 @@ package net.solarnetwork.central.user.biz.dao.test;
 
 import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
+import static net.solarnetwork.codec.jackson.JsonUtils.getStringMap;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Claimed;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Executing;
 import static net.solarnetwork.central.domain.BasicSolarNodeOwnership.ownershipFor;
 import static net.solarnetwork.central.test.CommonTestUtils.randomInt;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.central.user.biz.dao.DaoUserNodeInstructionService.ERROR_MIMSSING_TASK_SCHEDULE;
+import static net.solarnetwork.central.user.biz.dao.DaoUserNodeInstructionService.ERROR_MISSING_INSTRUCTION;
+import static net.solarnetwork.central.user.biz.dao.DaoUserNodeInstructionService.EXCEPTION_TASK_MESSAGE;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -58,6 +64,7 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
@@ -65,25 +72,28 @@ import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.CommonUserEvents;
 import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.domain.SolarNodeOwnership;
+import net.solarnetwork.central.domain.UserEvent;
 import net.solarnetwork.central.instructor.biz.InstructorBiz;
 import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.test.ResultCaptor;
 import net.solarnetwork.central.user.biz.dao.DaoUserNodeInstructionService;
 import net.solarnetwork.central.user.dao.UserNodeInstructionTaskDao;
+import net.solarnetwork.central.user.domain.InstructionExpressionEvaluationResult;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskSimulationOutput;
 import net.solarnetwork.central.user.domain.UsersUserEvents;
 import net.solarnetwork.central.user.support.BasicInstructionsExpressionService;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
+import net.solarnetwork.service.RemoteServiceException;
 
 /**
  * Test cases for the {@link DaoUserNodeInstructionService} class using the Spel
  * expression implementation.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -114,6 +124,9 @@ public class DaoUserNodeInstructionService_SpelTests implements CommonUserEvents
 
 	@Mock
 	private DatumStreamMetadataDao datumStreamMetadataDao;
+
+	@Mock
+	private HttpOperations httpOperations;
 
 	@Captor
 	private ArgumentCaptor<Instruction> instructionCaptor;
@@ -336,6 +349,222 @@ public class DaoUserNodeInstructionService_SpelTests implements CommonUserEvents
 			.hasSize(1)
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Get a task to simulate, on an hourly schedule.
+	 *
+	 * @param serviceProps
+	 *        the service properties
+	 * @return the task
+	 */
+	private UserNodeInstructionTaskEntity taskToSimulate(Map<String, Object> serviceProps) {
+		final var task = new UserNodeInstructionTaskEntity(TEST_USER_ID, randomLong());
+		task.setTopic(randomString());
+		task.setState(Claimed);
+		task.setExecuteAt(clock.instant());
+		task.setSchedule("3600");
+		task.setNodeId(randomLong());
+		task.setServiceProps(serviceProps);
+		return task;
+	}
+
+	private static Map<String, Object> expression(String key, String value) {
+		return Map.of("key", key, "value", value);
+	}
+
+	/**
+	 * Verify the output of a simulation that failed.
+	 *
+	 * @param result
+	 *        the simulation output
+	 * @param task
+	 *        the task that was simulated
+	 * @param message
+	 *        the expected reason
+	 * @param source
+	 *        the expected source of the error, or {@code null} if there is none
+	 * @param state
+	 *        the expected state of the task
+	 */
+	private void thenSimulationFailed(UserNodeInstructionTaskSimulationOutput result,
+			UserNodeInstructionTaskEntity task, String message, Object source,
+			BasicClaimableJobState state) {
+		final Map<String, Object> resultProps = (source != null
+				? Map.of(MESSAGE_DATA_KEY, message, SOURCE_DATA_KEY, source)
+				: Map.of(MESSAGE_DATA_KEY, message));
+		// @formatter:off
+		then(instructorBiz).shouldHaveNoInteractions();
+		then(taskDao).shouldHaveNoInteractions();
+		then(userEventAppenderBiz).shouldHaveNoInteractions();
+
+		and.then(result)
+			.as("Reason given")
+			.returns(message, from(UserNodeInstructionTaskSimulationOutput::getMessage))
+			.as("No instruction generated")
+			.returns(null, from(UserNodeInstructionTaskSimulationOutput::getInstruction))
+			;
+
+		and.then(result.getTask())
+			.as("Provided task returned")
+			.isEqualTo(task)
+			.as("State is as after a real failure")
+			.returns(state, from(UserNodeInstructionTaskEntity::getState))
+			.as("Message is as after a real failure")
+			.returns(EXCEPTION_TASK_MESSAGE, from(UserNodeInstructionTaskEntity::getMessage))
+			.as("Last execute at populated from clock time")
+			.returns(clock.instant(), from(UserNodeInstructionTaskEntity::getLastExecuteAt))
+			.extracting(UserNodeInstructionTaskEntity::getResultProperties, map(String.class, Object.class))
+			.as("Result properties are as after a real failure")
+			.containsExactlyInAnyOrderEntriesOf(resultProps)
+			;
+
+		and.then(result.getEvents())
+			.as("1 event generated for the error")
+			.hasSize(1)
+			.element(0)
+			.as("Event has error tags")
+			.returns(INSTRUCTION_ERROR_TAGS.toArray(String[]::new), from(UserEvent::getTags))
+			.extracting(e -> getStringMap(e.getData()), map(String.class, Object.class))
+			.as("Event has the reason")
+			.containsAllEntriesOf(resultProps)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void simulate_expressionFails() {
+		// GIVEN
+		final String badExpression = "noSuchProperty.foo";
+		// @formatter:off
+		final UserNodeInstructionTaskEntity task = taskToSimulate(Map.of(
+				"instruction", Map.of("params", Map.of("a", "b")),
+				"expressions", List.of(
+						expression("foo", "'bar'"),
+						expression("bad", badExpression),
+						expression("never", "'evaluated'")
+						)
+				));
+		// @formatter:on
+
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId()))
+				.willReturn(ownershipFor(task.getNodeId(), TEST_USER_ID));
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		// @formatter:off
+		and.then(result.getMessage())
+			.as("Reason names the property that does not exist, without the name of an exception class")
+			.contains("noSuchProperty")
+			.doesNotContain("Exception")
+			;
+		thenSimulationFailed(result, task, result.getMessage(), badExpression,
+				BasicClaimableJobState.Completed);
+
+		and.then(result)
+			.extracting(UserNodeInstructionTaskSimulationOutput::getExpressionResults,
+					list(InstructionExpressionEvaluationResult.class))
+			.as("Has the results up to the expression that failed")
+			.hasSize(1)
+			.element(0)
+			.returns("'bar'", from(InstructionExpressionEvaluationResult::expression))
+			.returns(Map.of("a", "b", "foo", "bar"), from(InstructionExpressionEvaluationResult::parameters))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void simulate_noInstruction() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = taskToSimulate(null);
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		thenSimulationFailed(result, task, ERROR_MISSING_INSTRUCTION, null,
+				BasicClaimableJobState.Completed);
+	}
+
+	@Test
+	public void simulate_unusableSchedule() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = taskToSimulate(Map.of("instruction", Map.of()));
+		task.setSchedule("not a schedule");
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		thenSimulationFailed(result, task, ERROR_MIMSSING_TASK_SCHEDULE, task.getSchedule(),
+				BasicClaimableJobState.Completed);
+	}
+
+	@Test
+	public void simulate_nodeIdNotAllowed() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = taskToSimulate(Map.of("instruction", Map.of()));
+
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId()))
+				.willReturn(ownershipFor(task.getNodeId(), randomLong()));
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		thenSimulationFailed(result, task, "ACCESS_DENIED [%d]".formatted(task.getNodeId()),
+				task.getNodeId(), BasicClaimableJobState.Completed);
+	}
+
+	private UserNodeInstructionTaskEntity givenHttpTaskThatFails(String expression,
+			RuntimeException exception) {
+		final UserNodeInstructionTaskEntity task = taskToSimulate(
+				Map.of("instruction", Map.of(), "expressions", List.of(expression("foo", expression))));
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId()))
+				.willReturn(ownershipFor(task.getNodeId(), TEST_USER_ID));
+		service.setHttpOperations(httpOperations);
+		given(httpOperations.httpGet(any(), any(), any(), any(), any(), any())).willThrow(exception);
+		return task;
+	}
+
+	@Test
+	public void simulate_httpRequestFails() {
+		// GIVEN
+		final String expression = "httpGet('http://example.com/').data['foo']";
+		final var exception = new RemoteServiceException("The request failed.",
+				new IOException("Connection refused"));
+		final UserNodeInstructionTaskEntity task = givenHttpTaskThatFails(expression, exception);
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		// queued, as it would be tried again
+		thenSimulationFailed(result, task, exception.getMessage(), expression,
+				BasicClaimableJobState.Queued);
+	}
+
+	@Test
+	public void simulate_exceptionWithoutMessage() {
+		// GIVEN
+		final String expression = "httpGet('http://example.com/')";
+		final UserNodeInstructionTaskEntity task = givenHttpTaskThatFails(expression,
+				new IllegalStateException());
+
+		// WHEN
+		final UserNodeInstructionTaskSimulationOutput result = service
+				.simulateControlInstructionTask(task);
+
+		// THEN
+		thenSimulationFailed(result, task, IllegalStateException.class.getName(), expression,
+				BasicClaimableJobState.Completed);
 	}
 
 }

@@ -22101,7 +22101,7 @@
       "post" : {
         "tags" : [ "user-instruction" ],
         "summary" : "Simulate an instruction task",
-        "description" : "Try out a task, without saving it or giving an instruction to its node. The task is executed as\nit would be if it was due now, and the response has the instruction the node would be given,\nalong with the results of the expressions. The `enabled`, `state`, and `executeAt` values make\nno difference, although `state` and `executeAt` are still required.\n\nHTTP requests made by the expressions are sent for real. A task that fails gets a `422`\nresponse.",
+        "description" : "Try out a task, without saving it or giving an instruction to its node. The task is executed as\nit would be if it was due now, and the response has the instruction the node would be given,\nalong with the results of the expressions. The `enabled`, `state`, and `executeAt` values make\nno difference, although `state` and `executeAt` are still required.\n\nHTTP requests made by the expressions are sent for real.\n\n**If the task fails**, the response is still a `200`, with a `message` that says why and no\n`instruction`. The `task` is as it would be after a real failure: its `resultProperties` have\nthe `source` of the error, for example the expression that failed.",
         "externalDocs" : {
           "description" : "Queue instruction",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#queue-instruction"
@@ -22420,6 +22420,74 @@
                             "topic" : "SetControlParameter"
                           }
                         } ]
+                      }
+                    }
+                  },
+                  "failed" : {
+                    "summary" : "A task that failed",
+                    "description" : "failed",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "task" : {
+                          "userId" : 42,
+                          "configId" : -9223372036854775808,
+                          "enabled" : true,
+                          "name" : "Morning lights",
+                          "nodeId" : 123,
+                          "topic" : "SetControlParameter",
+                          "schedule" : "0 0 8 * * *",
+                          "state" : "c",
+                          "executeAt" : "2026-12-24 21:33:39.570573125Z",
+                          "serviceProperties" : {
+                            "instruction" : {
+                              "params" : {
+                                "/switch/1" : "1"
+                              }
+                            },
+                            "expressions" : [ {
+                              "key" : "/dimmer/1",
+                              "value" : "nodeMetadata('/pm/lights/level') ?: 50"
+                            }, {
+                              "key" : "expirationDate",
+                              "value" : "nowTz().plusHour(1)"
+                            } ]
+                          },
+                          "lastExecuteAt" : "2026-12-24 21:33:39.570582143Z",
+                          "message" : "Error executing task.",
+                          "resultProperties" : {
+                            "message" : "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+                            "source" : "nowTz().plusHour(1)"
+                          }
+                        },
+                        "events" : [ {
+                          "userId" : 42,
+                          "created" : "2026-12-24 21:33:39.572096Z",
+                          "eventId" : "01a2a9f9-5574-7181-b758-2b76f571047c",
+                          "tags" : [ "error", "node", "instr" ],
+                          "message" : "Error executing task.",
+                          "data" : {
+                            "message" : "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+                            "source" : "nowTz().plusHour(1)",
+                            "nodeId" : 123
+                          }
+                        } ],
+                        "expressionResults" : [ {
+                          "expression" : "nodeMetadata('/pm/lights/level') ?: 50",
+                          "parameters" : {
+                            "/switch/1" : "1",
+                            "/dimmer/1" : 50
+                          },
+                          "instruction" : {
+                            "parameters" : [ {
+                              "name" : "/switch/1",
+                              "value" : "1"
+                            } ],
+                            "state" : "Unknown",
+                            "topic" : "SetControlParameter"
+                          }
+                        } ],
+                        "message" : "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime"
                       }
                     }
                   }
@@ -28892,7 +28960,7 @@
           },
           "instruction" : {
             "$ref" : "#/components/schemas/SimulatedInstruction",
-            "description" : "The instruction the node would be given."
+            "description" : "The instruction the node would be given. Left out if the task failed."
           },
           "events" : {
             "type" : "array",
@@ -28903,10 +28971,15 @@
           },
           "expressionResults" : {
             "type" : "array",
-            "description" : "The results of the expressions, in the order they were evaluated.",
+            "description" : "The results of the expressions, in the order they were evaluated. If an expression failed, these\nare the results of the ones before it.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionTaskExpressionResult"
             }
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "Why the task failed. Left out if it did not.",
+            "example" : "Missing instruction template."
           }
         }
       },

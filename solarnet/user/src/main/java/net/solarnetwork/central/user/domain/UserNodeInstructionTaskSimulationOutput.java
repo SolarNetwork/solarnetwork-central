@@ -32,7 +32,7 @@ import net.solarnetwork.central.instructor.domain.Instruction;
  * Output of an instruction task simulation.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class UserNodeInstructionTaskSimulationOutput {
 
@@ -46,7 +46,7 @@ public class UserNodeInstructionTaskSimulationOutput {
 	 * Constructor.
 	 * 
 	 * @param task
-	 *        the simulation input
+	 *        the task after it was executed
 	 * @param instruction
 	 *        the generated instruction
 	 * @param events
@@ -54,11 +54,11 @@ public class UserNodeInstructionTaskSimulationOutput {
 	 * @param expressionResults
 	 *        expression evaluations results
 	 * @param message
-	 *        an error message
+	 *        an error message, if the task failed
 	 * @throws IllegalArgumentException
 	 *         if {@code task} is {@code null}
 	 */
-	public UserNodeInstructionTaskSimulationOutput(@Nullable UserNodeInstructionTaskEntity task,
+	public UserNodeInstructionTaskSimulationOutput(UserNodeInstructionTaskEntity task,
 			@Nullable Instruction instruction, @Nullable List<UserEvent> events,
 			@Nullable List<InstructionExpressionEvaluationResult> expressionResults,
 			@Nullable String message) {
@@ -71,7 +71,7 @@ public class UserNodeInstructionTaskSimulationOutput {
 	}
 
 	/**
-	 * Get the task.
+	 * Get the task, as it is after it was executed.
 	 * 
 	 * @return the task
 	 */
@@ -82,7 +82,7 @@ public class UserNodeInstructionTaskSimulationOutput {
 	/**
 	 * Get the generated instruction.
 	 * 
-	 * @return the instruction
+	 * @return the instruction, or {@code null} if the task failed
 	 */
 	public final @Nullable Instruction getInstruction() {
 		return instruction;
@@ -107,9 +107,9 @@ public class UserNodeInstructionTaskSimulationOutput {
 	}
 
 	/**
-	 * Get the message.
+	 * Get the error message.
 	 * 
-	 * @return the message
+	 * @return the message, or {@code null} if the task did not fail
 	 */
 	public final @Nullable String getMessage() {
 		return message;

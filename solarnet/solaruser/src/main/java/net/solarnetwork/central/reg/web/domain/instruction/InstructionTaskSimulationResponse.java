@@ -39,7 +39,7 @@ import net.solarnetwork.central.reg.web.domain.UserEventResponse;
  */
 @Schema(name = "InstructionTaskSimulation",
 		description = "The results of an instruction task simulation.")
-@JsonPropertyOrder({ "task", "instruction", "events", "expressionResults" })
+@JsonPropertyOrder({ "task", "instruction", "events", "expressionResults", "message" })
 public interface InstructionTaskSimulationResponse {
 
 	/**
@@ -57,7 +57,7 @@ public interface InstructionTaskSimulationResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The instruction the node would be given.")
+	@Schema(description = "The instruction the node would be given. Left out if the task failed.")
 	SimulatedInstructionResponse getInstruction();
 
 	/**
@@ -74,7 +74,17 @@ public interface InstructionTaskSimulationResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The results of the expressions, in the order they were evaluated.""")
+			The results of the expressions, in the order they were evaluated. If an expression failed, these
+			are the results of the ones before it.""")
 	List<InstructionTaskExpressionResultResponse> getExpressionResults();
+
+	/**
+	 * Get the error message.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "Why the task failed. Left out if it did not.",
+			example = "Missing instruction template.")
+	String getMessage();
 
 }
