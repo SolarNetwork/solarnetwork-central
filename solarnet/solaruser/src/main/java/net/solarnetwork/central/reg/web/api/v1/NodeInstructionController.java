@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.HttpHeaders;
@@ -1123,43 +1124,46 @@ public class NodeInstructionController {
 
 	private DeferredResult<Result<NodeInstruction>> handleAsyncResult(final NodeInstruction instruction,
 			final Long maxWaitMs) {
-		long allowedMaxWait = executionResultMaxWait.toMillis();
-		Long maxWait = (maxWaitMs == null ? allowedMaxWait
-				: Math.max(0, Math.min(allowedMaxWait, maxWaitMs)));
-		var deferred = new DeferredResult<Result<NodeInstruction>>(maxWait + 200L, instruction);
-		// use a virtual thread that can deal with long periods of waiting
-		Thread.startVirtualThread(() -> {
-			try {
-				NodeInstruction result = waitForResult(instruction, maxWait);
-				deferred.setResult(success(result));
-			} catch ( Throwable t ) {
-				// ignore
-			}
-		});
-		return deferred;
-	}
-
-	private NodeInstruction waitForResult(final NodeInstruction instruction, final Long maxWaitMs) {
-		if ( instruction == null ) {
-			return null;
-		}
-		List<NodeInstruction> results = waitForResults(List.of(instruction), maxWaitMs);
-		if ( results != null && !results.isEmpty() ) {
-			return results.getFirst();
-		}
-		return null;
+		return handleAsyncResult(instruction != null ? List.of(instruction) : List.of(), maxWaitMs,
+				results -> results.isEmpty() ? null : results.getFirst());
 	}
 
 	private DeferredResult<Result<List<NodeInstruction>>> handleAsyncResult(
 			final List<NodeInstruction> instructions, final Long maxWaitMs) {
-		long allowedMaxWait = executionResultMaxWait.toMillis();
-		long maxWait = (maxWaitMs == null ? allowedMaxWait
+		return handleAsyncResult(instructions, maxWaitMs, Function.identity());
+	}
+
+	/**
+	 * Wait for instructions to finish, without blocking the calling thread.
+	 *
+	 * @param <T>
+	 *        the response data type
+	 * @param instructions
+	 *        the instructions to wait for
+	 * @param maxWaitMs
+	 *        the maximum number of milliseconds to wait, or {@code null} for
+	 *        the maximum allowed
+	 * @param dataFn
+	 *        a function to get the response data from the instructions
+	 * @return the deferred response
+	 */
+	private <T> DeferredResult<Result<T>> handleAsyncResult(final List<NodeInstruction> instructions,
+			final Long maxWaitMs, final Function<List<NodeInstruction>, T> dataFn) {
+		final long allowedMaxWait = executionResultMaxWait.toMillis();
+		final long maxWait = (maxWaitMs == null ? allowedMaxWait
 				: Math.max(0, Math.min(allowedMaxWait, maxWaitMs)));
-		var deferred = new DeferredResult<Result<List<NodeInstruction>>>(maxWait + 200L, instructions);
+		final ConcurrentMap<Long, NodeInstruction> results = new ConcurrentHashMap<>(
+				instructions.size());
+
+		// if the request times out before the wait ends, respond like the wait does
+		final var deferred = new DeferredResult<Result<T>>(maxWait + 200L,
+				() -> success(dataFn.apply(finishedOrTimedOut(instructions, results))));
+
+		// use a virtual thread that can deal with long periods of waiting
 		Thread.startVirtualThread(() -> {
 			try {
-				List<NodeInstruction> result = waitForResults(instructions, maxWait);
-				deferred.setResult(success(result));
+				List<NodeInstruction> result = waitForResults(instructions, maxWait, results);
+				deferred.setResult(success(dataFn.apply(result)));
 			} catch ( Throwable t ) {
 				// ignore
 			}
@@ -1168,22 +1172,22 @@ public class NodeInstructionController {
 	}
 
 	private List<NodeInstruction> waitForResults(final List<NodeInstruction> instructions,
-			final long maxWaitMs) {
-		if ( instructions == null || instructions.isEmpty() || maxWaitMs < 100 ) {
+			final long maxWaitMs, final ConcurrentMap<Long, NodeInstruction> results) {
+		if ( instructions.isEmpty() || maxWaitMs < 100 ) {
 			return instructions;
 		}
 		final int count = instructions.size();
 		final long delay = executionResultDelay.toMillis();
 		final long backOff = delay / 4;
 		final long expire = System.currentTimeMillis() + maxWaitMs;
-		final ConcurrentMap<Long, NodeInstruction> results = new ConcurrentHashMap<>(
-				instructions.size());
 
 		// block the calling thread, while spawning tasks to check each instruction
 		long currDelay = delay;
-		while ( System.currentTimeMillis() < expire && results.size() < count ) {
+		long remaining = maxWaitMs;
+		while ( remaining > 0 && results.size() < count ) {
 			try {
-				Thread.sleep(currDelay);
+				// do not sleep past the maximum wait
+				Thread.sleep(Math.min(currDelay, remaining));
 			} catch ( InterruptedException e ) {
 				// ignore
 			}
@@ -1218,8 +1222,24 @@ public class NodeInstructionController {
 				// ignore and continue
 			}
 			currDelay += backOff;
+			remaining = expire - System.currentTimeMillis();
 		}
 
+		return finishedOrTimedOut(instructions, results);
+	}
+
+	/**
+	 * Get the finished form of instructions, or their original form with a
+	 * timeout message for those that are not finished.
+	 *
+	 * @param instructions
+	 *        the original instructions
+	 * @param results
+	 *        the finished instructions
+	 * @return the instructions, in the same order
+	 */
+	private static List<NodeInstruction> finishedOrTimedOut(final List<NodeInstruction> instructions,
+			final Map<Long, NodeInstruction> results) {
 		var finalInstructions = new ArrayList<NodeInstruction>(instructions.size());
 		for ( NodeInstruction instr : instructions ) {
 			NodeInstruction updated = results.get(instr.getId());

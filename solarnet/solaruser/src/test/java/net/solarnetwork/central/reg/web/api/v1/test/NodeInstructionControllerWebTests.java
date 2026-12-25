@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,10 +61,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.instructor.dao.NodeInstructionDao;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
@@ -1053,6 +1057,51 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 				"SELECT count(*) FROM solarnet.sn_node_instruction WHERE node_id = ?", Long.class, nodeId))
 			.as("Nothing queued")
 			.isZero()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nodeId", "nodeIds" })
+	@WithMockSecurityUser
+	public void exec_requestTimeout(String nodeIdParam) throws Exception {
+		// WHEN
+		// @formatter:off
+		final MvcResult mvcResult = mvc.perform(post("/api/v1/sec/instr/exec")
+				.accept(MediaType.APPLICATION_JSON)
+				.with(csrf())
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("topic", "Test")
+				.param(nodeIdParam, nodeId.toString())
+				.param("resultMaxWait", "1000")
+			)
+			.andExpect(request().asyncStarted())
+			.andReturn();
+
+		// time out the request before the wait for the instruction ends, like a web server can do
+		final var ctx = (MockAsyncContext) mvcResult.getRequest().getAsyncContext();
+		for ( AsyncListener listener : List.copyOf(ctx.getListeners()) ) {
+			listener.onTimeout(new AsyncEvent(ctx));
+		}
+
+		final String response = mvc.perform(asyncDispatch(mvcResult))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+
+		// THEN
+		final JsonNode result = objectMapper.readTree(response);
+		thenObject(result)
+			.as("Response has envelope")
+			.returns(true, from(n -> n.path("success").asBoolean(false)))
+			;
+		thenObject("nodeIds".equals(nodeIdParam) ? result.path("data").path(0) : result.path("data"))
+			.as("Instruction for requested node provided")
+			.returns(nodeId, from(n -> n.path("nodeId").asLong(0)))
+			.as("State as queued")
+			.returns("Queued", from(n -> n.path("state").asString("")))
+			.as("Result parameters have timeout message")
+			.returns("Timeout waiting for instruction result.",
+					from(n -> n.path("resultParameters").path("message").asString("")))
 			;
 		// @formatter:on
 	}
