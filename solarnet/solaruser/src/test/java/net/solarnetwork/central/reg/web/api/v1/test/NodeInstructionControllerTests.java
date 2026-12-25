@@ -212,9 +212,64 @@ public class NodeInstructionControllerTests {
 	}
 
 	@Test
+	public void exec_nodeIds_finishAtDifferentTimes() throws Exception {
+		// GIVEN
+		final Set<Long> nodeIds = Set.of(randomLong(), randomLong(), randomLong());
+		final List<NodeInstruction> queued = givenQueued(nodeIds);
+		final List<NodeInstruction> finished = List.of(
+				instruction(queued.get(0).getId(), queued.get(0).getNodeId(), InstructionState.Completed,
+						Map.of("a", 1)),
+				instruction(queued.get(1).getId(), queued.get(1).getNodeId(), InstructionState.Declined,
+						Map.of("b", 2)),
+				instruction(queued.get(2).getId(), queued.get(2).getNodeId(), InstructionState.Completed,
+						Map.of("c", 3)));
+
+		// each instruction finishes some checks after the one before it
+		given(nodeInstructionDao.get(queued.get(0).getId())).willReturn(finished.get(0));
+		given(nodeInstructionDao.get(queued.get(1).getId())).willReturn(queued.get(1), queued.get(1),
+				finished.get(1));
+		given(nodeInstructionDao.get(queued.get(2).getId())).willReturn(queued.get(2), queued.get(2),
+				queued.get(2), queued.get(2), finished.get(2));
+
+		// WHEN
+		final MvcResult response = performExec(nodeIds, 60_000L);
+
+		// THEN
+		// @formatter:off
+		then(responseData(response))
+			.as("Finished instructions returned as soon as all of them are finished, in order")
+			.asInstanceOf(LIST)
+			.satisfiesExactly(
+					i -> then(i).isSameAs(finished.get(0)),
+					i -> then(i).isSameAs(finished.get(1)),
+					i -> then(i).isSameAs(finished.get(2)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void exec_completed_seenWhenTimeIsUp() throws Exception {
+		// GIVEN
+		final NodeInstruction queued = givenQueued(randomLong());
+		final NodeInstruction completed = instruction(queued.getId(), queued.getNodeId(),
+				InstructionState.Completed, Map.of("a", 1));
+		given(nodeInstructionDao.get(queued.getId())).willReturn(completed);
+
+		// the time allowed is shorter than the delay between checks
+		controller.setExecutionResultDelay(Duration.ofMinutes(1));
+
+		// WHEN
+		final MvcResult response = performExec(queued.getNodeId(), 200L);
+
+		// THEN
+		then(responseData(response)).as("Completed instruction returned").isSameAs(completed);
+	}
+
+	@Test
 	public void exec_waitEndsOnTime() throws Exception {
 		// GIVEN
 		final NodeInstruction queued = givenQueued(randomLong());
+		given(nodeInstructionDao.get(queued.getId())).willReturn(queued);
 
 		// the next check for a result is long after the time allowed
 		controller.setExecutionResultDelay(Duration.ofMinutes(1));
@@ -231,6 +286,9 @@ public class NodeInstructionControllerTests {
 		// GIVEN
 		final Set<Long> nodeIds = Set.of(randomLong(), randomLong());
 		final List<NodeInstruction> queued = givenQueued(nodeIds);
+		for ( NodeInstruction instr : queued ) {
+			given(nodeInstructionDao.get(instr.getId())).willReturn(instr);
+		}
 
 		// the next check for a result is long after the time allowed
 		controller.setExecutionResultDelay(Duration.ofMinutes(1));

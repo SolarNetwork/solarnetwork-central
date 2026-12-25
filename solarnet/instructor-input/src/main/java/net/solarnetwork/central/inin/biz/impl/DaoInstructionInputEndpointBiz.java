@@ -80,7 +80,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * DAO implementation of {@link InstructionInputEndpointBiz}.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class DaoInstructionInputEndpointBiz
 		implements InstructionInputEndpointBiz, CentralInstructionInputUserEvents {
@@ -96,6 +96,12 @@ public class DaoInstructionInputEndpointBiz
 
 	private static final Map<String, Object> INSTRUCTION_EXEC_TIMEOUT_MESSAGE = Map
 			.of(InstructionStatus.MESSAGE_RESULT_PARAM, "Timeout waiting for instruction result.");
+
+	/**
+	 * The maximum time to wait for the last check of the instructions, which is
+	 * made when the time allowed is up.
+	 */
+	private static final long LAST_CHECK_MAX_WAIT_MS = 100L;
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
@@ -342,36 +348,28 @@ public class DaoInstructionInputEndpointBiz
 		}
 
 		// wait for results
-		final int count = instructions.size();
 		final long delay = executionResultDelay.toMillis();
 		final long backOff = delay / 4;
-		final long expire = System.currentTimeMillis() + Math.min(executionResultMaxWait.toMillis(),
+		final long maxWait = Math.min(executionResultMaxWait.toMillis(),
 				TimeUnit.SECONDS.toMillis(endpoint.getMaxExecutionSeconds()));
+		final long expire = System.currentTimeMillis() + maxWait;
 		final ConcurrentMap<Long, NodeInstruction> results = new ConcurrentHashMap<>(
 				instructions.size());
 
+		List<NodeInstruction> pending = instructions;
 		long currDelay = delay;
-		while ( System.currentTimeMillis() < expire && results.size() < count ) {
+		long remaining = maxWait;
+		while ( remaining > 0 && !pending.isEmpty() ) {
 			try {
-				Thread.sleep(currDelay);
+				// do not sleep past the maximum wait, so the last check is when it ends
+				Thread.sleep(Math.min(currDelay, remaining));
 			} catch ( InterruptedException e ) {
 				// ignore
 			}
-			final CountDownLatch latch = new CountDownLatch(instructions.size());
-			for ( NodeInstruction instruction : instructions ) {
-				final Long instructionId = instruction.getId();
-				if ( instructionId == null ) {
-					continue;
-				}
-				if ( results.containsKey(instruction.getId()) ) {
-					continue;
-				}
+			final CountDownLatch latch = new CountDownLatch(pending.size());
+			for ( NodeInstruction instruction : pending ) {
+				final Long instructionId = requireNonNullArgument(instruction.getId(), "instructionId");
 				taskExecutor.execute(() -> {
-					try {
-						Thread.sleep(delay);
-					} catch ( InterruptedException e ) {
-						// ignore
-					}
 					try {
 						var instr = instructor.getInstruction(instructionId);
 						if ( instr == null ) {
@@ -391,11 +389,14 @@ public class DaoInstructionInputEndpointBiz
 				});
 			}
 			try {
-				latch.await(expire - System.currentTimeMillis(), TimeUnit.MILLISECONDS);
+				latch.await(Math.max(LAST_CHECK_MAX_WAIT_MS, expire - System.currentTimeMillis()),
+						TimeUnit.MILLISECONDS);
 			} catch ( InterruptedException e ) {
 				// ignore and continue
 			}
+			pending = pending.stream().filter(i -> !results.containsKey(i.getId())).toList();
 			currDelay += backOff;
+			remaining = expire - System.currentTimeMillis();
 		}
 
 		var finalInstructions = new ArrayList<NodeInstruction>(instructions.size());

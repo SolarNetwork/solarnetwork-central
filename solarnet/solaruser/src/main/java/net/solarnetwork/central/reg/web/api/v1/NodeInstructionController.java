@@ -130,6 +130,12 @@ public class NodeInstructionController {
 	private static final Map<String, Object> INSTRUCTION_EXEC_TIMEOUT_MESSAGE = Map
 			.of(InstructionStatus.MESSAGE_RESULT_PARAM, "Timeout waiting for instruction result.");
 
+	/**
+	 * The maximum time to wait for the last check of the instructions, which is
+	 * made when the time allowed is up.
+	 */
+	private static final long LAST_CHECK_MAX_WAIT_MS = 100L;
+
 	private final TaskExecutor taskExecutor;
 	private final ObjectMapper objectMapper;
 	private final ObjectMapper cborObjectMapper;
@@ -1176,32 +1182,24 @@ public class NodeInstructionController {
 		if ( instructions.isEmpty() || maxWaitMs < 100 ) {
 			return instructions;
 		}
-		final int count = instructions.size();
 		final long delay = executionResultDelay.toMillis();
 		final long backOff = delay / 4;
 		final long expire = System.currentTimeMillis() + maxWaitMs;
 
 		// block the calling thread, while spawning tasks to check each instruction
+		List<NodeInstruction> pending = instructions;
 		long currDelay = delay;
 		long remaining = maxWaitMs;
-		while ( remaining > 0 && results.size() < count ) {
+		while ( remaining > 0 && !pending.isEmpty() ) {
 			try {
-				// do not sleep past the maximum wait
+				// do not sleep past the maximum wait, so the last check is when it ends
 				Thread.sleep(Math.min(currDelay, remaining));
 			} catch ( InterruptedException e ) {
 				// ignore
 			}
-			final CountDownLatch latch = new CountDownLatch(instructions.size());
-			for ( NodeInstruction instruction : instructions ) {
-				if ( results.containsKey(instruction.getId()) ) {
-					continue;
-				}
+			final CountDownLatch latch = new CountDownLatch(pending.size());
+			for ( NodeInstruction instruction : pending ) {
 				taskExecutor.execute(() -> {
-					try {
-						Thread.sleep(delay);
-					} catch ( InterruptedException e ) {
-						// ignore
-					}
 					try {
 						var instr = nodeInstructionDao.get(instruction.getId());
 						if ( instr == null ) {
@@ -1217,10 +1215,12 @@ public class NodeInstructionController {
 				});
 			}
 			try {
-				latch.await(expire - System.currentTimeMillis(), TimeUnit.MILLISECONDS);
+				latch.await(Math.max(LAST_CHECK_MAX_WAIT_MS, expire - System.currentTimeMillis()),
+						TimeUnit.MILLISECONDS);
 			} catch ( InterruptedException e ) {
 				// ignore and continue
 			}
+			pending = pending.stream().filter(i -> !results.containsKey(i.getId())).toList();
 			currDelay += backOff;
 			remaining = expire - System.currentTimeMillis();
 		}

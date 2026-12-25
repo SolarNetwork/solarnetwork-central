@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,6 +80,7 @@ import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
 import net.solarnetwork.central.instructor.biz.InstructorBiz;
+import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
@@ -86,7 +89,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * Test cases for the {@link DaoInstructionInputEndpointBiz} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -848,6 +851,150 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		and.then(out.toString(StandardCharsets.UTF_8))
 			.as("Response generated")
 			.isEqualTo(response)
+			;
+		// @formatter:on
+	}
+
+	private EndpointConfiguration givenResponseEndpoint(int maxExecutionSeconds) {
+		final Long userId = randomLong();
+
+		final var transform = new ResponseTransformConfiguration(userId, randomLong(), now(), "", "");
+		transform.setServiceIdentifier(responseXformServiceId);
+
+		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), "");
+		endpoint.setResponseTransformId(transform.getTransformId());
+		endpoint.setMaxExecutionSeconds(maxExecutionSeconds);
+
+		given(endpointDao.get(endpoint.getId())).willReturn(endpoint);
+		given(responseTransformDao.get(transform.getId())).willReturn(transform);
+		given(responseXformService.supportsOutputType(MediaType.APPLICATION_JSON)).willReturn(true);
+
+		return endpoint;
+	}
+
+	private static NodeInstruction instruction(Long id, Long nodeId, InstructionState state,
+			Map<String, Object> resultParameters) {
+		final var result = new NodeInstruction("Test", now(), nodeId);
+		result.setId(id);
+		result.getInstruction().setState(state);
+		result.getInstruction().setResultParameters(resultParameters);
+		return result;
+	}
+
+	private void generateResponse(EndpointConfiguration endpoint, List<NodeInstruction> instructions)
+			throws IOException {
+		service.generateResponse(endpoint.getUserId(), endpoint.getEndpointId(), instructions,
+				MediaType.APPLICATION_JSON, new ByteArrayOutputStream(), null);
+	}
+
+	private List<NodeInstruction> thenInstructionsTransformed() throws IOException {
+		then(responseXformService).should().transformOutput(instructionsCaptor.capture(), any(), any(),
+				any(), any());
+		return StreamSupport.stream(instructionsCaptor.getValue().spliterator(), false).toList();
+	}
+
+	@Test
+	public void outputResult_nodesFinishAtDifferentTimes() throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenResponseEndpoint(3);
+		final NodeInstruction queued1 = instruction(randomLong(), randomLong(), InstructionState.Queued,
+				null);
+		final NodeInstruction queued2 = instruction(randomLong(), randomLong(), InstructionState.Queued,
+				null);
+		final NodeInstruction finished1 = instruction(queued1.getId(), queued1.getNodeId(),
+				InstructionState.Completed, Map.of("a", 1));
+		final NodeInstruction finished2 = instruction(queued2.getId(), queued2.getNodeId(),
+				InstructionState.Declined, Map.of("b", 2));
+
+		// the second instruction finishes some checks after the first
+		given(instructor.getInstruction(queued1.getId())).willReturn(finished1);
+		given(instructor.getInstruction(queued2.getId())).willReturn(queued2, queued2, finished2);
+
+		service.setExecutionResultDelay(Duration.ofMillis(10));
+
+		// WHEN
+		final long start = System.nanoTime();
+		generateResponse(endpoint, List.of(queued1, queued2));
+		final Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+		// THEN
+		// @formatter:off
+		and.then(thenInstructionsTransformed())
+			.as("Finished instructions passed to transform, in order")
+			.satisfiesExactly(
+					i -> and.then(i).isSameAs(finished1),
+					i -> and.then(i).isSameAs(finished2))
+			;
+		and.then(elapsed)
+			.as("Response generated as soon as all instructions are finished")
+			.isLessThan(Duration.ofSeconds(2))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void outputResult_finished_seenWhenTimeIsUp() throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenResponseEndpoint(1);
+		final NodeInstruction queued = instruction(randomLong(), randomLong(), InstructionState.Queued,
+				null);
+		final NodeInstruction finished = instruction(queued.getId(), queued.getNodeId(),
+				InstructionState.Completed, Map.of("a", 1));
+		given(instructor.getInstruction(queued.getId())).willReturn(finished);
+
+		// WHEN
+		generateResponse(endpoint, List.of(queued));
+
+		// THEN
+		// @formatter:off
+		and.then(thenInstructionsTransformed())
+			.as("Finished instruction passed to transform")
+			.satisfiesExactly(i -> and.then(i).isSameAs(finished))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void outputResult_timeout() throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenResponseEndpoint(1);
+		final NodeInstruction queued = instruction(randomLong(), randomLong(), InstructionState.Queued,
+				null);
+		given(instructor.getInstruction(queued.getId())).willReturn(queued);
+
+		// the next check for a result is long after the time allowed
+		service.setExecutionResultDelay(Duration.ofSeconds(4));
+
+		// WHEN
+		final long start = System.nanoTime();
+		generateResponse(endpoint, List.of(queued));
+		final Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+		// THEN
+		// @formatter:off
+		and.then(thenInstructionsTransformed())
+			.as("Instruction passed to transform")
+			.hasSize(1)
+			.element(0)
+			.as("Is the queued instruction")
+			.returns(queued.getId(), from(NodeInstruction::getId))
+			.extracting(NodeInstruction::getInstruction)
+			.returns(InstructionState.Queued, from(Instruction::getState))
+			.as("Result parameters have timeout message")
+			.returns(Map.of("message", "Timeout waiting for instruction result."),
+					from(Instruction::getResultParameters))
+			;
+		and.then(elapsed)
+			.as("Wait ends when the time is up")
+			.isBetween(Duration.ofSeconds(1), Duration.ofSeconds(3))
+			;
+
+		then(userEventAppender).should().addEvent(eq(endpoint.getUserId()), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue())
+			.as("Event published for timeout")
+			.returns("Timeout waiting for instruction [%d] to complete.".formatted(queued.getId()),
+					from(LogEventInfo::getMessage))
+			.returns(new String[] {INSTRUCTION_TAG, ININ_TAG, ERROR_TAG}, from(LogEventInfo::getTags))
 			;
 		// @formatter:on
 	}
