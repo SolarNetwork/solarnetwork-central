@@ -101,6 +101,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
 import net.solarnetwork.central.c2c.http.RestClientHelper;
@@ -203,7 +204,7 @@ import net.solarnetwork.util.IntRange;
  * </ul>
  *
  * @author matt
- * @version 1.15
+ * @version 1.16
  */
 public class SolrenViewCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -847,6 +848,11 @@ public class SolrenViewCloudDatumStreamService extends BaseRestClientCloudDatumS
 
 	private @Nullable Map<String, String> sourceIdMap(CloudDatumStreamConfiguration datumStream) {
 		return datumStream.servicePropertyStringMap(SOURCE_ID_MAP_SETTING);
+	}
+
+	@Override
+	public CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		return deviceDatumStreamSources(datumStream, false);
 	}
 
 	private static @Nullable String resolveSourceId(CloudDatumStreamConfiguration datumStream,

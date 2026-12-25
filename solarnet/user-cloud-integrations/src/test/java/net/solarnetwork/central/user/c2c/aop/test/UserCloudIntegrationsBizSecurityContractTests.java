@@ -25,19 +25,25 @@ package net.solarnetwork.central.user.c2c.aop.test;
 import static net.solarnetwork.central.test.aop.AspectPointcuts.unmatchedPointcuts;
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamRakeTaskDao;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.user.c2c.aop.UserCloudIntegrationsSecurityAspect;
 import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
+import net.solarnetwork.dao.BasicFilterResults;
 
 /**
  * Verify the {@link UserCloudIntegrationsBizSecurityContract} for
@@ -45,7 +51,7 @@ import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
  * {@code UserCloudIntegrationsSecurityAspect} aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserCloudIntegrationsBizSecurityContractTests {
@@ -55,9 +61,14 @@ public class UserCloudIntegrationsBizSecurityContractTests {
 	private SecuredProxy<UserCloudIntegrationsBiz> proxy() {
 		final CloudDatumStreamConfigurationDao datumStreamDao = mock(
 				CloudDatumStreamConfigurationDao.class);
+		given(datumStreamDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of()));
+		final CloudDatumStreamRakeTaskDao rakeTaskDao = mock(CloudDatumStreamRakeTaskDao.class);
 		return securedProxy((UserCloudIntegrationsBiz) mock(DaoUserCloudIntegrationsBiz.class),
-				new UserCloudIntegrationsSecurityAspect(tenants.ownershipDao(), datumStreamDao))
-						.withMock(CloudDatumStreamConfigurationDao.class, datumStreamDao);
+				new UserCloudIntegrationsSecurityAspect(tenants.ownershipDao(), datumStreamDao,
+						mock(CloudDatumStreamMappingConfigurationDao.class), rakeTaskDao,
+						List.of(UserCloudIntegrationsBizSecurityContract.integrationService())))
+								.withMock(CloudDatumStreamConfigurationDao.class, datumStreamDao)
+								.withMock(CloudDatumStreamRakeTaskDao.class, rakeTaskDao);
 	}
 
 	@TestFactory

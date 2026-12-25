@@ -23,9 +23,15 @@
 package net.solarnetwork.central.user.c2c.aop;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -37,41 +43,70 @@ import org.aspectj.lang.annotation.Pointcut;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
+import org.springframework.util.PathMatcher;
+import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
+import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamRakeTaskDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationsFilter;
+import net.solarnetwork.central.c2c.domain.BasicCloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamIdRelated;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingIdRelated;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingRelated;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRelated;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationIdRelated;
 import net.solarnetwork.central.common.dao.NodeCriteria;
+import net.solarnetwork.central.dao.ModifiableServicePropertiesDao;
+import net.solarnetwork.central.dao.ModifiableServicePropertiesDao.MergeMode;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.domain.NodeIdRelated;
 import net.solarnetwork.central.domain.ObjectDatumIdRelated;
 import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.central.support.AntPatternUtils;
 import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
+import net.solarnetwork.central.user.c2c.domain.CloudDatumStreamConfigurationInput;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.Datum;
 
 /**
  * Security enforcing AOP aspect for {@link UserCloudIntegrationsBiz}.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 @Aspect
 @Component
 @Profile(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
 public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 
+	private static final PathMatcher SOURCE_ID_MATCHER;
+	static {
+		AntPathMatcher antMatch = new AntPathMatcher();
+		antMatch.setCachePatterns(false);
+		antMatch.setCaseSensitive(true);
+		SOURCE_ID_MATCHER = antMatch;
+	}
+
 	private final CloudDatumStreamConfigurationDao datumStreamDao;
+	private final CloudDatumStreamMappingConfigurationDao datumStreamMappingDao;
+	private final CloudDatumStreamRakeTaskDao datumStreamRakeTaskDao;
+	private final Collection<CloudIntegrationService> integrationServices;
 
 	/**
 	 * Constructor.
@@ -80,11 +115,27 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	 *        the node ownership DAO
 	 * @param datumStreamDao
 	 *        the datum stream DAO
+	 * @param datumStreamMappingDao
+	 *        the datum stream mapping DAO
+	 * @param datumStreamRakeTaskDao
+	 *        the datum stream rake task DAO
+	 * @param integrationServices
+	 *        the integration services, to resolve the sources of datum streams
+	 *        with
 	 */
 	public UserCloudIntegrationsSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao,
-			CloudDatumStreamConfigurationDao datumStreamDao) {
+			CloudDatumStreamConfigurationDao datumStreamDao,
+			CloudDatumStreamMappingConfigurationDao datumStreamMappingDao,
+			CloudDatumStreamRakeTaskDao datumStreamRakeTaskDao,
+			Collection<CloudIntegrationService> integrationServices) {
 		super(nodeOwnershipDao);
 		this.datumStreamDao = requireNonNullArgument(datumStreamDao, "datumStreamDao");
+		this.datumStreamMappingDao = requireNonNullArgument(datumStreamMappingDao,
+				"datumStreamMappingDao");
+		this.datumStreamRakeTaskDao = requireNonNullArgument(datumStreamRakeTaskDao,
+				"datumStreamRakeTaskDao");
+		this.integrationServices = requireNonNullArgument(integrationServices, "integrationServices");
+		setPathMatcher(SOURCE_ID_MATCHER);
 	}
 
 	/**
@@ -140,6 +191,20 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.list*(..)) && args(userId,filter,entityClass)")
 	public void listForUserIdAndFilterAndClass(Long userId, CloudIntegrationsFilter filter,
 			Class<?> entityClass) {
+	}
+
+	/**
+	 * Match datum stream poll and rake task list methods given a user ID and
+	 * filter.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param filter
+	 *        the search filter
+	 * @since 1.5
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.list*TasksForUser(..)) && args(userId,filter)")
+	public void listTasksForUserIdAndFilter(Long userId, CloudIntegrationsFilter filter) {
 	}
 
 	/**
@@ -265,7 +330,68 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Require read access to a node ID configured on a datum stream.
+	 * Match methods that change the poll or rake tasks of a datum stream given
+	 * a datum stream key.
+	 *
+	 * @param datumStreamId
+	 *        the datum stream key
+	 * @since 1.5
+	 */
+	@Pointcut("""
+			(  execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.*DatumStreamPollTask*(..))
+			|| execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.*DatumStreamRakeTasks(..))
+			) && args(datumStreamId,..)
+			""")
+	public void changeTasksForDatumStreamKey(UserLongCompositePK datumStreamId) {
+	}
+
+	/**
+	 * Match methods that change a rake task given a rake task key.
+	 *
+	 * @param taskId
+	 *        the rake task key
+	 * @since 1.5
+	 */
+	@Pointcut("""
+			(  execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.*DatumStreamRakeTask(..))
+			|| execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.*DatumStreamRakeTaskState(..))
+			) && args(taskId,..)
+			""")
+	public void changeRakeTaskForTaskKey(UserLongCompositePK taskId) {
+	}
+
+	/**
+	 * Match methods that replace the properties of a datum stream mapping.
+	 *
+	 * @param datumStreamMappingId
+	 *        the datum stream mapping key
+	 * @since 1.5
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.replaceDatumStreamPropertyConfiguration(..)) && args(datumStreamMappingId,..)")
+	public void replacePropertiesForMappingKey(UserLongCompositePK datumStreamMappingId) {
+	}
+
+	/**
+	 * Match methods that merge service properties given an entity key and merge
+	 * mode.
+	 *
+	 * @param userKey
+	 *        the user key
+	 * @param mode
+	 *        the merge mode
+	 * @param serviceProperties
+	 *        the service properties to merge
+	 * @param entityClass
+	 *        the entity class
+	 * @since 1.5
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.mergeConfigurationServiceProperties(..)) && args(userKey,mode,serviceProperties,entityClass)")
+	public void mergeServicePropertiesForUserKey(UserIdRelated userKey, MergeMode mode,
+			Map<String, ?> serviceProperties, Class<?> entityClass) {
+	}
+
+	/**
+	 * Require read access to a datum stream.
 	 *
 	 * @param datumStreamId
 	 *        the datum stream to verify
@@ -277,7 +403,7 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Require write access to a node ID configured on a datum stream.
+	 * Require write access to a datum stream.
 	 *
 	 * @param datumStreamId
 	 *        the datum stream to verify
@@ -294,14 +420,121 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 			return;
 		}
 		final CloudDatumStreamConfiguration conf = datumStreamDao.get(datumStreamId);
-		if ( conf != null && conf.hasNodeId() ) {
+		if ( conf != null ) {
+			requireDatumStreamAccess(conf, nodeIdValidator);
+		}
+	}
+
+	private void requireDatumStreamAccess(final CloudDatumStreamConfiguration conf,
+			final Consumer<Long> nodeIdValidator) {
+		if ( conf.hasNodeId() ) {
 			nodeIdValidator.accept(conf.nodeId());
+		}
+		if ( !policyAllowsSources(getActiveSecurityPolicy(), conf) ) {
+			throw sourceAccessDenied(conf);
 		}
 	}
 
 	/**
-	 * Require read access to all node IDs configured on all datum streams
-	 * referencing a datum stream mapping.
+	 * Require write access to an existing datum stream, if the active policy
+	 * restricts nodes or sources.
+	 *
+	 * <p>
+	 * Without such a policy access to the node is not required, so users can
+	 * always change what they own, for example after a node is transferred to
+	 * another account.
+	 * </p>
+	 *
+	 * @param datumStreamId
+	 *        the datum stream to verify
+	 * @throws AuthorizationException
+	 *         if access is denied
+	 */
+	private void requirePolicyDatumStreamWriteAccess(final UserLongCompositePK datumStreamId) {
+		if ( policyRestrictsDatumStreams(getActiveSecurityPolicy()) ) {
+			requireDatumStreamWriteAccess(datumStreamId);
+		}
+	}
+
+	private AuthorizationException sourceAccessDenied(CloudDatumStreamConfiguration conf) {
+		log.warn("Access DENIED to sources of cloud datum stream {} for token {}: policy restriction",
+				conf.id().ident(), SecurityUtils.currentTokenId());
+		return new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED,
+				conf.id().ident());
+	}
+
+	private static boolean policyRestrictsDatumStreams(final @Nullable SecurityPolicy policy) {
+		return !(policyNodeIds(policy).isEmpty() && policySourceIds(policy).isEmpty());
+	}
+
+	/**
+	 * Test if a policy allows every source a datum stream can produce.
+	 *
+	 * <p>
+	 * A datum stream that does not produce any source, or whose sources cannot
+	 * be resolved, is not allowed by a policy that restricts sources.
+	 * </p>
+	 */
+	private boolean policyAllowsSources(final @Nullable SecurityPolicy policy,
+			final CloudDatumStreamConfiguration conf) {
+		final Set<String> policySourceIds = policySourceIds(policy);
+		if ( policySourceIds.isEmpty() ) {
+			return true;
+		}
+		final CloudDatumStreamSources sources = datumStreamSources(conf);
+		return !sources.isEmpty()
+				&& sources.sourceIds().stream().allMatch(s -> allowsSource(policySourceIds, s))
+				&& sources.sourceIdPrefixes().stream()
+						.allMatch(s -> allowsSourcesUnder(policySourceIds, s));
+	}
+
+	/**
+	 * Test if a policy might allow any of the sources a datum stream can
+	 * produce.
+	 */
+	private boolean policyMightAllowAnySource(final @Nullable SecurityPolicy policy,
+			final CloudDatumStreamConfiguration conf) {
+		final Set<String> policySourceIds = policySourceIds(policy);
+		if ( policySourceIds.isEmpty() ) {
+			return true;
+		}
+		final CloudDatumStreamSources sources = datumStreamSources(conf);
+		return sources.sourceIds().stream().anyMatch(s -> allowsSource(policySourceIds, s))
+				|| sources.sourceIdPrefixes().stream().anyMatch(prefix -> policySourceIds.stream()
+						.anyMatch(p -> SOURCE_ID_MATCHER.matchStart(p, prefix)));
+	}
+
+	private CloudDatumStreamSources datumStreamSources(final CloudDatumStreamConfiguration conf) {
+		for ( CloudIntegrationService integrationService : integrationServices ) {
+			for ( CloudDatumStreamService service : integrationService.datumStreamServices() ) {
+				if ( conf.getServiceIdentifier().equals(service.getId()) ) {
+					return service.datumStreamSources(conf);
+				}
+			}
+		}
+		return new CloudDatumStreamSources(Set.of(), Set.of());
+	}
+
+	/**
+	 * Test if a source ID is allowed; a source ID that is a pattern never is.
+	 */
+	private static boolean allowsSource(final Set<String> policySourceIds,
+			final @Nullable String sourceId) {
+		return sourceId != null && !SOURCE_ID_MATCHER.isPattern(sourceId)
+				&& policySourceIds.stream().anyMatch(p -> SOURCE_ID_MATCHER.match(p, sourceId));
+	}
+
+	/**
+	 * Test if all source IDs that start with a prefix are allowed.
+	 */
+	private static boolean allowsSourcesUnder(final Set<String> policySourceIds, final String prefix) {
+		return !SOURCE_ID_MATCHER.isPattern(prefix)
+				&& policySourceIds.stream().anyMatch(p -> AntPatternUtils.covers(p, prefix + "/**"));
+	}
+
+	/**
+	 * Require read access to all datum streams referencing a datum stream
+	 * mapping.
 	 *
 	 * @param datumStreamMappingId
 	 *        the datum stream mapping to verify
@@ -313,8 +546,8 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
-	 * Require write access to all node IDs configured on all datum streams
-	 * referencing a datum stream mapping.
+	 * Require write access to all datum streams referencing a datum stream
+	 * mapping.
 	 *
 	 * @param datumStreamMappingId
 	 *        the datum stream mapping to verify
@@ -337,9 +570,21 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 		final FilterResults<CloudDatumStreamConfiguration, UserLongCompositePK> results = datumStreamDao
 				.findFiltered(filter);
 		for ( CloudDatumStreamConfiguration conf : results ) {
-			if ( conf != null && conf.hasNodeId() ) {
-				nodeIdValidator.accept(conf.nodeId());
+			if ( conf != null ) {
+				requireDatumStreamAccess(conf, nodeIdValidator);
 			}
+		}
+	}
+
+	/**
+	 * Require access to the datum stream mapping of a property, if the active
+	 * policy restricts nodes or sources.
+	 */
+	private void requirePolicyPropertyAccess(final UserLongIntegerCompositePK propertyId,
+			final Consumer<UserLongCompositePK> mappingValidator) {
+		if ( policyRestrictsDatumStreams(getActiveSecurityPolicy()) ) {
+			mappingValidator
+					.accept(new UserLongCompositePK(propertyId.getUserId(), propertyId.getGroupId()));
 		}
 	}
 
@@ -361,6 +606,8 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 		} else if ( CloudDatumStreamMappingIdRelated.class.isAssignableFrom(entityClass)
 				&& userKey instanceof UserLongCompositePK mappingId ) {
 			requireDatumStreamMappingReadAccess(mappingId);
+		} else if ( userKey instanceof UserLongIntegerCompositePK propertyId ) {
+			requirePolicyPropertyAccess(propertyId, this::requireDatumStreamMappingReadAccess);
 		}
 	}
 
@@ -383,25 +630,132 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 			argNames = "pjp,userId,filter,entityClass")
 	public Object listForUserIdAndFilterAndClassAccessCheck(ProceedingJoinPoint pjp, Long userId,
 			CloudIntegrationsFilter filter, Class<?> entityClass) throws Throwable {
+		return proceedWithSecurityPolicyOnFilter(pjp, userId, filter, entityClass);
+	}
+
+	/**
+	 * Restrict a list of datum stream tasks to the active policy's nodes and
+	 * sources.
+	 *
+	 * @param pjp
+	 *        the join point
+	 * @param userId
+	 *        the user ID
+	 * @param filter
+	 *        the search filter
+	 * @return the list results
+	 * @throws Throwable
+	 *         if any error occurs
+	 * @since 1.5
+	 */
+	@Around(value = "listTasksForUserIdAndFilter(userId,filter)", argNames = "pjp,userId,filter")
+	public Object listTasksForUserIdAndFilterAccessCheck(ProceedingJoinPoint pjp, Long userId,
+			CloudIntegrationsFilter filter) throws Throwable {
+		return proceedWithSecurityPolicyOnFilter(pjp, userId, filter, CloudDatumStreamIdRelated.class);
+	}
+
+	private Object proceedWithSecurityPolicyOnFilter(ProceedingJoinPoint pjp, Long userId,
+			@Nullable CloudIntegrationsFilter filter, @Nullable Class<?> entityClass) throws Throwable {
 		final SecurityPolicy policy = getActiveSecurityPolicy();
-		final @Nullable Object[] args = pjp.getArgs();
-		if ( !SecurityUtils.policyIsUnrestricted(policy) ) {
-			// enforce policy on filter
-			args[1] = enforceSecurityPolicyOnFilter(policy, filter, entityClass);
+		if ( !policyRestrictsDatumStreams(policy) ) {
+			return pjp.proceed();
 		}
+
+		// requireUserReadAccess already handled by the list advice
+		final CloudIntegrationsFilter nodeFilter = enforceSecurityPolicyOnFilter(policy, filter);
+
+		final @Nullable Object[] args = pjp.getArgs();
+		args[1] = restrictFilterToPolicyDatumStreams(policy, userId, nodeFilter, entityClass);
 		return pjp.proceed(args);
 	}
 
+	/**
+	 * Restrict a filter to the datum streams, or datum stream mappings, a
+	 * policy allows.
+	 *
+	 * <p>
+	 * The source IDs of a datum stream can not be compared to the policy in the
+	 * database, because they depend on the service of the datum stream. The IDs
+	 * of the allowed entities are used instead, so that pagination still works.
+	 * </p>
+	 */
+	private @Nullable CloudIntegrationsFilter restrictFilterToPolicyDatumStreams(
+			final @Nullable SecurityPolicy policy, final Long userId,
+			final @Nullable CloudIntegrationsFilter filter, final @Nullable Class<?> entityClass) {
+		if ( entityClass == null ) {
+			return filter;
+		}
+		final boolean restrictsSources = !policySourceIds(policy).isEmpty();
+		final BasicFilter result = new BasicFilter(filter);
+		if ( CloudDatumStreamIdRelated.class.isAssignableFrom(entityClass) ) {
+			if ( !restrictsSources ) {
+				// nodes are already handled by the filter
+				return filter;
+			}
+			final Set<Long> allowedIds = new LinkedHashSet<>();
+			for ( CloudDatumStreamConfiguration conf : userDatumStreams(userId) ) {
+				if ( policyAllowsSources(policy, conf) ) {
+					allowedIds.add(conf.getConfigId());
+				}
+			}
+			result.setDatumStreamIds(requestedIds(allowedIds, result.getDatumStreamIds()));
+		} else if ( CloudDatumStreamPropertyConfiguration.class.isAssignableFrom(entityClass)
+				|| (restrictsSources
+						&& CloudDatumStreamMappingIdRelated.class.isAssignableFrom(entityClass)) ) {
+			// like when viewing a mapping, all the datum streams that use it must be allowed
+			final Set<Long> allowedIds = new LinkedHashSet<>();
+			for ( CloudDatumStreamMappingConfiguration conf : datumStreamMappingDao.findAll(userId,
+					null) ) {
+				allowedIds.add(conf.getConfigId());
+			}
+			final Set<Long> policyNodeIds = policyNodeIds(policy);
+			for ( CloudDatumStreamConfiguration conf : userDatumStreams(userId) ) {
+				if ( conf.hasDatumStreamMappingId()
+						&& !(policyAllowsSources(policy, conf) && (policyNodeIds.isEmpty()
+								|| !conf.hasNodeId() || policyNodeIds.contains(conf.nodeId()))) ) {
+					allowedIds.remove(conf.getDatumStreamMappingId());
+				}
+			}
+			result.setDatumStreamMappingIds(requestedIds(allowedIds, result.getDatumStreamMappingIds()));
+		} else {
+			return filter;
+		}
+		return result;
+	}
+
+	private Iterable<CloudDatumStreamConfiguration> userDatumStreams(Long userId) {
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		return datumStreamDao.findFiltered(filter);
+	}
+
+	private static Long[] requestedIds(Set<Long> allowedIds, Long @Nullable [] requestedIds) {
+		if ( requestedIds != null && requestedIds.length > 0 ) {
+			allowedIds.retainAll(Arrays.asList(requestedIds));
+		}
+		// an empty array would not restrict anything, so without any ID use one that never exists
+		return (allowedIds.isEmpty() ? new Long[] { UserLongCompositePK.UNASSIGNED_ENTITY_ID }
+				: allowedIds.toArray(Long[]::new));
+	}
+
+	private static Set<String> policySourceIds(final @Nullable SecurityPolicy policy) {
+		final Set<String> sourceIds = (policy != null ? policy.getSourceIds() : null);
+		return (sourceIds != null ? sourceIds : Set.of());
+	}
+
+	private static Set<Long> policyNodeIds(final @Nullable SecurityPolicy policy) {
+		final Set<Long> nodeIds = (policy != null ? policy.getNodeIds() : null);
+		return (nodeIds != null ? nodeIds : Set.of());
+	}
+
 	private @Nullable CloudIntegrationsFilter enforceSecurityPolicyOnFilter(
-			final @Nullable SecurityPolicy policy, final @Nullable CloudIntegrationsFilter filter,
-			final @Nullable Class<?> entityClass) {
-		if ( policy == null || entityClass == null || policy.getNodeIds() == null
-				|| policy.getNodeIds().isEmpty() ) {
+			final @Nullable SecurityPolicy policy, final @Nullable CloudIntegrationsFilter filter) {
+		final Set<Long> policyNodeIds = policyNodeIds(policy);
+		if ( policyNodeIds.isEmpty() ) {
 			// no node IDs to enforce
 			return filter;
 		}
 
-		final Set<Long> policyNodeIds = policy.getNodeIds();
 		final Set<Long> filterNodeIds = (filter instanceof NodeCriteria c ? c.nodeIdsUnique()
 				: Set.of());
 
@@ -451,6 +805,23 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 		}
 	}
 
+	/**
+	 * Require a restricted token to have write access to the datum streams of
+	 * the mapping whose properties are being replaced, even if the replacement
+	 * is empty.
+	 *
+	 * @param datumStreamMappingId
+	 *        the datum stream mapping key
+	 * @since 1.5
+	 */
+	@Before(value = "replacePropertiesForMappingKey(datumStreamMappingId)",
+			argNames = "datumStreamMappingId")
+	public void replacePropertiesAccessCheck(UserLongCompositePK datumStreamMappingId) {
+		if ( policyRestrictsDatumStreams(getActiveSecurityPolicy()) ) {
+			requireDatumStreamMappingWriteAccess(datumStreamMappingId);
+		}
+	}
+
 	@Before(value = "saveEntityForUserKey(userKey, entity)", argNames = "userKey,entity")
 	public void saveEntityAccessCheck(UserIdRelated userKey, Object entity) {
 		final Long userId = userKey != null ? userKey.getUserId() : null;
@@ -459,6 +830,10 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 			// this just to make null analysis happy: requireUserWriteAccess() would
 			// have thrown exception if userKey was null
 			return;
+		}
+		if ( entity instanceof CloudDatumStreamConfigurationInput input
+				&& userKey instanceof UserLongCompositePK datumStreamId ) {
+			requirePolicyDatumStreamSaveAccess(datumStreamId, input);
 		}
 		if ( entity instanceof NodeIdRelated id && id.getNodeId() != null ) {
 			requireNodeWriteAccess(id.getNodeId());
@@ -472,7 +847,93 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 		} else if ( entity instanceof CloudDatumStreamMappingRelated
 				&& userKey instanceof UserLongCompositePK mappingId ) {
 			requireDatumStreamMappingWriteAccess(mappingId);
+		} else if ( userKey instanceof UserLongIntegerCompositePK propertyId ) {
+			requirePolicyPropertyAccess(propertyId, this::requireDatumStreamMappingWriteAccess);
 		}
+	}
+
+	private void requirePolicyDatumStreamSaveAccess(UserLongCompositePK datumStreamId,
+			CloudDatumStreamConfigurationInput input) {
+		if ( datumStreamId.allKeyComponentsAreAssigned() ) {
+			// also verify the datum stream as it is now, so it can not be taken over
+			requirePolicyDatumStreamWriteAccess(datumStreamId);
+		}
+		if ( policySourceIds(getActiveSecurityPolicy()).isEmpty() ) {
+			return;
+		}
+		if ( input.getName() == null || input.getServiceIdentifier() == null
+				|| input.getKind() == null ) {
+			// not valid, so the sources can not be resolved
+			throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED,
+					datumStreamId.ident());
+		}
+		final CloudDatumStreamConfiguration conf = input.toEntity(datumStreamId, Instant.EPOCH);
+		if ( !policyAllowsSources(getActiveSecurityPolicy(), conf) ) {
+			throw sourceAccessDenied(conf);
+		}
+	}
+
+	/**
+	 * Require a restricted token to only change the service properties of a
+	 * datum stream in a way that all its sources are still allowed.
+	 *
+	 * @param userKey
+	 *        the user key
+	 * @param mode
+	 *        the merge mode
+	 * @param serviceProperties
+	 *        the service properties to merge
+	 * @param entityClass
+	 *        the entity class
+	 * @since 1.5
+	 */
+	@Before(value = "mergeServicePropertiesForUserKey(userKey,mode,serviceProperties,entityClass)",
+			argNames = "userKey,mode,serviceProperties,entityClass")
+	public void mergeServicePropertiesAccessCheck(UserIdRelated userKey, MergeMode mode,
+			Map<String, ?> serviceProperties, Class<?> entityClass) {
+		// access to the existing datum stream already handled by writeEntityForUserKeyAndClassAccessCheck()
+		final SecurityPolicy policy = getActiveSecurityPolicy();
+		if ( policySourceIds(policy).isEmpty() || serviceProperties == null || entityClass == null
+				|| !CloudDatumStreamConfiguration.class.isAssignableFrom(entityClass)
+				|| !(userKey instanceof UserLongCompositePK datumStreamId) ) {
+			return;
+		}
+		final CloudDatumStreamConfiguration conf = datumStreamDao.get(datumStreamId);
+		if ( conf == null ) {
+			return;
+		}
+		final CloudDatumStreamConfiguration merged = conf.copyWithId(conf.id());
+		merged.setServiceProps(
+				mergedMap(conf.getServiceProperties() != null ? conf.getServiceProperties() : Map.of(),
+						serviceProperties, mode));
+		if ( !policyAllowsSources(policy, merged) ) {
+			throw sourceAccessDenied(merged);
+		}
+	}
+
+	/**
+	 * Merge maps in the same way as {@link ModifiableServicePropertiesDao}
+	 * does.
+	 */
+	private static Map<String, Object> mergedMap(Map<?, ?> map, Map<?, ?> changes, MergeMode mode) {
+		final Map<String, Object> result = new LinkedHashMap<>(map.size() + changes.size());
+		map.forEach((k, v) -> result.put(String.valueOf(k), v));
+		for ( Map.Entry<?, ?> e : changes.entrySet() ) {
+			final String key = String.valueOf(e.getKey());
+			final Object oldValue = result.get(key);
+			Object newValue = e.getValue();
+			if ( mode != MergeMode.Simple && oldValue instanceof Map<?, ?> m
+					&& newValue instanceof Map<?, ?> c ) {
+				newValue = mergedMap(m, c, mode);
+			} else if ( mode == MergeMode.RecursiveObjectsAndArrays
+					&& oldValue instanceof Collection<?> l && newValue instanceof Collection<?> c ) {
+				final List<Object> list = new ArrayList<>(l);
+				list.addAll(c);
+				newValue = list;
+			}
+			result.put(key, newValue);
+		}
+		return result;
 	}
 
 	@Before(value = "saveEntityForUserId(userId)", argNames = "userId")
@@ -513,6 +974,8 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 			// require no node/source ID policy because integration has no direct association with either
 			requireUnrestrictedNodeSecurityPolicy();
 			requireUnrestrictedSourceSecurityPolicy();
+		} else if ( userKey instanceof UserLongIntegerCompositePK propertyId ) {
+			requirePolicyPropertyAccess(propertyId, this::requireDatumStreamMappingWriteAccess);
 		}
 	}
 
@@ -525,8 +988,42 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
+	 * Require a restricted token to have write access to the datum stream whose
+	 * tasks are being changed.
+	 *
+	 * @param datumStreamId
+	 *        the datum stream key
+	 * @since 1.5
+	 */
+	@Before(value = "changeTasksForDatumStreamKey(datumStreamId)", argNames = "datumStreamId")
+	public void changeTasksAccessCheck(UserLongCompositePK datumStreamId) {
+		// requireUserWriteAccess already handled by the save, update, delete, and replace advice
+		requirePolicyDatumStreamWriteAccess(datumStreamId);
+	}
+
+	/**
+	 * Require a restricted token to have write access to the datum stream of
+	 * the existing rake task that is being changed.
+	 *
+	 * @param taskId
+	 *        the rake task key
+	 * @since 1.5
+	 */
+	@Before(value = "changeRakeTaskForTaskKey(taskId)", argNames = "taskId")
+	public void changeRakeTaskAccessCheck(UserLongCompositePK taskId) {
+		if ( taskId == null || !taskId.allKeyComponentsAreAssigned()
+				|| !policyRestrictsDatumStreams(getActiveSecurityPolicy()) ) {
+			return;
+		}
+		final CloudDatumStreamRakeTaskEntity task = datumStreamRakeTaskDao.get(taskId);
+		if ( task != null ) {
+			changeTasksAccessCheck(new UserLongCompositePK(task.getUserId(), task.getDatumStreamId()));
+		}
+	}
+
+	/**
 	 * Require read access to the node of the datum stream whose datum are being
-	 * read.
+	 * read, and that the active policy might allow some of its sources.
 	 *
 	 * @param datumStreamId
 	 *        the datum stream key
@@ -535,7 +1032,63 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	@Before(value = "datumStreamDatumForDatumStreamKey(datumStreamId)", argNames = "datumStreamId")
 	public void datumStreamDatumAccessCheck(UserLongCompositePK datumStreamId) {
 		// requireUserReadAccess already handled by the read and list advice
-		requireDatumStreamReadAccess(datumStreamId);
+		final CloudDatumStreamConfiguration conf = (datumStreamId != null
+				? datumStreamDao.get(datumStreamId)
+				: null);
+		if ( conf == null ) {
+			return;
+		}
+		if ( conf.hasNodeId() ) {
+			requireNodeReadAccess(conf.nodeId());
+		}
+		if ( !policyMightAllowAnySource(getActiveSecurityPolicy(), conf) ) {
+			throw sourceAccessDenied(conf);
+		}
+	}
+
+	/**
+	 * Remove the datum of sources the active policy does not allow.
+	 *
+	 * @param pjp
+	 *        the join point
+	 * @param datumStreamId
+	 *        the datum stream key
+	 * @return the allowed results
+	 * @throws Throwable
+	 *         if any error occurs
+	 * @since 1.5
+	 */
+	@Around(value = "datumStreamDatumForDatumStreamKey(datumStreamId)", argNames = "pjp,datumStreamId")
+	public @Nullable Object datumStreamDatumFilter(ProceedingJoinPoint pjp,
+			UserLongCompositePK datumStreamId) throws Throwable {
+		final Object result = pjp.proceed();
+		final Set<String> policySourceIds = policySourceIds(getActiveSecurityPolicy());
+		if ( policySourceIds.isEmpty() ) {
+			return result;
+		}
+		if ( result instanceof CloudDatumStreamQueryResult r ) {
+			final List<Datum> datum = allowedDatum(policySourceIds, r);
+			final var auxiliary = r.getAuxiliary();
+			return new BasicCloudDatumStreamQueryResult(r.getUsedQueryFilter(), r.getNextQueryFilter(),
+					datum,
+					auxiliary == null ? null
+							: auxiliary.stream()
+									.filter(d -> allowsSource(policySourceIds, d.getSourceId()))
+									.toList());
+		} else if ( result instanceof Iterable<?> r ) {
+			return allowedDatum(policySourceIds, r);
+		}
+		return result;
+	}
+
+	private static List<Datum> allowedDatum(Set<String> policySourceIds, Iterable<?> results) {
+		final List<Datum> result = new ArrayList<>();
+		for ( Object o : results ) {
+			if ( o instanceof Datum d && allowsSource(policySourceIds, d.getSourceId()) ) {
+				result.add(d);
+			}
+		}
+		return result;
 	}
 
 	/**

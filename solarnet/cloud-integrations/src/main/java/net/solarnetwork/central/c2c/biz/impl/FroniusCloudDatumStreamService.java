@@ -85,6 +85,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
@@ -104,7 +105,7 @@ import tools.jackson.databind.JsonNode;
  * Fronius implementation of {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -909,6 +910,11 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 		}
 
 		return count;
+	}
+
+	@Override
+	public CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		return deviceDatumStreamSources(datumStream, true);
 	}
 
 	private static @Nullable String resolveSourceId(CloudDatumStreamConfiguration datumStream,

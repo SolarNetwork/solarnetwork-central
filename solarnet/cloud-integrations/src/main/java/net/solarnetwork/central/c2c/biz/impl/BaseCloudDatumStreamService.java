@@ -51,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Map.Entry;
 import java.util.SequencedCollection;
 import java.util.Set;
@@ -85,6 +86,7 @@ import net.solarnetwork.central.c2c.domain.BasicQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
@@ -126,7 +128,7 @@ import tools.jackson.databind.JsonNode;
  * Base implementation of {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.7
+ * @version 2.8
  */
 public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsIdentifiableService
 		implements CloudDatumStreamService {
@@ -449,6 +451,51 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 
 		return handler.doWithDatumStreamIntegration(ms, datumStream, mapping, integration, valueProps,
 				exprProps);
+	}
+
+	/**
+	 * Resolve the sources of a datum stream that produces datum for any number
+	 * of devices.
+	 *
+	 * <p>
+	 * When the {@link CloudDatumStreamService#SOURCE_ID_MAP_SETTING} setting is
+	 * available then only the source IDs in that mapping are produced, and the
+	 * source ID of the datum stream is not used. Otherwise a source ID is
+	 * generated for each device, starting with the source ID of the datum
+	 * stream.
+	 * </p>
+	 *
+	 * @param datumStream
+	 *        the datum stream to resolve the sources for
+	 * @param upperCaseSupported
+	 *        {@code true} if the service turns generated source IDs into upper
+	 *        case when the
+	 *        {@link CloudDatumStreamService#UPPER_CASE_SOURCE_ID_SETTING}
+	 *        setting is enabled, including the source ID of the datum stream
+	 * @return the sources, never {@code null}
+	 * @since 2.8
+	 */
+	protected static CloudDatumStreamSources deviceDatumStreamSources(
+			CloudDatumStreamConfiguration datumStream, boolean upperCaseSupported) {
+		final Set<String> sourceIds = CloudDatumStreamService.virtualSourceIds(datumStream);
+		final Map<String, String> sourceIdMap = datumStream
+				.servicePropertyStringMap(SOURCE_ID_MAP_SETTING);
+		if ( sourceIdMap != null ) {
+			sourceIdMap.values().stream().filter(Objects::nonNull).forEach(sourceIds::add);
+			return new CloudDatumStreamSources(sourceIds, Set.of());
+		}
+		String prefix = datumStream.getSourceId();
+		if ( prefix == null || prefix.isEmpty() ) {
+			return new CloudDatumStreamSources(sourceIds, Set.of());
+		}
+		if ( upperCaseSupported ) {
+			final Boolean upperCase = datumStream.serviceProperty(UPPER_CASE_SOURCE_ID_SETTING,
+					Boolean.class);
+			if ( upperCase != null && upperCase ) {
+				prefix = prefix.toUpperCase(Locale.ENGLISH);
+			}
+		}
+		return new CloudDatumStreamSources(sourceIds, Set.of(prefix));
 	}
 
 	/**

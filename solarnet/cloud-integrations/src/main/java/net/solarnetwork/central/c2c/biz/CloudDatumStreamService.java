@@ -22,6 +22,9 @@
 
 package net.solarnetwork.central.c2c.biz;
 
+import static net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity.PLACEHOLDERS_SERVICE_PROPERTY;
+import static net.solarnetwork.util.StringUtils.expandTemplateString;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +34,7 @@ import net.solarnetwork.central.c2c.domain.CloudDataValue;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliary;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -44,7 +48,7 @@ import net.solarnetwork.settings.SettingSpecifierProvider;
  * API for a cloud datum stream service.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public interface CloudDatumStreamService
 		extends Unique<String>, SettingSpecifierProvider, LocalizedServiceInfoProvider {
@@ -258,6 +262,58 @@ public interface CloudDatumStreamService
 			return Set.of(datumStream.getSourceId());
 		}
 		return Set.of();
+	}
+
+	/**
+	 * Resolve all the sources a given datum stream configuration can produce
+	 * datum for.
+	 *
+	 * <p>
+	 * This includes the {@link #VIRTUAL_SOURCE_IDS_SETTING} source IDs. This
+	 * implementation otherwise returns only the source ID of the datum stream.
+	 * Services that produce datum for other source IDs, for example by
+	 * supporting the {@link #SOURCE_ID_MAP_SETTING} setting, must override this
+	 * method.
+	 * </p>
+	 *
+	 * @param datumStream
+	 *        the datum stream configuration to resolve the sources for
+	 * @return the sources, never {@code null}
+	 * @since 2.4
+	 */
+	default CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		final Set<String> sourceIds = virtualSourceIds(datumStream);
+		if ( datumStream.getSourceId() != null && !datumStream.getSourceId().isEmpty() ) {
+			sourceIds.add(datumStream.getSourceId());
+		}
+		return new CloudDatumStreamSources(sourceIds, Set.of());
+	}
+
+	/**
+	 * Resolve the virtual source IDs of a given datum stream configuration.
+	 *
+	 * @param datumStream
+	 *        the datum stream configuration to resolve the virtual source IDs
+	 *        for
+	 * @return the virtual source IDs with any placeholders resolved, as a new
+	 *         mutable set, never {@code null}
+	 * @since 2.4
+	 */
+	static Set<String> virtualSourceIds(CloudDatumStreamConfiguration datumStream) {
+		final Set<String> result = new LinkedHashSet<>(4);
+		final List<String> virtualSourceIds = datumStream
+				.servicePropertyStringList(VIRTUAL_SOURCE_IDS_SETTING);
+		if ( virtualSourceIds != null ) {
+			final Map<String, String> placeholders = datumStream
+					.servicePropertyStringMap(PLACEHOLDERS_SERVICE_PROPERTY);
+			for ( String virtualSourceId : virtualSourceIds ) {
+				final String sourceId = expandTemplateString(virtualSourceId, placeholders);
+				if ( sourceId != null ) {
+					result.add(sourceId);
+				}
+			}
+		}
+		return result;
 	}
 
 }

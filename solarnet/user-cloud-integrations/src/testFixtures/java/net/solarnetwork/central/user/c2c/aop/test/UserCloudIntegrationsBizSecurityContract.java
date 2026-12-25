@@ -25,21 +25,29 @@ package net.solarnetwork.central.user.c2c.aop.test;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import java.time.Instant;
+import java.time.Period;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
+import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamRakeTaskDao;
 import net.solarnetwork.central.c2c.domain.BasicQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao.MergeMode;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.aop.SecurityContract;
 import net.solarnetwork.central.test.tenant.TestActor;
@@ -63,18 +71,39 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * The contract is enforced by {@code UserCloudIntegrationsSecurityAspect}.
  * Datum streams require access to their node, which the aspect looks up for
  * entities related to a datum stream, and integrations and user settings
- * require an unrestricted security policy. Listings are narrowed to the
- * security policy's nodes, and denied when only other nodes are requested. The
- * proxy must include a {@link CloudDatumStreamConfigurationDao} mock.
+ * require an unrestricted security policy. Changes to the tasks of a datum
+ * stream by a restricted token require access to the node of that datum stream.
+ * Listings are narrowed to the security policy's nodes, and denied when only
+ * other nodes are requested. The proxy must include
+ * {@link CloudDatumStreamConfigurationDao} and
+ * {@link CloudDatumStreamRakeTaskDao} mocks.
  * </p>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public final class UserCloudIntegrationsBizSecurityContract {
 
+	private static final String DATUM_STREAM_SERVICE_ID = "test.service";
+
 	private UserCloudIntegrationsBizSecurityContract() {
 		// not available
+	}
+
+	/**
+	 * Create a mock integration service that supports the datum streams of the
+	 * contract.
+	 *
+	 * @return the service
+	 * @since 1.3
+	 */
+	public static CloudIntegrationService integrationService() {
+		final CloudDatumStreamService datumStreamService = mock(CloudDatumStreamService.class);
+		given(datumStreamService.getId()).willReturn(DATUM_STREAM_SERVICE_ID);
+		given(datumStreamService.datumStreamSources(any())).willCallRealMethod();
+		final CloudIntegrationService result = mock(CloudIntegrationService.class);
+		given(result.datumStreamServices()).willReturn(List.of(datumStreamService));
+		return result;
 	}
 
 	/**
@@ -92,11 +121,21 @@ public final class UserCloudIntegrationsBizSecurityContract {
 		final UserLongCompositePK datumStreamId = new UserLongCompositePK(userId, randomLong());
 		final UserLongCompositePK mappingId = new UserLongCompositePK(userId, randomLong());
 		final UserLongCompositePK taskId = new UserLongCompositePK(userId, randomLong());
-		final CloudDatumStreamConfiguration stream = datumStream(datumStreamId, a.privateNodeId());
-		final Consumer<SecuredProxy<UserCloudIntegrationsBiz>> streamExists = p -> {
-			final CloudDatumStreamConfigurationDao dao = p.mock(CloudDatumStreamConfigurationDao.class);
-			given(dao.get(any())).willReturn(stream);
-			given(dao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(stream)));
+		final UserLongCompositePK policyDatumStreamId = new UserLongCompositePK(userId, randomLong());
+		final UserLongIntegerCompositePK propertyId = new UserLongIntegerCompositePK(userId,
+				mappingId.getEntityId(), 0);
+		final String policySourceId = a.sourceIds().getFirst();
+		final Consumer<SecuredProxy<UserCloudIntegrationsBiz>> streamExists = streamExists(
+				datumStream(datumStreamId, a.privateNodeId(), policySourceId));
+		// a stream of a policy node, with a source that is not in the policy
+		final Consumer<SecuredProxy<UserCloudIntegrationsBiz>> otherSourceStreamExists = streamExists(
+				datumStream(datumStreamId, a.otherPrivateNodeId(), a.sourceIds().getLast()));
+		final Consumer<SecuredProxy<UserCloudIntegrationsBiz>> rakeTaskExists = p -> {
+			streamExists.accept(p);
+			given(p.mock(CloudDatumStreamConfigurationDao.class).get(policyDatumStreamId)).willReturn(
+					datumStream(policyDatumStreamId, a.otherPrivateNodeId(), policySourceId));
+			given(p.mock(CloudDatumStreamRakeTaskDao.class).get(taskId))
+					.willReturn(rakeTask(taskId, datumStreamId.getEntityId()));
 		};
 		final TestActor[] unrestricted = new TestActor[] { a.userActor(), a.tokenActor() };
 
@@ -130,6 +169,16 @@ public final class UserCloudIntegrationsBizSecurityContract {
 						a.userActor(), a.tokenActor(), a.nodeActor())
 					.given(streamExists)
 					.as("datum stream")
+				.allowing(biz -> biz.configurationForId(datumStreamId,
+						CloudDatumStreamConfiguration.class),
+						unrestricted)
+					.given(otherSourceStreamExists)
+					.as("datum stream of non-policy source")
+				.allowing(biz -> biz.configurationForId(propertyId,
+						CloudDatumStreamPropertyConfiguration.class),
+						a.userActor(), a.tokenActor(), a.nodeActor())
+					.given(streamExists)
+					.as("property of non-policy node")
 				.userWrite(biz -> biz.saveConfiguration(integrationId,
 						new CloudIntegrationConfigurationInput()))
 				.allowing(biz -> biz.saveConfiguration(datumStreamId,
@@ -139,10 +188,34 @@ public final class UserCloudIntegrationsBizSecurityContract {
 				.allowing(biz -> biz.saveConfiguration(datumStreamId,
 						datumStreamInput(b.privateNodeId())))
 					.as("datum stream, other user node")
+				.allowing(biz -> biz.saveConfiguration(datumStreamId,
+						datumStreamInput(a.otherPrivateNodeId())),
+						unrestricted)
+					.given(streamExists)
+					.as("datum stream of non-policy node, moved to policy node")
 				.allowing(biz -> biz.replaceDatumStreamPropertyConfiguration(mappingId,
 						List.of(new CloudDatumStreamPropertyConfigurationInput())),
 						unrestricted)
 					.given(streamExists)
+				.allowing(biz -> biz.replaceDatumStreamPropertyConfiguration(mappingId, List.of()),
+						unrestricted)
+					.given(streamExists)
+					.as("no properties")
+				.allowing(biz -> biz.saveConfiguration(propertyId,
+						new CloudDatumStreamPropertyConfigurationInput()),
+						unrestricted)
+					.given(streamExists)
+					.as("property of non-policy node")
+				.allowing(biz -> biz.updateConfigurationEnabled(propertyId, false,
+						CloudDatumStreamPropertyConfiguration.class),
+						unrestricted)
+					.given(streamExists)
+					.as("property of non-policy node")
+				.allowing(biz -> biz.deleteConfiguration(propertyId,
+						CloudDatumStreamPropertyConfiguration.class),
+						unrestricted)
+					.given(streamExists)
+					.as("property of non-policy node")
 				.allowing(biz -> biz.mergeConfigurationServiceProperties(integrationId, Map.of(),
 						CloudIntegrationConfiguration.class),
 						unrestricted)
@@ -165,25 +238,78 @@ public final class UserCloudIntegrationsBizSecurityContract {
 				.userRead(biz -> biz.listDatumStreamDataValues(integrationId, "test.service", null))
 				.userRead(biz -> biz.listControlDataValues(integrationId, "test.service", null))
 				.userRead(biz -> biz.latestDatumStreamDatumForId(datumStreamId))
+				.allowing(biz -> biz.latestDatumStreamDatumForId(datumStreamId),
+						unrestricted)
+					.given(otherSourceStreamExists)
+					.as("datum stream of non-policy source")
 				.userRead(biz -> biz.listDatumStreamDatum(datumStreamId, new BasicQueryFilter()))
+				.allowing(biz -> biz.listDatumStreamDatum(datumStreamId, new BasicQueryFilter()),
+						unrestricted)
+					.given(otherSourceStreamExists)
+					.as("datum stream of non-policy source")
 				.userRead(biz -> biz.listDatumStreamPollTasksForUser(userId, null))
+				.userRead(biz -> biz.listDatumStreamPollTasksForUser(userId,
+						nodeFilter(a.privateNodeId())))
+					.alsoDeny(a.restrictedTokenActor())
+					.as("poll tasks of non-policy node")
 				.userWrite(biz -> biz.updateDatumStreamPollTaskState(datumStreamId,
 						BasicClaimableJobState.Queued))
+				.allowing(biz -> biz.updateDatumStreamPollTaskState(datumStreamId,
+						BasicClaimableJobState.Queued),
+						unrestricted)
+					.given(streamExists)
+					.as("poll task of non-policy node")
+				.allowing(biz -> biz.updateDatumStreamPollTaskState(datumStreamId,
+						BasicClaimableJobState.Queued),
+						unrestricted)
+					.given(otherSourceStreamExists)
+					.as("poll task of non-policy source")
 				.userWrite(biz -> biz.saveDatumStreamPollTask(datumStreamId,
 						new CloudDatumStreamPollTaskEntityInput()))
+				.allowing(biz -> biz.saveDatumStreamPollTask(datumStreamId,
+						new CloudDatumStreamPollTaskEntityInput()),
+						unrestricted)
+					.given(streamExists)
+					.as("poll task of non-policy node")
 				.userWrite(biz -> biz.deleteDatumStreamPollTask(datumStreamId))
+				.allowing(biz -> biz.deleteDatumStreamPollTask(datumStreamId),
+						unrestricted)
+					.given(streamExists)
+					.as("poll task of non-policy node")
 				.userRead(biz -> biz.listDatumStreamRakeTasksForUser(userId, null))
+				.userRead(biz -> biz.listDatumStreamRakeTasksForUser(userId,
+						nodeFilter(a.privateNodeId())))
+					.alsoDeny(a.restrictedTokenActor())
+					.as("rake tasks of non-policy node")
 				.userWrite(biz -> biz.updateDatumStreamRakeTaskState(taskId,
 						BasicClaimableJobState.Queued))
+				.allowing(biz -> biz.updateDatumStreamRakeTaskState(taskId,
+						BasicClaimableJobState.Queued),
+						unrestricted)
+					.given(rakeTaskExists)
+					.as("rake task of non-policy node")
 				.allowing(biz -> biz.saveDatumStreamRakeTask(taskId,
 						rakeTaskInput(datumStreamId.getEntityId())),
 						unrestricted)
 					.given(streamExists)
+				.allowing(biz -> biz.saveDatumStreamRakeTask(taskId,
+						rakeTaskInput(policyDatumStreamId.getEntityId())),
+						unrestricted)
+					.given(rakeTaskExists)
+					.as("rake task of non-policy node, moved to policy node")
 				.userWrite(biz -> biz.deleteDatumStreamRakeTask(taskId))
+				.allowing(biz -> biz.deleteDatumStreamRakeTask(taskId),
+						unrestricted)
+					.given(rakeTaskExists)
+					.as("rake task of non-policy node")
 				.allowing(biz -> biz.replaceDatumStreamRakeTasks(datumStreamId,
 						List.of(new CloudDatumStreamRakeTaskEntityBaseInput())),
 						unrestricted)
 					.given(streamExists)
+				.allowing(biz -> biz.replaceDatumStreamRakeTasks(datumStreamId, List.of()),
+						unrestricted)
+					.given(streamExists)
+					.as("no rake tasks")
 				.build();
 		// @formatter:on
 	}
@@ -194,10 +320,21 @@ public final class UserCloudIntegrationsBizSecurityContract {
 		return filter;
 	}
 
-	private static CloudDatumStreamConfiguration datumStream(UserLongCompositePK id, Long nodeId) {
+	private static Consumer<SecuredProxy<UserCloudIntegrationsBiz>> streamExists(
+			CloudDatumStreamConfiguration stream) {
+		return p -> {
+			final CloudDatumStreamConfigurationDao dao = p.mock(CloudDatumStreamConfigurationDao.class);
+			given(dao.get(any())).willReturn(stream);
+			given(dao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(stream)));
+		};
+	}
+
+	private static CloudDatumStreamConfiguration datumStream(UserLongCompositePK id, Long nodeId,
+			String sourceId) {
 		final CloudDatumStreamConfiguration conf = new CloudDatumStreamConfiguration(id, Instant.now(),
-				"Test", "test.service", ObjectDatumKind.Node);
+				"Test", DATUM_STREAM_SERVICE_ID, ObjectDatumKind.Node);
 		conf.setObjectId(nodeId);
+		conf.setSourceId(sourceId);
 		return conf;
 	}
 
@@ -206,6 +343,11 @@ public final class UserCloudIntegrationsBizSecurityContract {
 		input.setKind(ObjectDatumKind.Node);
 		input.setObjectId(nodeId);
 		return input;
+	}
+
+	private static CloudDatumStreamRakeTaskEntity rakeTask(UserLongCompositePK id, Long datumStreamId) {
+		return new CloudDatumStreamRakeTaskEntity(id, Instant.now(), datumStreamId,
+				BasicClaimableJobState.Queued, Instant.now(), Period.ofDays(1));
 	}
 
 	private static CloudDatumStreamRakeTaskEntityInput rakeTaskInput(Long datumStreamId) {

@@ -87,6 +87,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
@@ -109,7 +110,7 @@ import tools.jackson.databind.JsonNode;
  * Enphase implementation of {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -964,6 +965,11 @@ public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStre
 		// TODO: resolve wildcard inverter component IDs
 
 		return result;
+	}
+
+	@Override
+	public CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		return deviceDatumStreamSources(datumStream, true);
 	}
 
 	private static @Nullable String resolveSourceId(CloudDatumStreamConfiguration datumStream,

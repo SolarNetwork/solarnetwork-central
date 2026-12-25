@@ -95,6 +95,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
@@ -119,7 +120,7 @@ import tools.jackson.databind.JsonNode;
  * SolarEdge implementation of {@link CloudDatumStreamService} using the V1 API.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -1338,6 +1339,11 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 		}
 		Boolean ibSourceId = datumStream.serviceProperty(INDEX_BASED_SOURCE_ID_SETTING, Boolean.class);
 		return (ibSourceId != null && ibSourceId);
+	}
+
+	@Override
+	public CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		return deviceDatumStreamSources(datumStream, false);
 	}
 
 	private static @Nullable String resolveSourceId(CloudDatumStreamConfiguration datumStream,

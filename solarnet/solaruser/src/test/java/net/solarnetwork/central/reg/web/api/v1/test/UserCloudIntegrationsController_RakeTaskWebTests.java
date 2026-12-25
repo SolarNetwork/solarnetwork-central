@@ -357,9 +357,17 @@ public class UserCloudIntegrationsController_RakeTaskWebTests
 
 	private ResultActions whenUpdated(CloudDatumStreamRakeTaskEntity task,
 			CloudDatumStreamRakeTaskEntityInput input) throws Exception {
+		return whenUpdated(task, input, null);
+	}
+
+	private ResultActions whenUpdated(CloudDatumStreamRakeTaskEntity task,
+			CloudDatumStreamRakeTaskEntityInput input, Long policyNodeId) throws Exception {
 		final String tokenId = randomString(20);
 		final String tokenSecret = randomString();
-		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User,
+				policyNodeId == null ? null
+						: objectMapper.writeValueAsString(BasicSecurityPolicy.builder()
+								.withNodeIds(Set.of(policyNodeId)).build()));
 
 		final String path = "/api/v1/sec/user/c2c/datum-stream-rake-tasks/" + task.getConfigId();
 		final String reqJson = objectMapper.writeValueAsString(input);
@@ -444,6 +452,31 @@ public class UserCloudIntegrationsController_RakeTaskWebTests
 			.andExpect(jsonPath("$.success", is(true)))
 			.andExpect(jsonPath("$.data.datumStreamId", is(datumStreamId.intValue())))
 			.andExpect(jsonPath("$.data.offset", is("P1D")))
+			;
+
+		// THEN
+		then(rakeTaskDao.get(task.getId()))
+			.as("Task unchanged")
+			.returns(datumStreamId, from(CloudDatumStreamRakeTaskEntity::getDatumStreamId))
+			.matches(t -> t.isSameAs(task), "same as before")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateRakeTask_asRestrictedToken_denied_existingDatumStreamNodeIdNotInPolicy()
+			throws Exception {
+		// GIVEN
+		final List<Long> nodeIds = createUserNodes(2);
+		final Long datumStreamId = createDatumStream(userId, nodeIds.get(0)).getConfigId();
+		final Long policyDatumStreamId = createDatumStream(userId, nodeIds.get(1)).getConfigId();
+		final CloudDatumStreamRakeTaskEntity task = createRakeTask(datumStreamId);
+
+		// WHEN
+		// @formatter:off
+		whenUpdated(task, updateInput(policyDatumStreamId, null), nodeIds.get(1))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
 			;
 
 		// THEN

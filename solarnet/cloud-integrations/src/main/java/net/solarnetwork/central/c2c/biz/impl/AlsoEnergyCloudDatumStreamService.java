@@ -90,6 +90,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
@@ -115,7 +116,7 @@ import tools.jackson.databind.JsonNode;
  * AlsoEnergy implementation of {@link CloudDatumStreamService}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -949,6 +950,11 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 			}
 		}
 		return null;
+	}
+
+	@Override
+	public CloudDatumStreamSources datumStreamSources(CloudDatumStreamConfiguration datumStream) {
+		return deviceDatumStreamSources(datumStream, false);
 	}
 
 	private @Nullable String resolveSourceId(CloudDatumStreamConfiguration datumStream, ValueRef ref,

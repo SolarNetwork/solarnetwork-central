@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Support for SELECT for {@link CloudDatumStreamMappingConfiguration} entities.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class SelectCloudDatumStreamMappingConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -107,7 +107,7 @@ public final class SelectCloudDatumStreamMappingConfiguration
 		}
 		if ( filter.hasNodeCriteria() ) {
 			where.append("""
-						AND NOT EXISTS (
+						AND (NOT EXISTS (
 							SELECT id
 							FROM solardin.cin_datum_stream cds
 							WHERE cds.user_id = cdm.user_id
@@ -123,7 +123,7 @@ public final class SelectCloudDatumStreamMappingConfiguration
 					""".stripTrailing());
 			StringBuilder tmp = new StringBuilder();
 			idx += whereOptimizedArrayContains(filter.getNodeIds(), "cds.obj_id", tmp);
-			where.append(tmp.substring(4, tmp.length() - 1)).append(")\n\t)\n");
+			where.append(tmp.substring(4, tmp.length() - 1)).append(")\n\t))\n");
 		}
 		if ( idx > 0 ) {
 			buf.append("WHERE").append(where.substring(4));

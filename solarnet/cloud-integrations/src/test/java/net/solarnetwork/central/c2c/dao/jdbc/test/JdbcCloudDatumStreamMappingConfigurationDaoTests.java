@@ -64,7 +64,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Test cases for the {@link JdbcCloudDatumStreamMappingConfigurationDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcCloudDatumStreamMappingConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -395,6 +395,67 @@ public class JdbcCloudDatumStreamMappingConfigurationDaoTests extends AbstractJU
 
 		// THEN
 		then(results).as("Results for node IDs returned").containsExactlyElementsOf(expected);
+	}
+
+	private CloudDatumStreamMappingConfiguration createMapping(Long userId) {
+		final Long integrationId = createIntegration(userId, null).getConfigId();
+		return dao.get(dao.create(userId,
+				newCloudDatumStreamMappingConfiguration(userId, integrationId, randomString(), null)));
+	}
+
+	@Test
+	public void findFiltered_forNodeIds_otherUserNode() {
+		// GIVEN
+		final Long otherUserId = CommonDbTestUtils.insertUser(jdbcTemplate);
+		final CloudDatumStreamMappingConfiguration otherConf = createMapping(otherUserId);
+		final CloudDatumStreamConfiguration otherDatumStream = createDatumStream(otherUserId,
+				otherConf.getConfigId(), null);
+
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setNodeId(otherDatumStream.getObjectId());
+
+		// WHEN
+		final var results = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Mapping of another user not returned when given a node of that user")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_forNodeIds_andOtherCriteria() {
+		// GIVEN
+		final CloudDatumStreamMappingConfiguration conf1 = createMapping(userId);
+		final CloudDatumStreamMappingConfiguration conf2 = createMapping(userId);
+		final Long nodeId1 = createDatumStream(userId, conf1.getConfigId(), null).getObjectId();
+		final Long nodeId2 = createDatumStream(userId, conf2.getConfigId(), null).getObjectId();
+
+		final BasicFilter mappingFilter = new BasicFilter();
+		mappingFilter.setUserId(userId);
+		mappingFilter.setNodeIds(new Long[] { nodeId1, nodeId2 });
+		mappingFilter.setDatumStreamMappingId(conf1.getConfigId());
+
+		final BasicFilter integrationFilter = new BasicFilter();
+		integrationFilter.setUserId(userId);
+		integrationFilter.setNodeIds(new Long[] { nodeId1, nodeId2 });
+		integrationFilter.setIntegrationId(conf2.getIntegrationId());
+
+		// THEN
+		// @formatter:off
+		then(dao.findFiltered(mappingFilter))
+			.as("Only the requested mapping returned")
+			.containsExactly(conf1)
+			;
+		then(dao.findFiltered(integrationFilter))
+			.as("Only the mapping of the requested integration returned")
+			.containsExactly(conf2)
+			;
+		// @formatter:on
 	}
 
 	@Test
