@@ -30,7 +30,10 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
 import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HEADER_FORMATTER;
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
 import java.util.Map;
@@ -59,7 +62,7 @@ import net.solarnetwork.security.Snws2AuthorizationBuilder;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -82,6 +85,11 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 	}
 
 	private ResultActions performSigned(String tokenId, String tokenSecret) throws Exception {
+		return performSigned(tokenId, tokenSecret, MediaType.APPLICATION_JSON_VALUE);
+	}
+
+	private ResultActions performSigned(String tokenId, String tokenSecret, String accept)
+			throws Exception {
 		final Instant now = Instant.now();
 		final Map<String, String> params = Map.of("startDate", START_DATE, "endDate", END_DATE);
 
@@ -99,7 +107,7 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 				.param("endDate", END_DATE)
 				.header(HttpHeaders.AUTHORIZATION, auth.build())
 				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
-				.accept(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.ACCEPT, accept)
 			);
 		// @formatter:on
 	}
@@ -113,6 +121,24 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 
 		// THEN
 		performSigned(tokenId, tokenSecret).andExpect(status().isOk());
+	}
+
+	@Test
+	public void listEvents_anyFormat() throws Exception {
+		// GIVEN
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+
+		// WHEN
+		// @formatter:off
+		performSigned(tokenId, tokenSecret, MediaType.ALL_VALUE)
+			// THEN
+			.andExpect(status().isOk())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.success", is(true)))
+			;
+		// @formatter:on
 	}
 
 	@Test

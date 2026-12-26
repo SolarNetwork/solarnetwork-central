@@ -65,7 +65,7 @@ import net.solarnetwork.util.StringUtils;
  * Helper utilities for web APIs.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public final class WebUtils {
 
@@ -201,7 +201,10 @@ public final class WebUtils {
 	 *
 	 * <p>
 	 * If {@code acceptTypes} is empty, then {@code application/json} will be
-	 * assumed.
+	 * assumed. The first type in {@code acceptTypes} that is supported is used.
+	 * If that is a wildcard then the first supported type it includes is used,
+	 * in the order listed above, so {@code application/json} is used for
+	 * <code>&#42;/&#42;</code>.
 	 * </p>
 	 *
 	 * @param <T>
@@ -223,17 +226,18 @@ public final class WebUtils {
 		FilteredResultsProcessor<T> processor = null;
 		for ( MediaType acceptType : acceptTypes != null && !acceptTypes.isEmpty() ? acceptTypes
 				: List.of(MediaType.APPLICATION_JSON) ) {
-			if ( MediaType.APPLICATION_CBOR.isCompatibleWith(acceptType) ) {
-				processor = new ObjectMapperFilteredResultsProcessor<>(
-						context.cborObjectMapper().createGenerator(response.getOutputStream()),
-						context.cborObjectMapper()._serializationContext(), // FIXME use "allowed" method
-						MimeType.valueOf(MediaType.APPLICATION_CBOR_VALUE), context.jsonSerializer());
-				break;
-			} else if ( MediaType.APPLICATION_JSON.isCompatibleWith(acceptType) ) {
+			// JSON first, so it is used for */* and application/*
+			if ( MediaType.APPLICATION_JSON.isCompatibleWith(acceptType) ) {
 				processor = new ObjectMapperFilteredResultsProcessor<>(
 						context.jsonObjectMapper().createGenerator(response.getOutputStream()),
 						context.jsonObjectMapper()._serializationContext(), // FIXME use "allowed" method
 						MimeType.valueOf(MediaType.APPLICATION_JSON_VALUE), context.jsonSerializer());
+				break;
+			} else if ( MediaType.APPLICATION_CBOR.isCompatibleWith(acceptType) ) {
+				processor = new ObjectMapperFilteredResultsProcessor<>(
+						context.cborObjectMapper().createGenerator(response.getOutputStream()),
+						context.cborObjectMapper()._serializationContext(), // FIXME use "allowed" method
+						MimeType.valueOf(MediaType.APPLICATION_CBOR_VALUE), context.jsonSerializer());
 				break;
 			} else if ( TEXT_CSV_MEDIA_TYPE.isCompatibleWith(acceptType) ) {
 				Charset cs = acceptType.getCharset();

@@ -29,26 +29,38 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.catalina.connector.ClientAbortException;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import net.solarnetwork.central.support.OutputSerializationSupportContext;
 import net.solarnetwork.central.web.WebUtils;
+import net.solarnetwork.codec.PropertySerializerRegistrar;
+import net.solarnetwork.codec.jackson.CborUtils;
+import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.dao.FilteredResultsProcessor;
+import tools.jackson.databind.ValueSerializer;
 
 /**
  * Test cases for the {@link WebUtils} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -56,6 +68,9 @@ public class WebUtilsTests {
 
 	@Mock
 	private Logger log;
+
+	@Mock
+	private ValueSerializer<Object> serializer;
 
 	@Captor
 	private ArgumentCaptor<String> msgCaptor;
@@ -188,6 +203,63 @@ public class WebUtilsTests {
 
 		// THEN
 		and.then(result).as("Null not a client abort").isFalse();
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			# accept                          | response
+			                                  | application/json
+			application/json                  | application/json
+			application/cbor                  | application/cbor
+			text/csv                          | text/csv
+			*/*                               | application/json
+			application/*                     | application/json
+			text/*                            | text/csv
+			text/html, */*;q=0.8              | application/json
+			application/cbor, */*             | application/cbor
+			text/csv, */*                     | text/csv
+			""")
+	public void filteredResultsProcessorForType(@Nullable String accept, String expected)
+			throws IOException {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+		final var context = new OutputSerializationSupportContext<Object>(JsonUtils.JSON_OBJECT_MAPPER,
+				CborUtils.CBOR_OBJECT_MAPPER, serializer, new PropertySerializerRegistrar());
+
+		// WHEN
+		try (FilteredResultsProcessor<Object> result = WebUtils
+				.filteredResultsProcessorForType(MediaType.parseMediaTypes(accept), response, context)) {
+			result.start(null, null, null, null);
+
+			// THEN
+			// @formatter:off
+			and.then(result.getMimeType().toString())
+				.as("First supported type used, and JSON when any type is accepted")
+				.startsWith(expected)
+				;
+			and.then(response.getContentType())
+				.as("Response has the type of the processor")
+				.startsWith(expected)
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void filteredResultsProcessorForType_notSupported() {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+		final var context = new OutputSerializationSupportContext<Object>(JsonUtils.JSON_OBJECT_MAPPER,
+				CborUtils.CBOR_OBJECT_MAPPER, serializer, new PropertySerializerRegistrar());
+
+		// THEN
+		// @formatter:off
+		thenThrownBy(() -> WebUtils.filteredResultsProcessorForType(List.of(MediaType.TEXT_HTML),
+				response, context))
+			.as("Type that is not supported refused")
+			.isInstanceOf(IllegalArgumentException.class)
+			;
+		// @formatter:on
 	}
 
 }

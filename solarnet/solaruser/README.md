@@ -43,7 +43,7 @@ The following Spring runtime profiles are available:
 | `snf-billing` | Enable SNF billing. See [SnfBillingConfig][SnfBillingConfig]. |
 | `sqs-user-event-appender` | Enable the SQS-backed user event queue processor. :warning: By default reading from SQS is disabled, under the assumption that the SolarJobs app will process SQS messages. |
 | `user-event-sqs` | Enable the SQS user event service. See [UserEventServiceSqsConfig][UserEventServiceSqsConfig]. |
-| `user-instructions` | Enable user instructions. |
+| `user-instr` | Enable user instructions. |
 | `user-secrets` | Enable user secrets. |
 | `user-service-auditor` | Enable user service auditing. |
 

@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -1045,9 +1046,16 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE })
+	@CsvSource(delimiter = '|', textBlock = """
+			# accept                 | response
+			application/json         | application/json
+			application/cbor         | application/cbor
+			*/*                      | application/json
+			application/cbor, */*    | application/cbor
+			                         | application/json
+			""")
 	@WithMockSecurityUser
-	public void lists(String mediaType) throws Exception {
+	public void lists(@Nullable String accept, String mediaType) throws Exception {
 		// GIVEN
 		final NodeInstruction one = saveInstruction(nodeId, InstructionState.Queued);
 		final NodeInstruction two = saveInstruction(nodeId, InstructionState.Queued);
@@ -1061,10 +1069,12 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 				get("/api/v1/sec/instr/view").param("ids", one.getId() + "," + two.getId()),
 				get("/api/v1/sec/instr/viewActive").param("nodeId", nodeId.toString()),
 				get("/api/v1/sec/instr/viewPending").param("nodeIds", nodeId.toString())) ) {
+			if ( accept != null ) {
+				request.header(HttpHeaders.ACCEPT, accept);
+			}
+
 			// WHEN
-			final byte[] result = mvc.perform(request
-					.accept(mediaType)
-				)
+			final byte[] result = mvc.perform(request)
 				.andExpect(status().isOk())
 				.andExpect(content().contentTypeCompatibleWith(mediaType))
 				.andReturn().getResponse().getContentAsByteArray()
