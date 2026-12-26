@@ -73,7 +73,7 @@ import net.solarnetwork.domain.SimpleLocation;
  * Test cases for the {@link MyBatisUserNodeDao} class.
  * 
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class MyBatisUserNodeDaoTests extends AbstractMyBatisUserDaoTestSupport {
 
@@ -628,7 +628,8 @@ public class MyBatisUserNodeDaoTests extends AbstractMyBatisUserDaoTestSupport {
 					final Long nodeId = CommonDbTestUtils.insertNode(jdbcTemplate, locId);
 					final String name = randomSourceId(); // so name sort stable between DB and Java
 					final String desc = randomString(6) + ' ' + randomString(6);
-					final boolean archived = RNG.nextBoolean();
+					// never archive first node in location, so every user has at least locCount nodes
+					final boolean archived = n > 0 && RNG.nextBoolean();
 					CommonDbTestUtils.insertUserNode(jdbcTemplate, userId, nodeId, name, desc,
 							RNG.nextBoolean(), archived);
 					if ( !archived ) {
