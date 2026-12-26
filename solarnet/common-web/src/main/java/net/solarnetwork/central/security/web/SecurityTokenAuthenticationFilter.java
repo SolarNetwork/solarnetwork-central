@@ -90,7 +90,7 @@ import net.solarnetwork.web.jakarta.security.SecurityTokenAuthenticationEntryPoi
  * </p>
  *
  * @author matt
- * @version 1.16
+ * @version 1.17
  */
 public class SecurityTokenAuthenticationFilter extends OncePerRequestFilter implements Filter {
 
@@ -258,6 +258,25 @@ public class SecurityTokenAuthenticationFilter extends OncePerRequestFilter impl
 	 */
 	private static boolean isSupportedAuthenticationScheme(HttpServletRequest request,
 			HttpSignatureSettings httpSignatureSettings) {
+		return isAuthorizationHeaderScheme(request) || (httpSignatureSettings.isEnabled()
+				&& AuthenticationDataFactory.isHttpSignatureRequest(request));
+	}
+
+	/**
+	 * Test if a request presents credentials in an authentication scheme that
+	 * uses the {@literal Authorization} HTTP header.
+	 *
+	 * <p>
+	 * Such a scheme takes precedence over an HTTP message signature.
+	 * </p>
+	 *
+	 * @param request
+	 *        the request
+	 * @return {@code true} if the request has an {@literal Authorization}
+	 *         header for a supported scheme
+	 * @since 1.17
+	 */
+	static boolean isAuthorizationHeaderScheme(HttpServletRequest request) {
 		final String header = request.getHeader(HttpHeaders.AUTHORIZATION);
 		if ( header != null ) {
 			for ( AuthenticationScheme scheme : AuthenticationScheme.values() ) {
@@ -266,8 +285,7 @@ public class SecurityTokenAuthenticationFilter extends OncePerRequestFilter impl
 				}
 			}
 		}
-		return (httpSignatureSettings.isEnabled()
-				&& AuthenticationDataFactory.isHttpSignatureRequest(request));
+		return false;
 	}
 
 	private boolean isValidApiPath(final HttpServletRequest request,

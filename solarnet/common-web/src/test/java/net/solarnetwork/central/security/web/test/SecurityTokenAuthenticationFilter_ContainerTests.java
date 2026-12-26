@@ -48,6 +48,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -62,6 +64,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.security.web.SecurityTokenAuthenticationFilter;
+import net.solarnetwork.central.security.web.config.FormContentFilterConfig;
 import net.solarnetwork.central.security.web.config.SecurityTokenFilterSettings;
 import net.solarnetwork.security.AuthorizationUtils;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
@@ -128,8 +131,12 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 		context.addServletMappingDecoded("/*", "test");
 
 		// Spring Boot adds the same encoding filter to the apps
+		final var formConfig = new FormContentFilterConfig();
 		addFilter(context, "encoding", new CharacterEncodingFilter(UTF_8.name(), true));
+		addFilter(context, "form", formConfig.formContentFilter());
 		addFilter(context, "auth", filter);
+		addFilter(context, "httpSignatureForm",
+				formConfig.httpSignatureFormContentFilterRegistration().getFilter());
 
 		tomcat.start();
 		client = HttpClient.newHttpClient();
@@ -173,9 +180,14 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 
 	private int send(@Nullable String query, String contentType, String body,
 			Map<String, String> headers) throws IOException, InterruptedException {
+		return send("POST", query, contentType, body, headers);
+	}
+
+	private int send(String method, @Nullable String query, String contentType, String body,
+			Map<String, String> headers) throws IOException, InterruptedException {
 		final var req = HttpRequest.newBuilder(uri(query)).timeout(Duration.ofSeconds(10))
 				.header(HttpHeaders.CONTENT_TYPE, contentType)
-				.POST(HttpRequest.BodyPublishers.ofString(body));
+				.method(method, HttpRequest.BodyPublishers.ofString(body));
 		headers.forEach(req::header);
 		return client.send(req.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
 	}
@@ -186,6 +198,11 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 
 	private Map<String, String> httpSignature(@Nullable String query, String contentType, String body,
 			boolean derivedSigningKey) {
+		return httpSignature("POST", query, contentType, body, derivedSigningKey);
+	}
+
+	private Map<String, String> httpSignature(String method, @Nullable String query, String contentType,
+			String body, boolean derivedSigningKey) {
 		final String digest = ContentDigest.fieldValue(ContentDigest.SHA_256, body.getBytes(UTF_8));
 		final var components = new ArrayList<String>(
 				List.of(SignatureComponent.METHOD, SignatureComponent.AUTHORITY, SignatureComponent.PATH,
@@ -199,7 +216,7 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 				.tag("solarnetwork")
 				.created(Instant.now())
 				.derivedSigningKey(derivedSigningKey)
-				.method("POST")
+				.method(method)
 				.uri(uri(query).toString())
 				.header(HttpHeaders.CONTENT_TYPE, contentType)
 				.header(ContentDigest.CONTENT_DIGEST_HEADER, digest)
@@ -212,11 +229,15 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 	}
 
 	private Snws2AuthorizationBuilder snws2(Instant date, String contentType) {
+		return snws2(HttpMethod.POST.name(), date, contentType);
+	}
+
+	private Snws2AuthorizationBuilder snws2(String method, Instant date, String contentType) {
 		// @formatter:off
 		return new Snws2AuthorizationBuilder(TEST_AUTH_TOKEN)
 				.date(date)
 				.useSnDate(true)
-				.method(HttpMethod.POST.name())
+				.method(method)
 				.host(host())
 				.path(TEST_PATH)
 				.header(HttpHeaders.CONTENT_TYPE, contentType)
@@ -417,6 +438,118 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 		// WHEN
 		final int status = send(null, FORM_TYPE, FORM, Map.of(WebConstants.HEADER_DATE, snDate(now),
 				"Digest", digest, HttpHeaders.AUTHORIZATION, auth));
+
+		// THEN
+		thenFormReceived(status);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "PUT", "PATCH", "DELETE" })
+	public void httpSignature_form_notPost(String method) throws Exception {
+		// WHEN
+		final int status = send(method, null, FORM_TYPE, FORM,
+				httpSignature(method, null, FORM_TYPE, FORM, true));
+
+		// THEN
+		thenFormReceived(status);
+	}
+
+	@Test
+	public void httpSignature_form_notPost_directSecretKey() throws Exception {
+		// WHEN
+		final int status = send("PATCH", null, FORM_TYPE, FORM,
+				httpSignature("PATCH", null, FORM_TYPE, FORM, false));
+
+		// THEN
+		thenFormReceived(status);
+	}
+
+	@Test
+	public void httpSignature_form_notPost_withQuery() throws Exception {
+		// GIVEN
+		final String query = "nodeIds=1&q=2";
+
+		// WHEN
+		final int status = send("PATCH", query, FORM_TYPE, FORM,
+				httpSignature("PATCH", query, FORM_TYPE, FORM, true));
+
+		// THEN
+		// @formatter:off
+		then(status)
+			.as("Request authenticated")
+			.isEqualTo(HttpStatus.OK.value())
+			;
+		then(parameters)
+			.as("Query parameters come before form parameters")
+			.containsOnly(
+				entry("nodeIds", List.of("1", "901,902")),
+				entry("q", List.of("2")),
+				entry("archived", List.of("false")),
+				entry("name", List.of("caf\u00e9 & bar"))
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void httpSignature_form_notPost_tampered() throws Exception {
+		// WHEN
+		final int status = send("PATCH", null, FORM_TYPE, FORM.replace("902", "903"),
+				httpSignature("PATCH", null, FORM_TYPE, FORM, true));
+
+		// THEN
+		// @formatter:off
+		then(status)
+			.as("Form that does not match the signed digest is refused")
+			.isEqualTo(HttpStatus.UNAUTHORIZED.value())
+			;
+		then(parameters)
+			.as("Request does not reach servlet")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void httpSignature_form_notPost_tooLarge() throws Exception {
+		// GIVEN
+		final String form = "a=" + "x".repeat(MAX_BODY_SIZE);
+
+		// WHEN
+		final int status = send("PATCH", null, FORM_TYPE, form,
+				httpSignature("PATCH", null, FORM_TYPE, form, true));
+
+		// THEN
+		// @formatter:off
+		then(status)
+			.as("Form over the maximum body size is refused")
+			.isGreaterThanOrEqualTo(HttpStatus.BAD_REQUEST.value())
+			;
+		then(parameters)
+			.as("Request does not reach servlet")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	public void snws2_form_notPost(boolean withSignatureInput) throws Exception {
+		// GIVEN
+		final Instant now = Instant.now();
+		final String auth = snws2("PATCH", now, FORM_TYPE)
+				.queryParams(
+						Map.of("nodeIds", "901,902", "archived", "false", "name", "caf\u00e9 & bar"))
+				.build(TEST_PASSWORD);
+		final Map<String, String> headers = new LinkedHashMap<>(
+				Map.of(WebConstants.HEADER_DATE, snDate(now), HttpHeaders.AUTHORIZATION, auth));
+		if ( withSignatureInput ) {
+			// the Authorization header takes precedence over an HTTP signature
+			headers.put(HttpSignatureFields.SIGNATURE_INPUT_HEADER, "proxy=(\"@authority\")");
+		}
+
+		// WHEN
+		final int status = send("PATCH", null, FORM_TYPE, FORM, headers);
 
 		// THEN
 		thenFormReceived(status);
