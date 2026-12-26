@@ -23,9 +23,12 @@
 package net.solarnetwork.central.user.datum.expire.aop;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
-import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +44,7 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserRelatedEntity;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
+import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.security.SecurityPolicyEnforcer;
@@ -53,7 +57,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Security enforcing AOP aspect for {@link UserExpireBiz}
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Aspect
 @Component
@@ -198,12 +202,21 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 	 * Restrict a set of datum IDs to those allowed by the active security
 	 * policy.
 	 *
+	 * <p>
+	 * The policy is applied to the node and source of the datum that would be
+	 * deleted. When an ID has a stream ID then only that decides the datum to
+	 * delete, so the node and source are those of the stream, not those of the
+	 * ID. The kind of an ID is not considered, because only node datum are ever
+	 * deleted. IDs that are not fully specified never delete anything, and are
+	 * removed.
+	 * </p>
+	 *
 	 * @param ids
 	 *        the datum IDs to restrict
 	 * @return the allowed datum IDs, or {@code ids} if the policy does not
 	 *         restrict nodes or sources
 	 * @throws AuthorizationException
-	 *         if the policy allows none of the IDs
+	 *         if the policy allows none of the fully specified IDs
 	 */
 	private Set<ObjectDatumId> policyRestrictedDatumIds(Set<ObjectDatumId> ids) {
 		final SecurityPolicy policy = getActiveSecurityPolicy();
@@ -211,71 +224,87 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 				|| (isEmpty(policy.getNodeIds()) && isEmpty(policy.getSourceIds())) ) {
 			return ids;
 		}
-		final Authentication authentication = SecurityUtils.getCurrentAuthentication();
-		final Object principal = (authentication != null ? authentication.getPrincipal() : null);
-		final var enforcer = new SecurityPolicyEnforcer(policy, principal, null, getPathMatcher(), null,
-				null, getNodeOwnershipDao()::getDatumStreamMetadataIds);
-
-		// verify the IDs as a whole: the enforcer denies access if none are allowed
-		final Set<Long> okNodeIds = verified(enforcer::verifyNodeIds,
-				ids.stream().filter(id -> ObjectDatumKind.Node == id.getKind())
-						.map(ObjectDatumId::getObjectId).toArray(Long[]::new));
-		final Set<String> okSourceIds = verified(enforcer::verifySourceIds,
-				ids.stream().map(ObjectDatumId::getSourceId).toArray(String[]::new));
-		final Set<UUID> okStreamIds = verified(enforcer::verifyStreamIds,
-				ids.stream().filter(id -> id.getObjectId() == null).map(ObjectDatumId::getStreamId)
-						.toArray(UUID[]::new));
 
 		final Set<ObjectDatumId> result = new LinkedHashSet<>(ids.size());
-		for ( ObjectDatumId id : ids ) {
-			final String sourceId = id.getSourceId();
-			if ( sourceId != null && !okSourceIds.contains(sourceId) ) {
-				continue;
+		final List<ObjectDatumId> completeIds = ids.stream().filter(ObjectDatumId::isFullySpecified)
+				.toList();
+		if ( completeIds.isEmpty() ) {
+			return result;
+		}
+
+		// resolve the node and source of the datum each ID would delete
+		final UUID[] streamIds = completeIds.stream().map(ObjectDatumId::getStreamId)
+				.filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+		final Map<UUID, ObjectDatumStreamMetadataId> streams = (streamIds.length > 0
+				? getNodeOwnershipDao().getDatumStreamMetadataIds(streamIds)
+				: Collections.emptyMap());
+		final Map<ObjectDatumId, NodeSource> targets = new LinkedHashMap<>(completeIds.size());
+		for ( ObjectDatumId id : completeIds ) {
+			final NodeSource target = deleteTarget(id, streams);
+			if ( target != null ) {
+				targets.put(id, target);
 			}
-			final Long objectId = id.getObjectId();
-			if ( objectId != null ) {
-				if ( ObjectDatumKind.Node == id.getKind() && !okNodeIds.contains(objectId) ) {
-					continue;
+		}
+
+		final Authentication authentication = SecurityUtils.getCurrentAuthentication();
+		final Object principal = (authentication != null ? authentication.getPrincipal() : null);
+		if ( !targets.isEmpty() ) {
+			// verify as a whole: the enforcer denies access if none are allowed
+			final var enforcer = new SecurityPolicyEnforcer(policy, principal, null, getPathMatcher());
+			final Set<Long> okNodeIds = verified(enforcer.verifyNodeIds(
+					targets.values().stream().map(NodeSource::nodeId).distinct().toArray(Long[]::new)));
+			final Set<String> okSourceIds = verified(enforcer.verifySourceIds(targets.values().stream()
+					.map(NodeSource::sourceId).distinct().toArray(String[]::new)));
+			for ( Entry<ObjectDatumId, NodeSource> e : targets.entrySet() ) {
+				final NodeSource target = e.getValue();
+				if ( okNodeIds.contains(target.nodeId()) && okSourceIds.contains(target.sourceId()) ) {
+					result.add(e.getKey());
 				}
-			} else if ( !okStreamIds.contains(id.getStreamId()) ) {
-				continue;
 			}
-			result.add(id);
+		}
+		if ( result.isEmpty() ) {
+			log.warn("Access DENIED to delete datum {} for {}: policy restriction", completeIds,
+					principal);
+			throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED, completeIds);
 		}
 		return result;
+	}
+
+	/**
+	 * The node and source of a datum.
+	 */
+	private record NodeSource(Long nodeId, String sourceId) {
+	}
+
+	/**
+	 * Get the node and source of the datum an ID would delete.
+	 *
+	 * @param id
+	 *        the fully specified datum ID
+	 * @param streams
+	 *        the known datum streams
+	 * @return the node and source, or {@code null} if {@code id} has a stream
+	 *         ID that is not a known node datum stream
+	 */
+	private static @Nullable NodeSource deleteTarget(ObjectDatumId id,
+			Map<UUID, ObjectDatumStreamMetadataId> streams) {
+		final UUID streamId = id.getStreamId();
+		if ( streamId == null ) {
+			return new NodeSource(nonnull(id.getObjectId(), "Node ID"),
+					nonnull(id.getSourceId(), "Source ID"));
+		}
+		final ObjectDatumStreamMetadataId stream = streams.get(streamId);
+		return (stream != null && stream.getKind() == ObjectDatumKind.Node
+				? new NodeSource(stream.getObjectId(), stream.getSourceId())
+				: null);
 	}
 
 	private static boolean isEmpty(@Nullable Set<?> set) {
 		return (set == null || set.isEmpty());
 	}
 
-	/**
-	 * API for verifying an array of IDs against a security policy.
-	 *
-	 * @param <T>
-	 *        the ID type
-	 */
-	@FunctionalInterface
-	private interface IdVerifier<T> {
-
-		/**
-		 * Verify IDs.
-		 *
-		 * @param ids
-		 *        the IDs to verify
-		 * @return the allowed IDs
-		 */
-		T @Nullable [] verify(T @Nullable [] ids);
-	}
-
-	private static <T> Set<T> verified(IdVerifier<T> verifier, T[] values) {
-		final T[] nonNull = Arrays.stream(values).filter(Objects::nonNull)
-				.toArray(len -> Arrays.copyOf(values, len));
-		if ( nonNull.length < 1 ) {
-			return Collections.emptySet();
-		}
-		final T[] result = verifier.verify(nonNull);
-		return (result != null ? Set.of(result) : Collections.emptySet());
+	private static <T> Set<T> verified(T @Nullable [] values) {
+		return (values != null ? Set.of(values) : Collections.emptySet());
 	}
 
 }

@@ -44,7 +44,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class UserDatumDeleteBizSecurityContract {
 
@@ -65,6 +65,9 @@ public final class UserDatumDeleteBizSecurityContract {
 		final String jobId = UUID.randomUUID().toString();
 		final ObjectDatumId datumId = datumId(a, a.privateNodeId());
 		final ObjectDatumId policyDatumId = datumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId disguisedDatumId = ObjectDatumId.datumId(ObjectDatumKind.Node,
+				datumId.getStreamId(), policyDatumId.getObjectId(), policyDatumId.getSourceId(),
+				datumId.getTimestamp(), null);
 
 		// @formatter:off
 		return SecurityContract.forApi(UserDatumDeleteBiz.class, tenants)
@@ -90,6 +93,9 @@ public final class UserDatumDeleteBizSecurityContract {
 				.allowing(biz -> biz.deleteDatum(a.userId(), Set.of(policyDatumId)),
 						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
 					.as("policy node")
+				.allowing(biz -> biz.deleteDatum(a.userId(), Set.of(disguisedDatumId)),
+						a.userActor(), a.tokenActor())
+					.as("policy node with the stream of another node")
 				.build();
 		// @formatter:on
 	}

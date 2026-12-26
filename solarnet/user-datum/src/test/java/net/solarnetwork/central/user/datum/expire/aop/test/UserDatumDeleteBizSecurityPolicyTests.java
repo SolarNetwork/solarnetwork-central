@@ -35,6 +35,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.core.task.AsyncTaskExecutor;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.common.dao.jdbc.JdbcSolarNodeOwnershipDao;
@@ -44,8 +46,10 @@ import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
 import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
+import net.solarnetwork.central.test.tenant.TestActor;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.user.dao.UserNodeDao;
@@ -53,6 +57,8 @@ import net.solarnetwork.central.user.datum.expire.aop.UserExpireSecurityAspect;
 import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.dao.UserDatumDeleteJobInfoDao;
+import net.solarnetwork.domain.BasicSecurityPolicy;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
@@ -61,7 +67,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * the {@code UserExpireSecurityAspect} aspect applied, using the database.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDaoTestSupport {
@@ -92,7 +98,10 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 	}
 
 	private ObjectDatumId firstDatumId(TestTenant tenant, Long nodeId) {
-		final String sourceId = tenant.sourceIds().getFirst();
+		return firstDatumId(tenant, nodeId, tenant.sourceIds().getFirst());
+	}
+
+	private ObjectDatumId firstDatumId(TestTenant tenant, Long nodeId, String sourceId) {
 		final UUID streamId = tenant.stream(nodeId, sourceId).getStreamId();
 		final Datum datum = DatumDbUtils.listDatum(jdbcTemplate).stream()
 				.filter(d -> streamId.equals(d.getStreamId())).findFirst().orElseThrow();
@@ -100,10 +109,66 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 				datum.getTimestamp(), Aggregation.None);
 	}
 
+	private List<ObjectDatumId> datumIds(TestTenant tenant, Long nodeId) {
+		final String sourceId = tenant.sourceIds().getFirst();
+		final UUID streamId = tenant.stream(nodeId, sourceId).getStreamId();
+		return DatumDbUtils.listDatum(jdbcTemplate).stream()
+				.filter(d -> streamId.equals(d.getStreamId()))
+				.map(d -> ObjectDatumId.datumId(ObjectDatumKind.Node, streamId, nodeId, sourceId,
+						d.getTimestamp(), Aggregation.None))
+				.toList();
+	}
+
 	private long datumCount(TestTenant tenant, Long nodeId) {
-		final UUID streamId = tenant.stream(nodeId, tenant.sourceIds().getFirst()).getStreamId();
+		return datumCount(tenant, nodeId, tenant.sourceIds().getFirst());
+	}
+
+	private long datumCount(TestTenant tenant, Long nodeId, String sourceId) {
+		final UUID streamId = tenant.stream(nodeId, sourceId).getStreamId();
 		return DatumDbUtils.listDatum(jdbcTemplate).stream()
 				.filter(d -> streamId.equals(d.getStreamId())).count();
+	}
+
+	private long allDatumCount() {
+		return DatumDbUtils.listDatum(jdbcTemplate).size();
+	}
+
+	private static ObjectDatumId streamOnly(ObjectDatumId id) {
+		return ObjectDatumId.datumId(id.getKind(), id.getStreamId(), null, null, id.getTimestamp(),
+				id.getAggregation());
+	}
+
+	private static ObjectDatumId sourceOnly(ObjectDatumKind kind, ObjectDatumId id) {
+		return ObjectDatumId.datumId(kind, null, id.getObjectId(), id.getSourceId(), id.getTimestamp(),
+				id.getAggregation());
+	}
+
+	private void becomeToken(SecurityPolicy policy) {
+		TestActor.token("limited token", a.newToken(SecurityTokenType.User, policy)).become();
+	}
+
+	/**
+	 * Get an ID that deletes one datum, while naming the node and source of
+	 * another one.
+	 */
+	private static ObjectDatumId disguised(ObjectDatumKind kind, ObjectDatumId target,
+			ObjectDatumId named) {
+		return ObjectDatumId.datumId(kind, target.getStreamId(), named.getObjectId(),
+				named.getSourceId(), target.getTimestamp(), target.getAggregation());
+	}
+
+	private void thenDeleteDenied(String description, ObjectDatumId... ids) {
+		final long count = allDatumCount();
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as(description)
+			.isThrownBy(() -> biz.deleteDatum(a.userId(), Set.of(ids)))
+			;
+		then(allDatumCount())
+			.as("No datum deleted")
+			.isEqualTo(count)
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -163,6 +228,254 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 		thenExceptionOfType(AuthorizationException.class)
 			.as("Deleting datum of a node outside the token policy denied")
 			.isThrownBy(() -> biz.deleteDatum(a.userId(), Set.of(id)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_nonPolicySource_denied() {
+		// GIVEN
+		final ObjectDatumId id = firstDatumId(a, a.otherPrivateNodeId(), a.sourceIds().get(1));
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum of a source outside the token policy denied",
+				sourceOnly(ObjectDatumKind.Node, id));
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_nonPolicyStream_denied() {
+		// GIVEN
+		final ObjectDatumId otherNodeId = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId otherSourceId = firstDatumId(a, a.otherPrivateNodeId(),
+				a.sourceIds().get(1));
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum of streams outside the token policy denied",
+				streamOnly(otherNodeId), streamOnly(otherSourceId));
+	}
+
+	@ParameterizedTest
+	@EnumSource(ObjectDatumKind.class)
+	public void deleteDatum_restrictedToken_nonPolicyNodeStream_policyNodeAndSource_denied(
+			ObjectDatumKind kind) {
+		// GIVEN
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId otherNodeId = firstDatumId(a, a.privateNodeId());
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum by the stream of a node outside the token policy denied",
+				disguised(kind, otherNodeId, policyId));
+	}
+
+	@ParameterizedTest
+	@EnumSource(ObjectDatumKind.class)
+	public void deleteDatum_restrictedToken_nonPolicySourceStream_policyNodeAndSource_denied(
+			ObjectDatumKind kind) {
+		// GIVEN
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId otherSourceId = firstDatumId(a, a.otherPrivateNodeId(),
+				a.sourceIds().get(1));
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum by the stream of a source outside the token policy denied",
+				disguised(kind, otherSourceId, policyId));
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_nonPolicyNode_locationKind_denied() {
+		// GIVEN
+		final ObjectDatumId id = firstDatumId(a, a.privateNodeId());
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum of a node outside the token policy as a location denied",
+				sourceOnly(ObjectDatumKind.Location, id));
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_nonPolicyNodeAndNonPolicySource_denied() {
+		// GIVEN
+		// one ID has a policy source, the other a policy node, but neither has both
+		final ObjectDatumId otherNodeId = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId otherSourceId = firstDatumId(a, a.otherPrivateNodeId(),
+				a.sourceIds().get(1));
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Denied when the token policy allows none of the IDs", otherNodeId,
+				otherSourceId);
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_unknownStream_denied() {
+		// GIVEN
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId unknownId = ObjectDatumId.datumId(ObjectDatumKind.Node, UUID.randomUUID(),
+				policyId.getObjectId(), policyId.getSourceId(), policyId.getTimestamp(), null);
+		a.restrictedTokenActor().become();
+
+		// THEN
+		thenDeleteDenied("Deleting datum of an unknown stream denied", unknownId);
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_mixed_onlyPolicyDatumDeleted() {
+		// GIVEN
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId otherNodeId = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId otherSourceId = firstDatumId(a, a.otherPrivateNodeId(),
+				a.sourceIds().get(1));
+		final ObjectDatumId otherUserId = firstDatumId(b, b.privateNodeId());
+		final long count = allDatumCount();
+		a.restrictedTokenActor().become();
+
+		// WHEN
+		// @formatter:off
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(), Set.of(
+				sourceOnly(ObjectDatumKind.Node, policyId),
+				streamOnly(otherNodeId),
+				disguised(ObjectDatumKind.Node, otherSourceId, policyId),
+				disguised(ObjectDatumKind.Location, otherNodeId, policyId),
+				sourceOnly(ObjectDatumKind.Location, otherNodeId),
+				sourceOnly(ObjectDatumKind.Node, otherSourceId),
+				streamOnly(otherUserId)));
+
+		// THEN
+		then(result)
+			.as("Only the datum the token policy allows deleted")
+			.containsExactly(policyId)
+			;
+		then(datumCount(a, a.otherPrivateNodeId()))
+			.as("Policy datum deleted")
+			.isEqualTo(DATUM_COUNT - 1)
+			;
+		then(allDatumCount())
+			.as("No other datum deleted")
+			.isEqualTo(count - 1)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_severalOfOneStream_deleted() {
+		// GIVEN
+		final List<ObjectDatumId> policyIds = datumIds(a, a.otherPrivateNodeId());
+		a.restrictedTokenActor().become();
+
+		// WHEN
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(),
+				Set.of(sourceOnly(ObjectDatumKind.Node, policyIds.get(0)),
+						sourceOnly(ObjectDatumKind.Node, policyIds.get(1)),
+						streamOnly(policyIds.get(2))));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("All datum of the policy node and source deleted")
+			.containsExactlyInAnyOrderElementsOf(policyIds)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_policyStream_otherNodeAndSource_deleted() {
+		// GIVEN
+		// the node and source are ignored when there is a stream ID
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId namedId = firstDatumId(a, a.privateNodeId(), a.sourceIds().get(1));
+		final long count = allDatumCount();
+		a.restrictedTokenActor().become();
+
+		// WHEN
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(),
+				Set.of(disguised(ObjectDatumKind.Node, policyId, namedId)));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Datum of the stream deleted")
+			.containsExactly(policyId)
+			;
+		then(datumCount(a, a.otherPrivateNodeId()))
+			.as("Policy datum deleted")
+			.isEqualTo(DATUM_COUNT - 1)
+			;
+		then(allDatumCount())
+			.as("No other datum deleted")
+			.isEqualTo(count - 1)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_restrictedToken_incompleteIds_ignored() {
+		// GIVEN
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		final ObjectDatumId nodeOnly = ObjectDatumId.datumId(ObjectDatumKind.Node, null,
+				policyId.getObjectId(), null, policyId.getTimestamp(), null);
+		final ObjectDatumId sourceOnly = ObjectDatumId.datumId(ObjectDatumKind.Node, null, null,
+				policyId.getSourceId(), policyId.getTimestamp(), null);
+		a.restrictedTokenActor().become();
+
+		// WHEN
+		final Set<ObjectDatumId> noneResult = biz.deleteDatum(a.userId(), Set.of(nodeOnly, sourceOnly));
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(),
+				Set.of(nodeOnly, sourceOnly, streamOnly(policyId)));
+
+		// THEN
+		// @formatter:off
+		then(noneResult)
+			.as("IDs that are not fully specified ignored, as they are without a policy")
+			.isEmpty()
+			;
+		then(result)
+			.as("Only the fully specified ID deleted")
+			.containsExactly(policyId)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_nodeRestrictedToken_nonPolicyNode_denied() {
+		// GIVEN
+		final ObjectDatumId id = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId policyId = firstDatumId(a, a.otherPrivateNodeId());
+		becomeToken(BasicSecurityPolicy.builder().withNodeIds(Set.of(a.otherPrivateNodeId())).build());
+
+		// THEN
+		thenDeleteDenied("Deleting datum of a node outside the token policy denied",
+				disguised(ObjectDatumKind.Node, id, policyId), sourceOnly(ObjectDatumKind.Location, id));
+	}
+
+	@Test
+	public void deleteDatum_sourceRestrictedToken_onlyPolicySourceDeleted() {
+		// GIVEN
+		final String metSourceId = a.sourceIds().get(2);
+		final ObjectDatumId id = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId policyId1 = firstDatumId(a, a.privateNodeId(), metSourceId);
+		final ObjectDatumId policyId2 = firstDatumId(a, a.publicNodeId(), metSourceId);
+		final long count = allDatumCount();
+		becomeToken(BasicSecurityPolicy.builder().withSourceIds(Set.of(metSourceId)).build());
+
+		// WHEN
+		// @formatter:off
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(), Set.of(
+				streamOnly(policyId1),
+				sourceOnly(ObjectDatumKind.Node, policyId2),
+				disguised(ObjectDatumKind.Node, id, policyId1)));
+
+		// THEN
+		then(result)
+			.as("Datum of the policy source deleted, on any node")
+			.containsExactlyInAnyOrder(policyId1, policyId2)
+			;
+		then(allDatumCount())
+			.as("No other datum deleted")
+			.isEqualTo(count - 2)
 			;
 		// @formatter:on
 	}
