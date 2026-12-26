@@ -32,14 +32,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistration.ProviderDetails;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -55,7 +59,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * class.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -306,6 +310,100 @@ public class ClientCredentialsClientRegistrationRepositoryTests {
 					.returns(tokenUrl, from(ProviderDetails::getTokenUri))
 					;
 			})
+			;
+		// @formatter:on
+	}
+
+	private static OAuth2AuthorizeRequest authorizeRequest(String registrationId) {
+		return OAuth2AuthorizeRequest.withClientRegistrationId(registrationId).principal(randomString())
+				.build();
+	}
+
+	@Test
+	public void passwordContextAttributes() {
+		// GIVEN
+		final UserLongCompositePK id = new UserLongCompositePK(randomLong(), randomLong());
+		final String registrationId = userIdSystemIdentifier(id.getUserId(), "test-" + randomString(),
+				id.getEntityId());
+
+		final String username = randomString();
+		final String password = randomString();
+
+		// @formatter:off
+		final Map<String, Object> config = Map.of(
+				HttpConstants.USERNAME_SETTING, username,
+				HttpConstants.PASSWORD_SETTING, password
+				);
+		// @formatter:on
+		given(configurationDao.serviceConfiguration(eq(id), same(secretResolver))).willReturn(config);
+
+		// WHEN
+		Map<String, Object> result = repo.passwordContextAttributes(authorizeRequest(registrationId));
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Username and password from configuration provided as context attributes")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					OAuth2Utils.USERNAME_ATTRIBUTE_NAME, username,
+					OAuth2Utils.PASSWORD_ATTRIBUTE_NAME, password
+					))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = { "-,-", "user,-", "-,pass", "user,''", "'',pass" })
+	public void passwordContextAttributes_incomplete(String username, String password) {
+		// GIVEN
+		final UserLongCompositePK id = new UserLongCompositePK(randomLong(), randomLong());
+		final String registrationId = userIdSystemIdentifier(id.getUserId(), "test-" + randomString(),
+				id.getEntityId());
+
+		final Map<String, Object> config = new HashMap<>();
+		config.put(HttpConstants.OAUTH_TOKEN_URL_SETTING, "http://localhost/" + randomString());
+		config.put(HttpConstants.OAUTH_CLIENT_ID_SETTING, randomString());
+		if ( username != null ) {
+			config.put(HttpConstants.USERNAME_SETTING, username);
+		}
+		if ( password != null ) {
+			config.put(HttpConstants.PASSWORD_SETTING, password);
+		}
+		given(configurationDao.serviceConfiguration(eq(id), same(secretResolver))).willReturn(config);
+
+		// WHEN
+		Map<String, Object> result = repo.passwordContextAttributes(authorizeRequest(registrationId));
+		ClientRegistration reg = repo.findByRegistrationId(registrationId);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("No attributes provided without both username and password")
+			.isEmpty()
+			;
+		and.then(reg)
+			.as("Password grant not used for the registration either")
+			.returns(AuthorizationGrantType.CLIENT_CREDENTIALS, from(ClientRegistration::getAuthorizationGrantType))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void passwordContextAttributes_missingConfiguration() {
+		// GIVEN
+		final UserLongCompositePK id = new UserLongCompositePK(randomLong(), randomLong());
+		final String registrationId = userIdSystemIdentifier(id.getUserId(), "test-" + randomString(),
+				id.getEntityId());
+
+		given(configurationDao.serviceConfiguration(eq(id), same(secretResolver))).willReturn(null);
+
+		// WHEN
+		// @formatter:off
+		thenThrownBy(() -> {
+			repo.passwordContextAttributes(authorizeRequest(registrationId));
+		}, "Exception thrown when configuration not found in DAO")
+			.as("Exception is Not Found")
+			.isInstanceOf(EmptyResultDataAccessException.class)
 			;
 		// @formatter:on
 	}

@@ -48,9 +48,12 @@ public class OAuth2PasswordGrantRequestEntityConverter
 			parameters.add(OAuth2ParameterNames.SCOPE,
 					StringUtils.collectionToDelimitedString(clientRegistration.getScopes(), " "));
 		}
-		if ( ClientAuthenticationMethod.CLIENT_SECRET_POST
-				.equals(clientRegistration.getClientAuthenticationMethod()) ) {
+		final ClientAuthenticationMethod authMethod = clientRegistration.getClientAuthenticationMethod();
+		if ( !ClientAuthenticationMethod.CLIENT_SECRET_BASIC.equals(authMethod) ) {
+			// not in the Authorization header, so include here (without a secret for a public client)
 			parameters.add(OAuth2ParameterNames.CLIENT_ID, clientRegistration.getClientId());
+		}
+		if ( ClientAuthenticationMethod.CLIENT_SECRET_POST.equals(authMethod) ) {
 			parameters.add(OAuth2ParameterNames.CLIENT_SECRET, clientRegistration.getClientSecret());
 		}
 		return parameters;

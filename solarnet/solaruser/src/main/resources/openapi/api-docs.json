@@ -28967,7 +28967,7 @@
           "settings" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,\nand `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included\nin responses: use `secrets` for a value to keep private."
+            "description" : "Settings for the HTTP requests of `httpGet()`. They are saved as given, and included in\nresponses: use `secrets` for a value to keep private.\n\nTo use OAuth client credentials, provide `oauthTokenUrl`, `oauthClientId`, and\n`oauthClientSecret`. To use the OAuth password grant instead, provide `username` and `password`\nas well. `oauthClientId` is required for both. `oauthAuthenticationMethod` is how to give the\nclient ID and secret to the OAuth server: `ClientSecretBasic` for HTTP Basic authentication (the\ndefault), `ClientSecretForm` for form parameters, or `None` for the client ID alone, as a form\nparameter."
           },
           "secrets" : {
             "type" : "object",

@@ -65,7 +65,7 @@ import net.solarnetwork.central.user.dao.UserSecretAccessDao;
  * OAuth support for user instructions.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Profile(USER_INSTRUCTIONS)
 @Configuration(proxyBeanMethods = false)
@@ -133,9 +133,10 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 	private OAuth2AuthorizedClientManager createOAuth2AuthorizedClientManager(
 			UserServiceConfigurationDao<UserLongCompositePK> configurationDao,
 			OAuth2AuthorizedClientProvider provider, Cache<String, ClientRegistration> cache) {
-		ClientRegistrationRepository repo = new ClientCredentialsClientRegistrationRepository(
-				configurationDao, userSecretDecryptorFunction(userSecretAccessDao,
+		var configRepo = new ClientCredentialsClientRegistrationRepository(configurationDao,
+				userSecretDecryptorFunction(userSecretAccessDao,
 						InstructionsExpressionService.USER_SECRET_TOPIC_ID));
+		ClientRegistrationRepository repo = configRepo;
 		if ( cache != null ) {
 			repo = new CachingOAuth2ClientRegistrationRepository(cache, repo);
 		}
@@ -144,7 +145,8 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 
 		var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(repo, clientService);
 		manager.setAuthorizedClientProvider(provider);
-		manager.setContextAttributesMapper(OAuth2Utils::principalCredentialsContextAttributes);
+		// a task identity has only a principal name, so get credentials from the task configuration
+		manager.setContextAttributesMapper(configRepo::passwordContextAttributes);
 		return oauthLockingClientManagerFactory.create(
 				new RetryingOAuth2AuthorizedClientManager(manager, clientService), clientService);
 	}

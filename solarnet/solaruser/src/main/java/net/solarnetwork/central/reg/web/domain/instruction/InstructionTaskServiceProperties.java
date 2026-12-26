@@ -79,9 +79,15 @@ public interface InstructionTaskServiceProperties {
 	 * @return the value
 	 */
 	@Schema(description = """
-			Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,
-			and `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included
-			in responses: use `secrets` for a value to keep private.""")
+			Settings for the HTTP requests of `httpGet()`. They are saved as given, and included in
+			responses: use `secrets` for a value to keep private.
+
+			To use OAuth client credentials, provide `oauthTokenUrl`, `oauthClientId`, and
+			`oauthClientSecret`. To use the OAuth password grant instead, provide `username` and `password`
+			as well. `oauthClientId` is required for both. `oauthAuthenticationMethod` is how to give the
+			client ID and secret to the OAuth server: `ClientSecretBasic` for HTTP Basic authentication (the
+			default), `ClientSecretForm` for form parameters, or `None` for the client ID alone, as a form
+			parameter.""")
 	Map<String, Object> getSettings();
 
 	/**

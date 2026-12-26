@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.common.http.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.common.http.test.OAuth2UtilsTests.formParameters;
 import static net.solarnetwork.central.common.http.test.OAuth2UtilsTests.tokenResponse;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
@@ -33,6 +34,7 @@ import java.net.URI;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatus;
@@ -52,7 +54,7 @@ import net.solarnetwork.central.test.MockRestClient;
  * Test cases for the {@link DefaultPasswordTokenResponseClient} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DefaultPasswordTokenResponseClientTests {
 
@@ -120,6 +122,67 @@ public class DefaultPasswordTokenResponseClientTests {
 		then(result.getAccessToken())
 			.as("Access token value from response")
 			.returns(tokenValue, from(OAuth2AccessToken::getTokenValue))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void getTokenResponse_basic() {
+		// GIVEN
+		reg = ClientRegistration.withClientRegistration(reg)
+				.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC).build();
+		final String username = randomString();
+		final String password = randomString();
+		http.respondJson(tokenResponse(randomString()));
+
+		// WHEN
+		client.getTokenResponse(new OAuth2PasswordGrantRequest(reg, username, password));
+
+		// THEN
+		final MockClientHttpRequest req = http.request();
+		// @formatter:off
+		then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
+			.as("Client credentials in basic authorization header")
+			.isEqualTo("Basic " + HttpHeaders.encodeBasicAuth(reg.getClientId(), reg.getClientSecret(), UTF_8))
+			;
+		then(formParameters(req.getBodyAsString()))
+			.as("Form parameters for password grant, without client credentials")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					"grant_type", "password",
+					"username", username,
+					"password", password,
+					"scope", "a b"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void getTokenResponse_publicClient() {
+		// GIVEN
+		reg = ClientRegistration.withClientRegistration(reg)
+				.clientAuthenticationMethod(ClientAuthenticationMethod.NONE).build();
+		final String username = randomString();
+		final String password = randomString();
+		http.respondJson(tokenResponse(randomString()));
+
+		// WHEN
+		client.getTokenResponse(new OAuth2PasswordGrantRequest(reg, username, password));
+
+		// THEN
+		final MockClientHttpRequest req = http.request();
+		// @formatter:off
+		then(req.getHeaders().containsHeader(HttpHeaders.AUTHORIZATION))
+			.as("No client authentication")
+			.isFalse()
+			;
+		then(formParameters(req.getBodyAsString()))
+			.as("Form parameters for password grant, with client ID but not the secret")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					"grant_type", "password",
+					"username", username,
+					"password", password,
+					"scope", "a b",
+					"client_id", reg.getClientId()))
 			;
 		// @formatter:on
 	}

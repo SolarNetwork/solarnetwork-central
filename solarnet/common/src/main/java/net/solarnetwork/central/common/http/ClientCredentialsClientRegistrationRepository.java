@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -55,7 +56,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class ClientCredentialsClientRegistrationRepository implements ClientRegistrationRepository {
 
@@ -80,8 +81,38 @@ public class ClientCredentialsClientRegistrationRepository implements ClientRegi
 		this.secretResolver = requireNonNullArgument(secretResolver, "secretResolver");
 	}
 
-	@Override
-	public ClientRegistration findByRegistrationId(String registrationId) {
+	/**
+	 * OAuth2 context attributes mapper function for username/password flow
+	 * attributes obtained from the configuration of the client registration.
+	 *
+	 * <p>
+	 * The username and password come from the same configuration
+	 * {@link #findByRegistrationId(String)} uses to choose the authorization
+	 * grant type, so they are available for every registration that uses the
+	 * {@link OAuth2Utils#PASSWORD_GRANT_TYPE} grant. The principal of the
+	 * request does not need any credentials.
+	 * </p>
+	 *
+	 * @param authReq
+	 *        the request to provide the context attributes for
+	 * @return the attributes, never {@code null}; empty if the configuration
+	 *         does not have both a username and password
+	 * @throws EmptyResultDataAccessException
+	 *         if the configuration is not available
+	 * @since 1.2
+	 */
+	public Map<String, Object> passwordContextAttributes(OAuth2AuthorizeRequest authReq) {
+		final Map<String, Object> conf = configuration(authReq.getClientRegistrationId());
+		final String username = nonEmptyString(getMapString(USERNAME_SETTING, conf));
+		final String password = nonEmptyString(getMapString(PASSWORD_SETTING, conf));
+		if ( username == null || password == null ) {
+			return Map.of();
+		}
+		return Map.of(OAuth2Utils.USERNAME_ATTRIBUTE_NAME, username, OAuth2Utils.PASSWORD_ATTRIBUTE_NAME,
+				password);
+	}
+
+	private Map<String, Object> configuration(String registrationId) {
 		final List<Long> ids = systemIdentifierLongComponents(registrationId, true);
 		if ( ids == null || ids.size() < 2 ) {
 			throw new EmptyResultDataAccessException(
@@ -93,6 +124,12 @@ public class ClientCredentialsClientRegistrationRepository implements ClientRegi
 			throw new EmptyResultDataAccessException(
 					"Configuration for registration ID %s not found.".formatted(registrationId), 1);
 		}
+		return conf;
+	}
+
+	@Override
+	public ClientRegistration findByRegistrationId(String registrationId) {
+		final Map<String, Object> conf = configuration(registrationId);
 
 		final String tokenUri = nonEmptyString(getMapString(OAUTH_TOKEN_URL_SETTING, conf));
 		if ( tokenUri == null ) {
