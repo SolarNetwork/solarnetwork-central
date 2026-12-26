@@ -40,7 +40,9 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -50,6 +52,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.expression.Expression;
@@ -70,6 +74,7 @@ import net.solarnetwork.central.user.domain.NodeInstructionExpressionRoot;
 import net.solarnetwork.central.user.domain.UserSecretEntity;
 import net.solarnetwork.central.user.support.BasicInstructionsExpressionService;
 import net.solarnetwork.common.expr.spel.SpelExpressionService;
+import net.solarnetwork.domain.datum.DatumMetadataOperations;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.GeneralDatum;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -82,7 +87,7 @@ import net.solarnetwork.domain.tariff.TariffUtils;
  * {@link SpelExpressionService}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -390,6 +395,86 @@ public class BasicInstructionsExpressionService_SpelTests {
 		and.then(result)
 			.as("Expression evaulated, using datum property value")
 			.isEqualTo(price)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create an expression root at {@code 2026-03-01T10:30:00Z}, a Sunday, for
+	 * a node in a time zone where that is already the next day, unlike in just
+	 * about any system time zone.
+	 */
+	private NodeInstructionExpressionRoot rootWhereNextDay(DatumMetadataOperations nodeMetadata) {
+		final SolarNodeOwnership owner = ownershipFor(randomLong(), randomLong(), "KI",
+				"Pacific/Kiritimati");
+		final Clock now = Clock.fixed(Instant.parse("2026-03-01T10:30:00Z"), UTC);
+		return new NodeInstructionExpressionRoot(owner, instruction(owner.getNodeId(), randomString()),
+				null, datumStreamsAccessor, httpOperations, null, id -> nodeMetadata, null, null) {
+
+			@Override
+			public InstantSource clock() {
+				return now;
+			}
+
+		};
+	}
+
+	@Test
+	public void evaluate_tariffScheduleRate_nodeZone() {
+		// GIVEN
+		final var nodeMeta = new GeneralDatumMetadata();
+		nodeMeta.putInfoValue("tariffs", "foo", TEST_TARIFF_CSV);
+		final NodeInstructionExpressionRoot root = rootWhereNextDay(nodeMeta);
+
+		// WHEN
+		final BigDecimal result = service.evaulateExpression("""
+				resolveTariffScheduleRate(nodeMetadata(), '/pm/tariffs/foo')
+				""", root, null, BigDecimal.class);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Rate for early Monday, at the node, returned")
+			.isEqualByComparingTo("10.48")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+			# without a time zone                    | the same with the time zone of the node
+			today()                                  | today(zone)
+			startOfDay()                             | startOfDay(zone)
+			now()                                    | now(zone)
+			nowTz()                                  | nowTz(zone)
+			timestamp(now())                         | timestamp()
+			timestamp('2026-03-01T12:00:00')         | timestamp('2026-03-01T12:00:00+14:00')
+			epoch(now())                             | epoch(timestamp())
+			epochSecs(today())                       | epochSecs(startOfDay(zone))
+			dateFloor(timestamp(), 'P1D')            | dateFloor(timestamp(), 'P1D', zone)
+			dateFloor(timestamp(), duration('P1D'))  | dateFloor(timestamp(), duration('P1D'), zone)
+			dateTz(today())                          | startOfDay(zone)
+			dateTz(now())                            | nowTz(zone)
+			dateTz(epoch(timestamp()))               | nowTz(zone)
+			dateTz(timestamp())                      | nowTz(zone)
+			monthsBetween(#date, timestamp())        | monthsBetween(#date, timestamp(), zone)
+			yearsBetween(#date, timestamp())         | yearsBetween(#date, timestamp(), zone)
+			formatDate(timestamp(), 'dd HH:mm')      | formatDate(timestamp(), 'dd HH:mm', zone)
+			""")
+	public void evaluate_dateFunction_nodeZone(String expression, String expressionWithZone) {
+		// GIVEN
+		final NodeInstructionExpressionRoot root = rootWhereNextDay(null);
+		final Map<String, Object> variables = Map.of("date", Instant.parse("2024-02-14T00:00:00Z"));
+
+		// WHEN
+		final Object result = service.evaulateExpression(expression, root, variables, Object.class);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Time zone of the node used")
+			.isNotNull()
+			.isEqualTo(service.evaulateExpression(expressionWithZone, root, variables, Object.class))
 			;
 		// @formatter:on
 	}

@@ -40,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import com.jayway.jsonpath.JsonPath;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
@@ -62,6 +64,7 @@ import net.solarnetwork.central.test.security.WithMockSecurityUser;
 import net.solarnetwork.central.user.config.SolarNetUserConfiguration;
 import net.solarnetwork.central.user.dao.UserNodeInstructionTaskDao;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
+import net.solarnetwork.util.DateUtils;
 
 /**
  * Web API level integration tests for the
@@ -576,6 +579,38 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 			.andExpect(jsonPath("$.data.instruction.parameters[*].value", containsInAnyOrder("one", "2")))
 			.andExpect(jsonPath("$.data.events", hasSize(1)))
 			.andExpect(jsonPath("$.data.expressionResults", hasSize(1)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void simulateTask_expirationDateInNodeZone() throws Exception {
+		// GIVEN
+		// a node in a time zone that is ahead of just about any system time zone
+		final Long otherLocId = randomLong();
+		setupTestLocation(otherLocId, "Pacific/Kiritimati");
+		final Long otherNodeId = randomLong();
+		setupTestNode(otherNodeId, otherLocId);
+		setupTestUserNode(TEST_USER_ID, otherNodeId);
+
+		final Instant start = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+
+		// WHEN
+		// @formatter:off
+		final String result = whenSimulated(otherNodeId, """
+				{"instruction":{}, "expressions":[{"key":"expirationDate", "value":"now().plusHours(1)"}]}
+				""")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			.andReturn().getResponse().getContentAsString()
+			;
+
+		// THEN
+		final String expirationDate = JsonPath.read(result, "$.data.instruction.expirationDate");
+		then(DateUtils.ISO_DATE_TIME_ALT_UTC.parse(expirationDate, Instant::from))
+			.as("Instruction expires in one hour")
+			.isBetween(start.plus(1, ChronoUnit.HOURS), Instant.now().plus(1, ChronoUnit.HOURS))
 			;
 		// @formatter:on
 	}

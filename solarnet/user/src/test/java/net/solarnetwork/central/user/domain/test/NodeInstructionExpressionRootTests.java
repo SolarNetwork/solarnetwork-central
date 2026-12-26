@@ -32,9 +32,11 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +52,7 @@ import net.solarnetwork.central.domain.SolarNodeOwnership;
 import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.user.domain.NodeInstructionExpressionRoot;
+import net.solarnetwork.domain.datum.DatumDateFunctions;
 import net.solarnetwork.domain.datum.DatumMetadataOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
@@ -61,7 +64,7 @@ import net.solarnetwork.domain.tariff.TariffSchedule;
  * Test cases for the {@link NodeInstructionExpressionRoot} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -565,6 +568,77 @@ public class NodeInstructionExpressionRootTests {
 			.isSameAs(streamMeta)
 			;
 		// @formatter:on		
+	}
+
+	@Test
+	public void timestamp_parse() {
+		// GIVEN
+		final NodeInstructionExpressionRoot root = newRoot(
+				ownershipFor(randomLong(), randomLong(), "KI", "Pacific/Kiritimati"),
+				new NodeInstruction());
+
+		// THEN
+		// @formatter:off
+		and.then(root.timestamp("2026-03-01T12:00:00"))
+			.as("Time zone of the node used when not in the value")
+			.isEqualTo(Instant.parse("2026-02-28T22:00:00Z"))
+			;
+		and.then(root.timestamp("2026-03-01T12:00:00Z"))
+			.as("Time zone in the value used")
+			.isEqualTo(Instant.parse("2026-03-01T12:00:00Z"))
+			;
+		and.then(root.timestamp((String) null))
+			.as("No date for no value")
+			.isNull()
+			;
+		and.then(root.timestamp(""))
+			.as("No date for an empty value")
+			.isNull()
+			;
+		and.thenIllegalArgumentException()
+			.as("Value that is not a date refused")
+			.isThrownBy(() -> root.timestamp("nope"))
+			.withMessageContaining("[nope]")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Every date function with an optional {@link ZoneId} argument must be
+	 * overridden to use the time zone of the node when that is left out,
+	 * because the default implementations use the time zone of the server.
+	 */
+	@Test
+	public void dateFunctions_nodeZone() {
+		// GIVEN
+		final List<Method> methods = Arrays.stream(DatumDateFunctions.class.getMethods())
+				.filter(m -> !m.isBridge() && hasZoneOverload(m)).toList();
+
+		// THEN
+		// @formatter:off
+		and.then(methods)
+			.as("Date functions without a time zone found")
+			.extracting(Method::getName)
+			.contains("now", "today")
+			;
+		and.then(methods)
+			.allSatisfy(m -> {
+				and.then(NodeInstructionExpressionRoot.class.getMethod(m.getName(), m.getParameterTypes()))
+					.as("Function %s overridden", m)
+					.returns(NodeInstructionExpressionRoot.class, from(Method::getDeclaringClass))
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	private static boolean hasZoneOverload(Method m) {
+		final Class<?>[] types = m.getParameterTypes();
+		final Class<?>[] typesWithZone = Arrays.copyOf(types, types.length + 1);
+		typesWithZone[types.length] = ZoneId.class;
+		return Arrays.stream(DatumDateFunctions.class.getMethods())
+				.anyMatch(o -> o.getName().equals(m.getName())
+						&& Arrays.equals(o.getParameterTypes(), typesWithZone));
 	}
 
 }

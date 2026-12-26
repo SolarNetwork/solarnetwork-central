@@ -64,8 +64,9 @@ public interface InstructionTaskServiceProperties {
 
 			Functions such as these can be used as well:
 
-			 * `nowTz()` for the current date, and `now(zone)` for the date and time at the node, as in
-			   `now(zone).hour < 12`. Without `zone`, `now()` is the date and time at the server.
+			 * `now()` for the date and time at the node, as in `now().hour < 12`, `today()` for the date
+			   at the node, and `nowTz()` for the date and time with the time zone of the node. All date
+			   functions use the time zone of the node, unless another one is given, as in `now('UTC')`.
 			 * `nodeMetadata(path)`, `userMetadata(path)`, and `sourceMetadata(sourceId, path)` for a
 			   metadata value.
 			 * `secret(key)` for the value of a user secret with the topic `instr`.
