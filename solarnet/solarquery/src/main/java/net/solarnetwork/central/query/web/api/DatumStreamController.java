@@ -40,6 +40,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
@@ -91,7 +92,7 @@ import tools.jackson.dataformat.cbor.CBORMapper;
  * Controller for querying datum stream related data.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Controller("v1DatumStreamController")
 @RequestMapping({ "/api/v1/pub/datum/stream", "/api/v1/sec/datum/stream" })
@@ -159,18 +160,20 @@ public class DatumStreamController {
 			final String acceptEncoding, final Set<String> allowedPropertyNames,
 			final HttpServletResponse response) throws IOException {
 		StreamDatumFilteredResultsProcessor processor = null;
-		for ( MediaType acceptType : acceptTypes ) {
-			if ( MediaType.APPLICATION_CBOR.isCompatibleWith(acceptType) ) {
-				processor = new ObjectMapperStreamDatumFilteredResultsProcessor(
-						cborObjectMapper.createGenerator(responseOutputStream(response, acceptEncoding)),
-						cborObjectMapper._serializationContext(), // FIXME use "allowed" method
-						MimeType.valueOf(MediaType.APPLICATION_CBOR_VALUE), allowedPropertyNames);
-				break;
-			} else if ( MediaType.APPLICATION_JSON.isCompatibleWith(acceptType) ) {
+		for ( MediaType acceptType : !acceptTypes.isEmpty() ? acceptTypes
+				: List.of(MediaType.APPLICATION_JSON) ) {
+			// JSON first, so it is used for */* and application/*
+			if ( MediaType.APPLICATION_JSON.isCompatibleWith(acceptType) ) {
 				processor = new ObjectMapperStreamDatumFilteredResultsProcessor(
 						objectMapper.createGenerator(responseOutputStream(response, acceptEncoding)),
 						objectMapper._serializationContext(), // FIXME use "allowed" method
 						MimeType.valueOf(MediaType.APPLICATION_JSON_VALUE), allowedPropertyNames);
+				break;
+			} else if ( MediaType.APPLICATION_CBOR.isCompatibleWith(acceptType) ) {
+				processor = new ObjectMapperStreamDatumFilteredResultsProcessor(
+						cborObjectMapper.createGenerator(responseOutputStream(response, acceptEncoding)),
+						cborObjectMapper._serializationContext(), // FIXME use "allowed" method
+						MimeType.valueOf(MediaType.APPLICATION_CBOR_VALUE), allowedPropertyNames);
 				break;
 			} else if ( CsvStreamDatumFilteredResultsProcessor.TEXT_CSV_MIME_TYPE
 					.isCompatibleWith(acceptType) ) {
@@ -204,7 +207,7 @@ public class DatumStreamController {
 	 * @param criteria
 	 *        the query criteria
 	 * @param accept
-	 *        the HTTP accept header value
+	 *        the HTTP accept header value, or {@code null} to use JSON
 	 * @param acceptEncoding
 	 *        the HTTP accept-encoding header value
 	 * @param request
@@ -263,7 +266,7 @@ public class DatumStreamController {
 	public void listDatum(
 	// @formatter:off
 			final StreamDatumFilterCommand criteria,
-			final @RequestHeader(HttpHeaders.ACCEPT) String accept,
+			final @RequestHeader(name = HttpHeaders.ACCEPT, required = false) @Nullable String accept,
 			final @RequestHeader(name = HttpHeaders.ACCEPT_ENCODING, required = false) String acceptEncoding,
 			final WebRequest request,
 			final Locale locale,
@@ -298,7 +301,7 @@ public class DatumStreamController {
 	 * @param tolerance
 	 *        the tolerance
 	 * @param accept
-	 *        the HTTP accept header value
+	 *        the HTTP accept header value, or {@code null} to use JSON
 	 * @param acceptEncoding
 	 *        the HTTP accept-encoding header value
 	 * @param request
@@ -365,7 +368,7 @@ public class DatumStreamController {
 			final StreamDatumFilterCommand criteria,
 			final @RequestParam("readingType") DatumReadingType readingType,
 			final @RequestParam(value = "tolerance", required = false, defaultValue = "P1M") Period tolerance,
-			final @RequestHeader(HttpHeaders.ACCEPT) String accept,
+			final @RequestHeader(name = HttpHeaders.ACCEPT, required = false) @Nullable String accept,
 			final @RequestHeader(name = HttpHeaders.ACCEPT_ENCODING, required = false) String acceptEncoding,
 			final WebRequest request,
 			final Locale locale,

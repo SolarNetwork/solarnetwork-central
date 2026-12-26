@@ -26,6 +26,7 @@ import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
@@ -59,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * Web service API for user event management.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @GlobalExceptionRestController
 @RestController("v1UserEventsController")
@@ -102,7 +103,7 @@ public class UserEventController {
 	 * @param cmd
 	 *        the query criteria
 	 * @param accept
-	 *        the HTTP accept header value
+	 *        the HTTP accept header value, or {@code null} to use JSON
 	 * @param request
 	 *        the request
 	 * @param response
@@ -113,7 +114,7 @@ public class UserEventController {
 	public void listUserEvents(
 	// @formatter:off
 			final BasicUserEventFilter cmd,
-			final @RequestHeader(HttpHeaders.ACCEPT) String accept,
+			final @RequestHeader(value = HttpHeaders.ACCEPT, required = false) @Nullable String accept,
 			final WebRequest request,
 			final HttpServletResponse response,
 			final BindingResult validationResult

@@ -33,7 +33,7 @@ import net.solarnetwork.central.web.domain.ApiDocs;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class QueryApiDocs {
 
@@ -179,8 +179,9 @@ public final class QueryApiDocs {
 
 	/** The stream response media types note, in Markdown. */
 	public static final String STREAM_MEDIA_NOTE = """
-			The response is streamed as JSON, CBOR, or CSV, by the `Accept` header, and is
-			compressed with gzip when the `Accept-Encoding` header includes `gzip`. The number of
-			results is not limited by default, so be prepared for large results.""";
+			The response is streamed as JSON, CBOR, or CSV, by the `Accept` header. JSON is the
+			default, used when the header is missing or accepts any type. The response is compressed
+			with gzip when the `Accept-Encoding` header includes `gzip`. The number of results is
+			not limited by default, so be prepared for large results.""";
 
 }

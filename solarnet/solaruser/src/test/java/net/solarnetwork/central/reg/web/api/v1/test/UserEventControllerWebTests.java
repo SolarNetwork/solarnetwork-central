@@ -30,16 +30,18 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
 import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HEADER_FORMATTER;
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
-import static org.hamcrest.Matchers.is;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -48,10 +50,14 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import net.solarnetwork.codec.jackson.CborUtils;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Web API level integration tests for the {@link UserEventController} class.
@@ -88,7 +94,7 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 		return performSigned(tokenId, tokenSecret, MediaType.APPLICATION_JSON_VALUE);
 	}
 
-	private ResultActions performSigned(String tokenId, String tokenSecret, String accept)
+	private ResultActions performSigned(String tokenId, String tokenSecret, @Nullable String accept)
 			throws Exception {
 		final Instant now = Instant.now();
 		final Map<String, String> params = Map.of("startDate", START_DATE, "endDate", END_DATE);
@@ -102,14 +108,17 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 				.useSnDate(true).date(now)
 				.saveSigningKey(tokenSecret);
 
-		return mvc.perform(get(EVENTS_PATH)
+		final MockHttpServletRequestBuilder request = get(EVENTS_PATH)
 				.param("startDate", START_DATE)
 				.param("endDate", END_DATE)
 				.header(HttpHeaders.AUTHORIZATION, auth.build())
 				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
-				.header(HttpHeaders.ACCEPT, accept)
-			);
+				;
 		// @formatter:on
+		if ( accept != null ) {
+			request.header(HttpHeaders.ACCEPT, accept);
+		}
+		return mvc.perform(request);
 	}
 
 	@Test
@@ -123,20 +132,36 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 		performSigned(tokenId, tokenSecret).andExpect(status().isOk());
 	}
 
-	@Test
-	public void listEvents_anyFormat() throws Exception {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			# accept                 | response
+			application/json         | application/json
+			application/cbor         | application/cbor
+			*/*                      | application/json
+			application/cbor, */*    | application/cbor
+			                         | application/json
+			""")
+	public void listEvents_format(@Nullable String accept, String mediaType) throws Exception {
 		// GIVEN
 		final String tokenId = randomString(20);
 		final String tokenSecret = randomString();
 		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		final ObjectMapper mapper = (mediaType.equals(MediaType.APPLICATION_CBOR_VALUE)
+				? CborUtils.CBOR_OBJECT_MAPPER
+				: JsonUtils.JSON_OBJECT_MAPPER);
 
 		// WHEN
 		// @formatter:off
-		performSigned(tokenId, tokenSecret, MediaType.ALL_VALUE)
-			// THEN
+		final byte[] result = performSigned(tokenId, tokenSecret, accept)
 			.andExpect(status().isOk())
-			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-			.andExpect(jsonPath("$.success", is(true)))
+			.andExpect(content().contentTypeCompatibleWith(mediaType))
+			.andReturn().getResponse().getContentAsByteArray()
+			;
+
+		// THEN
+		then(mapper.readTree(result).path("success").booleanValue())
+			.as("Success returned")
+			.isTrue()
 			;
 		// @formatter:on
 	}

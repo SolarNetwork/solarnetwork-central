@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
@@ -86,7 +87,7 @@ import tools.jackson.databind.ObjectMapper;
  * Web service API for OCPP management.
  *
  * @author matt
- * @version 3.2
+ * @version 3.3
  */
 @Profile(OCPP_V16)
 @GlobalExceptionRestController
@@ -334,7 +335,7 @@ public class UserOcppController {
 	 * @param validationResult
 	 *        the binding result
 	 * @param accept
-	 *        the desired content type
+	 *        the desired content type, or {@code null} to use JSON
 	 * @param request
 	 *        the request
 	 * @param response
@@ -348,7 +349,8 @@ public class UserOcppController {
 	public void listChargePointStatus(
 	// @formatter:off
 			final BasicOcppCriteria filter,
-			final BindingResult validationResult, @RequestHeader(HttpHeaders.ACCEPT) final String accept,
+			final BindingResult validationResult,
+			@RequestHeader(value = HttpHeaders.ACCEPT, required = false) final @Nullable String accept,
 			final WebRequest request,
 			final HttpServletResponse response
 			// @formatter:on
@@ -380,7 +382,7 @@ public class UserOcppController {
 	 * @param validationResult
 	 *        the binding result
 	 * @param accept
-	 *        the desired content type
+	 *        the desired content type, or {@code null} to use JSON
 	 * @param request
 	 *        the request
 	 * @param response
@@ -394,7 +396,8 @@ public class UserOcppController {
 	public void listChargePointActionStatus(
 	// @formatter:off
 			final BasicOcppCriteria filter,
-			final BindingResult validationResult, @RequestHeader(HttpHeaders.ACCEPT) final String accept,
+			final BindingResult validationResult,
+			@RequestHeader(value = HttpHeaders.ACCEPT, required = false) final @Nullable String accept,
 			final WebRequest request,
 			final HttpServletResponse response
 			// @formatter:on
