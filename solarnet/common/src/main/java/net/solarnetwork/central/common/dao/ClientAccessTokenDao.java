@@ -31,9 +31,22 @@ import net.solarnetwork.dao.GenericDao;
  * DAO API for {@link ClientAccessToken} entities.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface ClientAccessTokenDao
 		extends GenericDao<ClientAccessTokenEntity, UserStringStringCompositePK> {
+
+	/**
+	 * Delete all access tokens of a client registration, whatever their
+	 * principal.
+	 *
+	 * @param userId
+	 *        the ID of the user the registration belongs to
+	 * @param registrationId
+	 *        the client registration ID
+	 * @return the number of access tokens deleted
+	 * @since 1.2
+	 */
+	int deleteForRegistration(Long userId, String registrationId);
 
 }

@@ -35,17 +35,20 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.user.biz.InstructionsExpressionService.USER_SECRET_TOPIC_ID;
 import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SECRETS_PROP;
 import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SETTINGS_PROP;
-import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.thenThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 import java.net.URLDecoder;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -78,6 +81,7 @@ import net.solarnetwork.central.user.domain.UserSecretEntity;
  * @author matt
  * @version 1.0
  */
+@SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
 public class UserInstructionsOAuthClientConfigTests {
 
@@ -154,11 +158,19 @@ public class UserInstructionsOAuthClientConfigTests {
 		given(secretDao.decryptSecretValue(secret)).willReturn(value.getBytes(UTF_8));
 	}
 
-	private Entry<String, String> authorize(UserNodeInstructionTaskEntity task, boolean simulation) {
+	private OAuth2AuthorizedClientManager manager(boolean simulation) {
 		final var provider = config.userInstructionsOauthAuthorizedClientProvider();
-		final OAuth2AuthorizedClientManager manager = (simulation
+		return (simulation
 				? config.userInstructionsOauthAuthorizedClientManagerProvider(provider).apply(taskDao)
-				: config.userInstructionsOauthAuthorizedClientManager(provider, null));
+				: config.userInstructionsOauthAuthorizedClientManager(provider));
+	}
+
+	private Entry<String, String> authorize(UserNodeInstructionTaskEntity task, boolean simulation) {
+		return authorize(task, manager(simulation));
+	}
+
+	private Entry<String, String> authorize(UserNodeInstructionTaskEntity task,
+			OAuth2AuthorizedClientManager manager) {
 		final OAuth2ClientIdentity ident = task.oauthClientIdentity();
 		return oauthBearerAuthorization(ident.configId(), ident.registrationId(), ident.principal(),
 				manager, null);
@@ -204,22 +216,22 @@ public class UserInstructionsOAuthClientConfigTests {
 		// THEN
 		final MockClientHttpRequest req = http.request();
 		// @formatter:off
-		then(req.getURI())
+		and.then(req.getURI())
 			.as("Token requested from task token URL")
 			.hasToString(TOKEN_URL)
 			;
-		then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
+		and.then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
 			.as("Client authenticated with client ID and secret")
 			.isEqualTo("Basic " + HttpHeaders.encodeBasicAuth(clientId, clientSecret, UTF_8))
 			;
-		then(formParameters(req))
+		and.then(formParameters(req))
 			.as("Password grant requested with username and password from settings")
 			.containsExactlyInAnyOrderEntriesOf(Map.of(
 					"grant_type", "password",
 					"username", username,
 					"password", password))
 			;
-		then(result)
+		and.then(result)
 			.as("Authorization from token response")
 			.isEqualTo(Map.entry("Authorization", "Bearer " + token))
 			;
@@ -254,7 +266,7 @@ public class UserInstructionsOAuthClientConfigTests {
 
 		// THEN
 		// @formatter:off
-		then(formParameters(http.request()))
+		and.then(formParameters(http.request()))
 			.as("Password grant requested with values of secrets")
 			.containsExactlyInAnyOrderEntriesOf(Map.of(
 					"grant_type", "password",
@@ -263,7 +275,7 @@ public class UserInstructionsOAuthClientConfigTests {
 					"client_id", clientId,
 					"client_secret", clientSecret))
 			;
-		then(result)
+		and.then(result)
 			.as("Authorization from token response")
 			.isEqualTo(Map.entry("Authorization", "Bearer " + token))
 			;
@@ -293,11 +305,11 @@ public class UserInstructionsOAuthClientConfigTests {
 		// THEN
 		final MockClientHttpRequest req = http.request();
 		// @formatter:off
-		then(req.getHeaders().containsHeader(HttpHeaders.AUTHORIZATION))
+		and.then(req.getHeaders().containsHeader(HttpHeaders.AUTHORIZATION))
 			.as("Client not authenticated")
 			.isFalse()
 			;
-		then(formParameters(req))
+		and.then(formParameters(req))
 			.as("Client ID included so the server knows which client asks")
 			.containsExactlyInAnyOrderEntriesOf(Map.of(
 					"grant_type", "password",
@@ -330,7 +342,7 @@ public class UserInstructionsOAuthClientConfigTests {
 			;
 
 		// THEN
-		then(http.requests())
+		and.then(http.requests())
 			.as("No token requested")
 			.isEmpty()
 			;
@@ -359,16 +371,129 @@ public class UserInstructionsOAuthClientConfigTests {
 		// THEN
 		final MockClientHttpRequest req = http.request();
 		// @formatter:off
-		then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
+		and.then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
 			.as("Client authenticated with client ID and secret")
 			.isEqualTo("Basic " + HttpHeaders.encodeBasicAuth(clientId, clientSecret, UTF_8))
 			;
-		then(formParameters(req))
+		and.then(formParameters(req))
 			.as("Client credentials grant requested")
 			.containsExactlyInAnyOrderEntriesOf(Map.of("grant_type", "client_credentials"))
 			;
-		then(result)
+		and.then(result)
 			.as("Authorization from token response")
+			.isEqualTo(Map.entry("Authorization", "Bearer " + token))
+			;
+		// @formatter:on
+	}
+
+	private static Map<String, String> passwordSettings(String username, String password) {
+		// @formatter:off
+		return Map.of(
+				OAUTH_TOKEN_URL_SETTING, TOKEN_URL,
+				OAUTH_CLIENT_ID_SETTING, "client",
+				OAUTH_CLIENT_SECRET_SETTING, "client-secret",
+				USERNAME_SETTING, username,
+				PASSWORD_SETTING, password);
+		// @formatter:on
+	}
+
+	@Test
+	public void simulation_loginNotSaved() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = task(passwordSettings("user", "password-1"),
+				Map.of());
+		final String token1 = respondWithToken();
+		final String token2 = respondWithToken();
+
+		// WHEN
+		final Entry<String, String> result1 = authorize(task, true);
+
+		// same login name, and so the same identity, with another password
+		task.setServiceProps(Map.of(EXPRESSION_SETTINGS_PROP, passwordSettings("user", "password-2")));
+		final Entry<String, String> result2 = authorize(task, true);
+
+		// THEN
+		// @formatter:off
+		and.then(List.of(result1.getValue(), result2.getValue()))
+			.as("Each simulation logs in")
+			.containsExactly("Bearer " + token1, "Bearer " + token2)
+			;
+		and.then(formParameters(http.requests().getLast()))
+			.as("Second simulation used its own password")
+			.containsEntry("password", "password-2")
+			;
+		// @formatter:on
+		then(jdbcOps).shouldHaveNoInteractions();
+		then(txManager).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void simulation_loginReused() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = task(passwordSettings("user", "password-1"),
+				Map.of());
+		final String token = respondWithToken();
+		final OAuth2AuthorizedClientManager manager = manager(true);
+
+		// WHEN
+		final Entry<String, String> result1 = authorize(task, manager);
+		final Entry<String, String> result2 = authorize(task, manager);
+
+		// THEN
+		// @formatter:off
+		and.then(List.of(result1.getValue(), result2.getValue()))
+			.as("HTTP requests of one simulation share a login")
+			.containsExactly("Bearer " + token, "Bearer " + token)
+			;
+		and.then(http.requests())
+			.as("One token requested")
+			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void settingsChanged() {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = task(passwordSettings("user", "password-1"),
+				Map.of());
+		respondWithToken();
+		final String token = respondWithToken();
+
+		// tasks share one manager, that is used before the settings are changed
+		final OAuth2AuthorizedClientManager manager = manager(false);
+		authorize(task, manager);
+
+		// the DAO has no saved login, as the task service deletes those of a changed task
+		final Map<String, Object> settings = new LinkedHashMap<>(
+				passwordSettings("user-2", "password-2"));
+		settings.put(OAUTH_TOKEN_URL_SETTING, "https://example.com/another/token");
+		settings.put(OAUTH_CLIENT_SECRET_SETTING, "another-secret");
+		task.setServiceProps(Map.of(EXPRESSION_SETTINGS_PROP, settings));
+
+		// WHEN
+		final Entry<String, String> result = authorize(task, manager);
+
+		// THEN
+		final MockClientHttpRequest req = http.requests().getLast();
+		// @formatter:off
+		and.then(req.getURI())
+			.as("Token requested from changed token URL")
+			.hasToString("https://example.com/another/token")
+			;
+		and.then(req.getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
+			.as("Client authenticated with changed client secret")
+			.isEqualTo("Basic " + HttpHeaders.encodeBasicAuth("client", "another-secret", UTF_8))
+			;
+		and.then(formParameters(req))
+			.as("Changed username and password used")
+			.containsExactlyInAnyOrderEntriesOf(Map.of(
+					"grant_type", "password",
+					"username", "user-2",
+					"password", "password-2"))
+			;
+		and.then(result)
+			.as("Authorization from new token response")
 			.isEqualTo(Map.entry("Authorization", "Bearer " + token))
 			;
 		// @formatter:on

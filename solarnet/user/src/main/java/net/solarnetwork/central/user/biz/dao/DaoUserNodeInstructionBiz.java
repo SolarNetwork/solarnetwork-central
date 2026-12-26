@@ -27,6 +27,7 @@ import static net.solarnetwork.central.security.AuthorizationException.requireNo
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,8 @@ import org.springframework.validation.BindingResult;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
+import net.solarnetwork.central.common.http.OAuth2ClientIdentity;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
@@ -61,6 +64,7 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 
 	private final UserNodeInstructionService instructionService;
 	private final UserNodeInstructionTaskDao instructionTaskDao;
+	private final ClientAccessTokenDao clientAccessTokenDao;
 
 	private @Nullable Validator validator;
 
@@ -71,14 +75,18 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 	 *        the instruction service
 	 * @param instructionTaskDao
 	 *        the instruction task DAO
+	 * @param clientAccessTokenDao
+	 *        the client access token DAO, to delete the saved OAuth access
+	 *        tokens of a task with
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public DaoUserNodeInstructionBiz(UserNodeInstructionService instructionService,
-			UserNodeInstructionTaskDao instructionTaskDao) {
+			UserNodeInstructionTaskDao instructionTaskDao, ClientAccessTokenDao clientAccessTokenDao) {
 		super();
 		this.instructionService = requireNonNullArgument(instructionService, "instructionService");
 		this.instructionTaskDao = requireNonNullArgument(instructionTaskDao, "instructionTaskDao");
+		this.clientAccessTokenDao = requireNonNullArgument(clientAccessTokenDao, "clientAccessTokenDao");
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -125,9 +133,9 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 
 		final UserNodeInstructionTaskEntity entity = in.toEntity(taskId);
 		restrictToSecurityPolicy(entity);
-		if ( taskId.entityIdIsAssigned() ) {
-			requireNonNullObject(instructionTaskDao.get(taskId), taskId);
-		}
+		final UserNodeInstructionTaskEntity existing = (taskId.entityIdIsAssigned()
+				? requireNonNullObject(instructionTaskDao.get(taskId), taskId)
+				: null);
 		UserLongCompositePK pk = taskId;
 		if ( expectedStates == null || expectedStates.length < 1 ) {
 			pk = instructionTaskDao.save(entity);
@@ -138,7 +146,14 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 			}
 			instructionTaskDao.updateTaskConfiguration(entity, expectedStates);
 		}
-		return nonnull(instructionTaskDao.get(pk), "Instruction task");
+		final UserNodeInstructionTaskEntity result = nonnull(instructionTaskDao.get(pk),
+				"Instruction task");
+		if ( existing != null
+				&& !Objects.equals(existing.getServiceProps(), result.getServiceProps()) ) {
+			// saved logins were made with the old properties
+			deleteSavedLogins(existing);
+		}
+		return result;
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -153,6 +168,21 @@ public class DaoUserNodeInstructionBiz implements UserNodeInstructionBiz {
 		restrictToSecurityPolicy(task);
 
 		instructionTaskDao.delete(task);
+		deleteSavedLogins(task);
+	}
+
+	/**
+	 * Delete the OAuth access and refresh tokens saved for a task, so the next
+	 * execution of the task has to log in again.
+	 *
+	 * @param task
+	 *        the task, as it was when the tokens were saved
+	 */
+	private void deleteSavedLogins(UserNodeInstructionTaskEntity task) {
+		final OAuth2ClientIdentity ident = task.oauthClientIdentity();
+		if ( ident != null ) {
+			clientAccessTokenDao.deleteForRegistration(task.getUserId(), ident.registrationId());
+		}
 	}
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)

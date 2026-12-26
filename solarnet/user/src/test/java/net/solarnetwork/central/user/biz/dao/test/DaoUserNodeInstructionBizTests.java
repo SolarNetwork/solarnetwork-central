@@ -23,10 +23,14 @@
 package net.solarnetwork.central.user.biz.dao.test;
 
 import static java.time.Instant.now;
+import static net.solarnetwork.central.common.http.HttpConstants.OAUTH_CLIENT_ID_SETTING;
+import static net.solarnetwork.central.common.http.HttpConstants.OAUTH_CLIENT_SECRET_SETTING;
+import static net.solarnetwork.central.common.http.HttpConstants.OAUTH_TOKEN_URL_SETTING;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Completed;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Queued;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SETTINGS_PROP;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.catchThrowableOfType;
 import static org.assertj.core.api.BDDAssertions.from;
@@ -56,6 +60,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.instructor.domain.Instruction;
@@ -96,6 +101,9 @@ public class DaoUserNodeInstructionBizTests {
 	@Mock
 	private UserNodeInstructionTaskDao instructionTaskDao;
 
+	@Mock
+	private ClientAccessTokenDao clientAccessTokenDao;
+
 	@Captor
 	private ArgumentCaptor<UserNodeInstructionTaskEntity> instructionTaskCaptor;
 
@@ -106,7 +114,8 @@ public class DaoUserNodeInstructionBizTests {
 
 	@BeforeEach
 	public void setup() {
-		biz = new DaoUserNodeInstructionBiz(instructionService, instructionTaskDao);
+		biz = new DaoUserNodeInstructionBiz(instructionService, instructionTaskDao,
+				clientAccessTokenDao);
 
 		ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
 		biz.setValidator(factory.getValidator());
@@ -742,6 +751,166 @@ public class DaoUserNodeInstructionBizTests {
 			.returns(nodeId, from(AuthorizationException::getId))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Create a task that uses OAuth.
+	 *
+	 * @param pk
+	 *        the task ID
+	 * @param clientSecret
+	 *        the OAuth client secret
+	 * @return the task
+	 */
+	private static UserNodeInstructionTaskEntity oauthTask(UserLongCompositePK pk, String clientSecret) {
+		final var task = new UserNodeInstructionTaskEntity(pk);
+		task.setName(randomString());
+		// @formatter:off
+		task.setServiceProps(Map.of(EXPRESSION_SETTINGS_PROP, Map.of(
+				OAUTH_TOKEN_URL_SETTING, "https://example.com/oauth/token",
+				OAUTH_CLIENT_ID_SETTING, "client",
+				OAUTH_CLIENT_SECRET_SETTING, clientSecret)));
+		// @formatter:on
+		return task;
+	}
+
+	private void thenSavedLoginsAreDeleted(UserNodeInstructionTaskEntity task) {
+		then(clientAccessTokenDao).should().deleteForRegistration(task.getUserId(),
+				task.oauthClientIdentity().registrationId());
+		then(clientAccessTokenDao).shouldHaveNoMoreInteractions();
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_update_oauthSettingsChanged() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity before = oauthTask(pk, "secret-1");
+		final UserNodeInstructionTaskEntity after = oauthTask(pk, "secret-2");
+		given(instructionTaskDao.get(pk)).willReturn(before, after);
+		given(instructionTaskDao.save(any(UserNodeInstructionTaskEntity.class))).willReturn(pk);
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, taskInput());
+
+		// THEN
+		thenSavedLoginsAreDeleted(before);
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_update_oauthSettingsRemoved() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity before = oauthTask(pk, "secret-1");
+		final UserNodeInstructionTaskEntity after = new UserNodeInstructionTaskEntity(pk);
+		given(instructionTaskDao.get(pk)).willReturn(before, after);
+		given(instructionTaskDao.save(any(UserNodeInstructionTaskEntity.class))).willReturn(pk);
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, taskInput());
+
+		// THEN
+		thenSavedLoginsAreDeleted(before);
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_update_oauthSettingsNotChanged() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(instructionTaskDao.get(pk)).willReturn(oauthTask(pk, "secret-1"),
+				oauthTask(pk, "secret-1"));
+		given(instructionTaskDao.save(any(UserNodeInstructionTaskEntity.class))).willReturn(pk);
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, taskInput());
+
+		// THEN
+		then(clientAccessTokenDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_update_oauthSettingsAdded() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(instructionTaskDao.get(pk)).willReturn(new UserNodeInstructionTaskEntity(pk),
+				oauthTask(pk, "secret-1"));
+		given(instructionTaskDao.save(any(UserNodeInstructionTaskEntity.class))).willReturn(pk);
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, taskInput());
+
+		// THEN
+		then(clientAccessTokenDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_expectedState_oauthSettingsChanged() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity before = oauthTask(pk, "secret-1");
+		final UserNodeInstructionTaskEntity after = oauthTask(pk, "secret-2");
+		given(instructionTaskDao.get(pk)).willReturn(before, after);
+		given(instructionTaskDao.updateTaskConfiguration(any(UserNodeInstructionTaskEntity.class),
+				eq(Completed))).willReturn(true);
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, taskInput(), Completed);
+
+		// THEN
+		thenSavedLoginsAreDeleted(before);
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_save_expectedState_notUpdated_oauth() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity task = oauthTask(pk, "secret-1");
+		given(instructionTaskDao.get(pk)).willReturn(task);
+		given(instructionTaskDao.updateTaskConfiguration(any(UserNodeInstructionTaskEntity.class),
+				eq(Completed))).willReturn(false);
+		final var input = taskInput();
+		input.setServiceProperties(oauthTask(pk, "secret-2").getServiceProps());
+
+		// WHEN
+		biz.saveControlInstructionTask(pk, input, Completed);
+
+		// THEN
+		then(clientAccessTokenDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_delete_oauth() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity task = oauthTask(pk, "secret-1");
+		given(instructionTaskDao.get(pk)).willReturn(task);
+
+		// WHEN
+		biz.deleteControlInstructionTask(pk);
+
+		// THEN
+		then(instructionTaskDao).should().delete(task);
+		thenSavedLoginsAreDeleted(task);
+	}
+
+	@Test
+	public void controlInstructionTaskEntity_delete_oauth_nodeIdPolicy_denied() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserNodeInstructionTaskEntity task = oauthTask(pk, "secret-1");
+		task.setNodeId(randomLong());
+		given(instructionTaskDao.get(pk)).willReturn(task);
+		becomeAuthenticatedUserToken(pk.getUserId(), policyForNodes(task.getNodeId() + 1));
+
+		// WHEN
+		// @formatter:off
+		and.thenExceptionOfType(AuthorizationException.class)
+			.as("Task of other node refused")
+			.isThrownBy(() -> biz.deleteControlInstructionTask(pk))
+			;
+		// @formatter:on
+
+		// THEN
+		then(clientAccessTokenDao).shouldHaveNoInteractions();
 	}
 
 	@Test

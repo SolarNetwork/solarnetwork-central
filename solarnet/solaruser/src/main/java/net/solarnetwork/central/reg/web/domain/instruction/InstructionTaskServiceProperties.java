@@ -87,7 +87,11 @@ public interface InstructionTaskServiceProperties {
 			as well. `oauthClientId` is required for both. `oauthAuthenticationMethod` is how to give the
 			client ID and secret to the OAuth server: `ClientSecretBasic` for HTTP Basic authentication (the
 			default), `ClientSecretForm` for form parameters, or `None` for the client ID alone, as a form
-			parameter.""")
+			parameter.
+
+			The OAuth access token is saved, and used each time the task is executed until it expires. It is
+			deleted when the service properties of the task are changed, but not when only the value of a
+			user secret is changed.""")
 	Map<String, Object> getSettings();
 
 	/**

@@ -29,6 +29,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.util.StringUtils.commaDelimitedStringFromCollection;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
@@ -57,7 +58,7 @@ import net.solarnetwork.central.test.CommonTestUtils;
  * as a {@link ClientAccessTokenDao}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcOAuth2AuthorizedClientService_ClientAccessTokenDaoTests
 		extends AbstractJUnit5JdbcDaoTestSupport {
@@ -386,6 +387,68 @@ public class JdbcOAuth2AuthorizedClientService_ClientAccessTokenDaoTests
 			.isEmpty()
 			;
 	
+		// @formatter:on
+	}
+
+	private ClientAccessTokenEntity saveToken(Long userId, String registrationId, String principalName) {
+		final Instant issueDate = MS_CLOCK.instant();
+		final var entity = new ClientAccessTokenEntity(userId, registrationId, principalName, issueDate,
+				"Bearer", randomString().getBytes(UTF_8), issueDate, issueDate.plusSeconds(3600L));
+		service.save(entity);
+		return entity;
+	}
+
+	@Test
+	public void deleteForRegistration() {
+		// GIVEN
+		final Long otherUserId = randomLong();
+		setupTestUser(otherUserId);
+
+		final String registrationId = randomString();
+		saveToken(userId, registrationId, randomString());
+		saveToken(userId, registrationId, randomString());
+		final var otherRegistration = saveToken(userId, registrationId + "0", randomString());
+		final var otherUser = saveToken(otherUserId, registrationId, randomString());
+
+		// WHEN
+		final int result = service.deleteForRegistration(userId, registrationId);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Tokens of all principals of registration deleted")
+			.isEqualTo(2)
+			;
+		then(allAuthClientServiceRows())
+			.as("Tokens of other registration and other user kept")
+			.extracting(row -> row.get("user_id"), row -> row.get("client_registration_id"),
+					row -> row.get("principal_name"))
+			.containsExactlyInAnyOrder(
+				tuple(userId, otherRegistration.getRegistrationId(), otherRegistration.getPrincipalName()),
+				tuple(otherUserId, registrationId, otherUser.getPrincipalName())
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteForRegistration_noMatch() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		final int result = service.deleteForRegistration(userId, randomString());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Nothing deleted")
+			.isZero()
+			;
+		then(allAuthClientServiceRows())
+			.as("Token of other registration kept")
+			.hasSize(1)
+			;
 		// @formatter:on
 	}
 

@@ -22,12 +22,10 @@
 
 package net.solarnetwork.central.reg.config;
 
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.user.config.SolarNetUserConfiguration.USER_INSTRUCTIONS;
 import static net.solarnetwork.central.user.dao.UserSecretAccessDao.userSecretDecryptorFunction;
 import java.time.Clock;
 import java.util.function.Function;
-import javax.cache.Cache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -36,13 +34,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
@@ -53,7 +51,6 @@ import net.solarnetwork.central.common.http.PasswordOAuth2AuthorizedClientProvid
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
-import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
 import net.solarnetwork.central.security.service.RetryingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.user.biz.InstructionsExpressionService;
@@ -114,41 +111,68 @@ public class UserInstructionsOAuthClientConfig implements SolarNetUserConfigurat
 		return provider;
 	}
 
+	/**
+	 * The OAuth client manager for executing tasks.
+	 *
+	 * <p>
+	 * The client registrations are not cached: the settings of a task can be
+	 * changed by another application, and a login with outdated settings would
+	 * be saved and then used until it expires.
+	 * </p>
+	 *
+	 * @param provider
+	 *        the client provider
+	 * @return the manager
+	 */
 	@Qualifier(USER_INSTRUCTIONS_HTTP)
 	@Bean
 	public OAuth2AuthorizedClientManager userInstructionsOauthAuthorizedClientManager(
-			@Qualifier(USER_INSTRUCTIONS_HTTP) OAuth2AuthorizedClientProvider provider, @Autowired(
-					required = false) @Qualifier(OAUTH_CLIENT_REGISTRATION) Cache<String, ClientRegistration> cache) {
-		return createOAuth2AuthorizedClientManager(instructionTaskDao, provider, cache);
+			@Qualifier(USER_INSTRUCTIONS_HTTP) OAuth2AuthorizedClientProvider provider) {
+		var repo = clientRegistrationRepository(instructionTaskDao);
+		var clientService = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations, repo);
+		return oauthLockingClientManagerFactory.create(
+				createOAuth2AuthorizedClientManager(repo, clientService, provider), clientService);
 	}
 
+	/**
+	 * A provider of OAuth client managers for simulating tasks.
+	 *
+	 * <p>
+	 * A manager keeps its logins to itself, and must be used for a single
+	 * simulation only: a simulated task that is not saved has the same ID as
+	 * any other, so a login could be mistaken for that of another task.
+	 * </p>
+	 *
+	 * @param provider
+	 *        the client provider
+	 * @return the manager provider
+	 */
 	@Qualifier(USER_INSTRUCTIONS_HTTP)
 	@Bean
 	public Function<UserServiceConfigurationDao<UserLongCompositePK>, OAuth2AuthorizedClientManager> userInstructionsOauthAuthorizedClientManagerProvider(
 			@Qualifier(USER_INSTRUCTIONS_HTTP) OAuth2AuthorizedClientProvider provider) {
-		return (configurationDao) -> createOAuth2AuthorizedClientManager(configurationDao, provider,
-				null);
+		return (configurationDao) -> {
+			var repo = clientRegistrationRepository(configurationDao);
+			return createOAuth2AuthorizedClientManager(repo,
+					new InMemoryOAuth2AuthorizedClientService(repo), provider);
+		};
 	}
 
-	private OAuth2AuthorizedClientManager createOAuth2AuthorizedClientManager(
-			UserServiceConfigurationDao<UserLongCompositePK> configurationDao,
-			OAuth2AuthorizedClientProvider provider, Cache<String, ClientRegistration> cache) {
-		var configRepo = new ClientCredentialsClientRegistrationRepository(configurationDao,
+	private ClientCredentialsClientRegistrationRepository clientRegistrationRepository(
+			UserServiceConfigurationDao<UserLongCompositePK> configurationDao) {
+		return new ClientCredentialsClientRegistrationRepository(configurationDao,
 				userSecretDecryptorFunction(userSecretAccessDao,
 						InstructionsExpressionService.USER_SECRET_TOPIC_ID));
-		ClientRegistrationRepository repo = configRepo;
-		if ( cache != null ) {
-			repo = new CachingOAuth2ClientRegistrationRepository(cache, repo);
-		}
+	}
 
-		var clientService = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations, repo);
-
+	private static OAuth2AuthorizedClientManager createOAuth2AuthorizedClientManager(
+			ClientCredentialsClientRegistrationRepository repo,
+			OAuth2AuthorizedClientService clientService, OAuth2AuthorizedClientProvider provider) {
 		var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(repo, clientService);
 		manager.setAuthorizedClientProvider(provider);
 		// a task identity has only a principal name, so get credentials from the task configuration
-		manager.setContextAttributesMapper(configRepo::passwordContextAttributes);
-		return oauthLockingClientManagerFactory.create(
-				new RetryingOAuth2AuthorizedClientManager(manager, clientService), clientService);
+		manager.setContextAttributesMapper(repo::passwordContextAttributes);
+		return new RetryingOAuth2AuthorizedClientManager(manager, clientService);
 	}
 
 }

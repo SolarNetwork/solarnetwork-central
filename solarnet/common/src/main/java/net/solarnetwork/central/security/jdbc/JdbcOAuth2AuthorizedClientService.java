@@ -87,7 +87,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * )}</pre>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("InlineFormatString")
 public class JdbcOAuth2AuthorizedClientService
@@ -143,6 +143,10 @@ public class JdbcOAuth2AuthorizedClientService
 			DELETE FROM %s WHERE user_id = ? AND client_registration_id = ? AND principal_name = ?
 			""";
 
+	private static final String REMOVE_REGISTRATION_SQL_TMPL = """
+			DELETE FROM %s WHERE user_id = ? AND client_registration_id = ?
+			""";
+
 	private final BytesEncryptor encryptor;
 	private final JdbcOperations jdbcOperations;
 	private final RowMapper<OAuth2AuthorizedClient> authorizedClientRowMapper;
@@ -150,6 +154,7 @@ public class JdbcOAuth2AuthorizedClientService
 	private final String sqlSelect;
 	private final String sqlInsert;
 	private final String sqlDelete;
+	private final String sqlDeleteRegistration;
 
 	//protected final LobHandler lobHandler;
 
@@ -196,6 +201,7 @@ public class JdbcOAuth2AuthorizedClientService
 		this.sqlSelect = LOAD_AUTHORIZED_CLIENT_SQL_TMPL.formatted(tableName);
 		this.sqlInsert = SAVE_AUTHORIZED_CLIENT_SQL_TMPL.formatted(tableName);
 		this.sqlDelete = REMOVE_AUTHORIZED_CLIENT_SQL_TMPL.formatted(tableName);
+		this.sqlDeleteRegistration = REMOVE_REGISTRATION_SQL_TMPL.formatted(tableName);
 	}
 
 	@Override
@@ -264,6 +270,12 @@ public class JdbcOAuth2AuthorizedClientService
 		final var sql = new DeleteAuthorizedClient(entity.getUserId(), entity.getRegistrationId(),
 				entity.getPrincipalName());
 		jdbcOperations.update(sql);
+	}
+
+	@Override
+	public int deleteForRegistration(Long userId, String registrationId) {
+		return jdbcOperations.update(sqlDeleteRegistration, requireNonNullArgument(userId, "userId"),
+				requireNonNullArgument(registrationId, "registrationId"));
 	}
 
 	private final class SelectAuthorizedClient implements PreparedStatementCreator, SqlProvider {

@@ -24,10 +24,14 @@ package net.solarnetwork.central.user.config;
 
 import static net.solarnetwork.central.user.config.SolarNetUserConfiguration.USER_INSTRUCTIONS;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.security.crypto.encrypt.BytesEncryptor;
 import jakarta.validation.Validator;
+import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.user.biz.UserNodeInstructionService;
 import net.solarnetwork.central.user.biz.dao.DaoUserNodeInstructionBiz;
 import net.solarnetwork.central.user.dao.UserNodeInstructionTaskDao;
@@ -36,7 +40,7 @@ import net.solarnetwork.central.user.dao.UserNodeInstructionTaskDao;
  * Configuration for the user instruction services.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Profile(USER_INSTRUCTIONS)
 @Configuration(proxyBeanMethods = false)
@@ -49,11 +53,25 @@ public class UserNodeInstructionBizConfig {
 	private UserNodeInstructionTaskDao instructionTaskDao;
 
 	@Autowired
+	@Qualifier(USER_INSTRUCTIONS)
+	private BytesEncryptor bytesEncryptor;
+
+	@Autowired
+	private JdbcOperations jdbcOperations;
+
+	@Autowired
 	private Validator validator;
 
 	@Bean
 	public DaoUserNodeInstructionBiz userInstructionBiz() {
-		var biz = new DaoUserNodeInstructionBiz(instructionService, instructionTaskDao);
+		var clientAccessTokenDao = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations,
+				_ -> {
+					// we're not using this API here
+					throw new UnsupportedOperationException();
+				});
+
+		var biz = new DaoUserNodeInstructionBiz(instructionService, instructionTaskDao,
+				clientAccessTokenDao);
 
 		biz.setValidator(validator);
 
