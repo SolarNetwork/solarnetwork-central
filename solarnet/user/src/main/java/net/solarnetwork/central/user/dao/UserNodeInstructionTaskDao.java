@@ -22,13 +22,7 @@
 
 package net.solarnetwork.central.user.dao;
 
-import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SECRETS_PROP;
-import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SETTINGS_PROP;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
 import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.common.dao.ClaimableTaskDao;
@@ -38,7 +32,6 @@ import net.solarnetwork.central.common.dao.UserServiceConfigurationDao;
 import net.solarnetwork.central.dao.UserModifiableEnabledStatusDao;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
-import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity;
 import net.solarnetwork.dao.FilterableDao;
 
@@ -84,33 +77,7 @@ public interface UserNodeInstructionTaskDao
 	default @Nullable Map<String, Object> serviceConfiguration(UserLongCompositePK id,
 			@Nullable BiFunction<UserLongCompositePK, String, String> secretResolver) {
 		final UserNodeInstructionTaskEntity task = get(id);
-		if ( task == null ) {
-			return null;
-		}
-		final Map<String, ?> props = task.getServiceProps();
-		final Map<String, Object> result = new LinkedHashMap<>(4);
-		if ( props != null && props.get(EXPRESSION_SETTINGS_PROP) instanceof Map<?, ?> s ) {
-			for ( Entry<?, ?> e : s.entrySet() ) {
-				if ( e.getKey() == null || e.getValue() == null ) {
-					continue;
-				}
-				result.put(e.getKey().toString(), e.getValue());
-			}
-		}
-		if ( props != null && props.get(EXPRESSION_SECRETS_PROP) instanceof Map<?, ?> s ) {
-			Set<String> secureKeys = new HashSet<>(s.size());
-			for ( Entry<?, ?> e : s.entrySet() ) {
-				if ( e.getKey() == null || e.getValue() == null ) {
-					continue;
-				}
-				String key = e.getKey().toString();
-				secureKeys.add(key);
-				result.put(key, e.getValue());
-			}
-			return SecurityUtils.decryptedMap(result, secureKeys,
-					(key) -> secretResolver != null ? secretResolver.apply(id, key) : key);
-		}
-		return result;
+		return (task != null ? task.settings(secretResolver) : null);
 	}
 
 }

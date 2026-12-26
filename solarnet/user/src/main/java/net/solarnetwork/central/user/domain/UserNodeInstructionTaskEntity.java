@@ -33,12 +33,10 @@ import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import java.io.Serial;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -50,14 +48,13 @@ import net.solarnetwork.central.common.http.OAuth2ClientIdentity;
 import net.solarnetwork.central.dao.BaseUserModifiableEntity;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
-import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 
 /**
  * Cloud control instruction task runtime information.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonIgnoreProperties({ "id" })
 @JsonPropertyOrder({ "userId", "configId", "enabled", "name", "nodeId", "topic", "schedule", "state",
@@ -237,15 +234,24 @@ public class UserNodeInstructionTaskEntity
 	 * settings will override the regular settings value in the returned map.
 	 * </p>
 	 * 
+	 * <p>
+	 * The values of the secret settings are the names of secrets, to resolve
+	 * with {@code secretResolver}. If a secret is resolved as {@code null} its
+	 * key will not be in the returned map. Any exception thrown by
+	 * {@code secretResolver} is thrown by this method, so that the name of a
+	 * secret is never mistaken for its value.
+	 * </p>
+	 * 
 	 * @param secretResolver
-	 *        a function to apply to all values in the
-	 *        {@link #EXPRESSION_SECRETS_PROP} service property map
+	 *        an optional function to resolve the values of the
+	 *        {@link #EXPRESSION_SECRETS_PROP} service property map with; if
+	 *        {@code null} then the names of the secrets are returned
 	 * @return a new map instance, never {@code null}
 	 */
-	public Map<String, Object> settings(BiFunction<UserLongCompositePK, String, String> secretResolver) {
+	public Map<String, Object> settings(
+			@Nullable BiFunction<UserLongCompositePK, String, String> secretResolver) {
 		final Map<String, Object> result = new LinkedHashMap<>(4);
 		final Map<String, ?> props = getServiceProperties();
-		final UserLongCompositePK id = getId();
 		if ( props != null && props.get(EXPRESSION_SETTINGS_PROP) instanceof Map<?, ?> s ) {
 			for ( Entry<?, ?> e : s.entrySet() ) {
 				if ( e.getKey() == null || e.getValue() == null ) {
@@ -255,16 +261,21 @@ public class UserNodeInstructionTaskEntity
 			}
 		}
 		if ( props != null && props.get(EXPRESSION_SECRETS_PROP) instanceof Map<?, ?> s ) {
-			final Set<String> secureKeys = new HashSet<>(s.size());
+			final UserLongCompositePK id = nonnull(getId(), "id");
 			for ( Entry<?, ?> e : s.entrySet() ) {
 				if ( e.getKey() == null || e.getValue() == null ) {
 					continue;
 				}
-				String key = e.getKey().toString();
-				secureKeys.add(key);
-				result.put(key, e.getValue());
+				final String key = e.getKey().toString();
+				final String secretName = e.getValue().toString();
+				final String secret = (secretResolver != null ? secretResolver.apply(id, secretName)
+						: secretName);
+				if ( secret != null ) {
+					result.put(key, secret);
+				} else {
+					result.remove(key);
+				}
 			}
-			SecurityUtils.decryptedMap(result, secureKeys, (key) -> secretResolver.apply(id, key));
 		}
 		return result;
 	}

@@ -29,6 +29,9 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.user.dao.jdbc.test.UserJdbcTestUtils.allUserNodeInstructionTaskEntityData;
 import static net.solarnetwork.central.user.dao.jdbc.test.UserJdbcTestUtils.newUserNodeInstructionTaskEntity;
+import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SECRETS_PROP;
+import static net.solarnetwork.central.user.domain.UserNodeInstructionTaskEntity.EXPRESSION_SETTINGS_PROP;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -45,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import net.solarnetwork.central.common.http.HttpConstants;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
@@ -1093,6 +1097,73 @@ public class JdbcUserNodeInstructionTaskDaoTests extends AbstractJUnit5JdbcDaoTe
 			.allMatch(b -> b == false)
 			;
 		// @formatter:on
+	}
+
+	private UserLongCompositePK givenTaskWithSecret(String secretName) {
+		// @formatter:off
+		return dao.create(userId, newUserNodeInstructionTaskEntity(
+				userId,
+				randomString(),
+				nodeId,
+				randomString(),
+				TEST_SCHEDULE,
+				BasicClaimableJobState.Queued,
+				MS_CLOCK.instant(),
+				Map.of(
+						EXPRESSION_SETTINGS_PROP, Map.of(HttpConstants.OAUTH_CLIENT_ID_SETTING, "client"),
+						EXPRESSION_SECRETS_PROP, Map.of(HttpConstants.OAUTH_CLIENT_SECRET_SETTING, secretName)),
+				null,
+				null,
+				null
+				));
+		// @formatter:on
+	}
+
+	@Test
+	public void serviceConfiguration() {
+		// GIVEN
+		final String secretName = randomString();
+		final UserLongCompositePK id = givenTaskWithSecret(secretName);
+
+		// WHEN
+		Map<String, Object> result = dao.serviceConfiguration(id,
+				(key, name) -> "%s of %s".formatted(name, key.ident()));
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Has settings, and values of secrets")
+			.containsOnly(
+				Map.entry(HttpConstants.OAUTH_CLIENT_ID_SETTING, "client"),
+				Map.entry(HttpConstants.OAUTH_CLIENT_SECRET_SETTING,
+						"%s of %s".formatted(secretName, id.ident())))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void serviceConfiguration_secretLookupFails() {
+		// GIVEN
+		final UserLongCompositePK id = givenTaskWithSecret(randomString());
+		final var ex = new IllegalStateException("Cannot decrypt.");
+
+		// WHEN
+		Throwable result = catchThrowable(() -> dao.serviceConfiguration(id, (_, _) -> {
+			throw ex;
+		}));
+
+		// THEN
+		then(result).as("Exception thrown, so name of secret is never used as its value").isSameAs(ex);
+	}
+
+	@Test
+	public void serviceConfiguration_unknownTask() {
+		// WHEN
+		Map<String, Object> result = dao
+				.serviceConfiguration(new UserLongCompositePK(userId, randomLong()), null);
+
+		// THEN
+		then(result).as("No configuration for a task that does not exist").isNull();
 	}
 
 }

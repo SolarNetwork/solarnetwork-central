@@ -28967,7 +28967,14 @@
           "settings" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,\nand `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included\nin responses."
+            "description" : "Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,\nand `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included\nin responses: use `secrets` for a value to keep private."
+          },
+          "secrets" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Settings to take from user secrets with the topic `instr`, by the name of the secret, for\nexample `{\"oauthClientSecret\": \"weather\"}`. Only the names are saved with the task and included\nin responses. A setting given here is used instead of the same one in `settings`, even if there\nis no secret with that name. If a secret cannot be decrypted, executing the task fails.\n\n`oauthTokenUrl` must be in `settings`."
           }
         }
       },

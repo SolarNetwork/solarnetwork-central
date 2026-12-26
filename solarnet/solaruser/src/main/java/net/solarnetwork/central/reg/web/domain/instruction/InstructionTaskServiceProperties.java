@@ -39,7 +39,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(name = "InstructionTaskServiceProperties",
 		description = "What to put in the instructions of a task.")
-@JsonPropertyOrder({ "instruction", "expressions", "settings" })
+@JsonPropertyOrder({ "instruction", "expressions", "settings", "secrets" })
 public interface InstructionTaskServiceProperties {
 
 	/**
@@ -81,7 +81,21 @@ public interface InstructionTaskServiceProperties {
 	@Schema(description = """
 			Settings for the HTTP requests of `httpGet()`, for example `oauthTokenUrl`, `oauthClientId`,
 			and `oauthClientSecret` to use OAuth client credentials. They are saved as given, and included
-			in responses.""")
+			in responses: use `secrets` for a value to keep private.""")
 	Map<String, Object> getSettings();
+
+	/**
+	 * Get the secret settings.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			Settings to take from user secrets with the topic `instr`, by the name of the secret, for
+			example `{"oauthClientSecret": "weather"}`. Only the names are saved with the task and included
+			in responses. A setting given here is used instead of the same one in `settings`, even if there
+			is no secret with that name. If a secret cannot be decrypted, executing the task fails.
+
+			`oauthTokenUrl` must be in `settings`.""")
+	Map<String, String> getSecrets();
 
 }
