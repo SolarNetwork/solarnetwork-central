@@ -32,11 +32,9 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,7 +50,6 @@ import net.solarnetwork.central.domain.SolarNodeOwnership;
 import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.user.domain.NodeInstructionExpressionRoot;
-import net.solarnetwork.domain.datum.DatumDateFunctions;
 import net.solarnetwork.domain.datum.DatumMetadataOperations;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
@@ -603,42 +600,28 @@ public class NodeInstructionExpressionRootTests {
 		// @formatter:on
 	}
 
-	/**
-	 * Every date function with an optional {@link ZoneId} argument must be
-	 * overridden to use the time zone of the node when that is left out,
-	 * because the default implementations use the time zone of the server.
-	 */
 	@Test
-	public void dateFunctions_nodeZone() {
+	public void dateFunctions_nullZone() {
 		// GIVEN
-		final List<Method> methods = Arrays.stream(DatumDateFunctions.class.getMethods())
-				.filter(m -> !m.isBridge() && hasZoneOverload(m)).toList();
+		final SolarNodeOwnership owner = ownershipFor(randomLong(), randomLong(), "KI",
+				"Pacific/Kiritimati");
+		final NodeInstructionExpressionRoot root = newRoot(owner, new NodeInstruction());
 
 		// THEN
 		// @formatter:off
-		and.then(methods)
-			.as("Date functions without a time zone found")
-			.extracting(Method::getName)
-			.contains("now", "today")
+		and.then(root.zone())
+			.as("Default time zone is that of the node")
+			.isEqualTo(owner.getZone())
 			;
-		and.then(methods)
-			.allSatisfy(m -> {
-				and.then(NodeInstructionExpressionRoot.class.getMethod(m.getName(), m.getParameterTypes()))
-					.as("Function %s overridden", m)
-					.returns(NodeInstructionExpressionRoot.class, from(Method::getDeclaringClass))
-					;
-			})
+		and.then(root.nowTz((String) null).getZone())
+			.as("Time zone of the node used for a null time zone ID")
+			.isEqualTo(owner.getZone())
+			;
+		and.then(root.nowTz((ZoneId) null).getZone())
+			.as("Time zone of the node used for a null time zone")
+			.isEqualTo(owner.getZone())
 			;
 		// @formatter:on
-	}
-
-	private static boolean hasZoneOverload(Method m) {
-		final Class<?>[] types = m.getParameterTypes();
-		final Class<?>[] typesWithZone = Arrays.copyOf(types, types.length + 1);
-		typesWithZone[types.length] = ZoneId.class;
-		return Arrays.stream(DatumDateFunctions.class.getMethods())
-				.anyMatch(o -> o.getName().equals(m.getName())
-						&& Arrays.equals(o.getParameterTypes(), typesWithZone));
 	}
 
 }

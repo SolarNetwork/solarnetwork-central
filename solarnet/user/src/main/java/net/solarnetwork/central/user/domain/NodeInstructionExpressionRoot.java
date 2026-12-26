@@ -27,12 +27,8 @@ import static net.solarnetwork.domain.datum.ObjectDatumKind.Node;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.temporal.Temporal;
-import java.time.temporal.TemporalAmount;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,15 +60,14 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
 import net.solarnetwork.domain.tariff.Tariff;
 import net.solarnetwork.domain.tariff.TariffSchedule;
 import net.solarnetwork.domain.tariff.TariffUtils;
-import net.solarnetwork.util.DateUtils;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Expression root object for {@link NodeInstruction} processing.
  * 
  * <p>
- * The {@link DatumDateFunctions} methods without a time zone argument use the
- * time zone of the node, instead of the system time zone.
+ * The default time zone of the {@link DatumDateFunctions} methods is that of
+ * the node, instead of the system time zone.
  * </p>
  *
  * @author matt
@@ -226,97 +221,13 @@ public class NodeInstructionExpressionRoot implements DatumCollectionFunctions, 
 
 	/*
 	 * ========================================================================
-	 * Date functions, in the time zone of the node
-	 *
-	 * TODO: once net.solarnetwork.common 4.62.0 is released and used here
-	 * (snCommonVersion), replace all of these with a DatumDateFunctions.zone()
-	 * method that returns getZone(), and delete the dateFunctions_nodeZone()
-	 * test that requires them.
+	 * Date functions
 	 * ========================================================================
 	 */
 
 	@Override
-	public LocalDate today() {
-		return today(getZone());
-	}
-
-	@Override
-	public ZonedDateTime startOfDay() {
-		return startOfDay(getZone());
-	}
-
-	@Override
-	public LocalDateTime now() {
-		return now(getZone());
-	}
-
-	@Override
-	public ZonedDateTime nowTz() {
-		return nowTz(getZone());
-	}
-
-	@Override
-	public @Nullable Instant timestamp(@Nullable Temporal date) {
-		return timestamp(date, getZone());
-	}
-
-	@Override
-	public @Nullable Instant timestamp(@Nullable String value) {
-		if ( value == null || value.isEmpty() ) {
-			return null;
-		}
-		final ZonedDateTime date = DateUtils.parseIsoTimestamp(value, getZone());
-		if ( date == null ) {
-			throw new IllegalArgumentException(
-					"Cannot parse timestamp from [%s], should be in YYYY-MM-DDTHH:mm:ss form."
-							.formatted(value));
-		}
-		return date.toInstant();
-	}
-
-	@Override
-	public @Nullable Temporal dateFloor(@Nullable Temporal date, String duration) {
-		return dateFloor(date, duration, getZone());
-	}
-
-	@Override
-	public @Nullable Temporal dateFloor(@Nullable Temporal date, @Nullable TemporalAmount duration) {
-		return dateFloor(date, duration, getZone());
-	}
-
-	@Override
-	public @Nullable ZonedDateTime dateTz(@Nullable LocalDate date) {
-		return dateTz(date, getZone());
-	}
-
-	@Override
-	public @Nullable ZonedDateTime dateTz(@Nullable LocalDateTime date) {
-		return dateTz(date, getZone());
-	}
-
-	@Override
-	public @Nullable ZonedDateTime dateTz(@Nullable Long date) {
-		return dateTz(date, getZone());
-	}
-
-	@Override
-	public @Nullable ZonedDateTime dateTz(@Nullable Instant date) {
-		return dateTz(date, getZone());
-	}
-
-	@Override
-	public double monthsBetween(@Nullable Temporal date1, @Nullable Temporal date2) {
-		return monthsBetween(date1, date2, getZone());
-	}
-
-	@Override
-	public double yearsBetween(@Nullable Temporal date1, @Nullable Temporal date2) {
-		return yearsBetween(date1, date2, getZone());
-	}
-
-	@Override
-	public @Nullable String formatDate(@Nullable Temporal date, @Nullable String pattern) {
-		return formatDate(date, pattern, getZone());
+	public ZoneId zone() {
+		return getZone();
 	}
 
 	/*
