@@ -34,6 +34,12 @@
       "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-auxiliary"
     }
   }, {
+    "name" : "datum-delete",
+    "description" : "Methods to delete some of the node datum of an account, once: those of a date range, with a\njob that runs in the background, or a few specific datum, right away. Use a datum expire\npolicy to delete datum continuously, as they reach an age."
+  }, {
+    "name" : "datum-expire",
+    "description" : "Methods to manage datum expire policies, which delete the datum of an account when they reach\nan age. SolarNetwork applies the active policies about once a day, and every policy on its\nown: datum are deleted if any one of the policies matches them."
+  }, {
     "name" : "datum-maintenance",
     "description" : "Methods to list the datum aggregates that are waiting to be re-computed, and to have more of\nthem re-computed.",
     "externalDocs" : {
@@ -20120,6 +20126,2543 @@
         } ]
       }
     },
+    "/user/expire/configs" : {
+      "get" : {
+        "tags" : [ "datum-expire" ],
+        "summary" : "List datum expire policies",
+        "description" : "List all the datum expire policies of the account, in order of their names.",
+        "externalDocs" : {
+          "description" : "List expire configurations",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#list-expire-configurations"
+        },
+        "operationId" : "datumExpirePolicyList",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The policies.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumExpirePoliciesResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Datum expire policies",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "dataConfigs" : [ {
+                          "id" : 5,
+                          "created" : "2026-12-24 01:49:11.335174Z",
+                          "userId" : 42,
+                          "name" : "Fleeting",
+                          "serviceIdentifier" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+                          "active" : true,
+                          "expireDays" : 7,
+                          "datumFilter" : {
+                            "sourceIds" : [ "/power/switch/*" ],
+                            "aggregation" : "Month",
+                            "aggregationKey" : "M"
+                          }
+                        }, {
+                          "id" : 6,
+                          "created" : "2026-12-24 02:30:00.692667Z",
+                          "userId" : 42,
+                          "name" : "Raw power after 2y",
+                          "serviceIdentifier" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+                          "active" : false,
+                          "expireDays" : 730,
+                          "datumFilter" : {
+                            "nodeIds" : [ 123 ],
+                            "sourceIds" : [ "/power/*" ],
+                            "aggregation" : "None",
+                            "aggregationKey" : "0"
+                          }
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumExpirePoliciesResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/configs/data" : {
+      "post" : {
+        "tags" : [ "datum-expire" ],
+        "summary" : "Save a datum expire policy",
+        "description" : "Create a datum expire policy, or update one by giving its `id`. An update replaces all the\nproperties of the policy. A policy that does not exist, or belongs to another account, gets a `403` response.\n\n**The datum that an active policy deletes cannot be restored.** To see what a policy would\ndelete, save it with `active` set to `false`, and use the preview method.",
+        "externalDocs" : {
+          "description" : "Store expire data configuration",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#store-expire-data-configuration"
+        },
+        "operationId" : "datumExpirePolicySave",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumExpirePolicyInput"
+              },
+              "examples" : {
+                "create" : {
+                  "summary" : "Create a policy",
+                  "description" : "create",
+                  "value" : {
+                    "name" : "Raw power after 2y",
+                    "serviceIdentifier" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+                    "active" : false,
+                    "expireDays" : 730,
+                    "datumFilter" : {
+                      "aggregationKey" : "0",
+                      "nodeIds" : [ 123 ],
+                      "sourceIds" : [ "/power/*" ]
+                    }
+                  }
+                },
+                "update" : {
+                  "summary" : "Update a policy, to make it active",
+                  "description" : "update",
+                  "value" : {
+                    "id" : 6,
+                    "name" : "Raw power after 2y",
+                    "serviceIdentifier" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+                    "active" : true,
+                    "expireDays" : 730,
+                    "datumFilter" : {
+                      "aggregationKey" : "0",
+                      "nodeIds" : [ 123 ],
+                      "sourceIds" : [ "/power/*" ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The saved policy.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumExpirePolicyResult"
+                },
+                "examples" : {
+                  "policy" : {
+                    "summary" : "A datum expire policy",
+                    "description" : "policy",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "id" : 6,
+                        "created" : "2026-12-24 02:30:00.692667Z",
+                        "userId" : 42,
+                        "name" : "Raw power after 2y",
+                        "serviceIdentifier" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+                        "active" : false,
+                        "expireDays" : 730,
+                        "datumFilter" : {
+                          "nodeIds" : [ 123 ],
+                          "sourceIds" : [ "/power/*" ],
+                          "aggregation" : "None",
+                          "aggregationKey" : "0"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumExpirePolicyResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/configs/data/{id}" : {
+      "delete" : {
+        "tags" : [ "datum-expire" ],
+        "summary" : "Delete a datum expire policy",
+        "description" : "Delete a datum expire policy. No datum are deleted. A policy that does not exist is\nignored.",
+        "externalDocs" : {
+          "description" : "Delete expire data configuration",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-expire-data-configuration"
+        },
+        "operationId" : "datumExpirePolicyDelete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the policy to delete.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 6
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The policy, if it existed, was deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                },
+                "examples" : {
+                  "success" : {
+                    "summary" : "Success",
+                    "description" : "success",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/configs/data/{id}/preview" : {
+      "get" : {
+        "tags" : [ "datum-expire" ],
+        "summary" : "Preview a datum expire policy",
+        "description" : "Count the datum that would be deleted if a policy were applied now, active or not. Nothing\nis deleted. The counts of aggregates larger than the policy's `aggregationKey` are left\nout, as those are kept.\n\nA policy that does not exist, or belongs to another account, gets a `403` response. Counting a very large number of datum can take too long for one request, which then gets a\n`504` response.",
+        "externalDocs" : {
+          "description" : "Preview expire data",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#preview-expire-data"
+        },
+        "operationId" : "datumExpirePolicyPreview",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the policy to preview.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 6
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The counts.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                },
+                "examples" : {
+                  "counts" : {
+                    "summary" : "A policy that deletes datum and hours",
+                    "description" : "counts",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "date" : "2026-12-26 11:00:00Z",
+                        "datumTotalCount" : 1282,
+                        "datumCount" : 819,
+                        "datumFifteenMinuteCount" : 275,
+                        "datumHourlyCount" : 188
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/datum-delete" : {
+      "post" : {
+        "tags" : [ "datum-delete" ],
+        "summary" : "Preview a datum delete",
+        "description" : "Count the datum that a datum delete with the same criteria would delete. Nothing is\ndeleted.\n\nA date range is required, as both `localStartDate` and `localEndDate`. **All the nodes of\nthe account are matched if no node ID is given**, and all the sources of the nodes if no\nsource ID is given. A node that is not one of the account's gets a `403` response.\n\nThe counts include the aggregates of datum streams that have no datum left in the date\nrange, which a datum delete would keep. Counting a very large number of datum can take too long for one request, which then gets a\n`504` response.",
+        "externalDocs" : {
+          "description" : "Delete datum preview",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum-preview"
+        },
+        "operationId" : "datumDeletePreview",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumDeleteParameters"
+              },
+              "examples" : {
+                "month" : {
+                  "summary" : "Two sources, for one month",
+                  "description" : "month",
+                  "value" : {
+                    "nodeIds" : "123",
+                    "sourceIds" : "/power/1,/power/2",
+                    "localStartDate" : "2026-01-01T00:00",
+                    "localEndDate" : "2026-02-01T00:00"
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The counts.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                },
+                "examples" : {
+                  "counts" : {
+                    "summary" : "Datum counts",
+                    "description" : "counts",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "date" : "2026-12-26 18:54:01.803098Z",
+                        "datumTotalCount" : 25360,
+                        "datumCount" : 17856,
+                        "datumFifteenMinuteCount" : 5952,
+                        "datumHourlyCount" : 1488,
+                        "datumDailyCount" : 62,
+                        "datumMonthlyCount" : 2
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumRecordCountsResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/datum-delete/confirm" : {
+      "post" : {
+        "tags" : [ "datum-delete" ],
+        "summary" : "Delete datum",
+        "description" : "Submit a job that deletes the node datum in a date range. The response is the new job,\nwhich is `Queued` and runs some time later. Use the view datum delete job method, with the\njob's `id`, to find out when it is done. The job also adds\n[user events](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#datum-delete-user-application-events) with the tags `datum` and `delete`.\n\n**Deleted datum cannot be restored.** Use the preview method first, with the same criteria,\nto see how many datum would be deleted.\n\nA date range is required, as both `localStartDate` and `localEndDate`. **All the nodes of\nthe account are matched if no node ID is given**, and all the sources of the nodes if no\nsource ID is given. A node that is not one of the account's gets a `403` response.\n\nThe aggregates computed from the datum are always deleted too. Those of an hour, day, or\nmonth that is only partly in the date range are computed again, from the datum that are left.\nA datum stream that has no datum in the date range is not changed: any aggregates it has\nthere are kept.",
+        "externalDocs" : {
+          "description" : "Delete datum",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum"
+        },
+        "operationId" : "datumDeleteSubmit",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumDeleteParameters"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The new job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A job that has not started",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "userId" : 42,
+                        "id" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "nodeIds" : [ 123 ],
+                          "sourceIds" : [ "/power/1", "/power/2" ],
+                          "localStartDate" : "2026-01-01 00:00:00",
+                          "localEndDate" : "2026-02-01 00:00:00"
+                        },
+                        "jobDuration" : "PT0S",
+                        "jobId" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "jobState" : "Queued",
+                        "jobStateKey" : "q",
+                        "percentComplete" : 0.0,
+                        "resultCount" : 0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798311241925,
+                        "success" : false
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/datum-delete/ids" : {
+      "post" : {
+        "tags" : [ "datum-delete" ],
+        "summary" : "Delete datum by ID",
+        "description" : "Delete up to **100** specific node datum, right away. Each is identified by its exact\n`timestamp`, with either the ID of its datum stream or both its node and source IDs.\nLocation datum cannot be deleted.\n\nThe response has the identifiers of the datum that were deleted, always with the node,\nsource, and stream IDs. An identifier that matches no datum of the account is left out, and\nso is one that does not have enough properties. **Deleted datum cannot be restored.** Their\naggregates are computed again soon afterwards.",
+        "externalDocs" : {
+          "description" : "Delete datum by ID",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum-by-id"
+        },
+        "operationId" : "datumDeleteByIds",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/DatumIdInput"
+                },
+                "maxItems" : 100
+              },
+              "examples" : {
+                "source" : {
+                  "summary" : "By node and source ID",
+                  "description" : "source",
+                  "value" : [ {
+                    "objectId" : 123,
+                    "sourceId" : "/meter/1",
+                    "timestamp" : "2026-12-24 02:30:00Z"
+                  }, {
+                    "objectId" : 123,
+                    "sourceId" : "/meter/1",
+                    "timestamp" : "2026-12-24 02:35:00Z"
+                  } ]
+                },
+                "stream" : {
+                  "summary" : "By stream ID",
+                  "description" : "stream",
+                  "value" : [ {
+                    "streamId" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7",
+                    "timestamp" : "2026-12-24 02:30:00Z"
+                  }, {
+                    "streamId" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7",
+                    "timestamp" : "2026-12-24 02:35:00Z"
+                  } ]
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The identifiers of the datum that were deleted.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumIdListResult"
+                },
+                "examples" : {
+                  "ids" : {
+                    "summary" : "Deleted datum",
+                    "description" : "ids",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "kind" : "n",
+                        "streamId" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7",
+                        "objectId" : 123,
+                        "sourceId" : "/meter/1",
+                        "timestamp" : "2026-12-24 02:30:00Z",
+                        "aggregation" : "None"
+                      }, {
+                        "kind" : "n",
+                        "streamId" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7",
+                        "objectId" : 123,
+                        "sourceId" : "/meter/1",
+                        "timestamp" : "2026-12-24 02:35:00Z",
+                        "aggregation" : "None"
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumIdListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumIdListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/datum-delete/jobs" : {
+      "get" : {
+        "tags" : [ "datum-delete" ],
+        "summary" : "List datum delete jobs",
+        "description" : "List the datum delete jobs of the account, the newest first. Jobs are removed some hours after they complete.",
+        "externalDocs" : {
+          "description" : "Delete datum jobs list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum-jobs-list"
+        },
+        "operationId" : "datumDeleteJobList",
+        "parameters" : [ {
+          "name" : "states",
+          "in" : "query",
+          "description" : "A list of job [state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#claimable-job-state-type)s to match. All the jobs are listed if left out. Give a comma-delimited list, or repeat the parameter.",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "Unknown", "Queued", "Claimed", "Executing", "Completed" ]
+            }
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The jobs.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Datum delete jobs",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "userId" : 42,
+                        "id" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "completionDate" : 1798311369241,
+                        "configuration" : {
+                          "nodeIds" : [ 123 ],
+                          "sourceIds" : [ "/power/1", "/power/2" ],
+                          "localStartDate" : "2026-01-01 00:00:00",
+                          "localEndDate" : "2026-02-01 00:00:00"
+                        },
+                        "jobDuration" : "PT1.169S",
+                        "jobId" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "jobState" : "Completed",
+                        "jobStateKey" : "c",
+                        "message" : "Deleted 17856 datum.",
+                        "percentComplete" : 1.0,
+                        "resultCount" : 17856,
+                        "startedDate" : 1798311368072,
+                        "submitDate" : 1798311241925,
+                        "success" : true
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/datum-delete/jobs/{id}" : {
+      "get" : {
+        "tags" : [ "datum-delete" ],
+        "summary" : "View a datum delete job",
+        "description" : "View one datum delete job, to follow its progress. A job that does not exist, or belongs to\nanother account, gets a `403` response. Jobs are removed some hours after they complete.",
+        "externalDocs" : {
+          "description" : "Delete datum job view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum-job-view"
+        },
+        "operationId" : "datumDeleteJobView",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "description" : "The ID of the job to view.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobResult"
+                },
+                "examples" : {
+                  "queued" : {
+                    "summary" : "A job that has not started",
+                    "description" : "queued",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "userId" : 42,
+                        "id" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "nodeIds" : [ 123 ],
+                          "sourceIds" : [ "/power/1", "/power/2" ],
+                          "localStartDate" : "2026-01-01 00:00:00",
+                          "localEndDate" : "2026-02-01 00:00:00"
+                        },
+                        "jobDuration" : "PT0S",
+                        "jobId" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "jobState" : "Queued",
+                        "jobStateKey" : "q",
+                        "percentComplete" : 0.0,
+                        "resultCount" : 0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798311241925,
+                        "success" : false
+                      }
+                    }
+                  },
+                  "completed" : {
+                    "summary" : "A job that completed",
+                    "description" : "completed",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "userId" : 42,
+                        "id" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "completionDate" : 1798311369241,
+                        "configuration" : {
+                          "nodeIds" : [ 123 ],
+                          "sourceIds" : [ "/power/1", "/power/2" ],
+                          "localStartDate" : "2026-01-01 00:00:00",
+                          "localEndDate" : "2026-02-01 00:00:00"
+                        },
+                        "jobDuration" : "PT1.169S",
+                        "jobId" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3",
+                        "jobState" : "Completed",
+                        "jobStateKey" : "c",
+                        "message" : "Deleted 17856 datum.",
+                        "percentComplete" : 1.0,
+                        "resultCount" : 17856,
+                        "startedDate" : 1798311368072,
+                        "submitDate" : 1798311241925,
+                        "success" : true
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumDeleteJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/expire/services/aggregation" : {
+      "get" : {
+        "tags" : [ "datum-expire" ],
+        "summary" : "List aggregation types",
+        "description" : "List the values of the `aggregationKey` property of an expire policy's `datumFilter`, with\na name for each. The names are in the language of the `Accept-Language` header, if a\ntranslation is available.",
+        "externalDocs" : {
+          "description" : "List aggregation types",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#list-aggregation-types"
+        },
+        "operationId" : "datumExpireAggregationList",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The aggregation types.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocalizedServiceInfoListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Aggregation types",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "id" : "0",
+                        "locale" : "en-NZ",
+                        "localizedDescription" : "None",
+                        "localizedName" : "None"
+                      }, {
+                        "id" : "15m",
+                        "locale" : "en-NZ",
+                        "localizedDescription" : "15 Minute",
+                        "localizedName" : "15 Minute"
+                      }, {
+                        "id" : "h",
+                        "locale" : "en-NZ",
+                        "localizedDescription" : "Hour",
+                        "localizedName" : "Hour"
+                      }, {
+                        "id" : "d",
+                        "locale" : "en-NZ",
+                        "localizedDescription" : "Day",
+                        "localizedName" : "Day"
+                      }, {
+                        "id" : "M",
+                        "locale" : "en-NZ",
+                        "localizedDescription" : "Month",
+                        "localizedName" : "Month"
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocalizedServiceInfoListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocalizedServiceInfoListResult"
+                }
+              },
+              "text/csv" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocalizedServiceInfoListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
     "/user/flux/agg/pub/default-settings" : {
       "get" : {
         "tags" : [ "solarflux" ],
@@ -27669,6 +30212,584 @@
           }
         }
       },
+      "DatumDeleteCriteria" : {
+        "type" : "object",
+        "description" : "The criteria of the datum a job deletes.",
+        "properties" : {
+          "nodeIds" : {
+            "type" : "array",
+            "description" : "The node IDs. If none were given, these are all the nodes the account had when the job was\nsubmitted.",
+            "example" : [ 123, 234 ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "sourceIds" : {
+            "type" : "array",
+            "description" : "The source IDs and wildcard patterns. Left out if none were given.",
+            "example" : [ "/power/1", "/power/2" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "localStartDate" : {
+            "type" : "string",
+            "description" : "The **inclusive** starting date, in `yyyy-MM-dd HH:mm:ss` form, in the time zone of each node.",
+            "example" : "2026-01-01 00:00:00"
+          },
+          "localEndDate" : {
+            "type" : "string",
+            "description" : "The **exclusive** ending date, in `yyyy-MM-dd HH:mm:ss` form, in the time zone of each node.",
+            "example" : "2026-02-01 00:00:00"
+          }
+        }
+      },
+      "DatumDeleteJob" : {
+        "type" : "object",
+        "description" : "A job that deletes datum.",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The job ID.",
+            "example" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3"
+          },
+          "jobId" : {
+            "type" : "string",
+            "description" : "The job ID again, always as text.",
+            "example" : "7d8a3ad7-0c2c-44ab-b708-6555296f4af3"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the account that owns the job.",
+            "example" : 42
+          },
+          "jobState" : {
+            "type" : "string",
+            "description" : "The [state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#claimable-job-state-type) of the job.",
+            "enum" : [ "Unknown", "Queued", "Claimed", "Executing", "Completed" ],
+            "example" : "Completed"
+          },
+          "jobStateKey" : {
+            "type" : "string",
+            "description" : "The key of the `jobState`.",
+            "enum" : [ "u", "q", "p", "e", "c" ],
+            "example" : "c"
+          },
+          "configuration" : {
+            "$ref" : "#/components/schemas/DatumDeleteCriteria",
+            "description" : "The criteria of the datum to delete."
+          },
+          "percentComplete" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "How much of the job is done, from `0` to `1`.",
+            "example" : 1.0
+          },
+          "submitDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job was submitted, as the number of milliseconds since the epoch.",
+            "example" : 1798311241925
+          },
+          "startedDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job started, as the number of milliseconds since the epoch, or `0` if it has\nnot.",
+            "example" : 1798311368072
+          },
+          "completionDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job completed, as the number of milliseconds since the epoch, or `0` if it has\nnot.",
+            "example" : 1798311368097
+          },
+          "jobDuration" : {
+            "type" : "string",
+            "description" : "How long the job has run for, as an ISO 8601 duration. It is `PT0S` until the job starts.",
+            "example" : "PT0.025S"
+          },
+          "success" : {
+            "type" : "boolean",
+            "description" : "`true` if the job completed without an error. It is `false` until the job completes.",
+            "example" : true
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "A message about the result, or the error if the job failed. Left out until the job\ncompletes.",
+            "example" : "Deleted 18 datum."
+          },
+          "resultCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum deleted so far, not including aggregates.",
+            "example" : 18
+          }
+        }
+      },
+      "DatumDeleteJobListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of datum delete jobs.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "description" : "The jobs, the newest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumDeleteJob"
+            }
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumDeleteJobResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a datum delete job.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumDeleteJob",
+            "description" : "The job."
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumDeleteParameters" : {
+        "type" : "object",
+        "description" : "The criteria of the datum to delete.",
+        "properties" : {
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of a single node."
+          },
+          "nodeIds" : {
+            "type" : "string",
+            "description" : "A comma-delimited list of node IDs."
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The ID of a single source. A [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns) can be used to match all the sources with IDs that match the pattern."
+          },
+          "sourceIds" : {
+            "type" : "string",
+            "description" : "A comma-delimited list of source IDs, or wildcard patterns."
+          },
+          "localStartDate" : {
+            "type" : "string",
+            "description" : "The **inclusive** starting date of the datum to delete, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each node."
+          },
+          "localEndDate" : {
+            "type" : "string",
+            "description" : "The **exclusive** ending date of the datum to delete, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm` form. The date is interpreted in the time zone of each node."
+          }
+        },
+        "required" : [ "localEndDate", "localStartDate" ]
+      },
+      "DatumExpireFilter" : {
+        "type" : "object",
+        "description" : "The datum an expire policy applies to.",
+        "properties" : {
+          "nodeIds" : {
+            "type" : "array",
+            "description" : "The IDs of the nodes whose datum the policy applies to. If left out, the policy applies to\nall the nodes of the account. An empty list matches no nodes, and nodes that are not the\naccount's are ignored.",
+            "example" : [ 123 ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "sourceIds" : {
+            "type" : "array",
+            "description" : "The source IDs, or [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns)s, of the datum the policy applies to. If left out, the policy applies to all the sources of\nthe nodes. An empty list matches no sources.",
+            "example" : [ "/power/*" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "aggregation" : {
+            "type" : "string",
+            "description" : "The name of the `aggregationKey`. Left out if the policy was saved without one.",
+            "enum" : [ "None", "FifteenMinute", "Hour", "Day", "Month" ],
+            "example" : "None"
+          },
+          "aggregationKey" : {
+            "type" : "string",
+            "description" : "The largest aggregate datum to delete along with the datum they are computed from: `15m` for\n15 minutes, `h` for hours, `d` for days, or `M` for months. All the smaller aggregates are\ndeleted too, so `d` deletes days, hours, and 15 minutes. Use `0` to delete only the datum\nthemselves, and keep all their aggregates. The list aggregation types method gives these\nkeys with a name.",
+            "enum" : [ "0", "15m", "h", "d", "M" ],
+            "example" : "0"
+          }
+        }
+      },
+      "DatumExpireFilterInput" : {
+        "type" : "object",
+        "description" : "The datum an expire policy applies to.",
+        "properties" : {
+          "aggregationKey" : {
+            "type" : "string",
+            "default" : "0",
+            "description" : "The largest aggregate datum to delete along with the datum they are computed from: `15m` for\n15 minutes, `h` for hours, `d` for days, or `M` for months. All the smaller aggregates are\ndeleted too, so `d` deletes days, hours, and 15 minutes. Use `0` to delete only the datum\nthemselves, and keep all their aggregates. The list aggregation types method gives these\nkeys with a name.",
+            "enum" : [ "0", "15m", "h", "d", "M" ],
+            "example" : "0"
+          },
+          "nodeIds" : {
+            "type" : "array",
+            "description" : "The IDs of the nodes whose datum the policy applies to. If left out, the policy applies to\nall the nodes of the account. An empty list matches no nodes, and nodes that are not the\naccount's are ignored.",
+            "example" : [ 123 ],
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "sourceIds" : {
+            "type" : "array",
+            "description" : "The source IDs, or [wildcard pattern](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#wildcard-patterns)s, of the datum the policy applies to. If left out, the policy applies to all the sources of\nthe nodes. An empty list matches no sources.",
+            "example" : [ "/power/*" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "DatumExpirePolicies" : {
+        "type" : "object",
+        "description" : "The datum expire policies of an account.",
+        "properties" : {
+          "dataConfigs" : {
+            "type" : "array",
+            "description" : "The policies, in order of their names.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumExpirePolicy"
+            }
+          }
+        }
+      },
+      "DatumExpirePoliciesResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` has the datum expire policies of an account.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumExpirePolicies",
+            "description" : "The policies."
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumExpirePolicy" : {
+        "type" : "object",
+        "description" : "A policy that deletes the datum of an account when they reach an age.",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The policy ID.",
+            "example" : 6
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the policy was created, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-24 02:30:00.692667Z"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the account that owns the policy.",
+            "example" : 42
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The name of the policy.",
+            "example" : "Raw power after 2y"
+          },
+          "serviceIdentifier" : {
+            "type" : "string",
+            "description" : "The type of policy, which is always `net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService`.",
+            "example" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService"
+          },
+          "active" : {
+            "type" : "boolean",
+            "description" : "`true` if the policy is applied. A policy that is not active can still be previewed.",
+            "example" : false
+          },
+          "expireDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The age of the datum to delete, in days. It is counted back from the start of the current\nday, in the time zone of each node.",
+            "example" : 730
+          },
+          "datumFilter" : {
+            "$ref" : "#/components/schemas/DatumExpireFilter",
+            "description" : "The datum the policy applies to. Left out if the policy was saved without a filter, and then\nthe policy is not applied."
+          }
+        }
+      },
+      "DatumExpirePolicyInput" : {
+        "type" : "object",
+        "description" : "A datum expire policy to save.",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the policy to update. Leave it out to create a policy.",
+            "example" : 6
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the policy.",
+            "example" : "Raw power after 2y",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "serviceIdentifier" : {
+            "type" : "string",
+            "description" : "The type of policy, which is always `net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService`.",
+            "example" : "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "active" : {
+            "type" : "boolean",
+            "default" : false,
+            "description" : "`true` if the policy is applied. A policy that is not active can still be previewed.",
+            "example" : false
+          },
+          "expireDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 1825,
+            "description" : "The age of the datum to delete, in days. It is counted back from the start of the current\nday, in the time zone of each node.",
+            "example" : 730
+          },
+          "datumFilter" : {
+            "$ref" : "#/components/schemas/DatumExpireFilterInput",
+            "description" : "The datum to delete. **A policy without a filter is not applied.** Give an empty object to\ndelete all the datum of the account that reach the age, and keep their aggregates."
+          }
+        },
+        "required" : [ "name", "serviceIdentifier" ]
+      },
+      "DatumExpirePolicyResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a datum expire policy.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumExpirePolicy",
+            "description" : "The policy."
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumId" : {
+        "type" : "object",
+        "description" : "The identifier of a node datum.",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "description" : "The kind of datum, which is always `n` for node.",
+            "enum" : [ "n" ],
+            "example" : "n"
+          },
+          "streamId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The stream ID.",
+            "example" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7"
+          },
+          "objectId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "description" : "The date of the datum, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone, without\nthe fraction of a second when it is zero.",
+            "example" : "2026-12-24 02:30:00Z"
+          },
+          "aggregation" : {
+            "type" : "string",
+            "description" : "The aggregation, which is always `None`.",
+            "enum" : [ "None" ],
+            "example" : "None"
+          }
+        }
+      },
+      "DatumIdInput" : {
+        "type" : "object",
+        "description" : "The identifier of a node datum to delete: a `timestamp` and either a `streamId`, or an `objectId`\nand a `sourceId`.",
+        "properties" : {
+          "objectId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID. Ignored if there is a `streamId`.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID. A wildcard pattern cannot be used. Ignored if there is a `streamId`.",
+            "example" : "/meter/1"
+          },
+          "streamId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The ID of the datum stream, which can be used in place of the node and source IDs.",
+            "example" : "f59d583e-f5a9-48e4-9b00-f837ca87b5b7"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "description" : "The exact date of the datum, in `yyyy-MM-dd HH:mm:ss.SSS'Z'` form in the UTC time zone. The\nfraction of a second is optional, and a `T` can be used in place of the space. It can also be\na number of milliseconds since the epoch.",
+            "example" : "2026-12-24 02:30:00Z"
+          }
+        },
+        "required" : [ "timestamp" ]
+      },
+      "DatumIdListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of `DatumId`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumId"
+            },
+            "uniqueItems" : true
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumRecordCounts" : {
+        "type" : "object",
+        "description" : "The numbers of datum that would be deleted.",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "description" : "The date of the counts, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone. For an expire policy this is the start of the current day.",
+            "example" : "2026-12-26 11:00:00Z"
+          },
+          "datumTotalCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The sum of all the other counts.",
+            "example" : 1346
+          },
+          "datumCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum, not including aggregates.",
+            "example" : 819
+          },
+          "datumFifteenMinuteCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of 15 minute aggregate datum.",
+            "example" : 275
+          },
+          "datumHourlyCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of hourly aggregate datum.",
+            "example" : 188
+          },
+          "datumDailyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of daily aggregate datum.",
+            "example" : 52
+          },
+          "datumMonthlyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of monthly aggregate datum. Only whole months are deleted.",
+            "example" : 12
+          }
+        }
+      },
+      "DatumRecordCountsResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `DatumRecordCounts`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumRecordCounts"
+          }
+        },
+        "required" : [ "success" ]
+      },
       "DatumStreamAlias" : {
         "type" : "object",
         "description" : "A [datum stream alias](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#datum-stream-alias): a node and source ID that refer to the datum stream of another node and source ID.",
@@ -29140,6 +32261,57 @@
           }
         },
         "required" : [ "executeAt", "name", "nodeId", "schedule", "state", "topic" ]
+      },
+      "LocalizedServiceInfo" : {
+        "type" : "object",
+        "description" : "A choice to use in a configuration, with a name to show for it.",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "description" : "The value to use in a configuration.",
+            "example" : "h"
+          },
+          "locale" : {
+            "type" : "string",
+            "description" : "The language the names are for, as a language tag.",
+            "example" : "en-NZ"
+          },
+          "localizedName" : {
+            "type" : "string",
+            "description" : "The name to show.",
+            "example" : "Hour"
+          },
+          "localizedDescription" : {
+            "type" : "string",
+            "description" : "A description to show.",
+            "example" : "Hour"
+          }
+        }
+      },
+      "LocalizedServiceInfoListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of `LocalizedServiceInfo`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LocalizedServiceInfo"
+            }
+          }
+        },
+        "required" : [ "success" ]
       },
       "Location" : {
         "type" : "object",

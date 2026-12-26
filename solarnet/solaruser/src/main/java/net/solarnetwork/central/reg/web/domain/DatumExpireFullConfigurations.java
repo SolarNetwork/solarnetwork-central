@@ -23,16 +23,19 @@
 package net.solarnetwork.central.reg.web.domain;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.user.datum.expire.domain.DataConfiguration;
 
 /**
  * DTO to consolidate datum expire configuration details into a single response.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "DatumExpirePolicies", description = "The datum expire policies of an account.")
 public class DatumExpireFullConfigurations {
 
+	@Schema(description = "The policies, in order of their names.")
 	private final List<? extends DataConfiguration> dataConfigs;
 
 	public DatumExpireFullConfigurations(List<? extends DataConfiguration> dataConfigs) {

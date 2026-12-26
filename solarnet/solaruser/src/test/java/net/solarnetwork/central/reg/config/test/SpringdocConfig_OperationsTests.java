@@ -419,6 +419,28 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		// @formatter:on
 	}
 
+	@Test
+	public void operations_formRequestBodyExamples() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				JsonNode form = node.path("requestBody").path("content")
+						.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+				then(examples(form))
+					.as("%s form examples are objects, so tools can show their fields", op)
+					.allSatisfy(ex -> then(ex.isObject()).isTrue())
+					.as("%s form example fields are documented", op)
+					.allSatisfy(ex -> then(formBodyProperties(node)).containsKeys(
+							ex.propertyNames().toArray(String[]::new)))
+					;
+			})
+			;
+		// @formatter:on
+	}
+
 	/**
 	 * Get the properties of an operation's form request body, if it has one.
 	 */
@@ -1759,6 +1781,118 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(requestSchema("PUT /user/flux/agg/pub/default-settings"))
 			.as("Default save takes a default settings input")
 			.isEqualTo("FluxDefaultAggregatePublishSettingsInput")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumExpire_operations() {
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /user/expire/services/aggregation"))
+			.as("Aggregation types are localized service infos")
+			.isEqualTo("LocalizedServiceInfoListResult")
+			;
+		then(responseSchema("GET /user/expire/configs"))
+			.as("List gives the policies object")
+			.isEqualTo("DatumExpirePoliciesResult")
+			;
+		then(requestSchema("POST /user/expire/configs/data"))
+			.as("Save takes a policy input")
+			.isEqualTo("DatumExpirePolicyInput")
+			;
+		then(responseSchema("POST /user/expire/configs/data"))
+			.as("Save gives the policy")
+			.isEqualTo("DatumExpirePolicyResult")
+			;
+		then(responseSchema("DELETE /user/expire/configs/data/{id}"))
+			.as("Delete gives a result without data")
+			.isEqualTo("Result")
+			;
+		then(responseSchema("GET /user/expire/configs/data/{id}/preview"))
+			.as("Preview gives counts")
+			.isEqualTo("DatumRecordCountsResult")
+			;
+		then(schema("DatumExpirePolicyInput").path("properties").propertyNames())
+			.as("Policy input without the service properties, which nothing uses")
+			.containsExactly("id", "name", "serviceIdentifier", "active", "expireDays", "datumFilter")
+			;
+		then(schema("DatumExpirePolicyInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Policy input required properties")
+			.containsExactlyInAnyOrder("name", "serviceIdentifier")
+			;
+		then(schema("DatumExpireFilterInput").path("properties").propertyNames())
+			.as("Policy filter has only the criteria a policy uses")
+			.containsExactlyInAnyOrder("aggregationKey", "nodeIds", "sourceIds")
+			;
+		then(schema("DatumExpirePolicy").path("properties").propertyNames())
+			.as("Policy without the stored form of its filter")
+			.containsExactly("id", "created", "userId", "name", "serviceIdentifier", "active",
+					"expireDays", "datumFilter")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumDelete_operations() {
+		// GIVEN
+		JsonNode idsBody = ops.get("POST /user/expire/datum-delete/ids").path("requestBody")
+				.path("content").path(MediaType.APPLICATION_JSON_VALUE).path("schema");
+
+		// THEN
+		// @formatter:off
+		then(List.of(formSchema("POST /user/expire/datum-delete"),
+				formSchema("POST /user/expire/datum-delete/confirm")))
+			.as("Preview and delete take the same form")
+			.containsOnly("DatumDeleteParameters")
+			;
+		then(schema("DatumDeleteParameters").path("properties").propertyNames())
+			.as("Delete form has only the criteria a delete uses")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "localStartDate",
+					"localEndDate")
+			;
+		then(schema("DatumDeleteParameters").path("required").valueStream().map(JsonNode::asString))
+			.as("Delete date range is required")
+			.containsExactlyInAnyOrder("localStartDate", "localEndDate")
+			;
+		then(examples(ops.get("POST /user/expire/datum-delete/confirm").path("requestBody").path("content")
+				.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE)))
+			.as("Delete has no example: tools can leave out its optional fields, and so match all nodes")
+			.isEmpty()
+			;
+		then(List.of("localStartDate", "localEndDate"))
+			.as("Delete dates have no example, so an unedited request is refused")
+			.allSatisfy(n -> then(schema("DatumDeleteParameters").path("properties").path(n)
+					.has("example")).isFalse())
+			;
+		then(responseSchema("POST /user/expire/datum-delete"))
+			.as("Preview gives counts")
+			.isEqualTo("DatumRecordCountsResult")
+			;
+		then(List.of(responseSchema("POST /user/expire/datum-delete/confirm"),
+				responseSchema("GET /user/expire/datum-delete/jobs/{id}")))
+			.as("Delete and job view give a job")
+			.containsOnly("DatumDeleteJobResult")
+			;
+		then(parameterNames("GET /user/expire/datum-delete/jobs"))
+			.as("Job list criteria")
+			.containsExactly("states")
+			;
+		then(responseSchema("GET /user/expire/datum-delete/jobs"))
+			.as("Job list gives jobs")
+			.isEqualTo("DatumDeleteJobListResult")
+			;
+		then(idsBody.path("maxItems").asInt())
+			.as("Delete by ID takes a limited number of identifiers")
+			.isEqualTo(100)
+			;
+		then(schema("DatumIdInput").path("properties").propertyNames())
+			.as("Only node datum can be deleted, so the kind is not an input")
+			.containsExactly("objectId", "sourceId", "streamId", "timestamp")
+			;
+		then(responseSchema("POST /user/expire/datum-delete/ids"))
+			.as("Delete by ID gives the deleted identifiers")
+			.isEqualTo("DatumIdListResult")
 			;
 		// @formatter:on
 	}

@@ -46,10 +46,12 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.StaleAggregateDatum;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasEntity;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantEntity;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumStreamAliasGrantStream;
@@ -64,6 +66,7 @@ import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
 import net.solarnetwork.central.reg.web.api.v1.DatumAuxiliaryController;
+import net.solarnetwork.central.reg.web.api.v1.DatumExpireController;
 import net.solarnetwork.central.reg.web.api.v1.DatumMaintenanceController;
 import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.DatumStreamAliasController;
@@ -78,9 +81,14 @@ import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
+import net.solarnetwork.central.reg.web.domain.LocalizedServiceInfoResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
 import net.solarnetwork.central.reg.web.domain.datum.StaleAggregateDatumResponse;
+import net.solarnetwork.central.reg.web.domain.expire.DatumDeleteJobResponse;
+import net.solarnetwork.central.reg.web.domain.expire.DatumExpirePolicyResponse;
+import net.solarnetwork.central.reg.web.domain.expire.DatumIdResponse;
+import net.solarnetwork.central.reg.web.domain.expire.DatumRecordCountsResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskInput;
@@ -105,6 +113,8 @@ import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasResponse;
 import net.solarnetwork.central.reg.web.domain.token.GeneratedSecurityTokenResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
+import net.solarnetwork.central.user.datum.expire.domain.DataConfiguration;
+import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobInfo;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxDefaultAggregatePublishConfiguration;
 import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
@@ -130,6 +140,7 @@ import net.solarnetwork.central.web.domain.NodeSourceMetadataResponse;
 import net.solarnetwork.central.web.domain.UserMetadataResponse;
 import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
@@ -188,7 +199,7 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
-			ConfigurationController.class, DatumAuxiliaryController.class,
+			ConfigurationController.class, DatumAuxiliaryController.class, DatumExpireController.class,
 			DatumMaintenanceController.class, DatumMetadataController.class,
 			DatumStreamAliasController.class, DatumStreamMetadataController.class,
 			LocationMetadataController.class, NewNodeController.class, NodeInstructionController.class,
@@ -236,6 +247,11 @@ public class SpringdocConfig {
 				FluxDefaultAggregatePublishSettingsResponse.class),
 			entry(UserFluxAggregatePublishConfiguration.class,
 				FluxAggregatePublishSettingsResponse.class),
+			entry(DataConfiguration.class, DatumExpirePolicyResponse.class),
+			entry(DatumDeleteJobInfo.class, DatumDeleteJobResponse.class),
+			entry(DatumRecordCounts.class, DatumRecordCountsResponse.class),
+			entry(ObjectDatumId.class, DatumIdResponse.class),
+			entry(LocalizedServiceInfo.class, LocalizedServiceInfoResponse.class),
 			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
 			entry(GeneralLocationDatumMetadataFilterMatch.class, LocationSourceMetadataResponse.class),
 			entry(GeneralNodeDatumAuxiliary.class, DatumAuxiliaryResponse.class),

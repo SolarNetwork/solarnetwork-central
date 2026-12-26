@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.user.datum.expire.biz.dao;
 
+import static net.solarnetwork.central.domain.EntityConstants.isAssigned;
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,7 +46,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * DAO implementation of {@link UserExpireBiz}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class DaoUserExpireBiz implements UserExpireBiz {
 
@@ -127,6 +129,10 @@ public class DaoUserExpireBiz implements UserExpireBiz {
 	@Override
 	public Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration) {
 		if ( configuration instanceof ExpireUserDataConfiguration c ) {
+			final Long id = c.getId();
+			if ( id != null && isAssigned(id) ) {
+				requireNonNullObject(dataConfigDao.get(id, c.getUserId()), id);
+			}
 			return dataConfigDao.save(c);
 		}
 		throw new IllegalArgumentException("Unsupported configuration: " + configuration);

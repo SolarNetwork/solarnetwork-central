@@ -32,9 +32,12 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,25 +53,31 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
+import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.reg.web.api.v1.DatumExpireController;
 import net.solarnetwork.central.security.AuthenticatedUser;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz;
+import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobInfo;
+import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobState;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
 import net.solarnetwork.domain.datum.Aggregation;
 
 /**
- * Web API level integration tests for saving expire policies with the
- * {@link DatumExpireController} class.
+ * Web API level integration tests for the {@link DatumExpireController} class.
  *
  * <p>
- * These tests post the JSON the SolarUser expire policy form submits, which
- * does not include a user ID: the policy is saved for the acting user.
+ * The tests that save a policy post the JSON the SolarUser expire policy form
+ * submits, which does not include a user ID: the policy is saved for the acting
+ * user.
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @SpringBootTest
@@ -79,17 +88,26 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 	/** The expire policy save URL. */
 	private static final String DATA_CONFIGS_URL = "/api/v1/sec/user/expire/configs/data";
 
+	/** The datum delete jobs URL. */
+	private static final String DELETE_JOBS_URL = "/api/v1/sec/user/expire/datum-delete/jobs";
+
 	/** The service identifier the SolarUser expire policy form submits. */
 	private static final String SERVICE_ID = "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService";
 
 	/** The ID the mock service assigns to a saved policy. */
 	private static final Long SAVED_ID = 123L;
 
+	/** The creation date of a saved policy. */
+	private static final Instant SAVED_DATE = Instant.parse("2026-12-24T02:30:00Z");
+
 	@Autowired
 	private MockMvc mvc;
 
 	@MockitoBean
 	private UserExpireBiz userExpireBiz;
+
+	@MockitoBean
+	private UserDatumDeleteBiz userDatumDeleteBiz;
 
 	private static Authentication user() {
 		var user = new User(DEFAULT_USERNAME, "password",
@@ -115,8 +133,9 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 	 * Mock saving a policy, capturing the policy and the ID it had when saved.
 	 *
 	 * <p>
-	 * The controller assigns the saved ID to the policy to return it, so the ID
-	 * the service was given has to be captured when the service is invoked.
+	 * The saved policy can then be viewed, with its creation date set to
+	 * {@link #SAVED_DATE} as the service would not change the date of a policy
+	 * that exists.
 	 * </p>
 	 *
 	 * @param config
@@ -132,6 +151,20 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 			configId.set(conf.getId());
 			return SAVED_ID;
 		});
+		given(userExpireBiz.configurationForUser(DEFAULT_USER_ID, ExpireUserDataConfiguration.class,
+				SAVED_ID)).willAnswer(_ -> {
+					final var conf = config.get();
+					final var saved = new ExpireUserDataConfiguration(SAVED_ID, conf.getUserId(),
+							SAVED_DATE, conf.getName(), conf.getServiceIdentifier());
+					saved.setActive(conf.isActive());
+					saved.setExpireDays(conf.getExpireDays());
+					saved.setFilter(conf.getFilter());
+					return saved;
+				});
+	}
+
+	private MockHttpServletRequestBuilder getRequest(String url) {
+		return get(url).accept(MediaType.APPLICATION_JSON).with(authentication(user()));
 	}
 
 	@Test
@@ -251,6 +284,7 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.success").value(true))
 			.andExpect(jsonPath("$.data.id").value(SAVED_ID))
+			.andExpect(jsonPath("$.data.created").value("2026-12-24 02:30:00Z"))
 			;
 
 		// THEN
@@ -316,6 +350,90 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 
 		// THEN
 		then(userExpireBiz).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void saveDataConfiguration_update_unknown() throws Exception {
+		// GIVEN
+		given(userExpireBiz.saveConfiguration(any()))
+				.willThrow(new AuthorizationException(Reason.UNKNOWN_OBJECT, SAVED_ID));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveDataConfigRequest("""
+				{
+					"id":%d,
+					"name":"Test Policy",
+					"serviceIdentifier":"%s"
+				}
+				""".formatted(SAVED_ID, SERVICE_ID)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value(Reason.UNKNOWN_OBJECT.name()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewDataConfiguration() throws Exception {
+		// GIVEN
+		final var policy = new ExpireUserDataConfiguration(SAVED_ID, DEFAULT_USER_ID, SAVED_DATE,
+				"Test Policy", SERVICE_ID);
+		given(userExpireBiz.configurationForUser(DEFAULT_USER_ID, ExpireUserDataConfiguration.class,
+				SAVED_ID)).willReturn(policy);
+		given(userExpireBiz.countExpiredDataForConfiguration(policy))
+				.willReturn(new DatumRecordCounts(1L, 2L, 3, 4, 5L));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(getRequest(DATA_CONFIGS_URL + "/" + SAVED_ID + "/preview"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.datumTotalCount").value(15))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewDataConfiguration_unknown() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(getRequest(DATA_CONFIGS_URL + "/" + SAVED_ID + "/preview"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value(Reason.UNKNOWN_OBJECT.name()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void jobStatus() throws Exception {
+		// GIVEN
+		final var job = new DatumDeleteJobInfo(DEFAULT_USER_ID, UUID.randomUUID());
+		job.setJobState(DatumDeleteJobState.Queued);
+		given(userDatumDeleteBiz.datumDeleteJobForUser(DEFAULT_USER_ID, job.getJobId())).willReturn(job);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(getRequest(DELETE_JOBS_URL + "/" + job.getJobId()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.id").value(job.getJobId()))
+			.andExpect(jsonPath("$.data.jobState").value("Queued"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void jobStatus_unknown() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(getRequest(DELETE_JOBS_URL + "/" + UUID.randomUUID()))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value(Reason.UNKNOWN_OBJECT.name()))
+			;
+		// @formatter:on
 	}
 
 }

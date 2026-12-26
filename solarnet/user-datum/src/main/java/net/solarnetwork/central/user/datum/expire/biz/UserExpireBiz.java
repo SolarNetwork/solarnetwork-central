@@ -34,7 +34,7 @@ import net.solarnetwork.domain.LocalizedServiceInfo;
  * Service API for user datum expire feature.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserExpireBiz {
 
@@ -66,9 +66,17 @@ public interface UserExpireBiz {
 	/**
 	 * Save a configuration for a user.
 	 * 
+	 * <p>
+	 * A configuration without an assigned primary key is created. Otherwise the
+	 * existing configuration with that primary key is updated.
+	 * </p>
+	 * 
 	 * @param configuration
 	 *        the configuration to save
 	 * @return the primary key of the saved configuration
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if {@code configuration} has an assigned primary key, and the
+	 *         user has no configuration with that key
 	 */
 	Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration);
 

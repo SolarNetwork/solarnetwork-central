@@ -25,40 +25,57 @@ package net.solarnetwork.central.reg.web.domain;
 import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.domain.EntityConstants;
+import net.solarnetwork.central.reg.web.domain.expire.DatumExpireFilterInput;
+import net.solarnetwork.central.reg.web.domain.expire.ExpireApiDocs;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
 
 /**
  * Input DTO for {@link ExpireUserDataConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "DatumExpirePolicyInput", description = "A datum expire policy to save.")
+@JsonPropertyOrder({ "id", "name", "serviceIdentifier", "active", "expireDays", "datumFilter" })
 @SuppressWarnings("MultipleNullnessAnnotations")
 public final class ExpireUserDataConfigurationInput {
 
+	@Schema(description = "The ID of the policy to update. Leave it out to create a policy.",
+			example = ExpireApiDocs.POLICY_ID_EXAMPLE)
 	private @Nullable Long id;
 
+	@Schema(description = ExpireApiDocs.NAME, example = "Raw power after 2y")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = ExpireApiDocs.SERVICE_IDENTIFIER, example = ExpireApiDocs.SERVICE_ID)
 	@NotNull
 	@NotBlank
 	@Size(max = 128)
 	private @Nullable String serviceIdentifier;
 
+	@Schema(hidden = true)
 	private @Nullable Map<String, Object> serviceProperties;
 
+	@Schema(description = ExpireApiDocs.ACTIVE, defaultValue = "false", example = "false")
 	private boolean active = false;
 
+	@Schema(description = ExpireApiDocs.EXPIRE_DAYS, defaultValue = "1825", example = "730")
 	private int expireDays = ExpireUserDataConfiguration.DEFAULT_EXPIRE_DAYS;
 
+	@Schema(description = """
+			The datum to delete. **A policy without a filter is not applied.** Give an empty object to
+			delete all the datum of the account that reach the age, and keep their aggregates.""",
+			implementation = DatumExpireFilterInput.class)
 	private @Nullable DatumFilterCommand datumFilter;
 
 	/**

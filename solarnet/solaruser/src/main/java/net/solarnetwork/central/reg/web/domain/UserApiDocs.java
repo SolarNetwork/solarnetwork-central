@@ -76,6 +76,13 @@ public final class UserApiDocs {
 	public static final String STREAM_ALIAS_API_URL = ApiDocs.WIKI_URL
 			+ "SolarUser-Datum-Stream-Alias-API";
 
+	/**
+	 * The SolarUser Datum Expire API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DATUM_EXPIRE_API_URL = ApiDocs.WIKI_URL + "SolarUser-Datum-Expire-API";
+
 	/** The SolarUser Secrets API wiki page URL. */
 	public static final String SECRETS_API_URL = ApiDocs.WIKI_URL + "SolarUser-Secrets-API";
 
