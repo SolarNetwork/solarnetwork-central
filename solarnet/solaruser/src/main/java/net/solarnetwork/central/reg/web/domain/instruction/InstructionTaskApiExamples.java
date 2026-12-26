@@ -202,14 +202,15 @@ public final class InstructionTaskApiExamples {
 			        },
 			        {
 			          "key": "expirationDate",
-			          "value": "nowTz().plusHours(1)"
+			          "value": "nowTz().plusHour(1)"
 			        }
 			      ]
 			    },
 			    "lastExecuteAt": "2026-12-25 08:00:01.570582Z",
 			    "message": "Error executing task.",
 			    "resultProperties": {
-			      "message": "Task schedule not provided or usable."
+			      "message": "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+			      "source": "nowTz().plusHour(1)"
 			    }
 			  }
 			}""";

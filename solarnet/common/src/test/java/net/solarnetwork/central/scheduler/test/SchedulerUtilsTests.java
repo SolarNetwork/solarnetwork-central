@@ -27,7 +27,11 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.scheduling.support.PeriodicTrigger;
@@ -37,7 +41,7 @@ import net.solarnetwork.central.scheduler.SchedulerUtils;
  * Test cases for the {@link SchedulerUtils} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SchedulerUtilsTests {
 
@@ -136,6 +140,62 @@ public class SchedulerUtilsTests {
 			.returns(Duration.ofSeconds(59), from(PeriodicTrigger::getPeriodDuration))
 			.as("When period < 60s then delay is used")
 			.returns(false, from(PeriodicTrigger::isFixedRate))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "1", "900", "0 0 8 * * *", "* * * * * *", "0 0/15 * * * *", "@daily",
+			"0 0 0 29 2 *", "0 0 0 29 2 MON" })
+	public void repeatingTrigger(String schedule) {
+		// WHEN
+		final Trigger result = SchedulerUtils.repeatingTriggerForExpression(schedule, TimeUnit.SECONDS);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Trigger created")
+			.isNotNull()
+			.as("Same kind of trigger as for any other schedule")
+			.hasSameClassAs(SchedulerUtils.triggerForExpression(schedule, TimeUnit.SECONDS, false))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {
+			// not a number or cron expression
+			"", " ", "nope", "0.5", "1h", "* * * * *", "0 0 8 * * NOPE",
+			// not later than the time before
+			"0", "-0", "+0", "-5",
+			// never occurs
+			"0 0 0 30 2 *",
+			// next date too far away
+			"99999999999999", "99999999999999999", "9223372036854775807", "9223372036854775808" })
+	public void repeatingTrigger_notUsable(@Nullable String schedule) {
+		// WHEN
+		final Trigger result = SchedulerUtils.repeatingTriggerForExpression(schedule, TimeUnit.SECONDS);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No trigger for schedule that cannot repeat")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void repeatingTrigger_lessThanSecond() {
+		// @formatter:off
+		then(SchedulerUtils.repeatingTriggerForExpression("999", TimeUnit.MILLISECONDS))
+			.as("Period that truncates to the same second not usable")
+			.isNull()
+			;
+		then(SchedulerUtils.repeatingTriggerForExpression("1000", TimeUnit.MILLISECONDS))
+			.as("Period of one second usable")
+			.isNotNull()
 			;
 		// @formatter:on
 	}

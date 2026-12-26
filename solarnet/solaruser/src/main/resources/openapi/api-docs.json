@@ -23398,13 +23398,14 @@
                             "value" : "nodeMetadata('/pm/lights/level') ?: 50"
                           }, {
                             "key" : "expirationDate",
-                            "value" : "nowTz().plusHours(1)"
+                            "value" : "nowTz().plusHour(1)"
                           } ]
                         },
                         "lastExecuteAt" : "2026-12-25 08:00:01.570582Z",
                         "message" : "Error executing task.",
                         "resultProperties" : {
-                          "message" : "Task schedule not provided or usable."
+                          "message" : "EL1004E: Method call: Method plusHour(java.lang.Integer) cannot be found on type java.time.ZonedDateTime",
+                          "source" : "nowTz().plusHour(1)"
                         }
                       }
                     }
@@ -28751,7 +28752,7 @@
           },
           "schedule" : {
             "type" : "string",
-            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time. The fields of a cron expression are second, minute, hour, day of\nmonth, month, and day of week, so `0 0 8 * * *` is 8 AM every day.",
+            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time, `1` or more. The fields of a cron expression are second, minute,\nhour, day of month, month, and day of week, so `0 0 8 * * *` is 8 AM every day. It must be\nfor dates that occur, so not for 30 February.",
             "example" : "0 0 8 * * *"
           },
           "state" : {
@@ -28852,7 +28853,7 @@
           },
           "schedule" : {
             "type" : "string",
-            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time. The fields of a cron expression are second, minute, hour, day of\nmonth, month, and day of week, so `0 0 8 * * *` is 8 AM every day.",
+            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time, `1` or more. The fields of a cron expression are second, minute,\nhour, day of month, month, and day of week, so `0 0 8 * * *` is 8 AM every day. It must be\nfor dates that occur, so not for 30 February.",
             "example" : "0 0 8 * * *",
             "maxLength" : 64
           },
@@ -29111,7 +29112,7 @@
           },
           "schedule" : {
             "type" : "string",
-            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time. The fields of a cron expression are second, minute, hour, day of\nmonth, month, and day of week, so `0 0 8 * * *` is 8 AM every day.",
+            "description" : "When to execute the task: either a cron expression, in the UTC time zone, or a number of\nseconds between each time, `1` or more. The fields of a cron expression are second, minute,\nhour, day of month, month, and day of week, so `0 0 8 * * *` is 8 AM every day. It must be\nfor dates that occur, so not for 30 February.",
             "example" : "0 0 8 * * *",
             "maxLength" : 64
           },

@@ -32,13 +32,14 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.dao.BaseUserRelatedStdIdentifiableConfigurationInput;
 import net.solarnetwork.central.domain.ObjectDatumIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.validation.ValidSchedule;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
 /**
  * DTO for cloud datum stream configuration.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamConfigurationInput extends
@@ -49,6 +50,7 @@ public class CloudDatumStreamConfigurationInput extends
 
 	private @Nullable Long datumStreamMappingId;
 
+	@ValidSchedule
 	private @Nullable String schedule;
 
 	@NotNull

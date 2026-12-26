@@ -471,6 +471,14 @@ public class DaoUserNodeInstructionService
 			// success: update task info to start again tomorrow
 			final var now = clock.instant();
 			Instant nextExecTime = execDate;
+			if ( schedule instanceof PeriodicTrigger pt ) {
+				// go to the last missed execution time at once, as there can be very many
+				final Duration period = pt.getPeriodDuration();
+				final long missed = Duration.between(execDate, now).dividedBy(period);
+				if ( missed > 0 ) {
+					nextExecTime = execDate.plus(period.multipliedBy(missed)).truncatedTo(SECONDS);
+				}
+			}
 			var ctx = new SimpleTriggerContext(clock);
 			while ( !nextExecTime.isAfter(now) ) {
 				// skip any missed execution times between last actual execution and now...
@@ -636,7 +644,7 @@ public class DaoUserNodeInstructionService
 
 	private @Nullable Trigger triggerForSchedule(final String schedule) {
 		assert schedule != null;
-		Trigger t = SchedulerUtils.triggerForExpression(schedule, TimeUnit.SECONDS, false);
+		Trigger t = SchedulerUtils.repeatingTriggerForExpression(schedule, TimeUnit.SECONDS);
 		if ( t instanceof PeriodicTrigger pt ) {
 			pt.setFixedRate(true);
 		}

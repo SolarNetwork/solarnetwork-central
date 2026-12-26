@@ -109,7 +109,7 @@ import net.solarnetwork.util.StringNaturalSortComparator;
  * DAO based implementation of {@link CloudDatumStreamPollService}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class DaoCloudDatumStreamPollService implements CloudDatumStreamPollService,
 		ServiceLifecycleObserver, CloudIntegrationsUserEvents, DatumImportUserEvents {
@@ -800,7 +800,7 @@ public class DaoCloudDatumStreamPollService implements CloudDatumStreamPollServi
 	private @Nullable Trigger triggerForSchedule(CloudDatumStreamConfiguration datumStream) {
 		assert datumStream != null;
 		final String schedule = datumStream.getSchedule();
-		Trigger t = SchedulerUtils.triggerForExpression(schedule, TimeUnit.SECONDS, false);
+		Trigger t = SchedulerUtils.repeatingTriggerForExpression(schedule, TimeUnit.SECONDS);
 		if ( t instanceof PeriodicTrigger pt ) {
 			pt.setFixedRate(false);
 		}

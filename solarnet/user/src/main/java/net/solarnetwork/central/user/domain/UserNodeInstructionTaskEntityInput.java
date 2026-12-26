@@ -34,12 +34,13 @@ import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.NodeIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.validation.StartStopClaimableJobState;
+import net.solarnetwork.central.domain.validation.ValidSchedule;
 
 /**
  * DTO for user instruction task entity.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class UserNodeInstructionTaskEntityInput implements NodeIdRelated {
@@ -62,6 +63,7 @@ public class UserNodeInstructionTaskEntityInput implements NodeIdRelated {
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
+	@ValidSchedule
 	private @Nullable String schedule;
 
 	@NotNull

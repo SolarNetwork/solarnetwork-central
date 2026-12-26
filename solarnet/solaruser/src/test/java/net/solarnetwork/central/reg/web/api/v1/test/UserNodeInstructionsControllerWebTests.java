@@ -25,6 +25,7 @@ package net.solarnetwork.central.reg.web.api.v1.test;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -236,6 +237,66 @@ public class UserNodeInstructionsControllerWebTests extends AbstractJUnit5Centra
 			.isEqualTo(count)
 			;
 		// @formatter:on
+	}
+
+	private void thenScheduleIsRefused(MockHttpServletRequestBuilder request, String schedule)
+			throws Exception {
+		// GIVEN
+		final int count = taskCount();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(request
+				.content(taskJson("Updated task").replace("0 0 8 * * *", schedule))
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+			)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[*].message", contains(
+					"The task schedule must be a number of seconds greater than 0, or a cron expression"
+					+ " that can occur, such as 0 0 8 * * *.")))
+			;
+
+		// THEN
+		then(taskCount())
+			.as("No task created")
+			.isEqualTo(count)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0", "* * * * *", "0 0 0 30 2 *" })
+	@WithMockSecurityUser
+	public void createTask_scheduleNotUsable(String schedule) throws Exception {
+		thenScheduleIsRefused(post(TASKS_PATH), schedule);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0" })
+	@WithMockSecurityUser
+	public void updateTask_scheduleNotUsable(String schedule) throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = saveTask(BasicClaimableJobState.Queued);
+
+		// WHEN
+		thenScheduleIsRefused(put(TASKS_PATH + '/' + task.getConfigId()), schedule);
+
+		// THEN
+		// @formatter:off
+		then(savedTask(task.getConfigId()))
+			.as("Task not changed")
+			.matches(t -> t.isSameAs(task), "same as before")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0" })
+	@WithMockSecurityUser
+	public void simulateTask_scheduleNotUsable(String schedule) throws Exception {
+		thenScheduleIsRefused(post(SIMULATE_PATH), schedule);
 	}
 
 	@Test

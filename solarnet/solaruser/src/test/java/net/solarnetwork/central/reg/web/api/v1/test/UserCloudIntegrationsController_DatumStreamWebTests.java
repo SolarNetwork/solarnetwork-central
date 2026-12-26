@@ -38,12 +38,15 @@ import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HE
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
 import static net.solarnetwork.util.StringUtils.commaDelimitedStringFromCollection;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,6 +58,8 @@ import java.util.Set;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -86,7 +91,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@link UserCloudIntegrationsControlsController} datum stream actions.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -244,6 +249,55 @@ public class UserCloudIntegrationsController_DatumStreamWebTests
 				entry("userId", userId),
 				entry("datumStreamMappingId", mapping.getConfigId())
 			)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0", "* * * * *", "0 0 0 30 2 *" })
+	public void create_scheduleNotUsable(String schedule) throws Exception {
+		// GIVEN
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+
+		final CloudDatumStreamConfigurationInput input = new CloudDatumStreamConfigurationInput();
+		input.setEnabled(true);
+		input.setName(randomString());
+		input.setServiceIdentifier(AlsoEnergyCloudDatumStreamService.SERVICE_IDENTIFIER);
+		input.setKind(ObjectDatumKind.Node);
+		input.setObjectId(createUserNodes(1).getFirst());
+		input.setSchedule(schedule);
+		input.setSourceId(randomString());
+
+		final String reqJson = objectMapper.writeValueAsString(input);
+		final Instant now = Instant.now();
+
+		// WHEN
+		// @formatter:off
+		final Snws2AuthorizationBuilder auth = new Snws2AuthorizationBuilder(tokenId)
+				.method(HttpMethod.POST.name())
+				.host("localhost")
+				.path("/api/v1/sec/user/c2c/datum-streams")
+				.contentType(MediaType.APPLICATION_JSON_VALUE + ";charset=UTF-8")
+				.contentSha256(DigestUtils.sha256(reqJson))
+				.useSnDate(true).date(now)
+				.saveSigningKey(tokenSecret);
+
+		mvc.perform(
+				post("/api/v1/sec/user/c2c/datum-streams")
+				.header(HttpHeaders.AUTHORIZATION, auth.build())
+				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
+				.accept(MediaType.APPLICATION_JSON)
+				.content(reqJson)
+				.contentType(MediaType.APPLICATION_JSON)
+			)
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.errors[*].message", contains(
+					"The Datum Stream schedule must be a number of seconds greater than 0, or a cron"
+					+ " expression that can occur, such as 0 0/15 * * * *.")))
 			;
 		// @formatter:on
 	}

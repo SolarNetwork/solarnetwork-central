@@ -58,8 +58,9 @@ public final class InstructionTaskApiDocs {
 	/** The schedule description, in Markdown. */
 	public static final String SCHEDULE = """
 			When to execute the task: either a cron expression, in the UTC time zone, or a number of
-			seconds between each time. The fields of a cron expression are second, minute, hour, day of
-			month, month, and day of week, so `0 0 8 * * *` is 8 AM every day.""";
+			seconds between each time, `1` or more. The fields of a cron expression are second, minute,
+			hour, day of month, month, and day of week, so `0 0 8 * * *` is 8 AM every day. It must be
+			for dates that occur, so not for 30 February.""";
 
 	/** The new state description, in Markdown. */
 	public static final String NEW_STATE = "The " + STATE_LINK + """

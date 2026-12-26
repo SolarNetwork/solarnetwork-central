@@ -42,6 +42,7 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -62,6 +63,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -98,7 +102,7 @@ import net.solarnetwork.security.AuthorizationException.Reason;
  * Test cases for the {@link DaoUserNodeInstructionService} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -322,6 +326,54 @@ public class DaoUserNodeInstructionServiceTests implements CommonUserEvents, Use
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			# time since scheduled, schedule, time until next
+			PT0S,        3600,        PT1H
+			PT2H30M,     3600,        PT30M
+			PT2H,        3600,        PT1H
+			PT1.5S,      1,           PT1S
+			PT17000000H, 1,           PT1S
+			PT17000001H, 7200,        PT1H
+			PT17000000H, 0 5 * * * *, PT5M
+			""")
+	public void executeTask_missedExecutions(Duration late, String schedule, Duration untilNext)
+			throws Exception {
+		// GIVEN
+		final UserNodeInstructionTaskEntity task = new UserNodeInstructionTaskEntity(TEST_USER_ID,
+				randomLong());
+		task.setTopic(randomString());
+		task.setState(Claimed);
+		task.setExecuteAt(clock.instant().minus(late));
+		task.setSchedule(schedule);
+		task.setNodeId(randomLong());
+		task.setServiceProps(Map.of("instruction", Map.of()));
+
+		givenTaskExecution();
+		given(nodeOwnershipDao.ownershipForNodeId(task.getNodeId()))
+				.willReturn(ownershipFor(task.getNodeId(), TEST_USER_ID));
+		given(taskDao.updateTaskState(task.getId(), Executing, Claimed)).willReturn(true);
+		given(instructorBiz.queueInstruction(eq(task.getNodeId()), any()))
+				.willAnswer(this::answerQueuedInstruction);
+		given(taskDao.updateTask(any(), eq(Executing))).willReturn(true);
+
+		// WHEN
+		// the time to skip missed executions must not depend on how many there are
+		final UserNodeInstructionTaskEntity result = assertTimeoutPreemptively(Duration.ofSeconds(10),
+				() -> service.executeTask(task).get(1, TimeUnit.MINUTES));
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Executed once")
+			.returns(Queued, from(UserNodeInstructionTaskEntity::getState))
+			.as("Next execution is the first one of the schedule that is not missed")
+			.returns(clock.instant().plus(untilNext), from(UserNodeInstructionTaskEntity::getExecuteAt))
+			;
+		then(instructorBiz).should().queueInstruction(eq(task.getNodeId()), any());
+		// @formatter:on
+	}
+
 	@Test
 	public void executeTask_clearsResultProperties() throws Exception {
 		// GIVEN
@@ -392,11 +444,11 @@ public class DaoUserNodeInstructionServiceTests implements CommonUserEvents, Use
 		// @formatter:on
 	}
 
-	@Test
-	public void executeTask_invalidSchedule() throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0", "-5", "0 0 0 30 2 *", "99999999999999" })
+	public void executeTask_invalidSchedule(String schedule) throws Exception {
 		// GIVEN
 		final Instant startingExecDate = clock.instant().minusSeconds(1);
-		final String schedule = randomString();
 
 		final UserNodeInstructionTaskEntity task = new UserNodeInstructionTaskEntity(TEST_USER_ID,
 				randomLong());

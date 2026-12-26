@@ -72,6 +72,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -1133,6 +1135,65 @@ public class DaoCloudDatumStreamPollServiceTests implements CloudIntegrationsUse
 			.isSameAs(taskCaptor.getValue())
 			;
 
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nope", "0", "-5", "0 0 0 30 2 *", "99999999999999" })
+	public void executeTask_scheduleNotUsable(String schedule) throws Exception {
+		// GIVEN
+		var future = new CompletableFuture<CloudDatumStreamPollTaskEntity>();
+		given(executor.submit(argThat((Callable<CloudDatumStreamPollTaskEntity> call) -> {
+			try {
+				future.complete(call.call());
+			} catch ( Exception e ) {
+				future.completeExceptionally(e);
+			}
+			return true;
+		}))).willReturn(future);
+
+		final Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
+
+		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), TEST_DATUM_STREAM_SERVICE_IDENTIFIER,
+				ObjectDatumKind.Node);
+		datumStream.setDatumStreamMappingId(randomLong());
+		datumStream.setSchedule(schedule);
+		datumStream.setObjectId(randomLong());
+		datumStream.setSourceId(randomString());
+
+		given(datumStreamDao.get(datumStream.getId())).willReturn(datumStream);
+		given(datumStreamSettingsDao.resolveSettings(TEST_USER_ID, datumStream.getConfigId(),
+				DEFAULT_DATUM_STREAM_SETTINGS)).willReturn(DEFAULT_DATUM_STREAM_SETTINGS);
+		given(nodeOwnershipDao.ownershipForNodeId(datumStream.getObjectId()))
+				.willReturn(new BasicSolarNodeOwnership(datumStream.getObjectId(), TEST_USER_ID, "NZ",
+						UTC, true, false));
+		given(taskDao.updateTaskState(datumStream.getId(), Executing, Claimed)).willReturn(true);
+
+		// WHEN
+		var task = new CloudDatumStreamPollTaskEntity(datumStream.getId(), Claimed, hour,
+				hour.minusSeconds(300));
+		CloudDatumStreamPollTaskEntity result = service.executeTask(task).get(1, TimeUnit.MINUTES);
+
+		// THEN
+		// @formatter:off
+		then(datumStreamService).shouldHaveNoInteractions();
+
+		then(taskDao).should().updateTask(taskCaptor.capture(), eq(Executing));
+		and.then(result)
+			.as("Updated task returned")
+			.isSameAs(taskCaptor.getValue())
+			.as("Task stopped")
+			.returns(Completed, from(CloudDatumStreamPollTaskEntity::getState))
+			.as("Execution date unchanged")
+			.returns(hour, from(CloudDatumStreamPollTaskEntity::getExecuteAt))
+			.as("Message says why")
+			.returns("Datum Stream service schedule not provided or usable.",
+					from(CloudDatumStreamPollTaskEntity::getMessage))
+			.as("Schedule provided in error data")
+			.returns(Map.of(CloudIntegrationsUserEvents.SOURCE_DATA_KEY, schedule),
+					from(CloudDatumStreamPollTaskEntity::getServiceProps))
+			;
 		// @formatter:on
 	}
 

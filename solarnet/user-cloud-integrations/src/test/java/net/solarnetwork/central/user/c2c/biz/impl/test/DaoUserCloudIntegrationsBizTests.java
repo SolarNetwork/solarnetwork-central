@@ -774,7 +774,7 @@ public class DaoUserCloudIntegrationsBizTests {
 		input.setServiceIdentifier(TEST_SERVICE_ID);
 		input.setServiceProperties(new LinkedHashMap<>(sprops));
 		input.setDatumStreamMappingId(randomLong());
-		input.setSchedule(randomString());
+		input.setSchedule("600");
 		input.setKind(ObjectDatumKind.Node);
 		input.setObjectId(randomLong());
 		input.setSourceId(randomString());
@@ -880,7 +880,7 @@ public class DaoUserCloudIntegrationsBizTests {
 		input.setServiceIdentifier(TEST_SERVICE_ID_2); // mismatch
 		input.setServiceProperties(new LinkedHashMap<>(sprops));
 		input.setDatumStreamMappingId(mappingId);
-		input.setSchedule(randomString());
+		input.setSchedule("600");
 		input.setKind(ObjectDatumKind.Node);
 		input.setObjectId(randomLong());
 		input.setSourceId(randomString());
