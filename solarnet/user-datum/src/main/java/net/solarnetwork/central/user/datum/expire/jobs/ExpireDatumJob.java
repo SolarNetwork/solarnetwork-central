@@ -25,7 +25,9 @@ package net.solarnetwork.central.user.datum.expire.jobs;
 import static net.solarnetwork.central.domain.CommonUserEvents.eventForUserRelatedKey;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.dao.QueryTimeoutException;
 import net.solarnetwork.central.scheduler.JobSupport;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.datum.expire.biz.UserExpireJobBiz;
@@ -40,7 +42,13 @@ import net.solarnetwork.codec.jackson.JsonUtils;
  * 
  * <p>
  * A policy without a filter applies to all the datum of its user, the same as a
- * policy with an empty filter.
+ * policy with an empty filter. A policy that was saved with a security token
+ * that does not allow any of the datum now is skipped.
+ * </p>
+ * 
+ * <p>
+ * User events are generated when a policy is started, when it ends, and when it
+ * is skipped or fails.
  * </p>
  * 
  * @author matt
@@ -79,12 +87,9 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 			}
 			long start = System.currentTimeMillis();
 			try {
-				final Map<String, Object> filter = JsonUtils.getStringMap(config.getFilterJson());
 				addUserEvent(config.getUserId(),
 						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
-								DATUM_EXPIRE_TAGS, "Expire datum",
-								Map.of(CONFIGURATION_DATA_KEY, filter != null ? filter : Map.of(),
-										EXPIRE_DAYS_DATA_KEY, config.getExpireDays())));
+								DATUM_EXPIRE_TAGS, "Expire datum", startUserEventData(config)));
 				long count = expireBiz.deleteExpiredDataForConfiguration(config);
 				addUserEvent(config.getUserId(),
 						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
@@ -96,15 +101,57 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 							config.getExpireDays(), config.getFilterJson());
 				}
 			} catch ( AuthorizationException e ) {
-				log.warn(
-						"Expire policy {} not applied for user {}: token {} is not active or does not allow it",
-						config.getId(), config.getUserId(), config.getTokenId());
+				final String reason = skippedReason(config, e);
+				log.warn("Expire policy {} skipped for user {} with token {}: {}", config.getId(),
+						config.getUserId(), config.getTokenId(), reason);
+				addUserEvent(config.getUserId(),
+						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
+								DATUM_EXPIRE_ERROR_TAGS, "Expire datum skipped",
+								errorUserEventData(config, reason)));
 			} catch ( RuntimeException e ) {
 				log.error(
 						"Exception deleting datum after {}s for user {} older than {} days matching policy {}: {}",
 						(System.currentTimeMillis() - start) / 1000, config.getUserId(),
 						config.getExpireDays(), config.getFilterJson(), e, e.getCause());
+				addUserEvent(config.getUserId(),
+						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
+								DATUM_EXPIRE_ERROR_TAGS, "Expire datum failed",
+								errorUserEventData(config, failedReason(e))));
 			}
 		}
+	}
+
+	private static Map<String, Object> startUserEventData(ExpireUserDataConfiguration config) {
+		final Map<String, Object> filter = JsonUtils.getStringMap(config.getFilterJson());
+		final Map<String, Object> data = new LinkedHashMap<>(4);
+		data.put(CONFIGURATION_DATA_KEY, filter != null ? filter : Map.of());
+		data.put(EXPIRE_DAYS_DATA_KEY, config.getExpireDays());
+		if ( config.getTokenId() != null ) {
+			data.put(TOKEN_ID_DATA_KEY, config.getTokenId());
+		}
+		return data;
+	}
+
+	private static Map<String, Object> errorUserEventData(ExpireUserDataConfiguration config,
+			String reason) {
+		final Map<String, Object> data = new LinkedHashMap<>(4);
+		if ( config.getTokenId() != null ) {
+			data.put(TOKEN_ID_DATA_KEY, config.getTokenId());
+		}
+		data.put(MESSAGE_DATA_KEY, reason);
+		return data;
+	}
+
+	private static String skippedReason(ExpireUserDataConfiguration config, AuthorizationException e) {
+		return (config.getTokenId() != null && config.getTokenId().equals(e.getId())
+				? "The security token does not exist, is disabled, or has expired."
+				: "The policy of the security token does not allow any of the datum.");
+	}
+
+	private static String failedReason(RuntimeException e) {
+		// do not show the details of the error to the user
+		return (e instanceof QueryTimeoutException
+				? "The datum could not be deleted because it took too long."
+				: "The datum could not be deleted because of an internal error.");
 	}
 }

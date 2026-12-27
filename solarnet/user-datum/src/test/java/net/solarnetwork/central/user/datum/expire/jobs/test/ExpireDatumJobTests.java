@@ -35,6 +35,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import net.solarnetwork.central.biz.InMemoryUserEventAppenderBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.domain.UserEvent;
@@ -147,19 +150,73 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 	}
 
 	@Test
-	public void run_tokenDenied_othersApplied() {
+	public void run_withToken() {
 		// GIVEN
-		final ExpireUserDataConfiguration denied = new ExpireUserDataConfiguration(randomLong(),
-				randomLong(), Instant.now(), randomString(), randomString());
-		denied.setActive(true);
-		denied.setTokenId(randomString());
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+
+		final long deleteCount = randomLong();
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
+
+		// WHEN
+		job.run();
+
+		// THEN
+		thenStartEndEventsGenerated(config, Map.of(), deleteCount);
+	}
+
+	private ExpireUserDataConfiguration configWithToken() {
 		final ExpireUserDataConfiguration config = new ExpireUserDataConfiguration(randomLong(),
 				randomLong(), Instant.now(), randomString(), randomString());
 		config.setActive(true);
+		config.setTokenId(randomString());
+		return config;
+	}
 
-		given(configDao.getAll(null)).willReturn(List.of(denied, config));
-		given(expireBiz.deleteExpiredDataForConfiguration(same(denied)))
-				.willThrow(new AuthorizationException(Reason.ACCESS_DENIED, denied.getTokenId()));
+	@Test
+	public void run_tokenNotActive_skipped() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config)))
+				.willThrow(new AuthorizationException(Reason.ACCESS_DENIED, config.getTokenId()));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		thenErrorEventGenerated(config, "Expire datum skipped",
+				"The security token does not exist, is disabled, or has expired.");
+	}
+
+	@Test
+	public void run_tokenAllowsNothing_skipped() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config))).willThrow(
+				new AuthorizationException(Reason.ACCESS_DENIED, new Long[] { randomLong() }));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		thenErrorEventGenerated(config, "Expire datum skipped",
+				"The policy of the security token does not allow any of the datum.");
+	}
+
+	@Test
+	public void run_skipped_othersApplied() {
+		// GIVEN
+		final ExpireUserDataConfiguration skipped = configWithToken();
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(skipped, config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(skipped)))
+				.willThrow(new AuthorizationException(Reason.ACCESS_DENIED, skipped.getTokenId()));
 
 		// WHEN
 		job.run();
@@ -168,8 +225,107 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 		then(expireBiz).should().deleteExpiredDataForConfiguration(same(config));
 	}
 
+	@Test
+	public void run_failed() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = new ExpireUserDataConfiguration(randomLong(),
+				randomLong(), Instant.now(), randomString(), randomString());
+		config.setActive(true);
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config)))
+				.willThrow(new DataAccessResourceFailureException("Internal SQL details."));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		// the details of the error are not shown to the user
+		thenErrorEventGenerated(config, "Expire datum failed",
+				"The datum could not be deleted because of an internal error.");
+	}
+
+	@Test
+	public void run_failed_withToken_timeout() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config)))
+				.willThrow(new QueryTimeoutException("Internal SQL details."));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		thenErrorEventGenerated(config, "Expire datum failed",
+				"The datum could not be deleted because it took too long.");
+	}
+
+	@Test
+	public void run_failed_othersApplied() {
+		// GIVEN
+		final ExpireUserDataConfiguration failed = configWithToken();
+		final ExpireUserDataConfiguration config = configWithToken();
+
+		given(configDao.getAll(null)).willReturn(List.of(failed, config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(failed)))
+				.willThrow(new DataAccessResourceFailureException("Internal SQL details."));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		then(expireBiz).should().deleteExpiredDataForConfiguration(same(config));
+	}
+
+	private void thenErrorEventGenerated(ExpireUserDataConfiguration info, String message,
+			String reason) {
+		final Map<String, Object> errorData = new HashMap<>(4);
+		errorData.put(CONFIG_ID_DATA_KEY, info.getId());
+		errorData.put(MESSAGE_DATA_KEY, reason);
+		if ( info.getTokenId() != null ) {
+			errorData.put(TOKEN_ID_DATA_KEY, info.getTokenId());
+		}
+		// @formatter:off
+		and.then(userEventAppenderBiz.getEvents())
+			.as("Events for start and error created")
+			.hasSize(2)
+			.allSatisfy(evt -> {
+				and.then(evt)
+					.as("Event for policy user")
+					.returns(info.getUserId(), from(UserEvent::getUserId))
+					;
+			})
+			.satisfies(evts -> {
+				and.then(evts).element(0)
+					.as("Start event")
+					.returns("Expire datum", from(UserEvent::getMessage))
+					;
+				and.then(evts).element(1)
+					.as("Tagged as an error")
+					.returns(DATUM_EXPIRE_ERROR_TAGS.toArray(String[]::new), from(UserEvent::getTags))
+					.as("Message generated")
+					.returns(message, from(UserEvent::getMessage))
+					.extracting(UserEvent::getData, JSON)
+					.as("Policy, token, and reason provided")
+					.isObject()
+					.isEqualTo(json(JsonUtils.getJSONString(errorData)))
+					;
+			})
+			;
+		// @formatter:on
+	}
+
 	private void thenStartEndEventsGenerated(ExpireUserDataConfiguration info, Map<String, ?> filter,
 			long deleteCount) {
+		final Map<String, Object> startData = new HashMap<>(4);
+		startData.put(CONFIG_ID_DATA_KEY, info.getId());
+		startData.put(CONFIGURATION_DATA_KEY, filter);
+		startData.put(EXPIRE_DAYS_DATA_KEY, info.getExpireDays());
+		if ( info.getTokenId() != null ) {
+			startData.put(TOKEN_ID_DATA_KEY, info.getTokenId());
+		}
 		// @formatter:off
 		and.then(userEventAppenderBiz.getEvents())
 			.as("Events for export start/end created")
@@ -189,12 +345,7 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 					.extracting(UserEvent::getData, JSON)
 					.as("Job data provided for expire start")
 					.isObject()
-					.isEqualTo(json(JsonUtils.getJSONString(Map.of(
-							CONFIG_ID_DATA_KEY, info.getId(),
-							CONFIGURATION_DATA_KEY, filter,
-							EXPIRE_DAYS_DATA_KEY, info.getExpireDays()
-							)))
-					)
+					.isEqualTo(json(JsonUtils.getJSONString(startData)))
 					;
 				and.then(evts).element(1)
 					.as("Datum expire tags provided in event")

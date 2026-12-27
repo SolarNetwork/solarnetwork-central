@@ -50,8 +50,9 @@ public interface UserExpireJobBiz {
 	 * @return the count of expired data deleted
 	 * @throws net.solarnetwork.central.security.AuthorizationException
 	 *         if the token of the configuration does not exist, or can not be
-	 *         used any more, or its security policy does not allow any of the
-	 *         nodes or sources of the configuration
+	 *         used any more, in which case the ID of the exception is the token
+	 *         ID, or its security policy does not allow any of the nodes or
+	 *         sources of the configuration
 	 */
 	long deleteExpiredDataForConfiguration(ExpireUserDataConfiguration config);
 

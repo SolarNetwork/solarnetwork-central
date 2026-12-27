@@ -27,6 +27,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.AsyncTaskExecutor;
+import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.scheduler.ManagedJob;
 import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteJobBiz;
 import net.solarnetwork.central.user.datum.expire.biz.UserExpireJobBiz;
@@ -47,6 +48,9 @@ public class UserDatumExpireJobsConfig {
 
 	@Autowired
 	private AsyncTaskExecutor taskExecutor;
+
+	@Autowired
+	private UserEventAppenderBiz userEventAppenderBiz;
 
 	@Autowired
 	private ExpireUserDataConfigurationDao expireUserDataConfigurationDao;
@@ -82,6 +86,7 @@ public class UserDatumExpireJobsConfig {
 	public ManagedJob expireDatumJob() {
 		ExpireDatumJob job = new ExpireDatumJob(expireUserDataConfigurationDao, userExpireJobBiz);
 		job.setParallelTaskExecutor(taskExecutor);
+		job.setUserEventAppenderBiz(userEventAppenderBiz);
 		return job;
 	}
 

@@ -103,7 +103,8 @@ public final class ExpireApiDocs {
 	public static final String TOKEN_LIMIT_NOTE = """
 			A policy also keeps to the security policy of the token it was last saved with, as it is
 			when the datum are deleted. If that token has expired, or was disabled or deleted, then the
-			policy deletes nothing until it is saved again.""";
+			policy deletes nothing until it is saved again, and a user event tagged `error` is added each
+			time it is skipped.""";
 
 	/** A note about policies that do not exist, in Markdown. */
 	public static final String UNKNOWN_POLICY_NOTE = """
