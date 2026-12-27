@@ -29,8 +29,11 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomSourceId;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,10 +52,10 @@ import net.solarnetwork.central.user.datum.expire.jobs.ExpireDatumJob;
 import net.solarnetwork.codec.jackson.JsonUtils;
 
 /**
- * Test cases for the {@link DatumExpireJob} class.
+ * Test cases for the {@link ExpireDatumJob} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("static-access")
@@ -93,10 +96,52 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 		job.run();
 
 		// THEN
-		thenStartEndEventsGenerated(config, deleteCount);
+		thenStartEndEventsGenerated(config, JsonUtils.getStringMap(config.getFilterJson()), deleteCount);
 	}
 
-	private void thenStartEndEventsGenerated(ExpireUserDataConfiguration info, long deleteCount) {
+	@Test
+	public void run_noFilter() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = new ExpireUserDataConfiguration(randomLong(),
+				randomLong(), Instant.now(), randomString(), randomString());
+		config.setActive(true);
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+
+		final long deleteCount = randomLong();
+		given(configDao.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
+
+		// WHEN
+		job.run();
+
+		// THEN
+		// a policy without a filter applies to all datum, like one with an empty filter
+		thenStartEndEventsGenerated(config, Map.of(), deleteCount);
+	}
+
+	@Test
+	public void run_noFilter_notActive() {
+		// GIVEN
+		final ExpireUserDataConfiguration config = new ExpireUserDataConfiguration(randomLong(),
+				randomLong(), Instant.now(), randomString(), randomString());
+
+		given(configDao.getAll(null)).willReturn(List.of(config));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		then(configDao).should(never()).deleteExpiredDataForConfiguration(any());
+		// @formatter:off
+		and.then(userEventAppenderBiz.getEvents())
+			.as("No events created for policy that is not active")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	private void thenStartEndEventsGenerated(ExpireUserDataConfiguration info, Map<String, ?> filter,
+			long deleteCount) {
 		// @formatter:off
 		and.then(userEventAppenderBiz.getEvents())
 			.as("Events for export start/end created")
@@ -118,7 +163,7 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 					.isObject()
 					.isEqualTo(json(JsonUtils.getJSONString(Map.of(
 							CONFIG_ID_DATA_KEY, info.getId(),
-							CONFIGURATION_DATA_KEY, JsonUtils.getStringMap(info.getFilterJson()),
+							CONFIGURATION_DATA_KEY, filter,
 							EXPIRE_DAYS_DATA_KEY, info.getExpireDays()
 							)))
 					)

@@ -30555,7 +30555,7 @@
           },
           "datumFilter" : {
             "$ref" : "#/components/schemas/DatumExpireFilter",
-            "description" : "The datum the policy applies to. Left out if the policy was saved without a filter, and then\nthe policy is not applied."
+            "description" : "The datum the policy applies to. Left out if the policy was saved without a filter, and then\nthe policy applies to all the datum of the account, but not to their aggregates."
           }
         }
       },
@@ -30598,7 +30598,7 @@
           },
           "datumFilter" : {
             "$ref" : "#/components/schemas/DatumExpireFilterInput",
-            "description" : "The datum to delete. **A policy without a filter is not applied.** Give an empty object to\ndelete all the datum of the account that reach the age, and keep their aggregates."
+            "description" : "The datum to delete. **Without a filter, or with an empty one, the policy deletes all the\ndatum of the account that reach the age.** Their aggregates are kept."
           }
         },
         "required" : [ "name", "serviceIdentifier" ]

@@ -106,7 +106,7 @@ public interface DatumExpirePolicyResponse {
 	 */
 	@Schema(description = """
 			The datum the policy applies to. Left out if the policy was saved without a filter, and then
-			the policy is not applied.""")
+			the policy applies to all the datum of the account, but not to their aggregates.""")
 	DatumExpireFilterResponse getDatumFilter();
 
 }

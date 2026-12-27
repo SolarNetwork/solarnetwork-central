@@ -73,8 +73,8 @@ public final class ExpireUserDataConfigurationInput {
 	private int expireDays = ExpireUserDataConfiguration.DEFAULT_EXPIRE_DAYS;
 
 	@Schema(description = """
-			The datum to delete. **A policy without a filter is not applied.** Give an empty object to
-			delete all the datum of the account that reach the age, and keep their aggregates.""",
+			The datum to delete. **Without a filter, or with an empty one, the policy deletes all the
+			datum of the account that reach the age.** Their aggregates are kept.""",
 			implementation = DatumExpireFilterInput.class)
 	private @Nullable DatumFilterCommand datumFilter;
 

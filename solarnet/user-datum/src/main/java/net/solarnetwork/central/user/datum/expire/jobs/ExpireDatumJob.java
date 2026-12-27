@@ -36,8 +36,13 @@ import net.solarnetwork.codec.jackson.JsonUtils;
 /**
  * Job to delete datum for user defined expire policies.
  * 
+ * <p>
+ * A policy without a filter applies to all the datum of its user, the same as a
+ * policy with an empty filter.
+ * </p>
+ * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents {
 
@@ -68,11 +73,11 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 			}
 			long start = System.currentTimeMillis();
 			try {
+				final Map<String, Object> filter = JsonUtils.getStringMap(config.getFilterJson());
 				addUserEvent(config.getUserId(),
 						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
 								DATUM_EXPIRE_TAGS, "Expire datum",
-								Map.of(CONFIGURATION_DATA_KEY,
-										JsonUtils.getStringMap(config.getFilterJson()),
+								Map.of(CONFIGURATION_DATA_KEY, filter != null ? filter : Map.of(),
 										EXPIRE_DAYS_DATA_KEY, config.getExpireDays())));
 				long count = configDao.deleteExpiredDataForConfiguration(config);
 				addUserEvent(config.getUserId(),

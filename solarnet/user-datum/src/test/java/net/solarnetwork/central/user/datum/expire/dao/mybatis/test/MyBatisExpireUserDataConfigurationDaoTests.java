@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
@@ -87,7 +88,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link MyBatisExpireUserDataConfigurationDao} class.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisUserDaoTestSupport {
 
@@ -740,6 +741,83 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 			.containsExactlyElementsOf(expectedAudits)
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void expire_noFilter() {
+		// GIVEN
+		final Long otherNodeId = TEST_NODE_ID - 1;
+		final Long otherUserNodeId = TEST_NODE_ID - 2;
+		setupTestNode(otherNodeId);
+		setupUserNode(otherNodeId, user.getId());
+		setupTestNode(otherUserNodeId);
+		setupUserNode(otherUserNodeId, createNewUser("2nd.user@localhost").getId());
+
+		// all sources of all nodes of the user, and one of another user
+		final List<UUID> userStreamIds = List.of(streamMeta.getStreamId(),
+				insertStream(TEST_NODE_ID, "/other/source"), insertStream(otherNodeId, TEST_SOURCE_ID));
+		final UUID otherUserStreamId = insertStream(otherUserNodeId, TEST_SOURCE_ID);
+
+		final ZonedDateTime expire = ZonedDateTime.now(ZoneId.of(TEST_TZ)).truncatedTo(ChronoUnit.DAYS)
+				.minusDays(TEST_EXPIRE_DAYS);
+		final Instant expired = expire.minusHours(1).toInstant();
+		final Instant kept = expire.toInstant();
+		for ( UUID streamId : Stream.concat(userStreamIds.stream(), Stream.of(otherUserStreamId))
+				.toList() ) {
+			insertDatum(expired, streamId);
+			insertDatum(kept, streamId);
+			insertHourlyDatum(expired, streamId);
+		}
+
+		final Long confId = confDao.save(new ExpireUserDataConfiguration(UNASSIGNED_LONG_ID, user.id(),
+				now(), TEST_NAME, TEST_SERVICE_IDENT));
+		final ExpireUserDataConfiguration conf = confDao.get(confId, user.getId());
+		conf.setExpireDays(TEST_EXPIRE_DAYS);
+
+		// WHEN
+		final DatumRecordCounts counts = confDao.countExpiredDataForConfiguration(conf);
+		final long result = confDao.deleteExpiredDataForConfiguration(conf);
+
+		// THEN
+		// @formatter:off
+		then(conf)
+			.as("Policy has no filter")
+			.returns(null, from(ExpireUserDataConfiguration::getFilterJson))
+			.returns(null, from(ExpireUserDataConfiguration::getDatumFilter))
+			;
+		then(counts)
+			.as("Preview counts the expired datum of all streams of the user")
+			.returns((long) userStreamIds.size(), from(DatumRecordCounts::getDatumCount))
+			.as("Preview counts no aggregates")
+			.returns((long) userStreamIds.size(), from(DatumRecordCounts::getDatumTotalCount))
+			;
+		then(result)
+			.as("Delete count matches the preview")
+			.isEqualTo(counts.getDatumTotalCount())
+			;
+		then(DatumDbUtils.listDatum(jdbcTemplate))
+			.as("Expired datum deleted from all streams of the user, and no others")
+			.extracting(Datum::getStreamId, Datum::getTimestamp)
+			.containsExactlyInAnyOrder(
+				tuple(userStreamIds.get(0), kept),
+				tuple(userStreamIds.get(1), kept),
+				tuple(userStreamIds.get(2), kept),
+				tuple(otherUserStreamId, expired),
+				tuple(otherUserStreamId, kept)
+			)
+			;
+		then(DatumDbUtils.listAggregateDatum(jdbcTemplate, Aggregation.Hour))
+			.as("Aggregates kept")
+			.hasSize(userStreamIds.size() + 1)
+			;
+		// @formatter:on
+	}
+
+	private UUID insertStream(Long nodeId, String sourceId) {
+		final ObjectDatumStreamMetadata meta = new BasicObjectDatumStreamMetadata(randomUUID(), TEST_TZ,
+				ObjectDatumKind.Node, nodeId, sourceId, new String[] { "watts" }, null, null);
+		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
+		return meta.getStreamId();
 	}
 
 }
