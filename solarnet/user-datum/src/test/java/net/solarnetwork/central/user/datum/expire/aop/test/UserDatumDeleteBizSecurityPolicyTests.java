@@ -570,6 +570,7 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 				arguments(List.of("/A/pwr/*"), List.of("/A/pwr/*"), 2),
 				arguments(List.of("/A/pwr/?"), List.of("/A/pwr/?"), 2),
 				arguments(List.of("/A/pwr/1", "/A/**"), List.of("/A/pwr/1"), 1),
+				arguments(List.of("/a/PWR/*"), List.of("/a/PWR/*"), 2),
 				arguments(List.of(), List.of("/A/pwr/*"), 2)
 			);
 		// @formatter:on
@@ -620,7 +621,7 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/A/met/1", "/a/pwr/1", "/A/**", "/A/*/1", "/**", "/A/pwr/*\u0001*" })
+	@ValueSource(strings = { "/A/met/1", "/a/met/1", "/A/**", "/A/*/1", "/**", "/A/pwr/*\u0001*" })
 	public void datumFilter_sourcePatternToken_otherSource_denied(String sourceId) {
 		// GIVEN
 		becomePowerSourcesToken();

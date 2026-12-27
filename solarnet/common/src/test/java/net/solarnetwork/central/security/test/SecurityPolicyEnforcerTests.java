@@ -28,6 +28,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
 import static org.hamcrest.Matchers.is;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -1244,4 +1245,103 @@ public class SecurityPolicyEnforcerTests {
 			;
 		// @formatter:on
 	}
+
+	/**
+	 * Verify letter case is ignored when comparing source IDs to the policy.
+	 *
+	 * @param policySourceId
+	 *        the policy source ID, or pattern
+	 * @param sourceId
+	 *        the requested source ID, or pattern
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/a/pwr/1,   /A/PWR/1
+			/A/PWR/1,   /a/pwr/1
+			/a/pwr/*,   /A/PWR/1
+			/A/PWR/*,   /a/pwr/1
+			/a/**,      /A/PWR/1
+			/a/pwr/?,   /A/Pwr/1
+			/a/pwr/*,   /A/PWR/*
+			/a/**,      /A/PWR/*
+			/a/p*,      /A/PW?
+			""")
+	public void verifySourceIds_letterCaseIgnored(String policySourceId, String sourceId) {
+		// WHEN
+		final String[] result = sourceEnforcer(policySourceId)
+				.verifySourceIds(new String[] { sourceId });
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Allowed, and returned with the letter case requested")
+			.containsExactly(sourceId)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/a/pwr/1,   /A/PWR/2
+			/a/pwr/*,   /A/MET/1
+			/a/pwr/*,   /A/PWR/1/2
+			/a/pwr/*,   /A/PWR/**
+			/a/pwr/*,   /A/*
+			""")
+	public void verifySourceIds_letterCaseIgnored_otherSource_denied(String policySourceId,
+			String sourceId) {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer(policySourceId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Source that differs by more than letter case denied")
+			.isThrownBy(() -> enforcer.verifySourceIds(new String[] { sourceId }))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void verifySourceIds_letterCaseIgnored_widerPatternRemoved() {
+		// GIVEN
+		final SecurityPolicyEnforcer enforcer = sourceEnforcer("/a/pwr/1");
+
+		// WHEN
+		final String[] result = enforcer.verifySourceIds(new String[] { "/A/PWR/1", "/A/**" });
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Policy source ID filled in, as exact source IDs are queried with their letter case")
+			.containsExactly("/A/PWR/1", "/a/pwr/1")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void verifyMetadataPaths_letterCaseMatters() {
+		// GIVEN
+		final GeneralDatumMetadata meta = new GeneralDatumMetadata();
+		meta.putInfoValue("foo", "bar");
+		final SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(
+				new BasicSecurityPolicy.Builder().withNodeMetadataPaths(Collections.singleton("/m/FOO"))
+						.build(),
+				"Test", null, caseSensitivePathMatcher(), SecurityPolicyMetadataType.Node);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Only source IDs ignore letter case")
+			.isThrownBy(() -> enforcer.verifyMetadata(meta))
+			;
+		// @formatter:on
+	}
+
+	private static AntPathMatcher caseSensitivePathMatcher() {
+		final AntPathMatcher matcher = new AntPathMatcher();
+		matcher.setCaseSensitive(true);
+		return matcher;
+	}
+
 }

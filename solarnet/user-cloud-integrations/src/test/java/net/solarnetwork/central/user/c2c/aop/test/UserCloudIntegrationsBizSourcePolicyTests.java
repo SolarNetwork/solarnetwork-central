@@ -433,6 +433,32 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	}
 
 	@Test
+	public void saveDatumStream_letterCaseIgnored() {
+		// GIVEN
+		patternToken.become();
+
+		// WHEN
+		biz.saveConfiguration(single, datumStreamInput(SINGLE, "/A/1", null));
+
+		// THEN
+		// @formatter:off
+		then(datumStreamDao.get(single).getSourceId())
+			.as("Source that differs only by letter case saved")
+			.isEqualTo("/A/1")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void list_letterCaseIgnored() {
+		token("upper case pattern", Set.of("/A/**")).become();
+		thenListed(new BasicFilter(), single, mapped, devices);
+
+		token("upper case exact", Set.of("/A/1")).become();
+		thenListed(new BasicFilter(), single);
+	}
+
+	@Test
 	public void list_exact() {
 		// GIVEN
 		exactToken.become();
@@ -684,7 +710,6 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		return List.of(
 				datumStreamInput(SINGLE, "/b/1", null),
 				datumStreamInput(SINGLE, "/ab/1", null),
-				datumStreamInput(SINGLE, "/A/1", null),
 				datumStreamInput(SINGLE, null, null),
 				// patterns
 				datumStreamInput(SINGLE, "/a/*", null),
@@ -694,7 +719,6 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 				// a source ID mapping is not supported by the service, so does not replace the source ID
 				datumStreamInput(SINGLE, "/b/1", Map.of("sourceIdMap", Map.of("/1/1", "/a/1"))),
 				datumStreamInput(DEVICES, "/b/1", null),
-				datumStreamInput(DEVICES, "/a/1", Map.of("upperCaseSourceId", true)),
 				datumStreamInput(DEVICES, "/a/1", Map.of("sourceIdMap", Map.of("/1/1", "/b/1"))),
 				datumStreamInput(DEVICES, "/a/1", Map.of("sourceIdMap", "/1/1=/a/1,/1/2=/b/1")),
 				datumStreamInput(SINGLE, "/a/1", Map.of("virtualSourceIds", List.of("/a/v", "/b/v"))),
@@ -764,10 +788,12 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 				() -> biz.mergeConfigurationServiceProperties(single, mode,
 						Map.of("virtualSourceIds", List.of("/b/v")),
 						CloudDatumStreamConfiguration.class));
-		thenDenied("Generating upper case sources that are not allowed denied",
-				() -> biz.mergeConfigurationServiceProperties(devices, mode,
-						Map.of("upperCaseSourceId", true), CloudDatumStreamConfiguration.class));
 		// @formatter:off
+		then(biz.mergeConfigurationServiceProperties(devices, mode,
+				Map.of("upperCaseSourceId", true), CloudDatumStreamConfiguration.class))
+			.as("Generating upper case sources allowed, as letter case is ignored")
+			.containsKey("upperCaseSourceId")
+			;
 		then(datumStreamDao.get(mapped).getServiceProperties())
 			.as("Service properties not changed")
 			.isEqualTo(Map.of("sourceIdMap", Map.of("/1/1", "/a/3")))

@@ -79,6 +79,7 @@ import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.SecurityToken;
 import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicSecurityPolicy;
@@ -90,7 +91,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Unit tests for the {@link QuerySecurityAspect} class.
  * 
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 public class QuerySecurityAspectTests {
 
@@ -883,6 +884,36 @@ public class QuerySecurityAspectTests {
 		thenExceptionOfType(AuthorizationException.class).as("Denied because not node owner")
 				.isThrownBy(() -> service.userNodeAccessCheck(criteria))
 				.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason));
+	}
+
+	@Test
+	public void reportableInterval_policySource_letterCaseIgnored() {
+		// GIVEN
+		final Long nodeId = -1L;
+		final Long userId = -2L;
+		SecurityUtils.becomeToken("test", SecurityTokenType.ReadNodeData, userId,
+				new BasicSecurityPolicy.Builder().withSourceIds(Set.of("/w/pv")).build());
+		EasyMock.expect(nodeOwnershipDao.ownershipForNodeId(nodeId))
+				.andReturn(ownershipFor(nodeId, userId)).anyTimes();
+		replayAll();
+		final DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeId(nodeId);
+
+		// THEN
+		// @formatter:off
+		filter.setSourceId("/W/PV");
+		org.assertj.core.api.BDDAssertions
+			.thenCode(() -> service.reportableIntervalFilterAccessCheck(filter))
+			.as("Allowed when only letter case differs")
+			.doesNotThrowAnyException()
+			;
+		filter.setSourceId("/W/METER");
+		org.assertj.core.api.BDDAssertions
+			.thenThrownBy(() -> service.reportableIntervalFilterAccessCheck(filter))
+			.as("Another source denied")
+			.isInstanceOf(AuthorizationException.class)
+			;
+		// @formatter:on
 	}
 
 }

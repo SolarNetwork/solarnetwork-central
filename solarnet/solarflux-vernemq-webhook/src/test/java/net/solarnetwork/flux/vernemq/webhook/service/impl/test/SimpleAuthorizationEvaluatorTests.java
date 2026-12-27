@@ -1346,4 +1346,32 @@ public class SimpleAuthorizationEvaluatorTests {
 		assertThat("Source ID not available", sourceId, is(nullValue()));
 	}
 
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/a/pwr,   A/PWR,   true
+			/A/PWR,   a/pwr,   true
+			/a/*,     A/PWR,   true
+			/A/*,     a/+,     true
+			/a/**,    A/PWR/#, true
+			/a/pwr,   A/MET,   false
+			/a/*,     A/#,     false
+			""")
+	public void subscribe_policySource_letterCaseIgnored(String policySource, String topicSource,
+			boolean allowed) {
+		// GIVEN
+		final ActorDetails actor = actor(policyForSources(policySource), 2L);
+		final TopicSettings request = requestForTopics("node/2/datum/0/" + topicSource);
+
+		// WHEN
+		final TopicSettings result = service.evaluateSubscribe(actor, request);
+
+		// THEN
+		// @formatter:off
+		org.assertj.core.api.BDDAssertions.then(result.getSettings().getFirst().getQos())
+			.as("Subscription allowed when only letter case differs")
+			.isEqualTo(allowed ? request.getSettings().getFirst().getQos() : Qos.NotAllowed)
+			;
+		// @formatter:on
+	}
+
 }

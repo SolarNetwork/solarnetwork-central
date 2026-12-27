@@ -20,6 +20,7 @@ package net.solarnetwork.flux.vernemq.webhook.service.impl;
 import static net.solarnetwork.flux.vernemq.webhook.Globals.AUDIT_LOG;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -337,16 +338,19 @@ public class SimpleAuthorizationEvaluator implements AuthorizationEvaluator {
 			return true;
 		}
 		// a topic with wildcards is allowed if a policy source matches everything it can match
-		final String topicSourcePattern = antPatternForTopicSource(topicSource);
-		final boolean wildcard = !topicSourcePattern.equals(topicSource);
+		// letter case is ignored, as it is when querying source ID patterns
+		final String source = topicSource.toLowerCase(Locale.ROOT);
+		final String topicSourcePattern = antPatternForTopicSource(source);
+		final boolean wildcard = !topicSourcePattern.equals(source);
 		PathMatcher pathMatcher = createPathMatcher();
-		for ( String policySource : policySources ) {
+		for ( String s : policySources ) {
+			final String policySource = s.toLowerCase(Locale.ROOT);
 			if ( pathMatcher.isPattern(policySource) ) {
 				if ( wildcard ? AntPatternUtils.covers(policySource, topicSourcePattern)
-						: pathMatcher.match(policySource, topicSource) ) {
+						: pathMatcher.match(policySource, source) ) {
 					return true;
 				}
-			} else if ( policySource.equals(topicSource) ) {
+			} else if ( policySource.equals(source) ) {
 				return true;
 			}
 		}

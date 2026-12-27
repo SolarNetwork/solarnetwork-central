@@ -62,7 +62,7 @@ import net.solarnetwork.util.ArrayUtils;
  * Security enforcing AOP aspect for {@link QueryBiz}.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 @Aspect
 @Component
@@ -336,7 +336,7 @@ public class QuerySecurityAspect extends AuthorizationSupport {
 				Object[] args = pjp.getArgs();
 				args[1] = sourceId;
 				return pjp.proceed(args);
-			} else if ( !allowedSourceIds.contains(sourceId) ) {
+			} else if ( !allowsSource(allowedSourceIds, sourceId) ) {
 				log.warn("Access DENIED to source {} for {}", sourceId, principal);
 				throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED, sourceId);
 			}
@@ -386,12 +386,16 @@ public class QuerySecurityAspect extends AuthorizationSupport {
 				log.info("Access RESTRICTED to source {} for {}", sourceId, principal);
 				c.setSourceId(sourceId);
 			} else if ( filter.getSourceId() == null
-					|| !allowedSourceIds.contains(filter.getSourceId()) ) {
+					|| !allowsSource(allowedSourceIds, filter.getSourceId()) ) {
 				log.warn("Access DENIED to source {} for {}", filter.getSourceId(), principal);
 				throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED,
 						filter.getSourceId());
 			}
 		}
+	}
+
+	private static boolean allowsSource(Set<String> allowedSourceIds, String sourceId) {
+		return allowedSourceIds.stream().anyMatch(sourceId::equalsIgnoreCase);
 	}
 
 	/**

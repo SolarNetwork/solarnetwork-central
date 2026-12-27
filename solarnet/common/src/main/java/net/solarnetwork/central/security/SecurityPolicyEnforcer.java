@@ -34,6 +34,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -465,13 +466,30 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 		return false;
 	}
 
-	private static boolean coversPattern(Set<String> patterns, String value) {
+	private boolean matchesSourcePattern(Set<String> patterns, String sourceId) {
+		if ( pathMatcher != null ) {
+			final String value = sourceId.toLowerCase(Locale.ROOT);
+			for ( String pattern : patterns ) {
+				if ( pathMatcher.match(pattern.toLowerCase(Locale.ROOT), value) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean coversSourcePattern(Set<String> patterns, String sourceIdPattern) {
+		final String value = sourceIdPattern.toLowerCase(Locale.ROOT);
 		for ( String pattern : patterns ) {
-			if ( AntPatternUtils.covers(pattern, value) ) {
+			if ( AntPatternUtils.covers(pattern.toLowerCase(Locale.ROOT), value) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static boolean containsSource(Set<String> sourceIds, String sourceId) {
+		return sourceIds.contains(sourceId) || sourceIds.stream().anyMatch(sourceId::equalsIgnoreCase);
 	}
 
 	private boolean matchesPatternStart(Set<String> patterns, String value) {
@@ -492,6 +510,10 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 	 * A source ID pattern is only allowed if a policy pattern matches
 	 * everything it can match. Any other pattern is replaced by the policy
 	 * source IDs it matches, not including policy patterns.
+	 * </p>
+	 *
+	 * <p>
+	 * Letter case is ignored, as it is when querying source ID patterns.
 	 * </p>
 	 *
 	 * @param sourceIds
@@ -555,9 +577,9 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 			List<String> removedSourceIds = null;
 			for ( Iterator<String> itr = sourceIdsSet.iterator(); itr.hasNext(); ) {
 				final String sourceId = itr.next();
-				if ( policySourceIds.contains(sourceId) || (policySourceIdPatterns != null
+				if ( containsSource(policySourceIds, sourceId) || (policySourceIdPatterns != null
 						&& sourceId.indexOf(DATABASE_REMOVED_CHARACTER) < 0
-						&& matchesPattern(policySourceIdPatterns, sourceId)) ) {
+						&& matchesSourcePattern(policySourceIdPatterns, sourceId)) ) {
 					continue;
 				}
 				if ( removedSourceIds == null ) {
@@ -575,7 +597,8 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 					for ( String sourceIdPattern : sourceIdPatterns ) {
 						if ( policySourceIdPatterns.contains(sourceIdPattern)
 								|| (sourceIdPattern.indexOf(DATABASE_REMOVED_CHARACTER) < 0
-										&& coversPattern(policySourceIdPatterns, sourceIdPattern)) ) {
+										&& coversSourcePattern(policySourceIdPatterns,
+												sourceIdPattern)) ) {
 							sourceIdsSet.add(sourceIdPattern);
 							continue;
 						}
@@ -587,8 +610,10 @@ public class SecurityPolicyEnforcer implements InvocationHandler {
 				}
 				// if a source ID pattern matches a policy source ID and does not match
 				// an existing resolved source ID, fill in that policy ID
+				// (comparing letter case with the resolved source IDs, because an exact
+				// source ID is queried with its letter case)
 				for ( String policySourceId : policySourceIds ) {
-					if ( matchesPattern(sourceIdPatterns, policySourceId)
+					if ( matchesSourcePattern(sourceIdPatterns, policySourceId)
 							&& !matchesPattern(sourceIdsSet, policySourceId) ) {
 						sourceIdsSet.add(policySourceId);
 

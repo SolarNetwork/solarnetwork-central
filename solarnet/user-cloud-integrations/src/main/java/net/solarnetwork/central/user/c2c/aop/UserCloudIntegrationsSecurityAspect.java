@@ -31,6 +31,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -99,7 +100,7 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	static {
 		AntPathMatcher antMatch = new AntPathMatcher();
 		antMatch.setCachePatterns(false);
-		antMatch.setCaseSensitive(true);
+		antMatch.setCaseSensitive(false);
 		SOURCE_ID_MATCHER = antMatch;
 	}
 
@@ -529,7 +530,8 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	 */
 	private static boolean allowsSourcesUnder(final Set<String> policySourceIds, final String prefix) {
 		return !SOURCE_ID_MATCHER.isPattern(prefix)
-				&& policySourceIds.stream().anyMatch(p -> AntPatternUtils.covers(p, prefix + "/**"));
+				&& policySourceIds.stream().anyMatch(p -> AntPatternUtils
+						.covers(p.toLowerCase(Locale.ROOT), prefix.toLowerCase(Locale.ROOT) + "/**"));
 	}
 
 	/**

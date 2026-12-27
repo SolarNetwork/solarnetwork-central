@@ -235,7 +235,8 @@ public class ExpireSecurityPolicyEnforcerTests {
 			/a/b     | /a/*     | false
 			/a/*     | /a/**    | false
 			/a/*     | /**      | false
-			/a/*     | /A/b     | false
+			/a/*     | /A/b     | true
+			/a/b     | /A/B     | true
 			/a/*     | /a/b/c   | false
 			""")
 	public void sources(String policySourceId, String sourceId, boolean allowed) {
