@@ -30,6 +30,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
@@ -45,6 +46,7 @@ import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
+import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
 import net.solarnetwork.central.user.datum.export.biz.dao.DaoUserExportBiz;
 import net.solarnetwork.central.user.datum.export.dao.UserAdhocDatumExportTaskInfoDao;
@@ -62,7 +64,7 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * Test cases for the {@link DaoUserExportBiz} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -76,6 +78,9 @@ public class DaoUserExportBizTests {
 
 	@Mock
 	private UserDatumExportConfigurationDao datumExportConfigDao;
+
+	@Mock
+	private UserDao userDao;
 
 	@Mock
 	private UserDataConfigurationDao dataConfigDao;
@@ -118,9 +123,9 @@ public class DaoUserExportBizTests {
 		given(outputFormatService.getSettingSpecifiers()).willReturn(settings);
 		given(destinationService.getSettingSpecifiers()).willReturn(settings);
 
-		biz = new DaoUserExportBiz(datumExportConfigDao, dataConfigDao, destinationConfigDao,
-				outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz, textEncryptor,
-				List.of(outputFormatService), List.of(destinationService));
+		biz = new DaoUserExportBiz(InstantSource.system(), userDao, datumExportConfigDao, dataConfigDao,
+				destinationConfigDao, outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz,
+				textEncryptor, List.of(outputFormatService), List.of(destinationService));
 	}
 
 	@Test

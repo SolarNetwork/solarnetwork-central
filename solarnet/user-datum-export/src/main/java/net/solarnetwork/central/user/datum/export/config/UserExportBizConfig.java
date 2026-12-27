@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.datum.export.config;
 
+import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import net.solarnetwork.central.datum.export.config.SolarNetDatumExportConfigura
 import net.solarnetwork.central.datum.export.domain.DatumExportStatus;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
+import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.dao.UserNodeDao;
 import net.solarnetwork.central.user.datum.export.biz.UserExportBiz;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
@@ -57,10 +59,13 @@ import net.solarnetwork.support.PrefixedMessageSource;
  * User export service configuration.
  * 
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 public class UserExportBizConfig implements SolarNetDatumExportConfiguration {
+
+	@Autowired
+	private UserDao userDao;
 
 	@Autowired
 	private UserDatumExportConfigurationDao datumExportConfigDao;
@@ -103,9 +108,10 @@ public class UserExportBizConfig implements SolarNetDatumExportConfiguration {
 
 	@Bean
 	public UserExportBiz userExportBiz(UserExportTaskBiz userExportTaskBiz) {
-		DaoUserExportBiz biz = new DaoUserExportBiz(datumExportConfigDao, dataConfigDao,
-				destinationConfigDao, outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz,
-				textEncryptor, datumExportOutputFormatServices, datumExportDestinationServices);
+		DaoUserExportBiz biz = new DaoUserExportBiz(InstantSource.system(), userDao,
+				datumExportConfigDao, dataConfigDao, destinationConfigDao, outputConfigDao, taskDao,
+				adhocTaskDao, userExportTaskBiz, textEncryptor, datumExportOutputFormatServices,
+				datumExportDestinationServices);
 
 		ResourceBundleMessageSource compressionMsgSrc = new ResourceBundleMessageSource();
 		compressionMsgSrc.setBasename(OutputCompressionType.class.getName());

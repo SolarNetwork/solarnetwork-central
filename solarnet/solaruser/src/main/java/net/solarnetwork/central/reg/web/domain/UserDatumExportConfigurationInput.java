@@ -22,8 +22,6 @@
 
 package net.solarnetwork.central.reg.web.domain;
 
-import static java.time.Instant.now;
-import static java.time.temporal.ChronoUnit.HOURS;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import jakarta.validation.constraints.NotBlank;
@@ -72,7 +70,6 @@ public final class UserDatumExportConfigurationInput
 	 */
 	public UserDatumExportConfigurationInput() {
 		super();
-		this.minimumExportDate = now().truncatedTo(HOURS);
 	}
 
 	@SuppressWarnings("NullAway")
@@ -313,7 +310,9 @@ public final class UserDatumExportConfigurationInput
 	/**
 	 * Get the minimum export date that can be scheduled for execution.
 	 *
-	 * @return the minimum export date
+	 * @return the minimum export date, or {@code null} to start with the
+	 *         current hour, day, week, or month, or to keep the date of an
+	 *         existing export
 	 */
 	public final @Nullable Instant getMinimumExportDate() {
 		return minimumExportDate;
@@ -323,7 +322,7 @@ public final class UserDatumExportConfigurationInput
 	 * Set the minimum export date that can be scheduled for execution.
 	 *
 	 * @param minimumExportDate
-	 *        the minimum export date to use
+	 *        the minimum export date to use, or {@code null} for a default one
 	 */
 	public final void setMinimumExportDate(@Nullable Instant minimumExportDate) {
 		this.minimumExportDate = minimumExportDate;

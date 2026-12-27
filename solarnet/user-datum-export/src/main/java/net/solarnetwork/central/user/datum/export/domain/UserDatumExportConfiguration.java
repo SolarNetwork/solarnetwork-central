@@ -50,7 +50,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * User related {@link Configuration} entity.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 @JsonPropertyOrder({ "id", "created", "userId", "name", "hourDelayOffset", "scheduleKey",
 		"minimumExportDate", "startingExportDate" })
@@ -65,7 +65,7 @@ public class UserDatumExportConfiguration
 	private String name;
 	private ScheduleType schedule;
 	private int hourDelayOffset;
-	private Instant minimumExportDate;
+	private @Nullable Instant minimumExportDate;
 	private @Nullable String timeZoneId;
 	private @Nullable String tokenId;
 	private @Nullable UserDataConfiguration userDataConfiguration;
@@ -88,17 +88,18 @@ public class UserDatumExportConfiguration
 	 * @param hourDelayOffset
 	 *        the hour delay offset
 	 * @param minimumExportDate
-	 *        the minimum export date
+	 *        the minimum export date, or {@code null} for a default one
 	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
+	 *         if any argument other than {@code minimumExportDate} is
+	 *         {@code null}
 	 */
 	public UserDatumExportConfiguration(UserLongCompositePK id, Instant created, String name,
-			ScheduleType schedule, int hourDelayOffset, Instant minimumExportDate) {
+			ScheduleType schedule, int hourDelayOffset, @Nullable Instant minimumExportDate) {
 		super(id, created);
 		this.name = requireNonNullArgument(name, "name");
 		this.schedule = requireNonNullArgument(schedule, "schedule");
 		this.hourDelayOffset = hourDelayOffset;
-		this.minimumExportDate = requireNonNullArgument(minimumExportDate, "minimumExportDate");
+		this.minimumExportDate = minimumExportDate;
 	}
 
 	/**
@@ -117,12 +118,13 @@ public class UserDatumExportConfiguration
 	 * @param hourDelayOffset
 	 *        the hour delay offset
 	 * @param minimumExportDate
-	 *        the minimum export date
+	 *        the minimum export date, or {@code null} for a default one
 	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
+	 *         if any argument other than {@code minimumExportDate} is
+	 *         {@code null}
 	 */
 	public UserDatumExportConfiguration(Long userId, Long configId, Instant created, String name,
-			ScheduleType schedule, int hourDelayOffset, Instant minimumExportDate) {
+			ScheduleType schedule, int hourDelayOffset, @Nullable Instant minimumExportDate) {
 		this(new UserLongCompositePK(userId, configId), created, name, schedule, hourDelayOffset,
 				minimumExportDate);
 	}
@@ -280,9 +282,9 @@ public class UserDatumExportConfiguration
 	/**
 	 * Get the minimum export date that can be scheduled for execution.
 	 *
-	 * @return the minimum export date
+	 * @return the minimum export date, or {@code null} for a default one
 	 */
-	public final Instant getMinimumExportDate() {
+	public final @Nullable Instant getMinimumExportDate() {
 		return minimumExportDate;
 	}
 
@@ -296,13 +298,17 @@ public class UserDatumExportConfiguration
 	 * task should use for its export date.
 	 * </p>
 	 *
+	 * <p>
+	 * A stored configuration always has a date. When saving a configuration
+	 * {@code null} means no date is given, so an existing configuration keeps
+	 * the date it has.
+	 * </p>
+	 *
 	 * @param minimumExportDate
-	 *        the minimum export date to use
-	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
+	 *        the minimum export date to use, or {@code null} for a default one
 	 */
-	public final void setMinimumExportDate(Instant minimumExportDate) {
-		this.minimumExportDate = requireNonNullArgument(minimumExportDate, "minimumExportDate");
+	public final void setMinimumExportDate(@Nullable Instant minimumExportDate) {
+		this.minimumExportDate = minimumExportDate;
 	}
 
 	/**
@@ -313,12 +319,13 @@ public class UserDatumExportConfiguration
 	 * {@code UTC} if that is unavailable.
 	 * </p>
 	 *
-	 * @return the minimum export date as a local date
+	 * @return the minimum export date as a local date, or {@code null} if there
+	 *         is no minimum export date
 	 * @see #getMinimumExportDate()
 	 */
-	public final LocalDateTime getStartingExportDate() {
-		Instant dt = getMinimumExportDate();
-		return dt.atZone(zone()).toLocalDateTime();
+	public final @Nullable LocalDateTime getStartingExportDate() {
+		final Instant dt = getMinimumExportDate();
+		return (dt != null ? dt.atZone(zone()).toLocalDateTime() : null);
 	}
 
 	/**

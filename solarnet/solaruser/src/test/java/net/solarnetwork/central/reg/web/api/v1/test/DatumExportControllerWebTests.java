@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -227,6 +228,37 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 		and.then(exportConfigCaptor.getValue())
 			.as("The space date/time separator is accepted on input")
 			.returns(EXPECTED_DATE, from(UserDatumExportConfiguration::getMinimumExportDate))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The service chooses the date of an export that is saved without one.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "", ",\"minimumExportDate\":null" })
+	public void save_noDate(String dateJson) throws Exception {
+		// GIVEN
+		givenSaveExport();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveConfigRequest("""
+				{"name":"Test Export","scheduleKey":"m"%s}
+				""".formatted(dateJson)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			;
+		// @formatter:on
+
+		// THEN
+		// @formatter:off
+		var exportConfigCaptor = ArgumentCaptor.forClass(UserDatumExportConfiguration.class);
+		then(userExportBiz).should().saveDatumExportConfiguration(exportConfigCaptor.capture());
+
+		and.then(exportConfigCaptor.getValue())
+			.as("No date is made up from the current time")
+			.returns(null, from(UserDatumExportConfiguration::getMinimumExportDate))
 			;
 		// @formatter:on
 	}

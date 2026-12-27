@@ -27,6 +27,7 @@ import static net.solarnetwork.central.security.AuthorizationException.requireNo
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -57,6 +58,7 @@ import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.datum.export.biz.UserExportBiz;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
 import net.solarnetwork.central.user.datum.export.dao.UserAdhocDatumExportTaskInfoDao;
@@ -72,6 +74,7 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfigur
 import net.solarnetwork.central.user.datum.export.domain.UserDatumExportTaskInfo;
 import net.solarnetwork.central.user.datum.export.domain.UserDestinationConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration;
+import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -91,6 +94,8 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
+	private final InstantSource clock;
+	private final UserDao userDao;
 	private final UserDatumExportConfigurationDao datumExportConfigDao;
 	private final UserDataConfigurationDao dataConfigDao;
 	private final UserDestinationConfigurationDao destinationConfigDao;
@@ -109,6 +114,10 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	/**
 	 * Constructor.
 	 *
+	 * @param clock
+	 *        the clock to use
+	 * @param userDao
+	 *        the user DAO to use, to look up the time zone of an account with
 	 * @param datumExportConfigDao
 	 *        the datum export configuration DAO to use
 	 * @param dataConfigDao
@@ -132,13 +141,16 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DaoUserExportBiz(UserDatumExportConfigurationDao datumExportConfigDao,
-			UserDataConfigurationDao dataConfigDao, UserDestinationConfigurationDao destinationConfigDao,
+	public DaoUserExportBiz(InstantSource clock, UserDao userDao,
+			UserDatumExportConfigurationDao datumExportConfigDao, UserDataConfigurationDao dataConfigDao,
+			UserDestinationConfigurationDao destinationConfigDao,
 			UserOutputConfigurationDao outputConfigDao, UserDatumExportTaskInfoDao taskDao,
 			UserAdhocDatumExportTaskInfoDao adhocTaskDao, UserExportTaskBiz userExportTaskBiz,
 			TextEncryptor textEncryptor, List<DatumExportOutputFormatService> outputFormatServices,
 			List<DatumExportDestinationService> destinationServices) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
+		this.userDao = requireNonNullArgument(userDao, "userDao");
 		this.datumExportConfigDao = requireNonNullArgument(datumExportConfigDao, "datumExportConfigDao");
 		this.dataConfigDao = requireNonNullArgument(dataConfigDao, "dataConfigDao");
 		this.destinationConfigDao = requireNonNullArgument(destinationConfigDao, "destinationConfigDao");
@@ -237,20 +249,57 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveDatumExportConfiguration(UserDatumExportConfiguration configuration) {
+		UserDatumExportConfiguration existing = null;
 		if ( configuration.id().entityIdIsAssigned() ) {
 			final Long id = configuration.getConfigId();
-			requireNonNullObject(datumExportConfigurationForUser(configuration.getUserId(), id), id);
+			existing = requireNonNullObject(
+					datumExportConfigurationForUser(configuration.getUserId(), id), id);
 		}
 		requireUserConfiguration(configuration, configuration.getUserDataConfiguration());
 		requireUserConfiguration(configuration, configuration.getUserOutputConfiguration());
 		requireUserConfiguration(configuration, configuration.getUserDestinationConfiguration());
-		if ( configuration.getMinimumExportDate() == null && configuration.getSchedule() != null ) {
-			ZonedDateTime ts = Instant.now().atZone(configuration.zone());
-			ts = configuration.getSchedule().exportDate(ts);
-			configuration.setMinimumExportDate(ts.toInstant());
+		if ( configuration.getMinimumExportDate() == null ) {
+			configuration.setMinimumExportDate(defaultMinimumExportDate(configuration, existing));
 		}
 		configuration.setTokenId(SecurityUtils.currentTokenId());
 		return datumExportConfigDao.create(configuration.getUserId(), configuration).getEntityId();
+	}
+
+	/**
+	 * Get the minimum export date of an export that is saved without one.
+	 *
+	 * <p>
+	 * A new export starts with the current hour, day, week, or month of its
+	 * schedule, in the time zone of the account. An existing one continues from
+	 * the date it has, which is moved to the start of the hour, day, week, or
+	 * month if it is not there already, for example because the schedule was
+	 * changed. That does not change what is exported, but the export would run
+	 * too late otherwise.
+	 * </p>
+	 *
+	 * @param configuration
+	 *        the export to save
+	 * @param existing
+	 *        the existing export, or {@code null} if {@code configuration} is
+	 *        new
+	 * @return the date to use, or {@code null} to leave the date of
+	 *         {@code existing} as it is
+	 */
+	private @Nullable Instant defaultMinimumExportDate(UserDatumExportConfiguration configuration,
+			@Nullable UserDatumExportConfiguration existing) {
+		if ( existing == null ) {
+			final User user = userDao.getUserWithLocation(configuration.getUserId());
+			final ZoneId zone = (user != null ? user.timeZone() : ZoneOffset.UTC);
+			return configuration.getSchedule().exportDate(clock.instant().atZone(zone)).toInstant();
+		}
+		final Instant date = existing.getMinimumExportDate();
+		if ( date == null ) {
+			return null;
+		}
+		final Instant start = configuration.getSchedule().exportDate(date.atZone(existing.zone()))
+				.toInstant();
+		// a running export can change the date at any time, so do not store it again needlessly
+		return (start.equals(date) ? null : start);
 	}
 
 	/**

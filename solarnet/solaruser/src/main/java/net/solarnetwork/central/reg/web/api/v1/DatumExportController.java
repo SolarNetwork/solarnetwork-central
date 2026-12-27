@@ -344,7 +344,7 @@ public class DatumExportController {
 			summary = "Save an export configuration",
 			description = """
 					Create a scheduled export, or update one by giving its `id`. An update replaces all
-					the properties of the export."""
+					the properties of the export, but keeps its `minimumExportDate` if that is left out."""
 					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ "\n\n" + """
 					An export runs once it has a data, an output, and a destination configuration, and the
@@ -388,7 +388,10 @@ public class DatumExportController {
 			summary = "Update an export configuration",
 			description = """
 					Update a scheduled export. All its properties are replaced, and it is associated with
-					the token of the request."""
+					the token of the request. If `minimumExportDate` is left out, the export continues
+					from the date it already has. With a shorter schedule it then exports every hour,
+					day, or week since that date: a monthly export that is made hourly starts with all
+					the hours of the month so far."""
 					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ " " + ExportApiDocs.TOKEN_ACCESS_NOTE
 					+ "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,

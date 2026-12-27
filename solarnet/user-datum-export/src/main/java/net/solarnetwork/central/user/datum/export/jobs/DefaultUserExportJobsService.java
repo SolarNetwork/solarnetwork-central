@@ -39,7 +39,7 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportTaskInfo
  * Helper class for user export jobs.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DefaultUserExportJobsService implements UserExportJobsService {
 
@@ -81,11 +81,10 @@ public class DefaultUserExportJobsService implements UserExportJobsService {
 				maxExportDate = scheduleType.previousExportDate(maxExportDate);
 			}
 
-			ZonedDateTime currExportDate = scheduleType
-					.exportDate(config.getMinimumExportDate().atZone(zone));
-			if ( currExportDate == null ) {
-				currExportDate = maxExportDate;
-			}
+			final Instant minExportDate = config.getMinimumExportDate();
+			ZonedDateTime currExportDate = (minExportDate != null
+					? scheduleType.exportDate(minExportDate.atZone(zone))
+					: maxExportDate);
 			try {
 				while ( !currExportDate.isAfter(maxExportDate) ) {
 					UserDatumExportTaskInfo task = taskBiz.submitDatumExportConfiguration(config,

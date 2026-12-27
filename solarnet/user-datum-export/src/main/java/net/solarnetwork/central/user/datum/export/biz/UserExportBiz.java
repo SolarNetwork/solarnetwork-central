@@ -107,6 +107,12 @@ public interface UserExportBiz {
 	 * or with none if a token is not used.
 	 * </p>
 	 *
+	 * <p>
+	 * If {@code configuration} has no minimum export date, a new one starts
+	 * with the current hour, day, week, or month of its schedule, in the time
+	 * zone of the user, and an existing one continues from the date it has.
+	 * </p>
+	 *
 	 * @param configuration
 	 *        the configuration to save
 	 * @return the primary key of the saved configuration

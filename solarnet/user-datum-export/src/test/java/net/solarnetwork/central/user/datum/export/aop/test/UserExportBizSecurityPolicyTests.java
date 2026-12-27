@@ -30,6 +30,7 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.mockito.Mockito.mock;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +53,7 @@ import net.solarnetwork.central.test.tenant.TestActor;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.test.tenant.TestToken;
+import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.datum.export.aop.UserExportSecurityAspect;
 import net.solarnetwork.central.user.datum.export.biz.UserExportBiz;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
@@ -112,11 +114,10 @@ public class UserExportBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		outputDao.setSqlSessionFactory(getSqlSessionFactory());
 
 		taskBiz = mock(UserExportTaskBiz.class);
-		biz = securedProxy(
-				(UserExportBiz) new DaoUserExportBiz(exportDao, dataDao, destinationDao, outputDao,
-						mock(UserDatumExportTaskInfoDao.class),
-						mock(UserAdhocDatumExportTaskInfoDao.class), taskBiz, Encryptors.noOpText(),
-						List.of(), List.of()),
+		biz = securedProxy((UserExportBiz) new DaoUserExportBiz(InstantSource.system(),
+				mock(UserDao.class), exportDao, dataDao, destinationDao, outputDao,
+				mock(UserDatumExportTaskInfoDao.class), mock(UserAdhocDatumExportTaskInfoDao.class),
+				taskBiz, Encryptors.noOpText(), List.of(), List.of()),
 				new UserExportSecurityAspect(tenants.ownershipDao(), exportDao, dataDao, destinationDao,
 						outputDao)).proxy();
 	}

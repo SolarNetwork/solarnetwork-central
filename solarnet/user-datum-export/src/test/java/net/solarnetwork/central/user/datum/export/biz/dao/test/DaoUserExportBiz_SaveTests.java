@@ -29,16 +29,22 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -46,9 +52,11 @@ import org.mockito.quality.Strictness;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
+import net.solarnetwork.central.domain.SolarLocation;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
 import net.solarnetwork.central.user.datum.export.biz.dao.DaoUserExportBiz;
 import net.solarnetwork.central.user.datum.export.dao.UserAdhocDatumExportTaskInfoDao;
@@ -61,6 +69,7 @@ import net.solarnetwork.central.user.datum.export.domain.UserDataConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserDestinationConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration;
+import net.solarnetwork.central.user.domain.User;
 
 /**
  * Test cases for saving configurations with the {@link DaoUserExportBiz} class,
@@ -72,6 +81,13 @@ import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
 public class DaoUserExportBiz_SaveTests {
+
+	/** A Saturday in UTC, and a Sunday in New Zealand. */
+	private static final InstantSource CLOCK = InstantSource
+			.fixed(Instant.parse("2026-12-26T14:35:10.123Z"));
+
+	@Mock
+	private UserDao userDao;
 
 	@Mock
 	private UserDatumExportConfigurationDao datumExportConfigDao;
@@ -94,15 +110,18 @@ public class DaoUserExportBiz_SaveTests {
 	@Mock
 	private UserExportTaskBiz userExportTaskBiz;
 
+	@Captor
+	private ArgumentCaptor<UserDatumExportConfiguration> exportCaptor;
+
 	private Long userId;
 	private DaoUserExportBiz biz;
 
 	@BeforeEach
 	public void setup() {
 		userId = randomLong();
-		biz = new DaoUserExportBiz(datumExportConfigDao, dataConfigDao, destinationConfigDao,
-				outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz, Encryptors.noOpText(),
-				List.of(), List.of());
+		biz = new DaoUserExportBiz(CLOCK, userDao, datumExportConfigDao, dataConfigDao,
+				destinationConfigDao, outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz,
+				Encryptors.noOpText(), List.of(), List.of());
 	}
 
 	private UserLongCompositePK id() {
@@ -140,6 +159,73 @@ public class DaoUserExportBiz_SaveTests {
 		// THEN
 		then(datumExportConfigDao).should(never()).get(any(), any());
 		and.then(result).as("ID of the new export returned").isEqualTo(createdId.getEntityId());
+	}
+
+	/**
+	 * A new export without a date starts with the current hour, day, week, or
+	 * month of its account.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Hourly  | Pacific/Auckland    | 2026-12-26T14:00:00Z
+			Daily   | Pacific/Auckland    | 2026-12-26T11:00:00Z
+			Weekly  | Pacific/Auckland    | 2026-12-20T11:00:00Z
+			Monthly | Pacific/Auckland    | 2026-11-30T11:00:00Z
+			Hourly  | Asia/Kolkata        | 2026-12-26T14:30:00Z
+			Daily   | America/Los_Angeles | 2026-12-26T08:00:00Z
+			Weekly  | America/Los_Angeles | 2026-12-21T08:00:00Z
+			Monthly | America/Los_Angeles | 2026-12-01T08:00:00Z
+			Hourly  |                     | 2026-12-26T14:00:00Z
+			Daily   |                     | 2026-12-26T00:00:00Z
+			Weekly  |                     | 2026-12-21T00:00:00Z
+			Monthly |                     | 2026-12-01T00:00:00Z
+			""")
+	public void export_create_noDate(ScheduleType schedule, @Nullable String zoneId, Instant expected) {
+		// GIVEN
+		final var user = new User(userId, randomString());
+		if ( zoneId != null ) {
+			final var location = new SolarLocation();
+			location.setTimeZoneId(zoneId);
+			user.setLocation(location);
+		}
+		given(userDao.getUserWithLocation(userId)).willReturn(user);
+
+		final var config = new UserDatumExportConfiguration(unassignedEntityIdKey(userId),
+				CLOCK.instant(), randomString(), schedule, 0, null);
+		given(datumExportConfigDao.create(eq(userId), any())).willReturn(id());
+
+		// WHEN
+		biz.saveDatumExportConfiguration(config);
+
+		// THEN
+		then(datumExportConfigDao).should().create(eq(userId), exportCaptor.capture());
+		// @formatter:off
+		and.then(exportCaptor.getValue())
+			.as("Starts with the current period, in the time zone of the account")
+			.returns(expected, from(UserDatumExportConfiguration::getMinimumExportDate))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void export_create_date() {
+		// GIVEN
+		final Instant date = Instant.parse("2026-11-12T13:14:15Z");
+		final var config = new UserDatumExportConfiguration(unassignedEntityIdKey(userId),
+				CLOCK.instant(), randomString(), ScheduleType.Monthly, 0, date);
+		given(datumExportConfigDao.create(eq(userId), any())).willReturn(id());
+
+		// WHEN
+		biz.saveDatumExportConfiguration(config);
+
+		// THEN
+		then(datumExportConfigDao).should().create(eq(userId), exportCaptor.capture());
+		// @formatter:off
+		and.then(exportCaptor.getValue())
+			.as("The given date is used as it is")
+			.returns(date, from(UserDatumExportConfiguration::getMinimumExportDate))
+			;
+		// @formatter:on
 	}
 
 	@Test

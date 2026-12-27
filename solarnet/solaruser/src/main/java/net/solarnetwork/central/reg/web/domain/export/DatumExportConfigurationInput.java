@@ -80,7 +80,8 @@ public interface DatumExportConfigurationInput {
 			the number of milliseconds since the epoch. The first export is of the whole hour,
 			day, week, or month with this date, and runs when that much time has passed since the
 			date itself, so give the start of an hour, day, week, or month in the time zone of the
-			account. If left out it is set to the start of the current hour, also when updating.""",
+			account. If left out, a new export starts with the current hour, day, week, or month,
+			and an updated one continues from the date it already has.""",
 			example = "2026-12-26 11:00:00Z")
 	String getMinimumExportDate();
 
