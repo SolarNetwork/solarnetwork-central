@@ -23,6 +23,8 @@
 package net.solarnetwork.central.reg.web.domain;
 
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.datum.export.domain.DataConfiguration;
 import net.solarnetwork.central.datum.export.domain.DestinationConfiguration;
 import net.solarnetwork.central.datum.export.domain.OutputConfiguration;
@@ -31,14 +33,24 @@ import net.solarnetwork.central.datum.export.domain.OutputConfiguration;
  * DTO to consolidate datum export configuration details into a single response.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.26
  */
+@Schema(name = "DatumExportConfigurations",
+		description = "The datum export configurations of an account.")
+@JsonPropertyOrder({ "datumExportConfigs", "dataConfigs", "destinationConfigs", "outputConfigs" })
 public class DatumExportFullConfigurations {
 
+	@Schema(description = "The scheduled exports, in order of their names.")
 	private final List<DatumExportProperties> datumExportConfigs;
+
+	@Schema(description = "The data configurations, in order of their names.")
 	private final List<? extends DataConfiguration> dataConfigs;
+
+	@Schema(description = "The destination configurations, in order of their names.")
 	private final List<? extends DestinationConfiguration> destinationConfigs;
+
+	@Schema(description = "The output configurations, in order of their names.")
 	private final List<? extends OutputConfiguration> outputConfigs;
 
 	public DatumExportFullConfigurations(List<DatumExportProperties> datumExportConfigs,

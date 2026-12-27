@@ -31,7 +31,7 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfigur
  * DTO for datum export configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 1.26
  */
 @SuppressWarnings("NullAway.Init")
@@ -74,6 +74,7 @@ public final class DatumExportProperties {
 		this.schedule = other.getSchedule();
 		this.minimumExportDate = other.getMinimumExportDate();
 		this.timeZoneId = other.getTimeZoneId();
+		this.tokenId = other.getTokenId();
 
 		this.dataConfigurationId = other.getUserDataConfigurationId();
 		this.destinationConfigurationId = other.getUserDestinationConfigurationId();

@@ -26,6 +26,9 @@ import static java.time.Instant.now;
 import static java.time.temporal.ChronoUnit.HOURS;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.dao.BaseUserRelatedStdInput;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -35,14 +38,22 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfigur
  * Input DTO for {@link UserDatumExportConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@SuppressWarnings("MultipleNullnessAnnotations")
 public final class UserDatumExportConfigurationInput
 		extends BaseUserRelatedStdInput<UserDatumExportConfiguration, UserLongCompositePK> {
 
 	private @Nullable Long id;
+
+	@NotNull
+	@NotBlank
+	@Size(max = 64)
 	private @Nullable String name;
+
+	@NotNull
 	private @Nullable ScheduleType schedule;
+
 	private int hourDelayOffset;
 	private @Nullable Instant minimumExportDate;
 	private @Nullable String timeZoneId;

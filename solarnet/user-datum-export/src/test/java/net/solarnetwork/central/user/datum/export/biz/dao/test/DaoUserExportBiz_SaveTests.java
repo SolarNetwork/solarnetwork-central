@@ -1,0 +1,250 @@
+/* ==================================================================
+ * DaoUserExportBiz_SaveTests.java - 27/12/2026 9:40:00 pm
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.user.datum.export.biz.dao.test;
+
+import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.encrypt.Encryptors;
+import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
+import net.solarnetwork.central.datum.export.domain.ScheduleType;
+import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
+import net.solarnetwork.central.user.datum.export.biz.dao.DaoUserExportBiz;
+import net.solarnetwork.central.user.datum.export.dao.UserAdhocDatumExportTaskInfoDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportTaskInfoDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDestinationConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserOutputConfigurationDao;
+import net.solarnetwork.central.user.datum.export.domain.UserDataConfiguration;
+import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
+import net.solarnetwork.central.user.datum.export.domain.UserDestinationConfiguration;
+import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration;
+
+/**
+ * Test cases for saving configurations with the {@link DaoUserExportBiz} class,
+ * when they exist and when they do not.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SuppressWarnings("static-access")
+@ExtendWith(MockitoExtension.class)
+public class DaoUserExportBiz_SaveTests {
+
+	@Mock
+	private UserDatumExportConfigurationDao datumExportConfigDao;
+
+	@Mock
+	private UserDataConfigurationDao dataConfigDao;
+
+	@Mock
+	private UserDestinationConfigurationDao destinationConfigDao;
+
+	@Mock
+	private UserOutputConfigurationDao outputConfigDao;
+
+	@Mock
+	private UserDatumExportTaskInfoDao taskDao;
+
+	@Mock
+	private UserAdhocDatumExportTaskInfoDao adhocTaskDao;
+
+	@Mock
+	private UserExportTaskBiz userExportTaskBiz;
+
+	private Long userId;
+	private DaoUserExportBiz biz;
+
+	@BeforeEach
+	public void setup() {
+		userId = randomLong();
+		biz = new DaoUserExportBiz(datumExportConfigDao, dataConfigDao, destinationConfigDao,
+				outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz, Encryptors.noOpText(),
+				List.of(), List.of());
+	}
+
+	private UserLongCompositePK id() {
+		return new UserLongCompositePK(userId, randomLong());
+	}
+
+	private UserDatumExportConfiguration export(UserLongCompositePK id) {
+		return new UserDatumExportConfiguration(id, Instant.now(), randomString(), ScheduleType.Daily, 0,
+				Instant.now());
+	}
+
+	private UserDataConfiguration data(UserLongCompositePK id) {
+		return new UserDataConfiguration(id, Instant.now(), randomString(), randomString());
+	}
+
+	private UserOutputConfiguration output(UserLongCompositePK id) {
+		return new UserOutputConfiguration(id, Instant.now(), randomString(), randomString(),
+				OutputCompressionType.None);
+	}
+
+	private UserDestinationConfiguration destination(UserLongCompositePK id) {
+		return new UserDestinationConfiguration(id, Instant.now(), randomString(), randomString());
+	}
+
+	@Test
+	public void export_create() {
+		// GIVEN
+		final var config = export(unassignedEntityIdKey(userId));
+		final var createdId = id();
+		given(datumExportConfigDao.create(userId, config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveDatumExportConfiguration(config);
+
+		// THEN
+		then(datumExportConfigDao).should(never()).get(any(), any());
+		and.then(result).as("ID of the new export returned").isEqualTo(createdId.getEntityId());
+	}
+
+	@Test
+	public void export_update() {
+		// GIVEN
+		final var config = export(id());
+		given(datumExportConfigDao.get(config.id(), userId)).willReturn(export(config.id()));
+		given(datumExportConfigDao.create(userId, config)).willReturn(config.id());
+
+		// WHEN
+		Long result = biz.saveDatumExportConfiguration(config);
+
+		// THEN
+		and.then(result).as("ID of the updated export returned").isEqualTo(config.getConfigId());
+	}
+
+	@Test
+	public void export_update_unknown() {
+		// GIVEN
+		final var config = export(id());
+		given(datumExportConfigDao.get(config.id(), userId)).willReturn(null);
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("An export the account does not have cannot be updated")
+			.isThrownBy(() -> biz.saveDatumExportConfiguration(config))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns(config.getConfigId(), from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(datumExportConfigDao).should(never()).create(any(), any());
+	}
+
+	@Test
+	public void data_create() {
+		// GIVEN
+		final var config = data(unassignedEntityIdKey(userId));
+		final var createdId = id();
+		given(dataConfigDao.save(config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		then(dataConfigDao).should(never()).get(any(), any());
+		and.then(result).as("ID of the new configuration returned").isEqualTo(createdId.getEntityId());
+	}
+
+	@Test
+	public void data_update_unknown() {
+		// GIVEN
+		final var config = data(id());
+		given(dataConfigDao.get(config.id(), userId)).willReturn(null);
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("A data configuration the account does not have cannot be updated")
+			.isThrownBy(() -> biz.saveConfiguration(config))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns(config.getConfigId(), from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(dataConfigDao).should(never()).save(any());
+	}
+
+	@Test
+	public void output_update_unknown() {
+		// GIVEN
+		final var config = output(id());
+		given(outputConfigDao.get(config.id(), userId)).willReturn(null);
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("An output configuration the account does not have cannot be updated")
+			.isThrownBy(() -> biz.saveConfiguration(config))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns(config.getConfigId(), from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(outputConfigDao).should(never()).save(any());
+	}
+
+	@Test
+	public void destination_update_unknown() {
+		// GIVEN
+		final var config = destination(id());
+		given(destinationConfigDao.get(config.id(), userId)).willReturn(null);
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("A destination configuration the account does not have cannot be updated")
+			.isThrownBy(() -> biz.saveConfiguration(config))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns(config.getConfigId(), from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(destinationConfigDao).should(never()).save(any());
+	}
+
+}

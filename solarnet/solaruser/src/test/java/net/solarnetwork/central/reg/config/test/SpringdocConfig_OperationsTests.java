@@ -1929,6 +1929,160 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
+	public void datumExport_operations() {
+		// THEN
+		// @formatter:off
+		then(List.of(responseSchema("GET /user/export/services/output"),
+				responseSchema("GET /user/export/services/destination")))
+			.as("Output formats and destinations are services with settings")
+			.containsOnly("ConfigurableServiceInfoListResult")
+			;
+		then(List.of(responseSchema("GET /user/export/services/compression"),
+				responseSchema("GET /user/export/services/schedule"),
+				responseSchema("GET /user/export/services/aggregation")))
+			.as("Compression, schedule and aggregation types are localized service infos")
+			.containsOnly("LocalizedServiceInfoListResult")
+			;
+		then(responseSchema("GET /user/export/configs"))
+			.as("List gives the configurations object")
+			.isEqualTo("DatumExportConfigurationsResult")
+			;
+		then(List.of("datumExportConfigs:DatumExportConfiguration", "dataConfigs:DatumExportDataConfiguration",
+				"destinationConfigs:DatumExportDestinationConfiguration",
+				"outputConfigs:DatumExportOutputConfiguration"))
+			.as("Configurations object has a list of each kind")
+			.allSatisfy(e -> {
+				String[] c = e.split(":");
+				then(schema("DatumExportConfigurations").path("properties").path(c[0]).path("items")
+						.path("$ref").asString()).endsWith("/" + c[1]);
+			})
+			;
+		then(List.of(responseSchema("POST /user/export/configs"),
+				responseSchema("POST /user/export/configs/{configId}")))
+			.as("Create and update give the export configuration")
+			.containsOnly("DatumExportConfigurationResult")
+			;
+		then(List.of(requestSchema("POST /user/export/configs"),
+				requestSchema("POST /user/export/configs/{configId}")))
+			.as("Create and update take the same input")
+			.containsOnly("DatumExportConfigurationInput")
+			;
+		then(List.of(requestSchema("POST /user/export/configs/data"),
+				responseSchema("POST /user/export/configs/data")))
+			.as("Data configuration save")
+			.containsExactly("DatumExportDataConfigurationInput", "DatumExportDataConfigurationResult")
+			;
+		then(List.of(requestSchema("POST /user/export/configs/output"),
+				responseSchema("POST /user/export/configs/output")))
+			.as("Output configuration save")
+			.containsExactly("DatumExportOutputConfigurationInput",
+					"DatumExportOutputConfigurationResult")
+			;
+		then(List.of(requestSchema("POST /user/export/configs/destination"),
+				responseSchema("POST /user/export/configs/destination")))
+			.as("Destination configuration save")
+			.containsExactly("DatumExportDestinationConfigurationInput",
+					"DatumExportDestinationConfigurationResult")
+			;
+		then(List.of("/{configId}", "/data/{id}", "/output/{id}", "/destination/{id}"))
+			.as("Deletes give a result without data")
+			.allSatisfy(p -> then(responseSchema("DELETE /user/export/configs" + p)).isEqualTo("Result"))
+			;
+		then(requestSchema("POST /user/export/configs/{configId}/date"))
+			.as("Date change takes a date")
+			.isEqualTo("DatumExportDateInput")
+			;
+		then(schema(responseSchema("POST /user/export/configs/{configId}/date")).path("properties")
+				.path("data").has("format"))
+			.as("Changed date is a local date, not an RFC 3339 one")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumExport_configurationSchemas() {
+		// THEN
+		// @formatter:off
+		then(schema("DatumExportConfigurationInput").path("properties").propertyNames())
+			.as("Export input refers to its configurations, and leaves out what has no effect")
+			.containsExactly("id", "name", "scheduleKey", "minimumExportDate", "dataConfigurationId",
+					"outputConfigurationId", "destinationConfigurationId")
+			;
+		then(schema("DatumExportConfigurationInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Export input required properties")
+			.containsExactlyInAnyOrder("name", "scheduleKey")
+			;
+		then(schema("DatumExportOutputConfigurationInput").path("required").valueStream()
+				.map(JsonNode::asString))
+			.as("Output input required properties")
+			.containsExactlyInAnyOrder("name", "serviceIdentifier", "compressionTypeKey")
+			;
+		then(List.of("DatumExportDataConfigurationInput", "DatumExportDestinationConfigurationInput"))
+			.as("Data and destination input required properties")
+			.allSatisfy(n -> then(schema(n).path("required").valueStream().map(JsonNode::asString))
+					.containsExactlyInAnyOrder("name", "serviceIdentifier"))
+			;
+		then(List.of("DatumExportConfigurationInput", "DatumExportDataConfigurationInput",
+				"DatumExportOutputConfigurationInput", "DatumExportDestinationConfigurationInput"))
+			.as("Name has the length limit of the validation")
+			.allSatisfy(n -> then(schema(n).path("properties").path("name").path("maxLength").asInt())
+					.isEqualTo(64))
+			;
+		then(List.of("DatumExportDataConfigurationInput", "DatumExportOutputConfigurationInput",
+				"DatumExportDestinationConfigurationInput"))
+			.as("Service identifier has the length limit of the validation")
+			.allSatisfy(n -> then(schema(n).path("properties").path("serviceIdentifier").path("maxLength")
+					.asInt()).isEqualTo(128))
+			;
+		then(schema("DatumExportFilterInput").path("properties").propertyNames())
+			.as("Data filter has no dates, which the schedule chooses")
+			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "aggregation",
+					"aggregationKey", "readingType")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumExport_tasks() {
+		// THEN
+		// @formatter:off
+		then(List.of(requestSchema("POST /user/export/adhoc"),
+				requestSchema("POST /user/export/adhocRef")))
+			.as("Each submit has its own input")
+			.containsExactly("DatumExportAdhocInput", "DatumExportAdhocReferenceInput")
+			;
+		then(schema("DatumExportAdhocInput").path("properties").propertyNames())
+			.as("Ad hoc input has its own output and destination")
+			.containsExactly("name", "dataConfiguration", "outputConfiguration",
+					"destinationConfiguration")
+			;
+		then(schema("DatumExportAdhocReferenceInput").path("properties").propertyNames())
+			.as("Ad hoc reference input refers to an output and destination")
+			.containsExactly("name", "dataConfiguration", "outputConfigurationId",
+					"destinationConfigurationId")
+			;
+		then(schema("DatumExportAdhocFilterInput").path("properties").propertyNames())
+			.as("Ad hoc filter has dates")
+			.contains("nodeIds", "sourceIds", "startDate", "endDate", "localStartDate", "localEndDate")
+			;
+		then(List.of(responseSchema("POST /user/export/adhoc"),
+				responseSchema("POST /user/export/adhocRef")))
+			.as("Submits give a task")
+			.containsOnly("DatumExportTaskResult")
+			;
+		then(responseSchema("GET /user/export/adhoc"))
+			.as("List gives tasks")
+			.isEqualTo("DatumExportTaskListResult")
+			;
+		then(parameterNames("GET /user/export/adhoc"))
+			.as("Task list criteria")
+			.containsExactly("states", "success")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void config_public() {
 		// GIVEN
 		JsonNode op = ops.get("GET /config");

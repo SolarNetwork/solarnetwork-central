@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.datum.export.biz.dao;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
@@ -84,7 +85,7 @@ import net.solarnetwork.util.StringUtils;
  * DAO implementation of {@link UserExportBiz}.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 
@@ -236,6 +237,10 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveDatumExportConfiguration(UserDatumExportConfiguration configuration) {
+		if ( configuration.id().entityIdIsAssigned() ) {
+			final Long id = configuration.getConfigId();
+			requireNonNullObject(datumExportConfigurationForUser(configuration.getUserId(), id), id);
+		}
 		if ( configuration.getMinimumExportDate() == null && configuration.getSchedule() != null ) {
 			ZonedDateTime ts = Instant.now().atZone(configuration.zone());
 			ts = configuration.getSchedule().exportDate(ts);
@@ -288,17 +293,31 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		}
 	}
 
+	/**
+	 * Merge the service properties of a configuration to save with those of the
+	 * existing configuration it updates, if it has an assigned primary key.
+	 *
+	 * @param <T>
+	 *        the configuration type
+	 * @param entity
+	 *        the configuration to save
+	 * @return the configuration, with its sensitive properties encrypted
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if {@code entity} has an assigned primary key, and the user has
+	 *         no configuration with that key
+	 */
 	private <T extends BaseExportConfigurationEntity<?>> T mergeServiceProperties(@Nullable T entity) {
 		entity = requireNonNullArgument(entity, "entity");
+		final BaseExportConfigurationEntity<?> existing = (entity.id().entityIdIsAssigned()
+				? requireNonNullObject(configurationForUser(entity.getUserId(), entity.getClass(),
+						entity.getConfigId()), entity.getConfigId())
+				: null);
 		Map<String, Object> serviceProps = entity.getServiceProps();
 		if ( serviceProps == null || serviceProps.isEmpty() ) {
 			return entity;
 		}
 		serviceProps = new LinkedHashMap<>(serviceProps);
 
-		BaseExportConfigurationEntity<?> existing = (entity.getId() != null
-				? configurationForUser(entity.getUserId(), entity.getClass(), entity.getConfigId())
-				: null);
 		Map<String, Object> existingServiceProps = (existing != null ? existing.getServiceProps()
 				: null);
 		Set<String> secureEntrySettings = serviceSecureKeys.get(entity.getServiceIdentifier());

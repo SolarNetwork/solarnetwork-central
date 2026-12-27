@@ -25,6 +25,7 @@ package net.solarnetwork.central.reg.web.domain;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.dao.BaseUserRelatedStdIdentifiableConfigurationInput;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -34,13 +35,15 @@ import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration
  * Input DTO for {@link UserOutputConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@SuppressWarnings("MultipleNullnessAnnotations")
 public final class UserOutputConfigurationInput extends
 		BaseUserRelatedStdIdentifiableConfigurationInput<UserOutputConfiguration, UserLongCompositePK> {
 
 	private @Nullable Long id;
 
+	@NotNull
 	private @Nullable OutputCompressionType compressionType;
 
 	/**
