@@ -101,16 +101,17 @@ CREATE INDEX user_export_datum_conf_user_idx ON solaruser.user_export_datum_conf
  * TABLE solaruser.user_export_task
  *
  * Holds records for user initiated datum export tasks to allow tracking the status
- * of those tasks at the user level.
+ * of those tasks at the user level. Each export configuration has its own tasks, so
+ * configurations with the same schedule do not affect each other.
  */
 CREATE TABLE solaruser.user_export_task (
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	user_id			BIGINT NOT NULL,
 	schedule		CHARACTER(1) NOT NULL,
 	export_date		TIMESTAMP WITH TIME ZONE NOT NULL,
-	task_id			uuid NOT NULL,
 	conf_id			BIGINT NOT NULL,
-	CONSTRAINT user_export_task_pkey PRIMARY KEY (user_id, schedule, export_date),
+	task_id			uuid NOT NULL,
+	CONSTRAINT user_export_task_pkey PRIMARY KEY (user_id, schedule, export_date, conf_id),
 	CONSTRAINT user_export_task_datum_export_task_fk
 		FOREIGN KEY (task_id) REFERENCES solarnet.sn_datum_export_task (id)
 		ON UPDATE NO ACTION ON DELETE CASCADE,
@@ -125,8 +126,8 @@ CREATE TABLE solaruser.user_export_task (
  * This function will submit an export task via `solarnet.add_datum_export_task()`
  * and return the new primary key for that task. Once submitted it will insert a
  * row into the `solaruser.user_export_task` table. If a task with the same user,
- * schedule, and export date already exist in `solaruser.user_export_task`, however,
- * the existing task ID (from the `task_id` column) will be returned. Thus this
+ * schedule, export date, and configuration already exists in `solaruser.user_export_task`,
+ * however, the existing task ID (from the `task_id` column) will be returned. Thus this
  * function can be called any number of times for the same task properties without
  * creating duplicate export task records. That fact can be used to allow a job that
  * calls this function to run more frequently than absolutely required for redundancy.
@@ -148,6 +149,7 @@ BEGIN
 	WHERE user_id = usr
 		AND schedule = sched
 		AND export_date = ex_date
+		AND conf_id = cfg_id
 	LIMIT 1
 	FOR UPDATE;
 
