@@ -253,6 +253,14 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						""".formatted(chars(129)), List.of(
 						"The Expiration Policy name must not be empty.",
 						"The Expiration Policy service ID must be no more than 128 characters long.")),
+				arguments(user + "/expire/configs/data", """
+						{"name":"a", "serviceIdentifier":"a", "expireDays":0}
+						""", List.of(
+						"The Expiration Policy days to expire must be at least 1.")),
+				arguments(user + "/expire/configs/data", """
+						{"name":"a", "serviceIdentifier":"a", "expireDays":36501}
+						""", List.of(
+						"The Expiration Policy days to expire must be no more than 36,500.")),
 				arguments(instructions + "/add", "{}", List.of(
 						"The node ID is required.",
 						"The instruction topic is required.")),

@@ -27,6 +27,8 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -70,6 +72,8 @@ public final class ExpireUserDataConfigurationInput {
 	private boolean active = false;
 
 	@Schema(description = ExpireApiDocs.EXPIRE_DAYS, defaultValue = "1825", example = "730")
+	@Min(1)
+	@Max(36_500)
 	private int expireDays = ExpireUserDataConfiguration.DEFAULT_EXPIRE_DAYS;
 
 	@Schema(description = """

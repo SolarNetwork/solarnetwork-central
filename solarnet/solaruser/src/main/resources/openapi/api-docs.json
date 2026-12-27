@@ -30601,7 +30601,9 @@
             "format" : "int32",
             "default" : 1825,
             "description" : "The age of the datum to delete, in days. It is counted back from the start of the current\nday, in the time zone of each node.",
-            "example" : 730
+            "example" : 730,
+            "maximum" : 36500,
+            "minimum" : 1
           },
           "datumFilter" : {
             "$ref" : "#/components/schemas/DatumExpireFilterInput",

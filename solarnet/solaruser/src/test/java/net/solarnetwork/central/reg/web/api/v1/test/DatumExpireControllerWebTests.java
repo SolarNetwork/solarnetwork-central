@@ -40,6 +40,8 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -331,6 +333,57 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 			.returns(DEFAULT_USER_ID, from(ExpireUserDataConfiguration::getUserId))
 			;
 		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 36_500 })
+	public void saveDataConfiguration_expireDays(int expireDays) throws Exception {
+		// GIVEN
+		final var config = new AtomicReference<ExpireUserDataConfiguration>();
+		final var configId = new AtomicReference<Long>();
+		givenSaveConfiguration(config, configId);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveDataConfigRequest("""
+				{
+					"name":"Test Policy",
+					"serviceIdentifier":"%s",
+					"expireDays":%d
+				}
+				""".formatted(SERVICE_ID, expireDays)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.expireDays").value(expireDays))
+			;
+
+		// THEN
+		and.then(config.get())
+			.as("Expire days from input")
+			.returns(expireDays, from(ExpireUserDataConfiguration::getExpireDays))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "-5", "36501", "2147483647", "2147483648", "null", "\"\"" })
+	public void saveDataConfiguration_expireDays_invalid(String expireDays) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveDataConfigRequest("""
+				{
+					"name":"Test Policy",
+					"serviceIdentifier":"%s",
+					"expireDays":%s
+				}
+				""".formatted(SERVICE_ID, expireDays)))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userExpireBiz).shouldHaveNoInteractions();
 	}
 
 	@Test

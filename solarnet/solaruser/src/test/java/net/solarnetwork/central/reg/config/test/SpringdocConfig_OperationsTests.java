@@ -1821,6 +1821,14 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.as("Policy input required properties")
 			.containsExactlyInAnyOrder("name", "serviceIdentifier")
 			;
+		then(schema("DatumExpirePolicyInput").path("properties").path("expireDays").path("minimum").asInt())
+			.as("Policy input has the lower limit of the expire days")
+			.isEqualTo(1)
+			;
+		then(schema("DatumExpirePolicyInput").path("properties").path("expireDays").path("maximum").asInt())
+			.as("Policy input has the upper limit of the expire days")
+			.isEqualTo(36_500)
+			;
 		then(schema("DatumExpireFilterInput").path("properties").propertyNames())
 			.as("Policy filter has only the criteria a policy uses")
 			.containsExactlyInAnyOrder("aggregationKey", "nodeIds", "sourceIds")
