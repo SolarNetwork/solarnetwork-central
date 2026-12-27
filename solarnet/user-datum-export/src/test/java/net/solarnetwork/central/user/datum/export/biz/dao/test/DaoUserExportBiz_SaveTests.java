@@ -207,12 +207,28 @@ public class DaoUserExportBiz_SaveTests {
 		// @formatter:on
 	}
 
-	@Test
-	public void export_create_date() {
+	/**
+	 * A date in the middle of an hour, day, week, or month is moved to its
+	 * start, or the export would run too late.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Hourly  | 2026-11-12T13:00:00Z
+			Daily   | 2026-11-12T11:00:00Z
+			Weekly  | 2026-11-08T11:00:00Z
+			Monthly | 2026-10-31T11:00:00Z
+			""")
+	public void export_create_date(ScheduleType schedule, Instant expected) {
 		// GIVEN
+		final var location = new SolarLocation();
+		location.setTimeZoneId("Pacific/Auckland");
+		final var user = new User(userId, randomString());
+		user.setLocation(location);
+		given(userDao.getUserWithLocation(userId)).willReturn(user);
+
 		final Instant date = Instant.parse("2026-11-12T13:14:15Z");
 		final var config = new UserDatumExportConfiguration(unassignedEntityIdKey(userId),
-				CLOCK.instant(), randomString(), ScheduleType.Monthly, 0, date);
+				CLOCK.instant(), randomString(), schedule, 0, date);
 		given(datumExportConfigDao.create(eq(userId), any())).willReturn(id());
 
 		// WHEN
@@ -222,8 +238,8 @@ public class DaoUserExportBiz_SaveTests {
 		then(datumExportConfigDao).should().create(eq(userId), exportCaptor.capture());
 		// @formatter:off
 		and.then(exportCaptor.getValue())
-			.as("The given date is used as it is")
-			.returns(date, from(UserDatumExportConfiguration::getMinimumExportDate))
+			.as("Starts with the period that has the given date")
+			.returns(expected, from(UserDatumExportConfiguration::getMinimumExportDate))
 			;
 		// @formatter:on
 	}

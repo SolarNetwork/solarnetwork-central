@@ -45,9 +45,9 @@ public interface DatumExportDateInput {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The date, in `yyyy-MM-dd HH:mm` form, in the time zone of the account. Anything after
-			the minutes is ignored.""", requiredMode = Schema.RequiredMode.REQUIRED,
-			example = "2026-12-01 00:00")
+			The date, in `yyyy-MM-dd HH:mm` form, in the time zone of the account. The time can be
+			left out. Anything after the minutes is ignored.""",
+			requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-12-01 00:00")
 	String getStartingExportDate();
 
 }

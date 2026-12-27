@@ -107,6 +107,25 @@ $(document).ready(function() {
 		return configs;
 	}
 
+	/**
+	 * Format a date in a specific time zone, like `2000-12-25 14:00`.
+	 *
+	 * @param {string} date the ISO 8601 date to format
+	 * @param {string} zone the time zone ID
+	 * @returns {string} the formatted date
+	 */
+	function formatDateInZone(date, zone) {
+		const parts = {};
+		new Intl.DateTimeFormat('en-US', {
+			timeZone: zone,
+			hourCycle: 'h23',
+			year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+		}).formatToParts(moment(date).toDate()).forEach((part) => {
+			parts[part.type] = part.value;
+		});
+		return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+	}
+
 	function populateDatumExportConfigs(configs, preserve) {
 		var container = $('#datum-export-list-container');
 		var items = configs.map(function(config) {
@@ -440,22 +459,34 @@ $(document).ready(function() {
 
 	// ***** Edit job date form
 	$('#edit-datum-export-date-modal').on('show.bs.modal', function(event) {
-		SolarReg.Settings.prepareEditServiceForm($(event.target), [], settingTemplates);
+		const modal = $(event.target);
+		const config = SolarReg.Templates.findContextItem(modal);
+		const zone = (config && config.timeZoneId ? config.timeZoneId : 'UTC');
+		SolarReg.Settings.prepareEditServiceForm(modal, [], settingTemplates);
+		modal.find('.time-zone').text(zone);
+		if ( config && config.minimumExportDate ) {
+			modal.find('input[name=startingExportDate]').val(formatDateInZone(config.minimumExportDate, zone));
+		}
 	})
 	.on('shown.bs.modal', SolarReg.Settings.focusEditServiceForm)
 	.on('submit', function(event) {
-		var form = event.target;
-		SolarReg.Settings.handlePostEditServiceForm(event, function(_req, res) {
-			var config = SolarReg.Templates.findContextItem(form);
-			if ( config ) {
-				config.minimumExportDate = res;
-				populateDatumExportConfigs([config], true);
-			}
+		SolarReg.Settings.handlePostEditServiceForm(event, function(req) {
+			// the response has only a local date, so load the job again to show its date like the others
+			$.getJSON(SolarReg.solarUserURL('/sec/export/configs'), function(json) {
+				const configs = (json && json.success === true ? json.data.datumExportConfigs : []);
+				const config = SolarReg.findByIdentifier(configs, Number(req.id));
+				if ( config ) {
+					SolarReg.storeServiceConfiguration(config, exportConfigs.datumExportConfigs);
+					populateDatumExportConfigs([config], true);
+				}
+			});
+		}, undefined, {
+			urlSerializer: SolarReg.replaceTemplateParameters
 		});
 		return false;
 	})
 	.on('hidden.bs.modal', function() {
-		// TODO SolarReg.Settings.resetEditServiceForm(this, $('#export-output-config-list-container .list-container'));
+		SolarReg.Settings.resetEditServiceForm(this);
 	});
 
 	$('#export-output-config-list-container .list-container').on('click', function(event) {

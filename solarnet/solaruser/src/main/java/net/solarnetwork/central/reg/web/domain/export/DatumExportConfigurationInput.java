@@ -78,10 +78,9 @@ public interface DatumExportConfigurationInput {
 	@Schema(description = """
 			The date to export from, in `yyyy-MM-dd HH:mm:ss'Z'` form in the UTC time zone, or as
 			the number of milliseconds since the epoch. The first export is of the whole hour,
-			day, week, or month with this date, and runs when that much time has passed since the
-			date itself, so give the start of an hour, day, week, or month in the time zone of the
-			account. If left out, a new export starts with the current hour, day, week, or month,
-			and an updated one continues from the date it already has.""",
+			day, week, or month with this date, in the time zone of the account, and the date is
+			changed to the start of that. If left out, a new export starts with the current hour,
+			day, week, or month, and an updated one continues from the date it already has.""",
 			example = "2026-12-26 11:00:00Z")
 	String getMinimumExportDate();
 

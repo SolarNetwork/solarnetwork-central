@@ -34,6 +34,8 @@ import static net.solarnetwork.service.IdentifiableConfiguration.maskConfigurati
 import static net.solarnetwork.service.LocalizedServiceInfoProvider.localizedServiceSettings;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoField;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -126,6 +128,14 @@ public class DatumExportController {
 	/** The API documentation tag of the methods. */
 	private static final String EXPORT_TAG = "datum-export";
 
+	/** The form of the starting date of an export, like 2026-12-01 14:00. */
+	private static final DateTimeFormatter STARTING_DATE_FORMAT = new DateTimeFormatterBuilder()
+			.appendPattern("yyyy-MM-dd[ HH:mm]").parseDefaulting(ChronoField.HOUR_OF_DAY, 0)
+			.parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0).toFormatter(Locale.ROOT);
+
+	/** The maximum length of a starting date, to the minute. */
+	private static final int STARTING_DATE_MAX_LENGTH = 16;
+
 	private final UserExportBiz exportBiz;
 	private final ConcurrentMap<String, List<SettingSpecifier>> serviceSettings;
 
@@ -179,6 +189,23 @@ public class DatumExportController {
 			}
 		}
 		return success(result);
+	}
+
+	/**
+	 * Parse the starting date of an export.
+	 *
+	 * @param date
+	 *        the date to parse, with an optional time; anything after the
+	 *        minutes is ignored
+	 * @return the date
+	 * @throws java.time.format.DateTimeParseException
+	 *         if {@code date} is not a date
+	 */
+	private static LocalDateTime parseStartingExportDate(String date) {
+		return LocalDateTime.parse(
+				date.length() > STARTING_DATE_MAX_LENGTH ? date.substring(0, STARTING_DATE_MAX_LENGTH)
+						: date,
+				STARTING_DATE_FORMAT);
 	}
 
 	// @formatter:off
@@ -467,8 +494,8 @@ public class DatumExportController {
 			summary = "Change the date of an export configuration",
 			description = """
 					Change the date that a scheduled export continues from, for example to export the same
-					datum again. **Only an hourly export can be changed this way**: the others get a `422`
-					response, but their date can be changed by updating the export."""
+					datum again. The export continues with the hour, day, week, or month that has the
+					date, and then exports everything since then."""
 					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
@@ -478,7 +505,7 @@ public class DatumExportController {
 					schema = @Schema(implementation = DatumExportDateInput.class),
 					examples = @ExampleObject(name = "date", summary = "Continue from a date",
 							value = ExportApiExamples.DATE_INPUT)))
-	@ApiResponse(responseCode = "200", description = "The new date, in the time zone of the account.", content = {
+	@ApiResponse(responseCode = "200", description = "The start of the hour, day, week, or month that has the date, in the time zone of the account.", content = {
 					@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = DatumExportDateResultResponse.class),
 							examples = @ExampleObject(name = "date", summary = "The new date",
@@ -486,7 +513,6 @@ public class DatumExportController {
 					@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
 							schema = @Schema(implementation = DatumExportDateResultResponse.class)) })
 	// @formatter:on
-	@SuppressWarnings("StatementSwitchToExpressionSwitch")
 	@ResponseBody
 	@RequestMapping(value = "/configs/{configId}/date", method = RequestMethod.POST)
 	public Result<LocalDateTime> updateExportConfigurationDate(
@@ -495,38 +521,16 @@ public class DatumExportController {
 			@RequestBody Map<String, Object> body) {
 		LocalDateTime result = null;
 		if ( exportBiz != null ) {
-			final UserDatumExportConfiguration config = requireNonNullObject(exportBiz
-					.datumExportConfigurationForUser(SecurityUtils.getCurrentActorUserId(), configId),
-					configId);
-			ScheduleType schedule = config.getSchedule();
-			if ( schedule == null ) {
-				schedule = ScheduleType.Daily;
-			}
-			DateTimeFormatter fmt;
-			int parseLength;
-			switch (schedule) {
-				case Hourly:
-					// include hours
-					fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-					parseLength = 16;
-					break;
-
-				default:
-					// just date
-					fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-					parseLength = 10;
-			}
-			Object date = body.get("startingExportDate");
+			final Long userId = getCurrentActorUserId();
+			final UserDatumExportConfiguration config = requireNonNullObject(
+					exportBiz.datumExportConfigurationForUser(userId, configId), configId);
+			final Object date = body.get("startingExportDate");
 			if ( date != null ) {
-				String s = date.toString();
-				// ignore all after parse length
-				if ( s.length() > parseLength ) {
-					s = s.substring(0, parseLength);
-				}
-				LocalDateTime parsedDate = fmt.parse(s, LocalDateTime::from);
-				config.setStartingExportDate(parsedDate);
+				config.setStartingExportDate(parseStartingExportDate(date.toString()));
 				exportBiz.saveDatumExportConfiguration(config);
-				result = parsedDate;
+				result = requireNonNullObject(
+						exportBiz.datumExportConfigurationForUser(userId, configId), configId)
+								.getStartingExportDate();
 			}
 		}
 		return success(result);

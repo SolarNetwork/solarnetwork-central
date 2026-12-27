@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -48,6 +49,7 @@ import org.apache.hc.client5.http.classic.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -469,6 +471,76 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 			.andExpect(jsonPath("$.data.serviceProperties.password").value(startsWith("{SSHA-256}")))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * The date of an export can be changed whatever its schedule is, with or
+	 * without a time.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Hourly  | 2026-03-04 10:00          | 2026-03-04T10:00
+			Hourly  | 2026-03-04 10:00:00       | 2026-03-04T10:00
+			Hourly  | 2026-03-04                | 2026-03-04T00:00
+			Daily   | 2026-03-04                | 2026-03-04T00:00
+			Daily   | 2026-03-04 10:00          | 2026-03-04T10:00
+			Weekly  | 2026-03-04                | 2026-03-04T00:00
+			Monthly | 2026-03-04 00:00:00       | 2026-03-04T00:00
+			""")
+	public void updateDate(ScheduleType schedule, String date, LocalDateTime expected) throws Exception {
+		// GIVEN
+		final var stored = new UserDatumExportConfiguration(DEFAULT_USER_ID, SAVED_ID, STORED_DATE,
+				"Stored Export", schedule, 0, EXPECTED_DATE);
+		stored.setTimeZoneId("Pacific/Auckland");
+		final var saved = new UserDatumExportConfiguration(DEFAULT_USER_ID, SAVED_ID, STORED_DATE,
+				"Stored Export", schedule, 0, Instant.parse("2026-02-28T11:00:00Z"));
+		saved.setTimeZoneId("Pacific/Auckland");
+		given(userExportBiz.datumExportConfigurationForUser(DEFAULT_USER_ID, SAVED_ID))
+				.willReturn(stored, saved);
+		given(userExportBiz.saveDatumExportConfiguration(any())).willReturn(SAVED_ID);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveRequest(CONFIGS_URL + "/" + SAVED_ID + "/date", """
+				{"startingExportDate":"%s"}
+				""".formatted(date)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data").value("2026-03-01 00:00:00"))
+			;
+		// @formatter:on
+
+		// THEN
+		// @formatter:off
+		var exportConfigCaptor = ArgumentCaptor.forClass(UserDatumExportConfiguration.class);
+		then(userExportBiz).should().saveDatumExportConfiguration(exportConfigCaptor.capture());
+
+		and.then(exportConfigCaptor.getValue())
+			.as("The date is one in the time zone of the account")
+			.returns(expected, from(UserDatumExportConfiguration::getStartingExportDate))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "tomorrow", "2026-13-01", "2026-03-04 25:00", "2026-03-04 10", "" })
+	public void updateDate_notADate(String date) throws Exception {
+		// GIVEN
+		given(userExportBiz.datumExportConfigurationForUser(DEFAULT_USER_ID, SAVED_ID))
+				.willReturn(storedExport(EXPECTED_DATE));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveRequest(CONFIGS_URL + "/" + SAVED_ID + "/date", """
+				{"startingExportDate":"%s"}
+				""".formatted(date)))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userExportBiz).should(never()).saveDatumExportConfiguration(any());
 	}
 
 	@Test

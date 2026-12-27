@@ -26015,7 +26015,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Change the date of an export configuration",
-        "description" : "Change the date that a scheduled export continues from, for example to export the same\ndatum again. **Only an hourly export can be changed this way**: the others get a `422`\nresponse, but their date can be changed by updating the export. A configuration that does not exist, or belongs to another account, gets a `403` response. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
+        "description" : "Change the date that a scheduled export continues from, for example to export the same\ndatum again. The export continues with the hour, day, week, or month that has the\ndate, and then exports everything since then. A configuration that does not exist, or belongs to another account, gets a `403` response. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -26220,7 +26220,7 @@
             }
           },
           "200" : {
-            "description" : "The new date, in the time zone of the account.",
+            "description" : "The start of the hour, day, week, or month that has the date, in the time zone of the account.",
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -35909,7 +35909,7 @@
           },
           "minimumExportDate" : {
             "type" : "string",
-            "description" : "The date to export from, in `yyyy-MM-dd HH:mm:ss'Z'` form in the UTC time zone, or as\nthe number of milliseconds since the epoch. The first export is of the whole hour,\nday, week, or month with this date, and runs when that much time has passed since the\ndate itself, so give the start of an hour, day, week, or month in the time zone of the\naccount. If left out, a new export starts with the current hour, day, week, or month,\nand an updated one continues from the date it already has.",
+            "description" : "The date to export from, in `yyyy-MM-dd HH:mm:ss'Z'` form in the UTC time zone, or as\nthe number of milliseconds since the epoch. The first export is of the whole hour,\nday, week, or month with this date, in the time zone of the account, and the date is\nchanged to the start of that. If left out, a new export starts with the current hour,\nday, week, or month, and an updated one continues from the date it already has.",
             "example" : "2026-12-26 11:00:00Z"
           },
           "dataConfigurationId" : {
@@ -36113,7 +36113,7 @@
         "properties" : {
           "startingExportDate" : {
             "type" : "string",
-            "description" : "The date, in `yyyy-MM-dd HH:mm` form, in the time zone of the account. Anything after\nthe minutes is ignored.",
+            "description" : "The date, in `yyyy-MM-dd HH:mm` form, in the time zone of the account. The time can be\nleft out. Anything after the minutes is ignored.",
             "example" : "2026-12-01 00:00"
           }
         },

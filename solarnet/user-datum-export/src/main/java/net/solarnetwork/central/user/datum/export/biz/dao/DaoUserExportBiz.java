@@ -258,23 +258,24 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		requireUserConfiguration(configuration, configuration.getUserDataConfiguration());
 		requireUserConfiguration(configuration, configuration.getUserOutputConfiguration());
 		requireUserConfiguration(configuration, configuration.getUserDestinationConfiguration());
-		if ( configuration.getMinimumExportDate() == null ) {
-			configuration.setMinimumExportDate(defaultMinimumExportDate(configuration, existing));
-		}
+		configuration.setMinimumExportDate(minimumExportDate(configuration, existing));
 		configuration.setTokenId(SecurityUtils.currentTokenId());
 		return datumExportConfigDao.create(configuration.getUserId(), configuration).getEntityId();
 	}
 
 	/**
-	 * Get the minimum export date of an export that is saved without one.
+	 * Get the minimum export date to save an export with.
 	 *
 	 * <p>
-	 * A new export starts with the current hour, day, week, or month of its
-	 * schedule, in the time zone of the account. An existing one continues from
-	 * the date it has, which is moved to the start of the hour, day, week, or
-	 * month if it is not there already, for example because the schedule was
-	 * changed. That does not change what is exported, but the export would run
-	 * too late otherwise.
+	 * Without a date, a new export starts with the current hour, day, week, or
+	 * month of its schedule, and an existing one continues from the date it
+	 * has.
+	 * </p>
+	 *
+	 * <p>
+	 * A date is moved to the start of its hour, day, week, or month, in the
+	 * time zone of the account. That does not change what is exported, but the
+	 * export would run too late otherwise.
 	 * </p>
 	 *
 	 * @param configuration
@@ -285,21 +286,29 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * @return the date to use, or {@code null} to leave the date of
 	 *         {@code existing} as it is
 	 */
-	private @Nullable Instant defaultMinimumExportDate(UserDatumExportConfiguration configuration,
+	private @Nullable Instant minimumExportDate(UserDatumExportConfiguration configuration,
 			@Nullable UserDatumExportConfiguration existing) {
-		if ( existing == null ) {
-			final User user = userDao.getUserWithLocation(configuration.getUserId());
-			final ZoneId zone = (user != null ? user.timeZone() : ZoneOffset.UTC);
-			return configuration.getSchedule().exportDate(clock.instant().atZone(zone)).toInstant();
-		}
-		final Instant date = existing.getMinimumExportDate();
+		final Instant given = configuration.getMinimumExportDate();
+		Instant date = given;
 		if ( date == null ) {
+			date = (existing != null ? existing.getMinimumExportDate() : clock.instant());
+			if ( date == null ) {
+				return null;
+			}
+		}
+		final ZoneId zone;
+		if ( existing != null ) {
+			zone = existing.zone();
+		} else {
+			final User user = userDao.getUserWithLocation(configuration.getUserId());
+			zone = (user != null ? user.timeZone() : ZoneOffset.UTC);
+		}
+		final Instant start = configuration.getSchedule().exportDate(date.atZone(zone)).toInstant();
+		if ( given == null && existing != null && start.equals(date) ) {
+			// a running export can change the date at any time, so do not store it again needlessly
 			return null;
 		}
-		final Instant start = configuration.getSchedule().exportDate(date.atZone(existing.zone()))
-				.toInstant();
-		// a running export can change the date at any time, so do not store it again needlessly
-		return (start.equals(date) ? null : start);
+		return start;
 	}
 
 	/**

@@ -178,21 +178,29 @@ public class DaoUserExportBiz_DaoTests extends AbstractMyBatisUserDaoTestSupport
 		// @formatter:on
 	}
 
-	@Test
-	public void update_date() {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Hourly  | 2026-09-16T06:00 | 2026-09-16T07:00
+			Daily   | 2026-09-16T00:00 | 2026-09-17T00:00
+			Weekly  | 2026-09-14T00:00 | 2026-09-21T00:00
+			Monthly | 2026-09-01T00:00 | 2026-10-01T00:00
+			""")
+	public void update_date(ScheduleType schedule, LocalDateTime start, LocalDateTime end) {
 		// GIVEN
-		final var id = save(unassignedEntityIdKey(userId), "Before", ScheduleType.Daily,
-				LocalDateTime.parse("2026-10-20T00:00"));
+		final var id = save(unassignedEntityIdKey(userId), "Before", schedule, null);
 
 		// WHEN
-		final LocalDateTime date = LocalDateTime.parse("2026-10-01T06:30");
-		save(id, "After", ScheduleType.Daily, date);
+		save(id, "After", schedule, LocalDateTime.parse("2026-09-16T06:30"));
 
 		// THEN
 		// @formatter:off
 		then(exportDao.get(id, userId))
-			.as("The given date is used as it is")
-			.returns(date, from(UserDatumExportConfiguration::getStartingExportDate))
+			.as("Continues with the period that has the given date")
+			.returns(start, from(UserDatumExportConfiguration::getStartingExportDate))
+			;
+		then(isDue(id, schedule, end))
+			.as("Runs when that period is over")
+			.isTrue()
 			;
 		// @formatter:on
 	}
@@ -237,8 +245,9 @@ public class DaoUserExportBiz_DaoTests extends AbstractMyBatisUserDaoTestSupport
 	@Test
 	public void update_noDate_middleOfMonth() {
 		// GIVEN
-		final var id = save(unassignedEntityIdKey(userId), "Test", ScheduleType.Monthly,
-				LocalDateTime.parse("2026-10-27T15:00"));
+		final var id = save(unassignedEntityIdKey(userId), "Test", ScheduleType.Monthly, null);
+		exportDao.updateMinimumExportDate(id.getEntityId(), userId,
+				instant(LocalDateTime.parse("2026-10-27T15:00")));
 
 		// WHEN
 		save(id, "Test", ScheduleType.Monthly, null);

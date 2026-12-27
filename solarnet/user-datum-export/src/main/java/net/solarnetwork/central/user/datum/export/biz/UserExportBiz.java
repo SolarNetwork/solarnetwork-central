@@ -110,7 +110,8 @@ public interface UserExportBiz {
 	 * <p>
 	 * If {@code configuration} has no minimum export date, a new one starts
 	 * with the current hour, day, week, or month of its schedule, in the time
-	 * zone of the user, and an existing one continues from the date it has.
+	 * zone of the user, and an existing one continues from the date it has. The
+	 * date is saved as the start of its hour, day, week, or month.
 	 * </p>
 	 *
 	 * @param configuration
