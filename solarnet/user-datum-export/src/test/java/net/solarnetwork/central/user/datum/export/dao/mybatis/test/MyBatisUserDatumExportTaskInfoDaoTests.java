@@ -62,7 +62,7 @@ import net.solarnetwork.central.user.domain.User;
  * Test cases for the {@link MyBatisUserDatumExportTaskInfoDao} class.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @SuppressWarnings("static-access")
 public class MyBatisUserDatumExportTaskInfoDaoTests extends AbstractMyBatisUserDaoTestSupport {
@@ -110,8 +110,9 @@ public class MyBatisUserDatumExportTaskInfoDaoTests extends AbstractMyBatisUserD
 	public void storeNew() {
 		Instant date = LocalDateTime.of(2017, 4, 18, 9, 0, 0).toInstant(ZoneOffset.UTC);
 		UserDatumExportTaskInfo info = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(this.user.getId(), ScheduleType.Hourly, date),
-				MS_CLOCK.instant(), this.userDatumExportConfig.getConfigId());
+				new UserDatumExportTaskPK(this.user.getId(), ScheduleType.Hourly, date,
+						this.userDatumExportConfig.getConfigId()),
+				MS_CLOCK.instant());
 		info.setConfig(this.userDatumExportConfig);
 
 		UserDatumExportTaskPK id = dao.save(info);
@@ -136,12 +137,62 @@ public class MyBatisUserDatumExportTaskInfoDaoTests extends AbstractMyBatisUserD
 	}
 
 	@Test
+	public void storeNew_sameSchedule_otherConfiguration() {
+		// GIVEN
+		storeNew();
+		final UserDatumExportTaskInfo other = new UserDatumExportTaskInfo(this.user.getId(),
+				ScheduleType.Hourly, this.info.getExportDate(),
+				createNewUserDatumExportConfig().getConfigId(), MS_CLOCK.instant());
+		other.setConfig(this.userDatumExportConfig);
+
+		// WHEN
+		final UserDatumExportTaskPK otherId = dao.save(other);
+		final UserDatumExportTaskPK otherIdAgain = dao.save(other);
+
+		// THEN
+		final UserDatumExportTaskInfo result = dao.get(this.info.getId(), this.user.getId());
+		final UserDatumExportTaskInfo otherResult = dao.get(otherId, this.user.getId());
+		// @formatter:off
+		then(datumExportTaskRows())
+			.as("Each configuration has its own task, which is not made again")
+			.hasSize(2)
+			;
+		then(otherIdAgain)
+			.as("Same key returned")
+			.isEqualTo(otherId)
+			;
+		then(result)
+			.as("First task is that of its own configuration")
+			.returns(this.userDatumExportConfig.getConfigId(),
+					from(UserDatumExportTaskInfo::getUserDatumExportConfigurationId))
+			;
+		then(otherResult)
+			.as("Second task is that of its own configuration")
+			.isNotNull()
+			.returns(other.getUserDatumExportConfigurationId(),
+					from(UserDatumExportTaskInfo::getUserDatumExportConfigurationId))
+			.extracting(UserDatumExportTaskInfo::getTaskId)
+			.as("Tasks are not shared")
+			.isNotEqualTo(result.getTaskId())
+			;
+		// @formatter:on
+
+		// WHEN
+		dao.delete(otherResult);
+
+		// THEN
+		then(dao.get(otherId, this.user.getId())).as("Second task deleted").isNull();
+		then(dao.get(this.info.getId(), this.user.getId())).as("First task kept").isNotNull();
+	}
+
+	@Test
 	public void storeNew_withToken() {
 		// GIVEN
 		Instant date = LocalDateTime.of(2017, 4, 18, 9, 0, 0).toInstant(ZoneOffset.UTC);
 		UserDatumExportTaskInfo info = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(this.user.getId(), ScheduleType.Hourly, date),
-				MS_CLOCK.instant(), this.userDatumExportConfig.getConfigId());
+				new UserDatumExportTaskPK(this.user.getId(), ScheduleType.Hourly, date,
+						this.userDatumExportConfig.getConfigId()),
+				MS_CLOCK.instant());
 		info.setConfig(this.userDatumExportConfig);
 		info.setTokenId(randomString());
 
@@ -313,8 +364,9 @@ public class MyBatisUserDatumExportTaskInfoDaoTests extends AbstractMyBatisUserD
 
 		UserDatumExportTaskInfo info = new UserDatumExportTaskInfo(
 				new UserDatumExportTaskPK(this.user.getId(), ScheduleType.Hourly,
-						LocalDateTime.of(2017, 4, 18, 10, 0, 0).toInstant(ZoneOffset.UTC)),
-				MS_CLOCK.instant(), this.userDatumExportConfig.getConfigId());
+						LocalDateTime.of(2017, 4, 18, 10, 0, 0).toInstant(ZoneOffset.UTC),
+						this.userDatumExportConfig.getConfigId()),
+				MS_CLOCK.instant());
 		info.setConfig(this.userDatumExportConfig);
 		info = dao.get(dao.save(info), this.user.getId());
 		datumTask = datumTaskDao.get(info.getTaskId());

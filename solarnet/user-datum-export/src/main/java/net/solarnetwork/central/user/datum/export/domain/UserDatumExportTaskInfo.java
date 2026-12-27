@@ -41,7 +41,7 @@ import tools.jackson.databind.annotation.JsonDeserialize;
  * Entity for user-specific datum export tasks.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class UserDatumExportTaskInfo extends BaseObjectEntity<UserDatumExportTaskPK>
 		implements UserRelatedEntity<UserDatumExportTaskPK> {
@@ -49,7 +49,6 @@ public class UserDatumExportTaskInfo extends BaseObjectEntity<UserDatumExportTas
 	@Serial
 	private static final long serialVersionUID = -7053341262497665231L;
 
-	private final Long userDatumExportConfigurationId;
 	private @Nullable UUID taskId;
 	private @Nullable Configuration config;
 	private @Nullable String configJson;
@@ -63,18 +62,13 @@ public class UserDatumExportTaskInfo extends BaseObjectEntity<UserDatumExportTas
 	 *        the primary key
 	 * @param created
 	 *        the creation date
-	 * @param userDatumExportConfigurationId
-	 *        the export configuration ID
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public UserDatumExportTaskInfo(UserDatumExportTaskPK id, Instant created,
-			Long userDatumExportConfigurationId) {
+	public UserDatumExportTaskInfo(UserDatumExportTaskPK id, Instant created) {
 		super();
 		setId(requireNonNullArgument(id, "id"));
 		setCreated(requireNonNullArgument(created, "created"));
-		this.userDatumExportConfigurationId = requireNonNullArgument(userDatumExportConfigurationId,
-				"userDatumExportConfigurationId");
 	}
 
 	/**
@@ -86,24 +80,24 @@ public class UserDatumExportTaskInfo extends BaseObjectEntity<UserDatumExportTas
 	 *        the schedule type
 	 * @param date
 	 *        the date
-	 * @param created
-	 *        the creation date
 	 * @param userDatumExportConfigurationId
 	 *        the export configuration ID
+	 * @param created
+	 *        the creation date
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public UserDatumExportTaskInfo(Long userId, ScheduleType scheduleType, Instant date, Instant created,
-			Long userDatumExportConfigurationId) {
-		this(new UserDatumExportTaskPK(userId, scheduleType, date), created,
-				userDatumExportConfigurationId);
+	public UserDatumExportTaskInfo(Long userId, ScheduleType scheduleType, Instant date,
+			Long userDatumExportConfigurationId, Instant created) {
+		this(new UserDatumExportTaskPK(userId, scheduleType, date, userDatumExportConfigurationId),
+				created);
 	}
 
 	@Override
 	public String toString() {
 		return "UserDatumExportTaskInfo{userId=" + getUserId() + ",date=" + getExportDate()
 				+ ",scheduleType=" + getScheduleType() + ",taskId=" + taskId + ",configId="
-				+ userDatumExportConfigurationId + "}";
+				+ getUserDatumExportConfigurationId() + "}";
 	}
 
 	/**
@@ -112,7 +106,7 @@ public class UserDatumExportTaskInfo extends BaseObjectEntity<UserDatumExportTas
 	 * @return the user configuration ID
 	 */
 	public final Long getUserDatumExportConfigurationId() {
-		return userDatumExportConfigurationId;
+		return id().getConfigurationId();
 	}
 
 	public final @Nullable UUID getTaskId() {

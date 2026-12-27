@@ -118,8 +118,9 @@ public class DefaultUserExportJobsServiceTests {
 				.andReturn(List.of(config));
 
 		UserDatumExportTaskInfo task = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, minExportDate.toInstant()),
-				now(), config.getConfigId());
+				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, minExportDate.toInstant(),
+						config.getConfigId()),
+				now());
 		Capture<UserDatumExportConfiguration> configCaptor = new Capture<>(CaptureType.ALL);
 		expect(taskBiz.submitDatumExportConfiguration(capture(configCaptor),
 				eq(minExportDate.toInstant()))).andReturn(task);
@@ -147,8 +148,9 @@ public class DefaultUserExportJobsServiceTests {
 				.andReturn(List.of(config));
 
 		UserDatumExportTaskInfo task = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Daily, minExportDate.toInstant()),
-				now(), config.getConfigId());
+				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Daily, minExportDate.toInstant(),
+						config.getConfigId()),
+				now());
 		Capture<UserDatumExportConfiguration> configCaptor = new Capture<>(CaptureType.ALL);
 		expect(taskBiz.submitDatumExportConfiguration(capture(configCaptor),
 				eq(minExportDate.toInstant()))).andReturn(task);
@@ -178,8 +180,8 @@ public class DefaultUserExportJobsServiceTests {
 			ZonedDateTime exportDate = minExportDate.plus(i, ScheduleType.Hourly.temporalUnit());
 			UserDatumExportTaskInfo task = new UserDatumExportTaskInfo(
 					new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly,
-							minExportDate.toInstant()),
-					now(), config.getConfigId());
+							minExportDate.toInstant(), config.getConfigId()),
+					now());
 			expect(taskBiz.submitDatumExportConfiguration(config, exportDate.toInstant()))
 					.andReturn(task);
 
@@ -205,8 +207,9 @@ public class DefaultUserExportJobsServiceTests {
 				.andReturn(List.of(config));
 
 		UserDatumExportTaskInfo task = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, minExportDate.toInstant()),
-				now(), config.getConfigId());
+				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, minExportDate.toInstant(),
+						config.getConfigId()),
+				now());
 		for ( int i = 0; i < expectedHourCount; i++ ) {
 			expect(taskBiz.submitDatumExportConfiguration(config,
 					minExportDate.plusHours(i).toInstant())).andReturn(task);

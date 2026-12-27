@@ -8,6 +8,7 @@
 	schedule		CHARACTER(1) NOT NULL,
 	export_date		TIMESTAMP WITH TIME ZONE NOT NULL,
 	task_id			uuid NOT NULL,
+	conf_id			BIGINT NOT NULL,
 
 	The token ID is not stored here: it is passed to solaruser.store_export_task()
 	which copies it to solarnet.sn_datum_export_task.auth_token, and is read back from the
@@ -34,6 +35,7 @@
 	<delete id="delete-UserDatumExportTaskInfo" parameterType="net.solarnetwork.central.user.datum.export.domain.UserDatumExportTaskInfo">
 		DELETE FROM solaruser.user_export_task
 		WHERE user_id = #{userId} AND schedule = #{scheduleTypeKey} AND export_date = #{exportDate}
+			AND conf_id = #{userDatumExportConfigurationId}
 	</delete>
 	
 	<sql id="fragment-UserDatumExportTaskInfo-full-result">
@@ -51,8 +53,8 @@
 			<idArg column="user_export_task_schedule" javaType="net.solarnetwork.central.datum.export.domain.ScheduleType"
 				typeHandler="net.solarnetwork.central.dao.mybatis.type.KeyCodedValueTypeHandler"/>
 			<idArg column="user_export_task_export_date" javaType="java.time.Instant"/>
+			<idArg column="user_export_task_conf_id" javaType="java.lang.Long"/>
 			<arg column="user_export_task_created" javaType="java.time.Instant"/>
-			<arg column="user_export_task_conf_id" javaType="java.lang.Long"/>
 		</constructor>
 		<result property="taskId" column="user_export_task_task_id"/>		
 		<association property="task" notNullColumn="datum_export_task_id"
@@ -73,6 +75,7 @@
 		<include refid="fragment-UserDatumExportTaskInfo-select-full"/>
 		WHERE
 			uet.user_id = #{userId} AND uet.schedule = #{id.scheduleTypeKey} AND uet.export_date = #{id.date}
+			AND uet.conf_id = #{id.configurationId}
 	</select>
 	
 	<select id="get-UserDatumExportTaskInfo-for-task-id" parameterType="java.util.UUID" resultMap="UserDatumExportTaskInfoFullResult">
@@ -86,7 +89,7 @@
 		WHERE
 			uet.user_id = #{id}
 		ORDER BY
-			uet.schedule, uet.export_date
+			uet.schedule, uet.export_date, uet.conf_id
 	</select>
 
 </mapper>

@@ -117,8 +117,8 @@ public class DaoUserExportTaskBizTests {
 		Capture<UserDatumExportTaskInfo> taskCaptor = new Capture<>();
 
 		ZonedDateTime exportDate = ScheduleType.Hourly.exportDate(now);
-		expect(taskDao.save(capture(taskCaptor))).andReturn(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, exportDate.toInstant()));
+		expect(taskDao.save(capture(taskCaptor))).andReturn(new UserDatumExportTaskPK(TEST_USER_ID,
+				ScheduleType.Hourly, exportDate.toInstant(), config.getConfigId()));
 
 		// when
 		replayAll();
@@ -169,8 +169,8 @@ public class DaoUserExportTaskBizTests {
 		Capture<UserDatumExportTaskInfo> taskCaptor = new Capture<>();
 
 		ZonedDateTime exportDate = ScheduleType.Hourly.exportDate(now);
-		expect(taskDao.save(capture(taskCaptor))).andReturn(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, exportDate.toInstant()));
+		expect(taskDao.save(capture(taskCaptor))).andReturn(new UserDatumExportTaskPK(TEST_USER_ID,
+				ScheduleType.Hourly, exportDate.toInstant(), config.getConfigId()));
 
 		// when
 		replayAll();
@@ -212,8 +212,8 @@ public class DaoUserExportTaskBizTests {
 
 		Capture<UserDatumExportTaskInfo> taskCaptor = new Capture<>();
 
-		expect(taskDao.save(capture(taskCaptor))).andReturn(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, exportDate.toInstant()));
+		expect(taskDao.save(capture(taskCaptor))).andReturn(new UserDatumExportTaskPK(TEST_USER_ID,
+				ScheduleType.Hourly, exportDate.toInstant(), config.getConfigId()));
 
 		// when
 		replayAll();
@@ -273,8 +273,8 @@ public class DaoUserExportTaskBizTests {
 
 		Capture<UserDatumExportTaskInfo> taskCaptor = new Capture<>();
 
-		expect(taskDao.save(capture(taskCaptor))).andReturn(
-				new UserDatumExportTaskPK(TEST_USER_ID, ScheduleType.Hourly, exportDate.toInstant()));
+		expect(taskDao.save(capture(taskCaptor))).andReturn(new UserDatumExportTaskPK(TEST_USER_ID,
+				ScheduleType.Hourly, exportDate.toInstant(), config.getConfigId()));
 
 		// when
 		replayAll();

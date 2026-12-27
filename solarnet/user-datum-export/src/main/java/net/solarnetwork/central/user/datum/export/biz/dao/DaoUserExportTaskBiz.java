@@ -55,7 +55,7 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportTaskPK;
  * DAO implementation of {@link UserExportTaskBiz}.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class DaoUserExportTaskBiz implements UserExportTaskBiz {
 
@@ -218,8 +218,9 @@ public class DaoUserExportTaskBiz implements UserExportTaskBiz {
 				.exportDate(exportDate != null ? exportDate.atZone(zone) : ZonedDateTime.now(zone));
 
 		UserDatumExportTaskInfo task = new UserDatumExportTaskInfo(
-				new UserDatumExportTaskPK(config.getUserId(), scheduleType, currExportDate.toInstant()),
-				Instant.now(), config.getConfigId());
+				new UserDatumExportTaskPK(config.getUserId(), scheduleType, currExportDate.toInstant(),
+						config.getConfigId()),
+				Instant.now());
 		task.setCreated(Instant.now());
 		task.setConfig(taskConfig);
 		task.setTokenId(config.getTokenId()); // copy token from config, if available

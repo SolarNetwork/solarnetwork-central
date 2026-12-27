@@ -26,14 +26,20 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 
 /**
  * Primary key for a user export task.
  *
+ * <p>
+ * Each export configuration has its own tasks, so configurations with the same
+ * schedule do not affect each other.
+ * </p>
+ *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class UserDatumExportTaskPK
 		implements Serializable, Cloneable, Comparable<UserDatumExportTaskPK> {
@@ -44,6 +50,7 @@ public class UserDatumExportTaskPK
 	private Long userId;
 	private Instant date;
 	private ScheduleType scheduleType;
+	private Long configurationId;
 
 	/**
 	 * Constructor.
@@ -54,20 +61,24 @@ public class UserDatumExportTaskPK
 	 *        the schedule type
 	 * @param date
 	 *        the date
+	 * @param configurationId
+	 *        the export configuration ID
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public UserDatumExportTaskPK(Long userId, ScheduleType scheduleType, Instant date) {
+	public UserDatumExportTaskPK(Long userId, ScheduleType scheduleType, Instant date,
+			Long configurationId) {
 		super();
 		this.userId = requireNonNullArgument(userId, "userId");
 		this.scheduleType = requireNonNullArgument(scheduleType, "scheduleType");
 		this.date = requireNonNullArgument(date, "date");
+		this.configurationId = requireNonNullArgument(configurationId, "configurationId");
 	}
 
 	@Override
 	public String toString() {
 		return "UserDatumExportTaskPK{userId=" + userId + ",scheduleType=" + scheduleType + ",date="
-				+ date + "}";
+				+ date + ",configurationId=" + configurationId + "}";
 	}
 
 	@Override
@@ -77,6 +88,7 @@ public class UserDatumExportTaskPK
 		result = prime * result + ((date == null) ? 0 : date.hashCode());
 		result = prime * result + ((scheduleType == null) ? 0 : scheduleType.hashCode());
 		result = prime * result + ((userId == null) ? 0 : userId.hashCode());
+		result = prime * result + ((configurationId == null) ? 0 : configurationId.hashCode());
 		return result;
 	}
 
@@ -101,6 +113,9 @@ public class UserDatumExportTaskPK
 		}
 
 		if ( scheduleType != other.scheduleType ) {
+			return false;
+		}
+		if ( !Objects.equals(configurationId, other.configurationId) ) {
 			return false;
 		}
 		if ( userId == null ) {
@@ -154,7 +169,16 @@ public class UserDatumExportTaskPK
 		} else if ( date == null ) {
 			return -1;
 		}
-		return date.compareTo(o.date);
+		comparison = date.compareTo(o.date);
+		if ( comparison != 0 ) {
+			return comparison;
+		}
+		if ( o.configurationId == null ) {
+			return 1;
+		} else if ( configurationId == null ) {
+			return -1;
+		}
+		return configurationId.compareTo(o.configurationId);
 	}
 
 	@Override
@@ -207,6 +231,27 @@ public class UserDatumExportTaskPK
 			type = ScheduleType.Daily;
 		}
 		setScheduleType(type);
+	}
+
+	/**
+	 * Get the export configuration ID.
+	 *
+	 * @return the export configuration ID
+	 * @since 1.2
+	 */
+	public final Long getConfigurationId() {
+		return configurationId;
+	}
+
+	/**
+	 * Set the export configuration ID.
+	 *
+	 * @param configurationId
+	 *        the export configuration ID to set
+	 * @since 1.2
+	 */
+	public final void setConfigurationId(Long configurationId) {
+		this.configurationId = configurationId;
 	}
 
 }

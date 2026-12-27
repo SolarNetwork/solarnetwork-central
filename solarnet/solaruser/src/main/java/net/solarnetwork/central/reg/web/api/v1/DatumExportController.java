@@ -150,9 +150,6 @@ public class DatumExportController {
 			joins three other configurations: a **data** configuration chooses the datum, an
 			**output** configuration the format, and a **destination** configuration the place.
 
-			An account can have one export for each schedule: of two daily exports, for example,
-			only one runs.
-
 			The account needs the `ROLE_EXPORT` authority for these methods, which SolarNetwork
 			grants on request. Without it, they get a `403` response.""")
 	@Operation(operationId = "datumExportOutputServiceList",
@@ -353,7 +350,11 @@ public class DatumExportController {
 					An export runs once it has a data, an output, and a destination configuration, and the
 					hour, day, week, or month to export is over. An hour, day, week, or month starts in
 					the time zone of the account, and a week on Monday. If an export fails, it is tried
-					again some hours later, unless a later one has succeeded by then."""
+					again some hours later, unless a later one has succeeded by then.
+
+					Exports with the same schedule run at about the same time. If they are saved in the
+					same place, use a file name with `{jobName}` or `{id}` in it, so that they do not
+					replace each other's files."""
 					+ "\n\n" + """
 					An export includes only the datum that the security policy of the token it was last
 					saved with allows, with its `nodeIds` and `sourceIds` as they are when the export runs.
