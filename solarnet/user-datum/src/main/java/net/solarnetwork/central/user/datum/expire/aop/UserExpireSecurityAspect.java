@@ -42,6 +42,7 @@ import org.aspectj.lang.annotation.Pointcut;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserRelatedEntity;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
@@ -86,6 +87,10 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 			ExpireUserDataConfigurationDao dataConfigDao) {
 		super(nodeOwnershipDao);
 		this.dataConfigDao = requireNonNullArgument(dataConfigDao, "dataConfigDao");
+		AntPathMatcher antMatch = new AntPathMatcher();
+		antMatch.setCachePatterns(false);
+		antMatch.setCaseSensitive(true);
+		setPathMatcher(antMatch);
 	}
 
 	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.*Biz.*ForUser(..)) && args(userId,..)")

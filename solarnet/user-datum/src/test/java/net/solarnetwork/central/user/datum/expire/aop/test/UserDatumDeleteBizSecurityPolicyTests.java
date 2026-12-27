@@ -26,20 +26,31 @@ import static net.solarnetwork.central.datum.test.tenant.TenantDatumFixtures.DEF
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.BDDMockito;
 import org.springframework.core.task.AsyncTaskExecutor;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.common.dao.jdbc.JdbcSolarNodeOwnershipDao;
+import net.solarnetwork.central.datum.domain.DatumFilterCommand;
+import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.datum.test.dao.jdbc.DatumDbUtils;
 import net.solarnetwork.central.datum.test.tenant.TenantDatumFixtures;
 import net.solarnetwork.central.datum.v2.dao.jdbc.JdbcDatumEntityDao;
@@ -58,6 +69,7 @@ import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.dao.UserDatumDeleteJobInfoDao;
+import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobInfo;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -78,6 +90,7 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 	private TestTenants tenants;
 	private TestTenant a;
 	private TestTenant b;
+	private UserDatumDeleteJobInfoDao jobInfoDao;
 	private UserDatumDeleteBiz biz;
 
 	@BeforeEach
@@ -91,9 +104,10 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 			TenantDatumFixtures.insertDatum(jdbcTemplate, t, DEFAULT_START, Duration.ofMinutes(5),
 					DATUM_COUNT);
 		}
+		jobInfoDao = mock(UserDatumDeleteJobInfoDao.class);
 		final DaoUserDatumDeleteBiz dao = new DaoUserDatumDeleteBiz(Instant::now,
 				mock(UserEventAppenderBiz.class), mock(AsyncTaskExecutor.class), mock(UserNodeDao.class),
-				new JdbcDatumEntityDao(jdbcTemplate), mock(UserDatumDeleteJobInfoDao.class));
+				new JdbcDatumEntityDao(jdbcTemplate), jobInfoDao);
 		biz = securedProxy((UserDatumDeleteBiz) dao, new UserExpireSecurityAspect(
 				new JdbcSolarNodeOwnershipDao(jdbcTemplate), mock(ExpireUserDataConfigurationDao.class)))
 						.proxy();
@@ -480,6 +494,149 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 			.isEqualTo(count - 2)
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * The {@code /A/pwr/1} and {@code /A/pwr/2} sources, but not
+	 * {@code /A/met/1}.
+	 */
+	private String powerSources() {
+		return "/%s/pwr/*".formatted(a.name());
+	}
+
+	private void becomePowerSourcesToken() {
+		becomeToken(BasicSecurityPolicy.builder().withSourceIds(Set.of(powerSources())).build());
+	}
+
+	@Test
+	public void deleteDatum_sourcePatternToken_onlyMatchingSourceDeleted() {
+		// GIVEN
+		final ObjectDatumId id1 = firstDatumId(a, a.privateNodeId());
+		final ObjectDatumId id2 = firstDatumId(a, a.publicNodeId(), a.sourceIds().get(1));
+		final ObjectDatumId otherId = firstDatumId(a, a.privateNodeId(), a.sourceIds().get(2));
+		final long count = allDatumCount();
+		becomePowerSourcesToken();
+
+		// WHEN
+		// @formatter:off
+		final Set<ObjectDatumId> result = biz.deleteDatum(a.userId(), Set.of(
+				sourceOnly(ObjectDatumKind.Node, id1),
+				streamOnly(id2),
+				otherId,
+				disguised(ObjectDatumKind.Node, otherId, id1)));
+
+		// THEN
+		then(result)
+			.as("Datum of sources that match the policy pattern deleted")
+			.containsExactlyInAnyOrder(id1, id2)
+			;
+		then(allDatumCount())
+			.as("No other datum deleted")
+			.isEqualTo(count - 2)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatum_sourcePatternToken_otherSource_denied() {
+		// GIVEN
+		final ObjectDatumId otherId = firstDatumId(a, a.privateNodeId(), a.sourceIds().get(2));
+		becomePowerSourcesToken();
+
+		// THEN
+		thenDeleteDenied(
+				"Deleting datum of a source that does not match the token policy pattern denied",
+				otherId);
+	}
+
+	private DatumFilterCommand filter(String... sourceIds) {
+		final DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setUserId(a.userId());
+		filter.setNodeId(a.privateNodeId());
+		if ( sourceIds.length > 0 ) {
+			filter.setSourceIds(sourceIds);
+		}
+		filter.setLocalStartDate(DEFAULT_START.toLocalDateTime().minusDays(1));
+		filter.setLocalEndDate(DEFAULT_START.toLocalDateTime().plusDays(1));
+		return filter;
+	}
+
+	private static Stream<Arguments> sourcePatternToken() {
+		// @formatter:off
+		return Stream.of(
+				arguments(List.of("/A/pwr/1"), List.of("/A/pwr/1"), 1),
+				arguments(List.of("/A/pwr/1", "/A/pwr/2"), List.of("/A/pwr/1", "/A/pwr/2"), 2),
+				arguments(List.of("/A/pwr/1", "/A/met/1"), List.of("/A/pwr/1"), 1),
+				arguments(List.of("/A/pwr/*"), List.of("/A/pwr/*"), 2),
+				arguments(List.of("/A/pwr/?"), List.of("/A/pwr/?"), 2),
+				arguments(List.of("/A/pwr/1", "/A/**"), List.of("/A/pwr/1"), 1),
+				arguments(List.of(), List.of("/A/pwr/*"), 2)
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatternToken")
+	public void countDatumRecords_sourcePatternToken(List<String> sourceIds,
+			List<String> allowedSourceIds, int allowedSourceCount) {
+		// GIVEN
+		becomePowerSourcesToken();
+
+		// WHEN
+		final DatumRecordCounts result = biz.countDatumRecords(filter(sourceIds.toArray(String[]::new)));
+
+		// THEN
+		// @formatter:off
+		then(result.getDatumCount())
+			.as("Only datum of sources that match the policy pattern counted")
+			.isEqualTo(allowedSourceCount * DATUM_COUNT)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("sourcePatternToken")
+	public void submitDatumDeleteRequest_sourcePatternToken(List<String> sourceIds,
+			List<String> allowedSourceIds, int allowedSourceCount) {
+		// GIVEN
+		final AtomicReference<DatumDeleteJobInfo> saved = new AtomicReference<>();
+		given(jobInfoDao.save(any())).willAnswer(inv -> {
+			saved.set(inv.getArgument(0));
+			return saved.get().id();
+		});
+		given(jobInfoDao.get(any())).willAnswer(_ -> saved.get());
+		becomePowerSourcesToken();
+
+		// WHEN
+		biz.submitDatumDeleteRequest(filter(sourceIds.toArray(String[]::new)));
+
+		// THEN
+		// @formatter:off
+		then(saved.get().getConfiguration().getSourceIds())
+			.as("Job restricted to sources that match the policy pattern")
+			.containsExactlyInAnyOrderElementsOf(allowedSourceIds)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/A/met/1", "/a/pwr/1", "/A/**", "/A/*/1", "/**", "/A/pwr/*\u0001*" })
+	public void datumFilter_sourcePatternToken_otherSource_denied(String sourceId) {
+		// GIVEN
+		becomePowerSourcesToken();
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Counting datum of sources the policy pattern does not match denied")
+			.isThrownBy(() -> biz.countDatumRecords(filter(sourceId)))
+			;
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Deleting datum of sources the policy pattern does not match denied")
+			.isThrownBy(() -> biz.submitDatumDeleteRequest(filter(sourceId)))
+			;
+		// @formatter:on
+		BDDMockito.then(jobInfoDao).shouldHaveNoInteractions();
 	}
 
 }
