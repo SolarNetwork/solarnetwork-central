@@ -261,6 +261,12 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						{"name":"a", "serviceIdentifier":"a", "expireDays":36501}
 						""", List.of(
 						"The Expiration Policy days to expire must be no more than 36,500.")),
+				arguments(user + "/expire/datum-delete/ids", """
+						[null, {"kind":"l", "objectId":1, "sourceId":"a"}]
+						""", List.of(
+						"Datum identifiers must not be empty.",
+						"Only node datum can be deleted.",
+						"The datum timestamp is required.")),
 				arguments(instructions + "/add", "{}", List.of(
 						"The node ID is required.",
 						"The instruction topic is required.")),
@@ -370,6 +376,15 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 	 */
 	private <E extends ElementDescriptor & CascadableDescriptor & ContainerDescriptor> void resolveMessages(
 			String objectName, String path, E element, Map<String, String> messages) {
+		resolveConstraintMessages(objectName, path, element, messages);
+		resolveNestedMessages(objectName, path, element, messages);
+	}
+
+	/**
+	 * Resolve the messages of the constraints of an element itself.
+	 */
+	private void resolveConstraintMessages(String objectName, String path, ElementDescriptor element,
+			Map<String, String> messages) {
 		for ( ConstraintDescriptor<?> constraint : element.getConstraintDescriptors() ) {
 			final String[] codes = new DefaultMessageCodesResolver().resolveMessageCodes(
 					constraint.getAnnotation().annotationType().getSimpleName(), objectName, path,
@@ -381,6 +396,13 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 			messages.put(codes[0], messageSource.getMessage(
 					new DefaultMessageSourceResolvable(codes, args.toArray(), "none"), Locale.ENGLISH));
 		}
+	}
+
+	/**
+	 * Resolve the messages of the constraints within an element.
+	 */
+	private <E extends ElementDescriptor & CascadableDescriptor & ContainerDescriptor> void resolveNestedMessages(
+			String objectName, String path, E element, Map<String, String> messages) {
 		if ( element.isCascaded() ) {
 			for ( PropertyDescriptor prop : validator.getConstraintsForClass(element.getElementClass())
 					.getConstrainedProperties() ) {
@@ -438,9 +460,13 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 					}
 					for ( ContainerElementTypeDescriptor item : param
 							.getConstrainedContainerElementTypes() ) {
-						// a request body list
-						resolveMessages(ClassUtils.getShortNameAsProperty(item.getElementClass()), "",
-								item, messages);
+						// a request body list: the messages of an item itself are those of
+						// the parameter, the ones of its properties those of its class
+						resolveConstraintMessages(
+								ClassUtils.getShortNameAsProperty(controller) + '#' + method.getName(),
+								param.getName(), item, messages);
+						resolveNestedMessages(ClassUtils.getShortNameAsProperty(item.getElementClass()),
+								"", item, messages);
 					}
 				}
 			}

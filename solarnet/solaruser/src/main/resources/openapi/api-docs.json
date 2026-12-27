@@ -21597,7 +21597,7 @@
       "post" : {
         "tags" : [ "datum-delete" ],
         "summary" : "Delete datum by ID",
-        "description" : "Delete up to **100** specific node datum, right away. Each is identified by its exact\n`timestamp`, with either the ID of its datum stream or both its node and source IDs.\nLocation datum cannot be deleted.\n\nThe response has the identifiers of the datum that were deleted, always with the node,\nsource, and stream IDs. An identifier that matches no datum of the account is left out, and\nso is one that does not have enough properties. **Deleted datum cannot be restored.** Their\naggregates are computed again soon afterwards.",
+        "description" : "Delete up to **100** specific node datum, right away. Each is identified by its exact\n`timestamp`, with either the ID of its datum stream or both its node and source IDs.\nLocation datum cannot be deleted: a request with the `kind` of a location gets a `422`\nresponse.\n\nThe response has the identifiers of the datum that were deleted, always with the node,\nsource, and stream IDs. An identifier that matches no datum of the account is left out, and\nso is one that does not have enough properties. **Deleted datum cannot be restored.** Their\naggregates are computed again soon afterwards.",
         "externalDocs" : {
           "description" : "Delete datum by ID",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-datum-by-id"

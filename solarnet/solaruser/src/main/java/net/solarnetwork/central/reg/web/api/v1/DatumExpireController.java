@@ -32,9 +32,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,6 +58,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
@@ -456,7 +459,8 @@ public class DatumExpireController {
 			description = """
 					Delete up to **100** specific node datum, right away. Each is identified by its exact
 					`timestamp`, with either the ID of its datum stream or both its node and source IDs.
-					Location datum cannot be deleted.
+					Location datum cannot be deleted: a request with the `kind` of a location gets a `422`
+					response.
 
 					The response has the identifiers of the datum that were deleted, always with the node,
 					source, and stream IDs. An identifier that matches no datum of the account is left out, and
@@ -480,11 +484,12 @@ public class DatumExpireController {
 	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/datum-delete/ids", method = RequestMethod.POST)
-	public Result<Set<ObjectDatumId>> deleteForIds(@RequestBody Set<ObjectDatumId> ids) {
+	public Result<Set<ObjectDatumId>> deleteForIds(@RequestBody List<@NotNull @Valid DatumIdInput> ids) {
 		Set<ObjectDatumId> result = null;
 		if ( datumDeleteBiz != null ) {
 			Long userId = SecurityUtils.getCurrentActorUserId();
-			result = datumDeleteBiz.deleteDatum(userId, ids);
+			result = datumDeleteBiz.deleteDatum(userId, ids.stream().map(DatumIdInput::toDatumId)
+					.collect(Collectors.toCollection(LinkedHashSet::new)));
 		}
 		return success(result);
 	}

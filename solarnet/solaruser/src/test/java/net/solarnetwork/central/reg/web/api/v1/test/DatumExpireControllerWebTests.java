@@ -28,6 +28,7 @@ import static net.solarnetwork.central.test.security.WithMockSecurityUser.DEFAUL
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -37,11 +38,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,6 +59,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
+import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
 import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.reg.web.api.v1.DatumExpireController;
 import net.solarnetwork.central.security.AuthenticatedUser;
@@ -92,6 +96,9 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 
 	/** The datum delete jobs URL. */
 	private static final String DELETE_JOBS_URL = "/api/v1/sec/user/expire/datum-delete/jobs";
+
+	/** The datum delete by ID URL. */
+	private static final String DELETE_IDS_URL = "/api/v1/sec/user/expire/datum-delete/ids";
 
 	/** The service identifier the SolarUser expire policy form submits. */
 	private static final String SERVICE_ID = "net.solarnetwork.central.user.expire.standard.DefaultUserExpireDataFilterService";
@@ -487,6 +494,155 @@ public class DatumExpireControllerWebTests extends AbstractJUnit5CentralTransact
 			.andExpect(jsonPath("$.message").value(Reason.UNKNOWN_OBJECT.name()))
 			;
 		// @formatter:on
+	}
+
+	private static MockHttpServletRequestBuilder deleteIdsRequest(String json) {
+		// @formatter:off
+		return post(DELETE_IDS_URL)
+				.content(json)
+				.contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.APPLICATION_JSON)
+				.with(authentication(user()))
+				.with(csrf())
+				;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteDatumIds() throws Exception {
+		// GIVEN
+		final UUID streamId = UUID.randomUUID();
+		final Instant ts = Instant.parse("2026-12-24T02:30:00Z");
+		final ObjectDatumId deleted = ObjectDatumId.nodeId(streamId, 1L, "a", ts, Aggregation.None);
+		given(userDatumDeleteBiz.deleteDatum(eq(DEFAULT_USER_ID), any())).willReturn(Set.of(deleted));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(deleteIdsRequest("""
+				[
+					{"objectId":1, "sourceId":"a", "timestamp":"2026-12-24 02:30:00Z"},
+					{"objectId":1, "sourceId":"a", "timestamp":"2026-12-24 02:30:00Z"},
+					{"streamId":"%s", "timestamp":1798079400000}
+				]
+				""".formatted(streamId)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data.length()").value(1))
+			.andExpect(jsonPath("$.data[0].kind").value("n"))
+			.andExpect(jsonPath("$.data[0].streamId").value(streamId.toString()))
+			.andExpect(jsonPath("$.data[0].objectId").value(1))
+			.andExpect(jsonPath("$.data[0].sourceId").value("a"))
+			.andExpect(jsonPath("$.data[0].timestamp").value("2026-12-24 02:30:00Z"))
+			;
+		// @formatter:on
+
+		// THEN
+		final ArgumentCaptor<Set<ObjectDatumId>> idsCaptor = ArgumentCaptor.captor();
+		then(userDatumDeleteBiz).should().deleteDatum(eq(DEFAULT_USER_ID), idsCaptor.capture());
+		// @formatter:off
+		and.then(idsCaptor.getValue())
+			.as("Identifiers passed to service, without duplicates")
+			.containsExactly(
+				ObjectDatumId.nodeId(null, 1L, "a", ts, null),
+				ObjectDatumId.nodeId(streamId, null, null, ts, null)
+			)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\"n\"", "\"N\"", "\"Node\"", "\"node\"", "null" })
+	public void deleteDatumIds_nodeKind(String kind) throws Exception {
+		// GIVEN
+		given(userDatumDeleteBiz.deleteDatum(any(), any())).willReturn(Set.of());
+
+		// WHEN
+		// properties of a response, and those not known, are accepted
+		// @formatter:off
+		mvc.perform(deleteIdsRequest("""
+				[{
+					"kind":%s,
+					"objectId":1,
+					"sourceId":"a",
+					"timestamp":"2026-12-24 02:30:00Z",
+					"aggregation":"None",
+					"foo":"bar"
+				}]
+				""".formatted(kind)))
+			.andExpect(status().isOk())
+			;
+		// @formatter:on
+
+		// THEN
+		final ArgumentCaptor<Set<ObjectDatumId>> idsCaptor = ArgumentCaptor.captor();
+		then(userDatumDeleteBiz).should().deleteDatum(eq(DEFAULT_USER_ID), idsCaptor.capture());
+		// @formatter:off
+		and.then(idsCaptor.getValue())
+			.as("Node datum identifier passed to service")
+			.containsExactly(ObjectDatumId.nodeId(null, 1L, "a",
+					Instant.parse("2026-12-24T02:30:00Z"), Aggregation.None))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\"l\"", "\"L\"", "\"Location\"", "\"location\"", "\"x\"", "\"\"", "5" })
+	public void deleteDatumIds_otherKind(String kind) throws Exception {
+		// WHEN
+		// one that is not a node is enough to refuse them all
+		// @formatter:off
+		mvc.perform(deleteIdsRequest("""
+				[
+					{"objectId":1, "sourceId":"a", "timestamp":"2026-12-24 02:30:00Z"},
+					{"kind":%s, "objectId":1, "sourceId":"b", "timestamp":"2026-12-24 02:30:00Z"}
+				]
+				""".formatted(kind)))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("Only node datum can be deleted."))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userDatumDeleteBiz).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void deleteDatumIds_invalidAggregation() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(deleteIdsRequest("""
+				[{
+					"objectId":1,
+					"sourceId":"a",
+					"timestamp":"2026-12-24 02:30:00Z",
+					"aggregation":"x"
+				}]
+				"""))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userDatumDeleteBiz).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[null]",
+			"[{\"objectId\":1,\"sourceId\":\"a\",\"timestamp\":\"2026-12-24 02:30:00Z\"},null]" })
+	public void deleteDatumIds_null(String json) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(deleteIdsRequest(json))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("Datum identifiers must not be empty."))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userDatumDeleteBiz).shouldHaveNoInteractions();
 	}
 
 }
