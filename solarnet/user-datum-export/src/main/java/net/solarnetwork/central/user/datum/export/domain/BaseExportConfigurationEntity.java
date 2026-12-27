@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.datum.export.domain;
 
 import java.io.Serial;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import net.solarnetwork.central.dao.BaseIdentifiableUserModifiableEntity;
@@ -33,13 +34,15 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * Base class for export configuration entities.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public abstract class BaseExportConfigurationEntity<C extends BaseIdentifiableUserModifiableEntity<C, UserLongCompositePK>>
 		extends BaseIdentifiableUserModifiableEntity<C, UserLongCompositePK> {
 
 	@Serial
 	private static final long serialVersionUID = 6321748992039317099L;
+
+	private @Nullable String tokenId;
 
 	private transient @Nullable Long configId;
 
@@ -60,6 +63,20 @@ public abstract class BaseExportConfigurationEntity<C extends BaseIdentifiableUs
 	public BaseExportConfigurationEntity(UserLongCompositePK id, Instant created, String name,
 			String serviceIdentifier) {
 		super(id, created, name, serviceIdentifier);
+	}
+
+	@Override
+	public void copyTo(C entity) {
+		super.copyTo(entity);
+		if ( entity instanceof BaseExportConfigurationEntity<?> e ) {
+			e.setTokenId(tokenId);
+		}
+	}
+
+	@Override
+	public boolean isSameAs(@Nullable C other) {
+		return super.isSameAs(other) && other instanceof BaseExportConfigurationEntity<?> o
+				&& Objects.equals(tokenId, o.getTokenId());
 	}
 
 	/**
@@ -89,6 +106,27 @@ public abstract class BaseExportConfigurationEntity<C extends BaseIdentifiableUs
 	 */
 	public final void setConfigId(@Nullable Long configId) {
 		this.configId = configId;
+	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }

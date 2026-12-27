@@ -2035,6 +2035,11 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			.allSatisfy(n -> then(schema(n).path("properties").path("serviceIdentifier").path("maxLength")
 					.asInt()).isEqualTo(128))
 			;
+		then(List.of("DatumExportConfiguration", "DatumExportDataConfiguration",
+				"DatumExportOutputConfiguration", "DatumExportDestinationConfiguration"))
+			.as("Every configuration has the token it was last saved with")
+			.allSatisfy(n -> then(schema(n).path("properties").propertyNames()).contains("tokenId"))
+			;
 		then(schema("DatumExportFilterInput").path("properties").propertyNames())
 			.as("Data filter has no dates, which the schedule chooses")
 			.containsExactly("nodeId", "nodeIds", "sourceId", "sourceIds", "aggregation",

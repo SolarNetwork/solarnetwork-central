@@ -306,8 +306,8 @@ public class UserExpireBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		// GIVEN
 		final var other = given(null, new Long[] { a.privateNodeId() }, new String[] { sourceId() });
 		final var everything = given(null, null, null);
-		final var allowed = given(null, new Long[] { a.otherPrivateNodeId() },
-				new String[] { sourceId() });
+		final var allowed = given(a.restrictedUserToken().tokenId(),
+				new Long[] { a.otherPrivateNodeId() }, new String[] { sourceId() });
 		a.restrictedTokenActor().become();
 
 		// THEN
@@ -336,6 +336,67 @@ public class UserExpireBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		then(configDao.findConfigurationsForUser(a.userId()))
 			.as("Only the allowed one deleted")
 			.containsExactlyInAnyOrder(other, everything)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void existing_restrictedToken_savedByOthers() {
+		// GIVEN
+		final Long[] nodeIds = new Long[] { a.otherPrivateNodeId() };
+		final String[] sourceIds = new String[] { sourceId() };
+		final var byUser = given(null, nodeIds, sourceIds);
+		final var byToken = given(a.userToken().tokenId(), nodeIds, sourceIds);
+		final var byOtherRestrictedToken = given(
+				a.newToken(SecurityTokenType.User, a.restrictedUserToken().policy()).tokenId(), nodeIds,
+				sourceIds);
+		final var others = List.of(byUser, byToken, byOtherRestrictedToken);
+		a.restrictedTokenActor().become();
+
+		// THEN
+		for ( var other : others ) {
+			thenDenied("Cannot be updated, although it is within the policy",
+					() -> biz.saveConfiguration(config(other.getId(), nodeIds, sourceIds)));
+			thenDenied("Cannot be deleted", () -> biz.deleteConfiguration(other));
+			// @formatter:off
+			then(biz.configurationForUser(a.userId(), ExpireUserDataConfiguration.class, other.getId()))
+				.as("Can be viewed, as it is within the policy")
+				.isEqualTo(other)
+				;
+			then(configDao.get(other.getId(), a.userId()))
+				.as("Not changed")
+				.returns(other.getTokenId(), from(ExpireUserDataConfiguration::getTokenId))
+				;
+			// @formatter:on
+		}
+		// @formatter:off
+		then(biz.configurationsForUser(a.userId(), ExpireUserDataConfiguration.class))
+			.as("Can be listed")
+			.containsExactlyInAnyOrderElementsOf(others)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void existing_restrictedToken_own() {
+		// GIVEN
+		final var own = given(a.restrictedUserToken().tokenId(), new Long[] { a.otherPrivateNodeId() },
+				new String[] { sourceId() });
+		final var update = config(own.getId(), new Long[] { a.otherPrivateNodeId() },
+				new String[] { sourceId() });
+		update.setExpireDays(EXPIRE_DAYS + 1);
+		a.restrictedTokenActor().become();
+
+		// WHEN
+		biz.saveConfiguration(update);
+
+		// THEN
+		// @formatter:off
+		then(configDao.get(own.getId(), a.userId()))
+			.as("Own policy updated")
+			.returns(EXPIRE_DAYS + 1, from(ExpireUserDataConfiguration::getExpireDays))
+			.as("Token kept")
+			.returns(a.restrictedUserToken().tokenId(), from(ExpireUserDataConfiguration::getTokenId))
 			;
 		// @formatter:on
 	}

@@ -1,5 +1,10 @@
 CREATE SEQUENCE solaruser.user_export_seq;
 
+/**
+ * Datum export data configurations, where `auth_token` holds the ID of the security token that
+ * last saved the configuration, if any. The destination and output configuration tables have the
+ * same column. A token with a restricted security policy can change only what it saved itself.
+ */
 CREATE TABLE solaruser.user_export_data_conf (
 	id				BIGINT NOT NULL DEFAULT nextval('solaruser.user_export_seq'),
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -8,6 +13,7 @@ CREATE TABLE solaruser.user_export_data_conf (
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
 	filter			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT user_export_data_conf_pkey PRIMARY KEY (id),
 	CONSTRAINT user_export_data_conf_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -24,6 +30,7 @@ CREATE TABLE solaruser.user_export_dest_conf (
 	cname			CHARACTER VARYING(64) NOT NULL,
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT user_export_dest_conf_pkey PRIMARY KEY (id),
 	CONSTRAINT user_export_dest_conf_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -41,6 +48,7 @@ CREATE TABLE solaruser.user_export_outp_conf (
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
 	compression		CHARACTER(1) NOT NULL,
+	auth_token		TEXT,
 	CONSTRAINT user_export_outp_conf_pkey PRIMARY KEY (id),
 	CONSTRAINT user_export_outp_conf_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -50,6 +58,11 @@ CREATE TABLE solaruser.user_export_outp_conf (
 /* Add index on user_id so we can show all entities for user. */
 CREATE INDEX user_export_outp_conf_user_idx ON solaruser.user_export_outp_conf (user_id);
 
+/**
+ * Datum export configurations, where `auth_token` holds the ID of the security token that last
+ * saved the configuration, if any. The exported datum are restricted to what the security policy
+ * of that token allows at the time they are exported.
+ */
 CREATE TABLE solaruser.user_export_datum_conf (
 	id				BIGINT NOT NULL DEFAULT nextval('solaruser.user_export_seq'),
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,

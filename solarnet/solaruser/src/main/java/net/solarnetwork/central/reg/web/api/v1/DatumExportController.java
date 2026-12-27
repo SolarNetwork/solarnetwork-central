@@ -347,7 +347,7 @@ public class DatumExportController {
 			summary = "Save an export configuration",
 			description = """
 					Create a scheduled export, or update one by giving its `id`. An update replaces all
-					the properties of the export, apart from its token."""
+					the properties of the export."""
 					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ "\n\n" + """
 					An export runs once it has a data, an output, and a destination configuration, and the
@@ -355,9 +355,11 @@ public class DatumExportController {
 					the time zone of the account, and a week on Monday. If an export fails, it is tried
 					again some hours later, unless a later one has succeeded by then."""
 					+ "\n\n" + """
-					An export includes only the datum that the security policy of the token it was created
-					with allows, with its `nodeIds` and `sourceIds` as they are when the export runs. An
-					export that was created in the SolarUser web application is not limited.""",
+					An export includes only the datum that the security policy of the token it was last
+					saved with allows, with its `nodeIds` and `sourceIds` as they are when the export runs.
+					An export that was last saved in the SolarUser web application is not limited."""
+					+ " " + ExportApiDocs.TOKEN_ACCESS_NOTE
+					+ "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -384,8 +386,11 @@ public class DatumExportController {
 	@Operation(operationId = "datumExportConfigurationUpdate",
 			summary = "Update an export configuration",
 			description = """
-					Update a scheduled export. All its properties are replaced, apart from its token."""
-					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE,
+					Update a scheduled export. All its properties are replaced, and it is associated with
+					the token of the request."""
+					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
+					+ " " + ExportApiDocs.TOKEN_ACCESS_NOTE
+					+ "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -428,7 +433,8 @@ public class DatumExportController {
 			summary = "Delete an export configuration",
 			description = """
 					Delete a scheduled export. The data, output, and destination configurations it uses
-					are kept. An export that does not exist is ignored.""",
+					are kept. An export that does not exist is ignored."""
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@ApiResponse(responseCode = "200", description = "The export, if it existed, was deleted.",
@@ -459,7 +465,8 @@ public class DatumExportController {
 					Change the date that a scheduled export continues from, for example to export the same
 					datum again. **Only an hourly export can be changed this way**: the others get a `422`
 					response, but their date can be changed by updating the export."""
-					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE,
+					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -528,7 +535,9 @@ public class DatumExportController {
 			description = """
 					Create a data configuration, which chooses the datum of a scheduled export, or update
 					one by giving its `id`. An update replaces all its properties."""
-					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE,
+					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
+					+ " " + ExportApiDocs.TOKEN_ACCESS_NOTE
+					+ "\n\n" + ExportApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -565,7 +574,8 @@ public class DatumExportController {
 			summary = "Delete a data configuration",
 			description = """
 					Delete a data configuration."""
-					+ " " + ExportApiDocs.IN_USE_NOTE,
+					+ " " + ExportApiDocs.IN_USE_NOTE
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@ApiResponse(responseCode = "200", description = "The configuration, if it existed, was deleted.",
@@ -596,7 +606,8 @@ public class DatumExportController {
 			description = """
 					Create an output configuration, which chooses the format of an export, or update one
 					by giving its `id`. An update replaces all its properties."""
-					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE,
+					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
+					+ "\n\n" + ExportApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -634,7 +645,8 @@ public class DatumExportController {
 			summary = "Delete an output configuration",
 			description = """
 					Delete an output configuration."""
-					+ " " + ExportApiDocs.IN_USE_NOTE,
+					+ " " + ExportApiDocs.IN_USE_NOTE
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@ApiResponse(responseCode = "200", description = "The configuration, if it existed, was deleted.",
@@ -669,7 +681,8 @@ public class DatumExportController {
 					+ "\n\n" + """
 					A secret setting, such as a password, keeps its value in an update if it is given as
 					an empty value, or as the digest that the responses have in its place. It is removed
-					if it is left out, or given as a single space.""",
+					if it is left out, or given as a single space."""
+					+ "\n\n" + ExportApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -710,7 +723,8 @@ public class DatumExportController {
 			summary = "Delete a destination configuration",
 			description = """
 					Delete a destination configuration."""
-					+ " " + ExportApiDocs.IN_USE_NOTE,
+					+ " " + ExportApiDocs.IN_USE_NOTE
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@ApiResponse(responseCode = "200", description = "The configuration, if it existed, was deleted.",

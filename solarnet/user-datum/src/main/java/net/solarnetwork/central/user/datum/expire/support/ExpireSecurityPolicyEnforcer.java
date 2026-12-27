@@ -23,18 +23,11 @@
 package net.solarnetwork.central.user.datum.expire.support;
 
 import static net.solarnetwork.central.domain.EntityConstants.isAssigned;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
-import org.springframework.util.AntPathMatcher;
-import org.springframework.util.PathMatcher;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
+import net.solarnetwork.central.datum.support.DatumFilterSecurityPolicyEnforcer;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
-import net.solarnetwork.central.security.SecurityPolicyEnforcer;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
 import net.solarnetwork.domain.SecurityPolicy;
 
@@ -45,36 +38,15 @@ import net.solarnetwork.domain.SecurityPolicy;
  * <p>
  * This is used both to verify an expire policy when it is accessed, and to
  * restrict the datum it applies to when it is executed, so both follow the same
- * rules:
+ * rules. See {@link DatumFilterSecurityPolicyEnforcer} for what they are.
  * </p>
- *
- * <ul>
- * <li>An expire policy without node or source IDs applies to all of them, so is
- * restricted to those of the security policy.</li>
- * <li>Node and source IDs the security policy does not allow are removed. If
- * none remain then access is denied.</li>
- * <li>A source ID pattern is only allowed if a security policy pattern matches
- * everything it can match. Any other pattern is replaced by the security policy
- * source IDs it matches, not including security policy patterns.</li>
- * <li>An empty list of node or source IDs matches nothing, and is not
- * changed.</li>
- * </ul>
  *
  * @author matt
  * @version 1.0
  */
 public final class ExpireSecurityPolicyEnforcer {
 
-	private static final PathMatcher SOURCE_ID_MATCHER;
-	static {
-		final AntPathMatcher antMatch = new AntPathMatcher();
-		antMatch.setCachePatterns(false);
-		antMatch.setCaseSensitive(true);
-		SOURCE_ID_MATCHER = antMatch;
-	}
-
-	private final @Nullable SecurityPolicy policy;
-	private final @Nullable Object principal;
+	private final DatumFilterSecurityPolicyEnforcer enforcer;
 
 	/**
 	 * Constructor.
@@ -86,8 +58,7 @@ public final class ExpireSecurityPolicyEnforcer {
 	 */
 	public ExpireSecurityPolicyEnforcer(@Nullable SecurityPolicy policy, @Nullable Object principal) {
 		super();
-		this.policy = policy;
-		this.principal = principal;
+		this.enforcer = new DatumFilterSecurityPolicyEnforcer(policy, principal);
 	}
 
 	/**
@@ -96,7 +67,7 @@ public final class ExpireSecurityPolicyEnforcer {
 	 * @return {@code true} if node or source IDs are restricted
 	 */
 	public boolean restrictsDatum() {
-		return policy != null && !(isEmpty(policy.getNodeIds()) && isEmpty(policy.getSourceIds()));
+		return enforcer.restrictsDatum();
 	}
 
 	/**
@@ -120,50 +91,8 @@ public final class ExpireSecurityPolicyEnforcer {
 			// do not treat a filter that cannot be parsed as one that matches everything
 			throw accessDenied(config);
 		}
-		final Long[] nodeIds = (filter != null ? filter.getNodeIds() : null);
-		final String[] sourceIds = (filter != null ? filter.getSourceIds() : null);
-
-		final var enforcer = new SecurityPolicyEnforcer(policy, principal, null, SOURCE_ID_MATCHER);
-		final Long[] allowedNodeIds = restrict(nodeIds, enforcer::verifyNodeIds);
-		final String[] allowedSourceIds = restrict(sourceIds, enforcer::verifySourceIds);
-		if ( allowedNodeIds == nodeIds && allowedSourceIds == sourceIds ) {
-			return config;
-		}
-
-		final DatumFilterCommand restricted = (filter != null ? new DatumFilterCommand(filter)
-				: new DatumFilterCommand());
-		restricted.setNodeIds(allowedNodeIds);
-		restricted.setSourceIds(allowedSourceIds);
-		return config.copyWithFilter(restricted);
-	}
-
-	/**
-	 * Restrict filter values.
-	 *
-	 * @param values
-	 *        the values, where {@code null} matches everything and an empty
-	 *        array nothing
-	 * @param verifier
-	 *        verifies the values, where both {@code null} and an empty array
-	 *        match everything
-	 * @return {@code values} if they are all allowed, or else the allowed ones
-	 */
-	private static <T> T @Nullable [] restrict(T @Nullable [] values,
-			Function<T @Nullable [], T @Nullable []> verifier) {
-		if ( values == null ) {
-			return verifier.apply(null);
-		}
-		// null values never match anything
-		final T[] given = Arrays.stream(values).filter(Objects::nonNull).distinct()
-				.toArray(len -> Arrays.copyOf(values, len));
-		if ( given.length < 1 ) {
-			return values;
-		}
-		final T[] allowed = verifier.apply(given);
-		return (allowed == null
-				|| new HashSet<>(Arrays.asList(allowed)).equals(new HashSet<>(Arrays.asList(given)))
-						? values
-						: allowed);
+		final DatumFilterCommand restricted = enforcer.restrict(filter);
+		return (restricted == filter ? config : config.copyWithFilter(restricted));
 	}
 
 	/**
@@ -202,10 +131,6 @@ public final class ExpireSecurityPolicyEnforcer {
 		final Long id = config.getId();
 		return new AuthorizationException(Reason.ACCESS_DENIED,
 				id != null && isAssigned(id) ? id : config.getName());
-	}
-
-	private static boolean isEmpty(@Nullable Set<?> set) {
-		return (set == null || set.isEmpty());
 	}
 
 }

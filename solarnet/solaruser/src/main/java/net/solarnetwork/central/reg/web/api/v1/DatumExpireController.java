@@ -196,7 +196,8 @@ public class DatumExpireController {
 					**The datum that an active policy deletes cannot be restored.** To see what a policy would
 					delete, save it with `active` set to `false`, and use the preview method.
 
-					""" + ExpireApiDocs.TOKEN_ACCESS_NOTE + " " + ExpireApiDocs.TOKEN_LIMIT_NOTE,
+					""" + ExpireApiDocs.TOKEN_ACCESS_NOTE + " " + ExpireApiDocs.TOKEN_LIMIT_NOTE
+					+ "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Store expire data configuration",
 					url = UserApiDocs.DATUM_EXPIRE_API_URL + "#store-expire-data-configuration"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -233,7 +234,8 @@ public class DatumExpireController {
 			summary = "Delete a datum expire policy",
 			description = """
 					Delete a datum expire policy. No datum are deleted. A policy that does not exist is
-					ignored.""",
+					ignored."""
+					+ " " + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Delete expire data configuration",
 					url = UserApiDocs.DATUM_EXPIRE_API_URL + "#delete-expire-data-configuration"))
 	@ApiResponse(responseCode = "200", description = "The policy, if it existed, was deleted.",

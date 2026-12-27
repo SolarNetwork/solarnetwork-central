@@ -39,11 +39,12 @@ import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfigur
  * <p>
  * The contract is enforced by {@code UserExportSecurityAspect}. Saving an
  * export requires read access to the nodes of its data configuration, and
- * exports only include datum of the export's user.
+ * exports only include datum of the export's user. A data configuration can
+ * only be saved if the actor's security policy allows all the datum it matches.
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UserExportBizSecurityContract {
 
@@ -80,7 +81,16 @@ public final class UserExportBizSecurityContract {
 				.userRead(biz -> biz.datumExportsForUser(a.userId()))
 				.userRead(biz -> biz.configurationForUser(a.userId(), UserDataConfiguration.class,
 						randomLong()))
-				.userWrite(biz -> biz.saveConfiguration(dataConfig(a.userId())))
+				.allowing(biz -> biz.saveConfiguration(dataConfig(a.userId())),
+						a.userActor(), a.tokenActor())
+					.as("no filter")
+				.allowing(biz -> biz.saveConfiguration(
+						dataConfig(a.userId(), a.privateNodeId(), a.sourceIds().getFirst())),
+						a.userActor(), a.tokenActor())
+					.as("other node")
+				.userWrite(biz -> biz.saveConfiguration(
+						dataConfig(a.userId(), a.otherPrivateNodeId(), a.sourceIds().getFirst())))
+					.as("policy node and source")
 				.userWrite(biz -> biz.deleteConfiguration(dataConfig(a.userId())))
 				.userRead(biz -> biz.configurationsForUser(a.userId(), UserDataConfiguration.class))
 				.userWrite(biz -> biz.saveDatumExportTaskForConfiguration(export(a.userId()),
@@ -106,6 +116,15 @@ public final class UserExportBizSecurityContract {
 
 	private static UserDataConfiguration dataConfig(Long userId) {
 		return new UserDataConfiguration(userId, randomLong(), Instant.now(), "Test", "test.service");
+	}
+
+	private static UserDataConfiguration dataConfig(Long userId, Long nodeId, String sourceId) {
+		final DatumFilterCommand filter = new DatumFilterCommand();
+		filter.setNodeId(nodeId);
+		filter.setSourceId(sourceId);
+		final UserDataConfiguration dataConfig = dataConfig(userId);
+		dataConfig.setFilter(filter);
+		return dataConfig;
 	}
 
 }

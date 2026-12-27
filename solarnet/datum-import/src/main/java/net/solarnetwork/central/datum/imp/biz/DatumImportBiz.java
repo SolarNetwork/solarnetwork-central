@@ -42,7 +42,7 @@ import net.solarnetwork.dao.FilterResults;
  * API for a datum import service.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public interface DatumImportBiz {
 
@@ -113,7 +113,9 @@ public interface DatumImportBiz {
 	 *
 	 * <p>
 	 * This method can only be called on a job in the
-	 * {@link DatumImportState#Staged} state.
+	 * {@link DatumImportState#Staged} state. The job is then associated with
+	 * the security token of the active user, or with none if a token is not
+	 * used.
 	 * </p>
 	 *
 	 * @param userId

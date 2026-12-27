@@ -148,9 +148,9 @@ public interface DatumExportConfigurationResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The ID of the security token the export was created with, whose security policy limits
-			what is exported. Left out if it was created in the SolarUser web application, and
-			then no token limits it.""", example = ExportApiDocs.TOKEN_ID_EXAMPLE)
+			The ID of the security token the export was last saved with, whose security policy limits
+			what is exported. Left out if it was last saved in the SolarUser web application, and then
+			no token limits it.""", example = ExportApiDocs.TOKEN_ID_EXAMPLE)
 	String getTokenId();
 
 	/**

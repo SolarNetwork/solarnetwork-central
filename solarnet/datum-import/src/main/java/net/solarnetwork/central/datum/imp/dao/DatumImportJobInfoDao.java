@@ -37,7 +37,7 @@ import net.solarnetwork.dao.GenericDao;
  * DAO API for {@link DatumImportJobInfo} entities.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public interface DatumImportJobInfoDao extends GenericDao<DatumImportJobInfo, UserUuidPK>,
 		ClaimableJobDao<Configuration, Long, DatumImportState, DatumImportJobInfo, UserUuidPK> {
@@ -53,6 +53,22 @@ public interface DatumImportJobInfoDao extends GenericDao<DatumImportJobInfo, Us
 	 * @return the matching results, never {@code null}
 	 */
 	List<DatumImportJobInfo> findForUser(Long userId, @Nullable Set<DatumImportState> states);
+
+	/**
+	 * Update the configuration of a specific job, and the token the job is
+	 * associated with.
+	 *
+	 * @param id
+	 *        the ID of the job to update
+	 * @param configuration
+	 *        the configuration to save with the job
+	 * @param tokenId
+	 *        the ID of the security token to associate with the job, or
+	 *        {@code null} for none
+	 * @return {@code true} if the job was updated
+	 * @since 1.4
+	 */
+	boolean updateJobConfiguration(UserUuidPK id, Configuration configuration, @Nullable String tokenId);
 
 	/**
 	 * Delete job info entities for a specific user.

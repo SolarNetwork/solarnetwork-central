@@ -399,6 +399,40 @@ public class AuthorizationSupport {
 	}
 
 	/**
+	 * Require the active actor to be allowed to change something that was saved
+	 * along with the ID of the security token used to save it.
+	 *
+	 * <p>
+	 * Things that are saved to be used later, such as a schedule to do
+	 * something, are restricted to the security policy of the token they were
+	 * saved with. A token with a restricted policy can thus only change what
+	 * was saved with the same token, or else it could make use of what another
+	 * token is allowed. A token with an unrestricted policy, or an actor that
+	 * is not a token, can change everything.
+	 * </p>
+	 *
+	 * @param savedTokenId
+	 *        the ID of the token used to save the object to change, or
+	 *        {@code null} if it was not saved with a token
+	 * @param id
+	 *        the ID of the object to change
+	 * @throws AuthorizationException
+	 *         if the active actor is a token with a restricted policy that is
+	 *         not {@code savedTokenId}
+	 * @since 2.4
+	 */
+	public void requireSavedTokenAccess(@Nullable String savedTokenId, @Nullable Object id) {
+		if ( SecurityUtils.policyIsUnrestricted(getActiveSecurityPolicy()) ) {
+			return;
+		}
+		final String tokenId = SecurityUtils.currentTokenId();
+		if ( tokenId == null || !tokenId.equals(savedTokenId) ) {
+			log.warn("Access DENIED to {} for token {}; saved with token {}", id, tokenId, savedTokenId);
+			throw new AuthorizationException(ACCESS_DENIED, id);
+		}
+	}
+
+	/**
 	 * Require the active user have "read" access to a given user ID. If the
 	 * active user is not authorized, a {@link AuthorizationException} will be
 	 * thrown.

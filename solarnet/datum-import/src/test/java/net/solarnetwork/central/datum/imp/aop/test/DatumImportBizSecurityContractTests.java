@@ -34,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import net.solarnetwork.central.datum.imp.aop.DatumImportSecurityAspect;
 import net.solarnetwork.central.datum.imp.biz.DatumImportBiz;
 import net.solarnetwork.central.datum.imp.biz.dao.DaoDatumImportBiz;
+import net.solarnetwork.central.datum.imp.dao.DatumImportJobInfoDao;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestTenants;
@@ -43,7 +44,7 @@ import net.solarnetwork.central.test.tenant.TestTenants;
  * with the {@code DatumImportSecurityAspect} aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class DatumImportBizSecurityContractTests {
@@ -52,7 +53,8 @@ public class DatumImportBizSecurityContractTests {
 
 	private SecuredProxy<DatumImportBiz> proxy() {
 		return securedProxy((DatumImportBiz) mock(DaoDatumImportBiz.class),
-				new DatumImportSecurityAspect(tenants.ownershipDao()));
+				new DatumImportSecurityAspect(tenants.ownershipDao(),
+						mock(DatumImportJobInfoDao.class)));
 	}
 
 	@TestFactory

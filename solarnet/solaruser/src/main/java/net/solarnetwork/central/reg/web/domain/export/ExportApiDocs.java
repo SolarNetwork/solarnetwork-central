@@ -154,6 +154,29 @@ public final class ExportApiDocs {
 			One that an export configuration still uses is not deleted, and gets a `422` response. One
 			that does not exist is ignored.""";
 
+	/**
+	 * A note about the tokens that can change a configuration that exports use,
+	 * in Markdown.
+	 */
+	public static final String SAVED_TOKEN_NOTE = UserApiDocs.SAVED_TOKEN_NOTE + " " + """
+			Such a token cannot change or delete its own configuration either while an export
+			configuration that was not last saved with the same token uses it.""";
+
+	/**
+	 * A note about the datum a token can save a configuration for, in Markdown.
+	 */
+	public static final String TOKEN_ACCESS_NOTE = """
+			If the token's security policy has `nodeIds` or `sourceIds`, then the data configuration must
+			match nothing else, so it must name the nodes or sources to export.""";
+
+	/**
+	 * The token ID description of a configuration that exports use, in
+	 * Markdown.
+	 */
+	public static final String TOKEN_ID = """
+			The ID of the security token the configuration was last saved with. Left out if it was last
+			saved in the SolarUser web application.""";
+
 	/** A note about the limits of the token used for an export, in Markdown. */
 	public static final String TOKEN_LIMIT_NOTE = """
 			Only the datum that the `nodeIds` and `sourceIds` of the token's security policy allow, as

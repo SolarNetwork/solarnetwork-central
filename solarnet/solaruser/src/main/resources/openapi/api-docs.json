@@ -20376,7 +20376,7 @@
       "post" : {
         "tags" : [ "datum-expire" ],
         "summary" : "Save a datum expire policy",
-        "description" : "Create a datum expire policy, or update one by giving its `id`. An update replaces all the\nproperties of the policy. A policy that does not exist, or belongs to another account, gets a `403` response.\n\n**The datum that an active policy deletes cannot be restored.** To see what a policy would\ndelete, save it with `active` set to `false`, and use the preview method.\n\nIf the token's security policy has `nodeIds` or `sourceIds`, then the token can only use\ndatum expire policies that match nothing else, so they must name the nodes or sources they\napply to. A policy also keeps to the security policy of the token it was last saved with, as it is\nwhen the datum are deleted. If that token has expired, or was disabled or deleted, then the\npolicy deletes nothing until it is saved again, and a user event tagged `error` is added each\ntime it is skipped.",
+        "description" : "Create a datum expire policy, or update one by giving its `id`. An update replaces all the\nproperties of the policy. A policy that does not exist, or belongs to another account, gets a `403` response.\n\n**The datum that an active policy deletes cannot be restored.** To see what a policy would\ndelete, save it with `active` set to `false`, and use the preview method.\n\nIf the token's security policy has `nodeIds` or `sourceIds`, then the token can only use\ndatum expire policies that match nothing else, so they must name the nodes or sources they\napply to. A policy also keeps to the security policy of the token it was last saved with, as it is\nwhen the datum are deleted. If that token has expired, or was disabled or deleted, then the\npolicy deletes nothing until it is saved again, and a user event tagged `error` is added each\ntime it is skipped.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Store expire data configuration",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#store-expire-data-configuration"
@@ -20647,7 +20647,7 @@
       "delete" : {
         "tags" : [ "datum-expire" ],
         "summary" : "Delete a datum expire policy",
-        "description" : "Delete a datum expire policy. No datum are deleted. A policy that does not exist is\nignored.",
+        "description" : "Delete a datum expire policy. No datum are deleted. A policy that does not exist is\nignored. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Delete expire data configuration",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#delete-expire-data-configuration"
@@ -23774,7 +23774,8 @@
                             "sourceIds" : [ "/meter/*" ],
                             "aggregation" : "Hour",
                             "aggregationKey" : "h"
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ],
                         "destinationConfigs" : [ {
                           "id" : 13,
@@ -23787,7 +23788,8 @@
                             "filenameTemplate" : "data-export-{date}.{ext}",
                             "accessKey" : "mRWO6qzn57AFfIq0Qo60zyD3",
                             "secretKey" : "{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw=="
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ],
                         "outputConfigs" : [ {
                           "id" : 12,
@@ -23798,7 +23800,8 @@
                           "compressionTypeKey" : "x",
                           "serviceProperties" : {
                             "includeHeader" : true
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -23824,7 +23827,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Save an export configuration",
-        "description" : "Create a scheduled export, or update one by giving its `id`. An update replaces all\nthe properties of the export, apart from its token. A configuration that does not exist, or belongs to another account, gets a `403` response.\n\nAn export runs once it has a data, an output, and a destination configuration, and the\nhour, day, week, or month to export is over. An hour, day, week, or month starts in\nthe time zone of the account, and a week on Monday. If an export fails, it is tried\nagain some hours later, unless a later one has succeeded by then.\n\nAn export includes only the datum that the security policy of the token it was created\nwith allows, with its `nodeIds` and `sourceIds` as they are when the export runs. An\nexport that was created in the SolarUser web application is not limited.",
+        "description" : "Create a scheduled export, or update one by giving its `id`. An update replaces all\nthe properties of the export. A configuration that does not exist, or belongs to another account, gets a `403` response.\n\nAn export runs once it has a data, an output, and a destination configuration, and the\nhour, day, week, or month to export is over. An hour, day, week, or month starts in\nthe time zone of the account, and a week on Monday. If an export fails, it is tried\nagain some hours later, unless a later one has succeeded by then.\n\nAn export includes only the datum that the security policy of the token it was last\nsaved with allows, with its `nodeIds` and `sourceIds` as they are when the export runs.\nAn export that was last saved in the SolarUser web application is not limited. If the token's security policy has `nodeIds` or `sourceIds`, then the data configuration must\nmatch nothing else, so it must name the nodes or sources to export.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -24075,7 +24078,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Save a data configuration",
-        "description" : "Create a data configuration, which chooses the datum of a scheduled export, or update\none by giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Create a data configuration, which chooses the datum of a scheduled export, or update\none by giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response. If the token's security policy has `nodeIds` or `sourceIds`, then the data configuration must\nmatch nothing else, so it must name the nodes or sources to export.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own configuration either while an export\nconfiguration that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -24298,7 +24301,8 @@
                           "sourceIds" : [ "/meter/*" ],
                           "aggregation" : "Hour",
                           "aggregationKey" : "h"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -24325,7 +24329,7 @@
       "delete" : {
         "tags" : [ "datum-export" ],
         "summary" : "Delete a data configuration",
-        "description" : "Delete a data configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored.",
+        "description" : "Delete a data configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -24553,7 +24557,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Save a destination configuration",
-        "description" : "Create a destination configuration, which chooses the place to export to, or update\none by giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response.\n\nA secret setting, such as a password, keeps its value in an update if it is given as\nan empty value, or as the digest that the responses have in its place. It is removed\nif it is left out, or given as a single space.",
+        "description" : "Create a destination configuration, which chooses the place to export to, or update\none by giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response.\n\nA secret setting, such as a password, keeps its value in an update if it is given as\nan empty value, or as the digest that the responses have in its place. It is removed\nif it is left out, or given as a single space.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own configuration either while an export\nconfiguration that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -24791,7 +24795,8 @@
                           "filenameTemplate" : "data-export-{date}.{ext}",
                           "accessKey" : "mRWO6qzn57AFfIq0Qo60zyD3",
                           "secretKey" : "{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw=="
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -24818,7 +24823,7 @@
       "delete" : {
         "tags" : [ "datum-export" ],
         "summary" : "Delete a destination configuration",
-        "description" : "Delete a destination configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored.",
+        "description" : "Delete a destination configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -25046,7 +25051,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Save an output configuration",
-        "description" : "Create an output configuration, which chooses the format of an export, or update one\nby giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Create an output configuration, which chooses the format of an export, or update one\nby giving its `id`. An update replaces all its properties. A configuration that does not exist, or belongs to another account, gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own configuration either while an export\nconfiguration that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -25266,7 +25271,8 @@
                         "compressionTypeKey" : "x",
                         "serviceProperties" : {
                           "includeHeader" : true
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -25293,7 +25299,7 @@
       "delete" : {
         "tags" : [ "datum-export" ],
         "summary" : "Delete an output configuration",
-        "description" : "Delete an output configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored.",
+        "description" : "Delete an output configuration. One that an export configuration still uses is not deleted, and gets a `422` response. One\nthat does not exist is ignored. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -25521,7 +25527,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Update an export configuration",
-        "description" : "Update a scheduled export. All its properties are replaced, apart from its token. A configuration that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Update a scheduled export. All its properties are replaced, and it is associated with\nthe token of the request. A configuration that does not exist, or belongs to another account, gets a `403` response. If the token's security policy has `nodeIds` or `sourceIds`, then the data configuration must\nmatch nothing else, so it must name the nodes or sources to export.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -25781,7 +25787,7 @@
       "delete" : {
         "tags" : [ "datum-export" ],
         "summary" : "Delete an export configuration",
-        "description" : "Delete a scheduled export. The data, output, and destination configurations it uses\nare kept. An export that does not exist is ignored.",
+        "description" : "Delete a scheduled export. The data, output, and destination configurations it uses\nare kept. An export that does not exist is ignored. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -26009,7 +26015,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Change the date of an export configuration",
-        "description" : "Change the date that a scheduled export continues from, for example to export the same\ndatum again. **Only an hourly export can be changed this way**: the others get a `422`\nresponse, but their date can be changed by updating the export. A configuration that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Change the date that a scheduled export continues from, for example to export the same\ndatum again. **Only an hourly export can be changed this way**: the others get a `422`\nresponse, but their date can be changed by updating the export. A configuration that does not exist, or belongs to another account, gets a `403` response. A token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "SolarUser datum export API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
@@ -35868,7 +35874,7 @@
           },
           "tokenId" : {
             "type" : "string",
-            "description" : "The ID of the security token the export was created with, whose security policy limits\nwhat is exported. Left out if it was created in the SolarUser web application, and\nthen no token limits it.",
+            "description" : "The ID of the security token the export was last saved with, whose security policy limits\nwhat is exported. Left out if it was last saved in the SolarUser web application, and then\nno token limits it.",
             "example" : "5Bt7IkWw42jw_peVVrbR"
           },
           "hourDelayOffset" : {
@@ -36041,6 +36047,11 @@
           "datumFilter" : {
             "$ref" : "#/components/schemas/DatumExportFilter",
             "description" : "The datum to export. Left out if the configuration was saved without a filter, and\nthen all the datum of the account are exported."
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
@@ -36173,6 +36184,11 @@
               "accessKey" : "mRWO6qzn57AFfIq0Qo60zyD3",
               "secretKey" : "{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw=="
             }
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
@@ -36365,6 +36381,11 @@
             "example" : {
               "includeHeader" : true
             }
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },

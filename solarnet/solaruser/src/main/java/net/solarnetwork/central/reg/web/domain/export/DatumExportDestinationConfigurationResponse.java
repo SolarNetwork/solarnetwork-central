@@ -38,7 +38,8 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
  * @version 1.0
  */
 @Schema(name = "DatumExportDestinationConfiguration", description = "A place to export datum to.")
-@JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "serviceProperties" })
+@JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "serviceProperties",
+		"tokenId" })
 public interface DatumExportDestinationConfigurationResponse {
 
 	/**
@@ -93,5 +94,13 @@ public interface DatumExportDestinationConfigurationResponse {
 			+ ExportApiDocs.SECRET_PROPERTIES_NOTE,
 			example = "{\"path\":\"s3-us-west-2.amazonaws.com/my-bucket/data-exports\",\"filenameTemplate\":\"data-export-{date}.{ext}\",\"accessKey\":\"mRWO6qzn57AFfIq0Qo60zyD3\",\"secretKey\":\"{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw==\"}")
 	Map<String, Object> getServiceProperties();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = ExportApiDocs.TOKEN_ID, example = ExportApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

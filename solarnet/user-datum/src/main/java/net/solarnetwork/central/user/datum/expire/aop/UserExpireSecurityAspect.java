@@ -183,6 +183,31 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
+	 * Check that the security token of the active actor can change a stored
+	 * configuration.
+	 *
+	 * <p>
+	 * A token with a restricted policy can only change configurations that were
+	 * saved with the same token.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration to save or delete
+	 * @since 2.3
+	 */
+	@Before(value = "saveConfiguration(config) || deleteConfiguration(config)", argNames = "config")
+	public void changeConfigurationCheck(UserRelatedEntity<?> config) {
+		requireUserWriteAccess(config.getUserId());
+		if ( config instanceof ExpireUserDataConfiguration c && c.getId() != null
+				&& EntityConstants.isAssigned(c.getId()) ) {
+			final ExpireUserDataConfiguration existing = dataConfigDao.get(c.getId(), c.getUserId());
+			if ( existing != null ) {
+				requireSavedTokenAccess(existing.getTokenId(), c.getId());
+			}
+		}
+	}
+
+	/**
 	 * Check access to a configuration that is viewed.
 	 *
 	 * @param config

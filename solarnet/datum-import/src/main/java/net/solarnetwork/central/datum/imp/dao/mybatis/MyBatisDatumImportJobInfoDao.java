@@ -42,7 +42,7 @@ import net.solarnetwork.central.domain.UserUuidPK;
  * MyBatis implementation of {@link DatumImportJobInfoDao}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImportJobInfo, UserUuidPK>
 		implements DatumImportJobInfoDao {
@@ -136,10 +136,23 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 
 	@Override
 	public boolean updateJobConfiguration(UserUuidPK id, Configuration configuration) {
+		return updateJobConfiguration(id, configuration, new HashMap<>(3));
+	}
+
+	@Override
+	public boolean updateJobConfiguration(UserUuidPK id, Configuration configuration,
+			@Nullable String tokenId) {
+		Map<String, @Nullable Object> params = new HashMap<>(5);
+		params.put("updateToken", true);
+		params.put("tokenId", tokenId);
+		return updateJobConfiguration(id, configuration, params);
+	}
+
+	private boolean updateJobConfiguration(UserUuidPK id, Configuration configuration,
+			Map<String, @Nullable Object> params) {
 		DatumImportJobInfo info = new DatumImportJobInfo(id, now());
 		info.setConfig(new BasicConfiguration(configuration));
 
-		Map<String, Object> params = new HashMap<>(3);
 		params.put("id", id);
 		params.put("configJson", info.getConfigJson());
 		params.put("expectedStates", new String[] { String.valueOf(DatumImportState.Staged.getKey()) });

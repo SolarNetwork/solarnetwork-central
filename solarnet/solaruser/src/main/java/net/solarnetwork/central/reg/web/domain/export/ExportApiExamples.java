@@ -265,7 +265,8 @@ public final class ExportApiExamples {
 			          "sourceIds": ["/meter/*"],
 			          "aggregation": "Hour",
 			          "aggregationKey": "h"
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ],
 			    "destinationConfigs": [
@@ -280,7 +281,8 @@ public final class ExportApiExamples {
 			          "filenameTemplate": "data-export-{date}.{ext}",
 			          "accessKey": "mRWO6qzn57AFfIq0Qo60zyD3",
 			          "secretKey": "{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw=="
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ],
 			    "outputConfigs": [
@@ -293,7 +295,8 @@ public final class ExportApiExamples {
 			        "compressionTypeKey": "x",
 			        "serviceProperties": {
 			          "includeHeader": true
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -382,7 +385,8 @@ public final class ExportApiExamples {
 			      "sourceIds": ["/meter/*"],
 			      "aggregation": "Hour",
 			      "aggregationKey": "h"
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -410,7 +414,8 @@ public final class ExportApiExamples {
 			    "compressionTypeKey": "x",
 			    "serviceProperties": {
 			      "includeHeader": true
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -455,7 +460,8 @@ public final class ExportApiExamples {
 			      "filenameTemplate": "data-export-{date}.{ext}",
 			      "accessKey": "mRWO6qzn57AFfIq0Qo60zyD3",
 			      "secretKey": "{SSHA-256}CXZ3Rz5botMSZi4AOyKgxoJr8OoCw=="
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 

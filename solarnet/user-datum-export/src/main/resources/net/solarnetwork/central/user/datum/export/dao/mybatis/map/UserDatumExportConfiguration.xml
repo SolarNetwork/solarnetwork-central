@@ -37,6 +37,7 @@
 			cname = #{name}
 			, delay_mins = (#{hourDelayOffset} * 60)
 			, schedule = #{scheduleKey}
+			, auth_token = #{tokenId}
 			, data_conf_id = #{userDataConfigurationId}
 			, dest_conf_id = #{userDestinationConfigurationId}
 			, outp_conf_id = #{userOutputConfigurationId}

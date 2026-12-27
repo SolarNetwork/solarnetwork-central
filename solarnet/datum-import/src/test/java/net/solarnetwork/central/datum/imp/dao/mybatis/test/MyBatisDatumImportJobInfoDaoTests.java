@@ -62,7 +62,7 @@ import net.solarnetwork.central.domain.UserUuidPK;
  * Test cases for the {@link MyBatisDatumImportJobInfoDao} class.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class MyBatisDatumImportJobInfoDaoTests extends AbstractMyBatisDatumImportDaoTestSupport {
 
@@ -563,6 +563,30 @@ public class MyBatisDatumImportJobInfoDaoTests extends AbstractMyBatisDatumImpor
 		assertThat("Modified time zone",
 				modified.getConfiguration().getInputConfiguration().getTimeZoneId(),
 				equalTo(config.getInputConfiguration().getTimeZoneId()));
+	}
+
+	@Test
+	public void updateConfig_token() {
+		// GIVEN
+		storeNew();
+		dao.updateJobState(info.getId(), DatumImportState.Staged, null);
+		final var config = new BasicConfiguration(info.getConfiguration());
+		final String tokenId = UUID.randomUUID().toString();
+
+		// WHEN
+		final boolean added = dao.updateJobConfiguration(info.getId(), config, tokenId);
+		final String withToken = dao.get(info.getId()).getTokenId();
+		dao.updateJobConfiguration(info.getId(), config);
+		final String unchanged = dao.get(info.getId()).getTokenId();
+		final boolean removed = dao.updateJobConfiguration(info.getId(), config, null);
+		final String withoutToken = dao.get(info.getId()).getTokenId();
+
+		// THEN
+		then(added).as("Updated with token").isTrue();
+		then(withToken).as("Token saved").isEqualTo(tokenId);
+		then(unchanged).as("Token not changed when not given").isEqualTo(tokenId);
+		then(removed).as("Updated without token").isTrue();
+		then(withoutToken).as("Token removed").isNull();
 	}
 
 	@Test

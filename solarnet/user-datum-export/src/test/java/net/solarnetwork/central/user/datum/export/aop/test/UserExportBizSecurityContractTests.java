@@ -37,13 +37,17 @@ import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.user.datum.export.aop.UserExportSecurityAspect;
 import net.solarnetwork.central.user.datum.export.biz.UserExportBiz;
 import net.solarnetwork.central.user.datum.export.biz.dao.DaoUserExportBiz;
+import net.solarnetwork.central.user.datum.export.dao.UserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDestinationConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserOutputConfigurationDao;
 
 /**
  * Verify the {@link UserExportBizSecurityContract} for {@link UserExportBiz}
  * with the {@code UserExportSecurityAspect} aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserExportBizSecurityContractTests {
@@ -51,8 +55,10 @@ public class UserExportBizSecurityContractTests {
 	private final TestTenants tenants = new TestTenants();
 
 	private SecuredProxy<UserExportBiz> proxy() {
-		return securedProxy((UserExportBiz) mock(DaoUserExportBiz.class),
-				new UserExportSecurityAspect(tenants.ownershipDao()));
+		return securedProxy((UserExportBiz) mock(DaoUserExportBiz.class), new UserExportSecurityAspect(
+				tenants.ownershipDao(), mock(UserDatumExportConfigurationDao.class),
+				mock(UserDataConfigurationDao.class), mock(UserDestinationConfigurationDao.class),
+				mock(UserOutputConfigurationDao.class)));
 	}
 
 	@TestFactory

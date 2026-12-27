@@ -130,7 +130,7 @@ import net.solarnetwork.util.StringUtils;
  * DAO based {@link DatumImportBiz}.
  *
  * @author matt
- * @version 2.9
+ * @version 2.10
  */
 public class DaoDatumImportBiz extends BaseDatumImportBiz
 		implements DatumImportJobBiz, ServiceLifecycleObserver, DatumImportUserEvents {
@@ -437,13 +437,14 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	public @Nullable DatumImportStatus updateDatumImportJobConfigurationForUser(Long userId,
 			String jobId, Configuration configuration) {
 		UserUuidPK id = new UserUuidPK(userId, UUID.fromString(jobId));
-		jobInfoDao.updateJobConfiguration(id, configuration);
+		jobInfoDao.updateJobConfiguration(id, configuration, SecurityUtils.currentTokenId());
 		DatumImportJobInfo info = jobInfoDao.get(id);
 		if ( info == null ) {
 			return null;
 		}
 		DatumImportTask task = taskForId(id);
 		task.info.setConfig(info.getConfig());
+		task.info.setTokenId(info.getTokenId());
 		return task;
 	}
 

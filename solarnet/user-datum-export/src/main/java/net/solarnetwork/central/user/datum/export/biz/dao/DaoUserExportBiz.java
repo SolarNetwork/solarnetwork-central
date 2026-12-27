@@ -385,6 +385,9 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration) {
+		if ( configuration instanceof BaseExportConfigurationEntity<?> c ) {
+			c.setTokenId(SecurityUtils.currentTokenId());
+		}
 		return nonnull(switch (configuration) {
 			case UserDataConfiguration c -> dataConfigDao.save(mergeServiceProperties(c)).getEntityId();
 			case UserDestinationConfiguration c -> destinationConfigDao.save(mergeServiceProperties(c))

@@ -40,13 +40,17 @@ import net.solarnetwork.central.security.AuthenticatedUser;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.test.CentralTestConstants;
 import net.solarnetwork.central.user.datum.export.aop.UserExportSecurityAspect;
+import net.solarnetwork.central.user.datum.export.dao.UserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserDestinationConfigurationDao;
+import net.solarnetwork.central.user.datum.export.dao.UserOutputConfigurationDao;
 import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 
 /**
  * Test cases for the {@link UserExportSecurityAspect} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class UserExportSecurityAspectTests implements CentralTestConstants {
 
@@ -74,7 +78,11 @@ public class UserExportSecurityAspectTests implements CentralTestConstants {
 	@BeforeEach
 	public void setup() {
 		nodeOwnershipDao = EasyMock.createMock(SolarNodeOwnershipDao.class);
-		aspect = new UserExportSecurityAspect(nodeOwnershipDao);
+		aspect = new UserExportSecurityAspect(nodeOwnershipDao,
+				EasyMock.createMock(UserDatumExportConfigurationDao.class),
+				EasyMock.createMock(UserDataConfigurationDao.class),
+				EasyMock.createMock(UserDestinationConfigurationDao.class),
+				EasyMock.createMock(UserOutputConfigurationDao.class));
 	}
 
 	@AfterEach

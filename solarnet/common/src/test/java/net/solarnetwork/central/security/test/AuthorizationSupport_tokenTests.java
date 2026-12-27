@@ -60,13 +60,14 @@ import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.security.SecurityToken;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.Aggregation;
 
 /**
  * Test cases for the {@link AuthorizationSupport} class using token
  * authorization.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -787,4 +788,54 @@ public class AuthorizationSupport_tokenTests {
 			;
 		// @formatter:on
 	}
+
+	@Test
+	public void savedTokenAccess_restricted_ownToken() {
+		// GIVEN
+		becomeToken(User, randomLong(), builder().withNodeIds(singleton(1L)).build());
+
+		// THEN
+		and.thenNoException().as("Can change what was saved with the same token")
+				.isThrownBy(() -> support.requireSavedTokenAccess("abc123", 1L));
+	}
+
+	@Test
+	public void savedTokenAccess_restricted_notOwnToken() {
+		// GIVEN
+		final var policies = List.of(builder().withNodeIds(singleton(1L)).build(),
+				builder().withSourceIds(singleton("a")).build(),
+				builder().withMinAggregation(Aggregation.Day).build(),
+				builder().withApiPaths(singleton("/a")).build());
+		for ( SecurityPolicy policy : policies ) {
+			for ( String savedTokenId : new String[] { "other", null } ) {
+				becomeToken(User, randomLong(), policy);
+
+				// THEN
+				// @formatter:off
+				thenExceptionOfType(AuthorizationException.class)
+					.as("Policy %s cannot change what was saved with token %s", policy, savedTokenId)
+					.isThrownBy(() -> support.requireSavedTokenAccess(savedTokenId, 1L))
+					.returns(ACCESS_DENIED, from(AuthorizationException::getReason))
+					.returns(1L, from(AuthorizationException::getId))
+					;
+				// @formatter:on
+			}
+		}
+	}
+
+	@Test
+	public void savedTokenAccess_unrestricted() {
+		for ( SecurityPolicy policy : new SecurityPolicy[] { null, builder().build(),
+				builder().withRefreshAllowed(false).build() } ) {
+			for ( String savedTokenId : new String[] { "other", null } ) {
+				// GIVEN
+				becomeToken(User, randomLong(), policy);
+
+				// THEN
+				and.thenNoException().as("Policy %s can change everything", policy)
+						.isThrownBy(() -> support.requireSavedTokenAccess(savedTokenId, 1L));
+			}
+		}
+	}
+
 }

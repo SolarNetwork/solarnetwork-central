@@ -39,7 +39,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
  */
 @Schema(name = "DatumExportOutputConfiguration", description = "A format to export datum in.")
 @JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "compressionTypeKey",
-		"serviceProperties" })
+		"serviceProperties", "tokenId" })
 public interface DatumExportOutputConfigurationResponse {
 
 	/**
@@ -100,5 +100,13 @@ public interface DatumExportOutputConfigurationResponse {
 	 */
 	@Schema(description = ExportApiDocs.OUTPUT_SERVICE_PROPERTIES, example = "{\"includeHeader\":true}")
 	Map<String, Object> getServiceProperties();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = ExportApiDocs.TOKEN_ID, example = ExportApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

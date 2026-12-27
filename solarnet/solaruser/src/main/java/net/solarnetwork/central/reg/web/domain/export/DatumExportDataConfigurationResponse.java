@@ -37,7 +37,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
  * @version 1.0
  */
 @Schema(name = "DatumExportDataConfiguration", description = "A choice of the datum to export.")
-@JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "datumFilter" })
+@JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "datumFilter", "tokenId" })
 public interface DatumExportDataConfigurationResponse {
 
 	/**
@@ -90,5 +90,13 @@ public interface DatumExportDataConfigurationResponse {
 			The datum to export. Left out if the configuration was saved without a filter, and
 			then all the datum of the account are exported.""")
 	DatumExportFilterResponse getDatumFilter();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = ExportApiDocs.TOKEN_ID, example = ExportApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

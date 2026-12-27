@@ -26,6 +26,7 @@ import static net.solarnetwork.central.security.AuthorizationException.Reason.AC
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.BDDAssertions.thenNoException;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import java.time.ZoneOffset;
@@ -54,7 +55,7 @@ import net.solarnetwork.central.security.SecurityUser;
  * authorization.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class AuthorizationSupport_userTests {
@@ -398,6 +399,18 @@ public class AuthorizationSupport_userTests {
 				.returns(readUserId, AuthorizationException::getId)
 				;
 		// @formatter:on
+	}
+
+	@Test
+	public void savedTokenAccess() {
+		// GIVEN
+		becomeUser(randomString(), randomLong());
+
+		// THEN
+		for ( String savedTokenId : new String[] { randomString(), null } ) {
+			thenNoException().as("A user can change what was saved with any token, or none")
+					.isThrownBy(() -> support.requireSavedTokenAccess(savedTokenId, 1L));
+		}
 	}
 
 }

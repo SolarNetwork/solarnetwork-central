@@ -32,6 +32,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.imp.aop.DatumImportSecurityAspect;
+import net.solarnetwork.central.datum.imp.dao.DatumImportJobInfoDao;
 import net.solarnetwork.central.datum.imp.domain.BasicConfiguration;
 import net.solarnetwork.central.datum.imp.domain.BasicDatumImportPreviewRequest;
 import net.solarnetwork.central.datum.imp.domain.BasicDatumImportRequest;
@@ -42,7 +43,7 @@ import net.solarnetwork.central.security.AuthorizationException;;
  * Test cases for the {@link DatumImportSecurityAspect} class.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DatumImportSecurityAspectTests {
 
@@ -70,7 +71,8 @@ public class DatumImportSecurityAspectTests {
 	@BeforeEach
 	public void setup() {
 		nodeOwnershipDao = EasyMock.createMock(SolarNodeOwnershipDao.class);
-		aspect = new DatumImportSecurityAspect(nodeOwnershipDao);
+		aspect = new DatumImportSecurityAspect(nodeOwnershipDao,
+				EasyMock.createMock(DatumImportJobInfoDao.class));
 	}
 
 	@AfterEach

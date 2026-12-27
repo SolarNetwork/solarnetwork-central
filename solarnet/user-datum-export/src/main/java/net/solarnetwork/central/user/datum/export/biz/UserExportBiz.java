@@ -102,7 +102,9 @@ public interface UserExportBiz {
 	 *
 	 * <p>
 	 * A configuration without an assigned primary key is created. Otherwise the
-	 * existing configuration with that primary key is updated.
+	 * existing configuration with that primary key is updated. Either way, the
+	 * configuration is associated with the security token of the active user,
+	 * or with none if a token is not used.
 	 * </p>
 	 *
 	 * @param configuration
@@ -154,7 +156,9 @@ public interface UserExportBiz {
 	 *
 	 * <p>
 	 * A configuration without an assigned primary key is created. Otherwise the
-	 * existing configuration with that primary key is updated.
+	 * existing configuration with that primary key is updated. Either way, the
+	 * configuration is associated with the security token of the active user,
+	 * or with none if a token is not used.
 	 * </p>
 	 *
 	 * @param configuration

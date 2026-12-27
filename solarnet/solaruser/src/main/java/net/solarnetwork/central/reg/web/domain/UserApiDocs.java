@@ -109,6 +109,16 @@ public final class UserApiDocs {
 			request has `refreshAllowed` set to `false`, so does the saved policy.""";
 
 	/**
+	 * A note on the tokens that can change what was saved with a token, in
+	 * Markdown.
+	 *
+	 * @since 1.1
+	 */
+	public static final String SAVED_TOKEN_NOTE = """
+			A token whose security policy has any restriction can only change or delete what was last
+			saved with the same token. Anything else gets a `403` response.""";
+
+	/**
 	 * The API description, in Markdown.
 	 *
 	 * <p>
