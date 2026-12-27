@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.datum.export.dao.mybatis.test;
 import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
 import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -44,6 +45,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
@@ -63,7 +66,7 @@ import net.solarnetwork.domain.datum.Aggregation;
  * Test cases for the {@link MyBatisUserDatumExportConfigurationDao} class.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class MyBatisUserDatumExportConfigurationDaoTests extends AbstractMyBatisUserDaoTestSupport {
 
@@ -434,6 +437,77 @@ public class MyBatisUserDatumExportConfigurationDaoTests extends AbstractMyBatis
 		assertThat("1100 query export date finds 0800, 0900, 1000 confs", found, hasSize(3));
 		assertThat(found, not(sameInstance(confs)));
 		assertThat(found, equalTo(confs));
+	}
+
+	/**
+	 * Add an hourly export where one of its configurations belongs to another
+	 * account.
+	 *
+	 * @param kind
+	 *        the kind of configuration that belongs to the other account
+	 * @param exportDate
+	 *        the export date
+	 * @return the export
+	 */
+	private UserDatumExportConfiguration addExportWithOtherAccountConfiguration(String kind,
+			Instant exportDate) {
+		final User owner = this.user;
+		final User other = createNewUser("other-" + TEST_EMAIL);
+
+		this.user = ("data".equals(kind) ? other : owner);
+		final UserDataConfiguration dataConf = addDataConf();
+		this.user = ("destination".equals(kind) ? other : owner);
+		final UserDestinationConfiguration destConf = addDestConf();
+		this.user = ("output".equals(kind) ? other : owner);
+		final UserOutputConfiguration outpConf = addOutpConf();
+		this.user = owner;
+
+		final var conf = new UserDatumExportConfiguration(unassignedEntityIdKey(owner.getId()),
+				MS_CLOCK.instant(), TEST_NAME, ScheduleType.Hourly, 0, exportDate);
+		conf.setUserDataConfiguration(dataConf);
+		conf.setUserDestinationConfiguration(destConf);
+		conf.setUserOutputConfiguration(outpConf);
+		return conf.copyWithId(dao.save(conf));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "data", "destination", "output" })
+	public void otherAccountConfiguration_notRead(String kind) {
+		// GIVEN
+		final var conf = addExportWithOtherAccountConfiguration(kind, MS_CLOCK.instant());
+
+		// WHEN
+		final UserDatumExportConfiguration result = dao.get(conf.getId(), this.user.getId());
+		final List<UserDatumExportConfiguration> listed = dao
+				.findConfigurationsForUser(this.user.getId());
+
+		// THEN
+		// @formatter:off
+		then(List.of(result, listed.getFirst()))
+			.as("Export has only the configurations of its own account")
+			.allSatisfy(export -> then(export)
+				.returns("data".equals(kind), from(e -> e.getUserDataConfiguration() == null))
+				.returns("destination".equals(kind),
+						from(e -> e.getUserDestinationConfiguration() == null))
+				.returns("output".equals(kind), from(e -> e.getUserOutputConfiguration() == null))
+			)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "data", "destination", "output" })
+	public void otherAccountConfiguration_notExecuted(String kind) {
+		// GIVEN
+		final Instant exportDate = LocalDateTime.of(2017, 4, 18, 8, 0, 0).toInstant(ZoneOffset.UTC);
+		addExportWithOtherAccountConfiguration(kind, exportDate);
+
+		// WHEN
+		final List<UserDatumExportConfiguration> result = dao
+				.findForExecution(exportDate.plus(1, ChronoUnit.HOURS), ScheduleType.Hourly);
+
+		// THEN
+		then(result).as("An export without all its own configurations is not executed").isEmpty();
 	}
 
 }

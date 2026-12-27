@@ -241,6 +241,9 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 			final Long id = configuration.getConfigId();
 			requireNonNullObject(datumExportConfigurationForUser(configuration.getUserId(), id), id);
 		}
+		requireUserConfiguration(configuration, configuration.getUserDataConfiguration());
+		requireUserConfiguration(configuration, configuration.getUserOutputConfiguration());
+		requireUserConfiguration(configuration, configuration.getUserDestinationConfiguration());
 		if ( configuration.getMinimumExportDate() == null && configuration.getSchedule() != null ) {
 			ZonedDateTime ts = Instant.now().atZone(configuration.zone());
 			ts = configuration.getSchedule().exportDate(ts);
@@ -248,6 +251,26 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		}
 		configuration.setTokenId(SecurityUtils.currentTokenId());
 		return datumExportConfigDao.create(configuration.getUserId(), configuration).getEntityId();
+	}
+
+	/**
+	 * Verify that a configuration used by an export exists for the user that
+	 * owns the export.
+	 *
+	 * @param export
+	 *        the export
+	 * @param configuration
+	 *        the configuration the export refers to, or {@code null} if none
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if the owner of {@code export} has no such configuration
+	 */
+	private void requireUserConfiguration(UserDatumExportConfiguration export,
+			@Nullable BaseExportConfigurationEntity<?> configuration) {
+		if ( configuration == null ) {
+			return;
+		}
+		final Long id = configuration.getConfigId();
+		requireNonNullObject(configurationForUser(export.getUserId(), configuration.getClass(), id), id);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

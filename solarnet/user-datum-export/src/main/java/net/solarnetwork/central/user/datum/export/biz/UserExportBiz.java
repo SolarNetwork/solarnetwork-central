@@ -110,7 +110,9 @@ public interface UserExportBiz {
 	 * @return the primary key of the saved configuration
 	 * @throws net.solarnetwork.central.security.AuthorizationException
 	 *         if {@code configuration} has an assigned primary key, and the
-	 *         user has no configuration with that key
+	 *         user has no configuration with that key, or if it refers to a
+	 *         data, output, or destination configuration that the user does not
+	 *         have
 	 */
 	Long saveDatumExportConfiguration(UserDatumExportConfiguration configuration);
 

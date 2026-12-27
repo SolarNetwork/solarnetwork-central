@@ -100,11 +100,11 @@
 		FROM
 			solaruser.user_export_datum_conf udexc
 		LEFT OUTER JOIN
-			solaruser.user_export_data_conf udac ON udac.id = udexc.data_conf_id
+			solaruser.user_export_data_conf udac ON udac.id = udexc.data_conf_id AND udac.user_id = udexc.user_id
 		LEFT OUTER JOIN
-			solaruser.user_export_dest_conf udec ON udec.id = udexc.dest_conf_id
+			solaruser.user_export_dest_conf udec ON udec.id = udexc.dest_conf_id AND udec.user_id = udexc.user_id
 		LEFT OUTER JOIN
-			solaruser.user_export_outp_conf uopc ON uopc.id = udexc.outp_conf_id
+			solaruser.user_export_outp_conf uopc ON uopc.id = udexc.outp_conf_id AND uopc.user_id = udexc.user_id
 		LEFT OUTER JOIN
 			solaruser.user_user u ON u.id = udexc.user_id
 		LEFT OUTER JOIN
@@ -136,9 +136,9 @@
 					WHEN 'm' THEN INTERVAL 'P1M'
 					ELSE INTERVAL 'P0D'
 				END) &lt;= #{date}
-			AND udexc.data_conf_id IS NOT NULL
-			AND udexc.dest_conf_id IS NOT NULL
-			AND udexc.outp_conf_id IS NOT NULL
+			AND udac.id IS NOT NULL
+			AND udec.id IS NOT NULL
+			AND uopc.id IS NOT NULL
 		ORDER BY
 			udexc.min_export_date, udexc.id
 	</select>

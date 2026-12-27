@@ -37,8 +37,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
@@ -165,6 +169,64 @@ public class DaoUserExportBiz_SaveTests {
 			.isThrownBy(() -> biz.saveDatumExportConfiguration(config))
 			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
 			.returns(config.getConfigId(), from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(datumExportConfigDao).should(never()).create(any(), any());
+	}
+
+	@Test
+	public void export_withConfigurations() {
+		// GIVEN
+		final var config = export(unassignedEntityIdKey(userId));
+		final var createdId = id();
+		config.setUserDataConfigurationId(randomLong());
+		config.setUserOutputConfigurationId(randomLong());
+		config.setUserDestinationConfigurationId(randomLong());
+		final var dataId = new UserLongCompositePK(userId, config.getUserDataConfigurationId());
+		given(dataConfigDao.get(dataId, userId)).willReturn(data(dataId));
+		final var outputId = new UserLongCompositePK(userId, config.getUserOutputConfigurationId());
+		given(outputConfigDao.get(outputId, userId)).willReturn(output(outputId));
+		final var destinationId = new UserLongCompositePK(userId,
+				config.getUserDestinationConfigurationId());
+		given(destinationConfigDao.get(destinationId, userId)).willReturn(destination(destinationId));
+		given(datumExportConfigDao.create(userId, config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveDatumExportConfiguration(config);
+
+		// THEN
+		and.then(result).as("ID of the new export returned").isEqualTo(createdId.getEntityId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "data", "output", "destination" })
+	@MockitoSettings(strictness = Strictness.LENIENT)
+	public void export_unknownConfiguration(String kind) {
+		// GIVEN
+		// the account has all but one of the configurations
+		final var config = export(unassignedEntityIdKey(userId));
+		config.setUserDataConfigurationId(1L);
+		config.setUserOutputConfigurationId(2L);
+		config.setUserDestinationConfigurationId(3L);
+		final var dataId = new UserLongCompositePK(userId, 1L);
+		given(dataConfigDao.get(dataId, userId)).willReturn("data".equals(kind) ? null : data(dataId));
+		final var outputId = new UserLongCompositePK(userId, 2L);
+		given(outputConfigDao.get(outputId, userId))
+				.willReturn("output".equals(kind) ? null : output(outputId));
+		final var destinationId = new UserLongCompositePK(userId, 3L);
+		given(destinationConfigDao.get(destinationId, userId))
+				.willReturn("destination".equals(kind) ? null : destination(destinationId));
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("An export can only use configurations that its account has")
+			.isThrownBy(() -> biz.saveDatumExportConfiguration(config))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns("data".equals(kind) ? 1L : "output".equals(kind) ? 2L : 3L,
+					from(AuthorizationException::getId))
 			;
 		// @formatter:on
 
