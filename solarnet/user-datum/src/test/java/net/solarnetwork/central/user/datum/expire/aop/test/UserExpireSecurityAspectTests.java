@@ -48,6 +48,7 @@ import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.test.CentralTestConstants;
 import net.solarnetwork.central.user.datum.expire.aop.UserExpireSecurityAspect;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 
@@ -55,7 +56,7 @@ import net.solarnetwork.domain.BasicSecurityPolicy;
  * Test cases for the {@link UserExpireSecurityAspect} class.
  * 
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @SuppressWarnings("static-access")
 public class UserExpireSecurityAspectTests implements CentralTestConstants {
@@ -63,14 +64,15 @@ public class UserExpireSecurityAspectTests implements CentralTestConstants {
 	private static final Long TEST_USER_ID = -11L;
 
 	private SolarNodeOwnershipDao nodeOwnershipDao;
+	private ExpireUserDataConfigurationDao dataConfigDao;
 	private UserExpireSecurityAspect aspect;
 
 	private void replayAll() {
-		EasyMock.replay(nodeOwnershipDao);
+		EasyMock.replay(nodeOwnershipDao, dataConfigDao);
 	}
 
 	private void verifyAll() {
-		EasyMock.verify(nodeOwnershipDao);
+		EasyMock.verify(nodeOwnershipDao, dataConfigDao);
 	}
 
 	private void becomeUser(String... roles) {
@@ -89,7 +91,8 @@ public class UserExpireSecurityAspectTests implements CentralTestConstants {
 	@BeforeEach
 	public void setup() {
 		nodeOwnershipDao = EasyMock.createMock(SolarNodeOwnershipDao.class);
-		aspect = new UserExpireSecurityAspect(nodeOwnershipDao);
+		dataConfigDao = EasyMock.createMock(ExpireUserDataConfigurationDao.class);
+		aspect = new UserExpireSecurityAspect(nodeOwnershipDao, dataConfigDao);
 	}
 
 	@AfterEach

@@ -45,6 +45,9 @@ public final class ExpireApiDocs {
 	/** An example policy ID. */
 	public static final String POLICY_ID_EXAMPLE = "6";
 
+	/** An example security token ID. */
+	public static final String TOKEN_ID_EXAMPLE = "5Bt7IkWw42jw_peVVrbR";
+
 	/** An example job ID. */
 	public static final String JOB_ID_EXAMPLE = "7d8a3ad7-0c2c-44ab-b708-6555296f4af3";
 
@@ -89,6 +92,18 @@ public final class ExpireApiDocs {
 			deleted too, so `d` deletes days, hours, and 15 minutes. Use `0` to delete only the datum
 			themselves, and keep all their aggregates. The list aggregation types method gives these
 			keys with a name.""";
+
+	/** A note about the tokens that can access a policy, in Markdown. */
+	public static final String TOKEN_ACCESS_NOTE = """
+			If the token's security policy has `nodeIds` or `sourceIds`, then the token can only use
+			datum expire policies that match nothing else, so they must name the nodes or sources they
+			apply to.""";
+
+	/** A note about policies saved with a token, in Markdown. */
+	public static final String TOKEN_LIMIT_NOTE = """
+			A policy also keeps to the security policy of the token it was last saved with, as it is
+			when the datum are deleted. If that token has expired, or was disabled or deleted, then the
+			policy deletes nothing until it is saved again.""";
 
 	/** A note about policies that do not exist, in Markdown. */
 	public static final String UNKNOWN_POLICY_NOTE = """

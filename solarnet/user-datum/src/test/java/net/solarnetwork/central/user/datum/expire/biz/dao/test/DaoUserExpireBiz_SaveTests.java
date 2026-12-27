@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import java.time.Clock;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.user.dao.UserAuthTokenDao;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
@@ -48,7 +50,7 @@ import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfigura
  * Test cases for saving configurations with the {@link DaoUserExpireBiz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -57,13 +59,16 @@ public class DaoUserExpireBiz_SaveTests {
 	@Mock
 	private ExpireUserDataConfigurationDao dataConfigDao;
 
+	@Mock
+	private UserAuthTokenDao tokenDao;
+
 	private Long userId;
 	private DaoUserExpireBiz biz;
 
 	@BeforeEach
 	public void setup() {
 		userId = randomLong();
-		biz = new DaoUserExpireBiz(dataConfigDao);
+		biz = new DaoUserExpireBiz(Clock.systemUTC(), dataConfigDao, tokenDao);
 	}
 
 	private ExpireUserDataConfiguration policy(Long id) {

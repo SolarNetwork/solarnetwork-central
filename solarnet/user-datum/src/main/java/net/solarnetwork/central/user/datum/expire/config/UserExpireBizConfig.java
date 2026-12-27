@@ -34,8 +34,8 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.TaskScheduler;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.datum.v2.dao.DatumMaintenanceDao;
+import net.solarnetwork.central.user.dao.UserAuthTokenDao;
 import net.solarnetwork.central.user.dao.UserNodeDao;
-import net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
@@ -48,7 +48,7 @@ import net.solarnetwork.support.PrefixedMessageSource;
  * Configuration for user datum expire services.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Configuration(proxyBeanMethods = false)
 public class UserExpireBizConfig {
@@ -58,6 +58,9 @@ public class UserExpireBizConfig {
 
 	@Autowired
 	private UserNodeDao userNodeDao;
+
+	@Autowired
+	private UserAuthTokenDao userAuthTokenDao;
 
 	@Autowired
 	private DatumMaintenanceDao datumDao;
@@ -94,8 +97,9 @@ public class UserExpireBizConfig {
 	}
 
 	@Bean
-	public UserExpireBiz userExpireBiz() {
-		DaoUserExpireBiz biz = new DaoUserExpireBiz(userDataConfigurationDao);
+	public DaoUserExpireBiz userExpireBiz() {
+		DaoUserExpireBiz biz = new DaoUserExpireBiz(Clock.systemUTC(), userDataConfigurationDao,
+				userAuthTokenDao);
 
 		ResourceBundleMessageSource messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasenames(Aggregation.class.getName());

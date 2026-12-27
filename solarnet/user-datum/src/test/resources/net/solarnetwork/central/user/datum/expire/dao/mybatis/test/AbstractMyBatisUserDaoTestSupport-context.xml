@@ -14,6 +14,7 @@
 			<util:properties>
 				<prop key="location-cache-flush">0</prop>
 				<prop key="node-cache-flush">0</prop>
+				<prop key="user-auth-token-cache-flush">0</prop>
 				<prop key="user-cache-flush">0</prop>
 			</util:properties>
 		</property>
@@ -23,6 +24,7 @@
 				<value>net.solarnetwork.central.domain.SolarLocation</value>
 				<value>net.solarnetwork.central.domain.SolarNode</value>
 				<value>net.solarnetwork.central.user.domain.User</value>
+				<value>net.solarnetwork.central.user.domain.UserAuthToken</value>
 				<value>net.solarnetwork.central.user.domain.UserMatch</value>
 				<value>net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration</value>
 			</list>
@@ -40,6 +42,7 @@
 				<value>classpath:/net/solarnetwork/central/dao/mybatis/map/SolarNode.xml</value>
 
 				<value>classpath:/net/solarnetwork/central/user/dao/mybatis/map/User.xml</value>
+				<value>classpath:/net/solarnetwork/central/user/dao/mybatis/map/UserAuthToken.xml</value>
 				<value>classpath:/net/solarnetwork/central/user/datum/expire/dao/mybatis/map/DatumDeleteJobInfo.xml</value>
 				<value>classpath:/net/solarnetwork/central/user/datum/expire/dao/mybatis/map/UserDataConfiguration.xml</value>
 			</list>

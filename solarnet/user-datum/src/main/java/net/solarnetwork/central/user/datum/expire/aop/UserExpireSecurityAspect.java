@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.datum.expire.aop;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
+import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
@@ -44,12 +46,16 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserRelatedEntity;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatumId;
+import net.solarnetwork.central.domain.EntityConstants;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.security.SecurityPolicyEnforcer;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
+import net.solarnetwork.central.user.datum.expire.support.ExpireSecurityPolicyEnforcer;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 
@@ -63,14 +69,23 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
 @Component
 public class UserExpireSecurityAspect extends AuthorizationSupport {
 
+	private final ExpireUserDataConfigurationDao dataConfigDao;
+
 	/**
 	 * Constructor.
 	 *
 	 * @param nodeOwnershipDao
 	 *        the node ownership DAO
+	 * @param dataConfigDao
+	 *        the data configuration DAO
+	 * @throws IllegalArgumentException
+	 *         if any argument is {@code null}
+	 * @since 2.3
 	 */
-	public UserExpireSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao) {
+	public UserExpireSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao,
+			ExpireUserDataConfigurationDao dataConfigDao) {
 		super(nodeOwnershipDao);
+		this.dataConfigDao = requireNonNullArgument(dataConfigDao, "dataConfigDao");
 	}
 
 	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.*Biz.*ForUser(..)) && args(userId,..)")
@@ -87,6 +102,24 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 
 	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz.*ForConfiguration(..)) && args(config,..)")
 	public void actionForConfiguration(UserRelatedEntity<?> config) {
+	}
+
+	/**
+	 * Match the method that views one configuration.
+	 *
+	 * @since 2.3
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz.configurationForUser(..))")
+	public void viewConfiguration() {
+	}
+
+	/**
+	 * Match the method that lists configurations.
+	 *
+	 * @since 2.3
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz.configurationsForUser(..))")
+	public void listConfigurations() {
 	}
 
 	@Pointcut("execution(* net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteBiz.*(..)) && args(filter,..)")
@@ -112,11 +145,89 @@ public class UserExpireSecurityAspect extends AuthorizationSupport {
 		requireUserWriteAccess(userId);
 	}
 
+	/**
+	 * Check access to save, delete, or preview a configuration.
+	 *
+	 * <p>
+	 * The active security policy, if there is one, must allow all the datum the
+	 * configuration applies to, both as given and as it is saved now, so that
+	 * the configuration of other datum cannot be taken over.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration to check
+	 */
 	@Before(value = "saveConfiguration(config) || deleteConfiguration(config) || actionForConfiguration(config)",
 			argNames = "config")
 	public void saveConfigurationCheck(UserRelatedEntity<?> config) {
 		final Long userId = (config != null ? config.getUserId() : null);
 		requireUserWriteAccess(userId);
+
+		final ExpireSecurityPolicyEnforcer enforcer = expirePolicyEnforcer();
+		if ( !enforcer.restrictsDatum() ) {
+			return;
+		}
+		requireConfigurationAccess(enforcer, config);
+		if ( config instanceof ExpireUserDataConfiguration c && c.getId() != null
+				&& EntityConstants.isAssigned(c.getId()) ) {
+			final ExpireUserDataConfiguration existing = dataConfigDao.get(c.getId(), c.getUserId());
+			if ( existing != null ) {
+				requireConfigurationAccess(enforcer, existing);
+			}
+		}
+	}
+
+	/**
+	 * Check access to a configuration that is viewed.
+	 *
+	 * @param config
+	 *        the configuration, or {@code null}
+	 * @since 2.3
+	 */
+	@AfterReturning(pointcut = "viewConfiguration()", returning = "config", argNames = "config")
+	public void viewConfigurationCheck(@Nullable Object config) {
+		final ExpireSecurityPolicyEnforcer enforcer = expirePolicyEnforcer();
+		if ( config != null && enforcer.restrictsDatum() ) {
+			requireConfigurationAccess(enforcer, config);
+		}
+	}
+
+	/**
+	 * Remove the configurations the active security policy does not allow from
+	 * a list.
+	 *
+	 * @param pjp
+	 *        the join point
+	 * @return the allowed configurations
+	 * @throws Throwable
+	 *         if any error occurs
+	 * @since 2.3
+	 */
+	@Around("listConfigurations()")
+	public @Nullable Object listConfigurationsCheck(ProceedingJoinPoint pjp) throws Throwable {
+		final Object result = pjp.proceed();
+		final ExpireSecurityPolicyEnforcer enforcer = expirePolicyEnforcer();
+		if ( !(result instanceof List<?> list) || !enforcer.restrictsDatum() ) {
+			return result;
+		}
+		return list.stream()
+				.filter(e -> e instanceof ExpireUserDataConfiguration c && enforcer.allows(c)).toList();
+	}
+
+	private ExpireSecurityPolicyEnforcer expirePolicyEnforcer() {
+		return new ExpireSecurityPolicyEnforcer(getActiveSecurityPolicy(),
+				SecurityUtils.currentTokenId());
+	}
+
+	private void requireConfigurationAccess(ExpireSecurityPolicyEnforcer enforcer, Object config) {
+		if ( config instanceof ExpireUserDataConfiguration c ) {
+			enforcer.requireAllowed(c);
+			return;
+		}
+		// do not allow what cannot be verified
+		log.warn("Access DENIED to {} for {}: policy restriction", config,
+				SecurityUtils.currentTokenId());
+		throw new AuthorizationException(AuthorizationException.Reason.ACCESS_DENIED, config);
 	}
 
 	/**

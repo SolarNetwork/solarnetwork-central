@@ -1828,7 +1828,7 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(schema("DatumExpirePolicy").path("properties").propertyNames())
 			.as("Policy without the stored form of its filter")
 			.containsExactly("id", "created", "userId", "name", "serviceIdentifier", "active",
-					"expireDays", "datumFilter")
+					"expireDays", "datumFilter", "tokenId")
 			;
 		// @formatter:on
 	}

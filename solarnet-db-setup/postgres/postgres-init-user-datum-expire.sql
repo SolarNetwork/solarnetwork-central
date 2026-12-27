@@ -1,5 +1,10 @@
 CREATE SEQUENCE solaruser.user_expire_seq;
 
+/**
+ * Datum expire policies, where `auth_token` holds the ID of the security token that last saved
+ * the policy, if any. The datum deleted by the policy are restricted to what the security policy
+ * of that token allows at the time they are deleted.
+ */
 CREATE TABLE solaruser.user_expire_data_conf (
 	id				BIGINT NOT NULL DEFAULT nextval('solaruser.user_expire_seq'),
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -10,6 +15,7 @@ CREATE TABLE solaruser.user_expire_data_conf (
 	enabled			BOOLEAN NOT NULL DEFAULT FALSE,
 	sprops			jsonb,
 	filter			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT user_expire_data_conf_pkey PRIMARY KEY (id),
 	CONSTRAINT user_expire_data_conf_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE

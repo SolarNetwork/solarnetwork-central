@@ -10,14 +10,14 @@
 			id, user_id, cname, sident
 			<if test="created != null">,created</if>
 			<if test="servicePropsJson != null">,sprops</if>
-			,expire_days, enabled
+			,expire_days, enabled, auth_token
 			<if test="filterJson != null">,filter</if>
 			)
 		VALUES (
 			#{id}, #{userId}, #{name}, #{serviceIdentifier}
 			<if test="created != null">,#{created}</if>
 			<if test="servicePropsJson != null">,CAST(#{servicePropsJson} AS jsonb)</if>
-			,#{expireDays}, #{active}
+			,#{expireDays}, #{active}, #{tokenId}
 			<if test="filterJson != null">,CAST(#{filterJson} AS jsonb)</if>
 			)
 	</insert>
@@ -32,6 +32,7 @@
 			, expire_days = #{expireDays}
 			, enabled = #{active}
 			, filter = CAST(#{filterJson} AS jsonb)
+			, auth_token = #{tokenId}
 		WHERE
 			id = #{id} AND user_id = #{userId}
 			
@@ -51,7 +52,8 @@
 		udac.sprops AS user_expire_data_conf_sprops,
 		udac.expire_days AS user_expire_data_conf_expire_days,
 		udac.enabled AS user_expire_data_conf_enabled,
-		udac.filter AS user_expire_data_conf_filter
+		udac.filter AS user_expire_data_conf_filter,
+		udac.auth_token AS user_expire_data_conf_auth_token
 	</sql>
 
 	<resultMap id="ExpireUserDataConfigurationFullResult" type="net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration">
@@ -66,6 +68,7 @@
 		<result property="expireDays" column="user_expire_data_conf_expire_days"/>
 		<result property="active" column="user_expire_data_conf_enabled"/>
 		<result property="filterJson" column="user_expire_data_conf_filter"/>
+		<result property="tokenId" column="user_expire_data_conf_auth_token"/>
 	</resultMap>
 	
 	<select id="findall-ExpireUserDataConfiguration" resultMap="ExpireUserDataConfigurationFullResult" fetchSize="1000" resultSetType="FORWARD_ONLY">

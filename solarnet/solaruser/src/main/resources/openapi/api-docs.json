@@ -20130,7 +20130,7 @@
       "get" : {
         "tags" : [ "datum-expire" ],
         "summary" : "List datum expire policies",
-        "description" : "List all the datum expire policies of the account, in order of their names.",
+        "description" : "List all the datum expire policies of the account, in order of their names. If the\ntoken's security policy has `nodeIds` or `sourceIds`, then policies that also match\nothers are left out.",
         "externalDocs" : {
           "description" : "List expire configurations",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#list-expire-configurations"
@@ -20344,7 +20344,8 @@
                             "sourceIds" : [ "/power/*" ],
                             "aggregation" : "None",
                             "aggregationKey" : "0"
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -20372,7 +20373,7 @@
       "post" : {
         "tags" : [ "datum-expire" ],
         "summary" : "Save a datum expire policy",
-        "description" : "Create a datum expire policy, or update one by giving its `id`. An update replaces all the\nproperties of the policy. A policy that does not exist, or belongs to another account, gets a `403` response.\n\n**The datum that an active policy deletes cannot be restored.** To see what a policy would\ndelete, save it with `active` set to `false`, and use the preview method.",
+        "description" : "Create a datum expire policy, or update one by giving its `id`. An update replaces all the\nproperties of the policy. A policy that does not exist, or belongs to another account, gets a `403` response.\n\n**The datum that an active policy deletes cannot be restored.** To see what a policy would\ndelete, save it with `active` set to `false`, and use the preview method.\n\nIf the token's security policy has `nodeIds` or `sourceIds`, then the token can only use\ndatum expire policies that match nothing else, so they must name the nodes or sources they\napply to. A policy also keeps to the security policy of the token it was last saved with, as it is\nwhen the datum are deleted. If that token has expired, or was disabled or deleted, then the\npolicy deletes nothing until it is saved again.",
         "externalDocs" : {
           "description" : "Store expire data configuration",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#store-expire-data-configuration"
@@ -20615,7 +20616,8 @@
                           "sourceIds" : [ "/power/*" ],
                           "aggregation" : "None",
                           "aggregationKey" : "0"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -20870,7 +20872,7 @@
       "get" : {
         "tags" : [ "datum-expire" ],
         "summary" : "Preview a datum expire policy",
-        "description" : "Count the datum that would be deleted if a policy were applied now, active or not. Nothing\nis deleted. The counts of aggregates larger than the policy's `aggregationKey` are left\nout, as those are kept.\n\nA policy that does not exist, or belongs to another account, gets a `403` response. Counting a very large number of datum can take too long for one request, which then gets a\n`504` response.",
+        "description" : "Count the datum that would be deleted if a policy were applied now, active or not. Nothing\nis deleted. The counts of aggregates larger than the policy's `aggregationKey` are left\nout, as those are kept. The limits of the token the policy was last saved with apply here\ntoo.\n\nA policy that does not exist, or belongs to another account, gets a `403` response. Counting a very large number of datum can take too long for one request, which then gets a\n`504` response.",
         "externalDocs" : {
           "description" : "Preview expire data",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API#preview-expire-data"
@@ -30556,6 +30558,11 @@
           "datumFilter" : {
             "$ref" : "#/components/schemas/DatumExpireFilter",
             "description" : "The datum the policy applies to. Left out if the policy was saved without a filter, and then\nthe policy applies to all the datum of the account, but not to their aggregates."
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the policy was last saved with. Left out if it was saved in the\nSolarUser web application, and then no token limits the policy.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },

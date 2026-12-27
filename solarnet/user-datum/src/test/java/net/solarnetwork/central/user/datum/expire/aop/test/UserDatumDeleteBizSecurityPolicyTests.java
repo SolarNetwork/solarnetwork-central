@@ -56,6 +56,7 @@ import net.solarnetwork.central.user.dao.UserNodeDao;
 import net.solarnetwork.central.user.datum.expire.aop.UserExpireSecurityAspect;
 import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserDatumDeleteBiz;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.dao.UserDatumDeleteJobInfoDao;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
@@ -93,8 +94,9 @@ public class UserDatumDeleteBizSecurityPolicyTests extends AbstractJUnit5JdbcDao
 		final DaoUserDatumDeleteBiz dao = new DaoUserDatumDeleteBiz(Instant::now,
 				mock(UserEventAppenderBiz.class), mock(AsyncTaskExecutor.class), mock(UserNodeDao.class),
 				new JdbcDatumEntityDao(jdbcTemplate), mock(UserDatumDeleteJobInfoDao.class));
-		biz = securedProxy((UserDatumDeleteBiz) dao,
-				new UserExpireSecurityAspect(new JdbcSolarNodeOwnershipDao(jdbcTemplate))).proxy();
+		biz = securedProxy((UserDatumDeleteBiz) dao, new UserExpireSecurityAspect(
+				new JdbcSolarNodeOwnershipDao(jdbcTemplate), mock(ExpireUserDataConfigurationDao.class)))
+						.proxy();
 	}
 
 	private ObjectDatumId firstDatumId(TestTenant tenant, Long nodeId) {

@@ -68,7 +68,9 @@ public interface UserExpireBiz {
 	 * 
 	 * <p>
 	 * A configuration without an assigned primary key is created. Otherwise the
-	 * existing configuration with that primary key is updated.
+	 * existing configuration with that primary key is updated. Either way, the
+	 * configuration is associated with the security token of the active user,
+	 * if a token is used.
 	 * </p>
 	 * 
 	 * @param configuration
@@ -105,9 +107,14 @@ public interface UserExpireBiz {
 	/**
 	 * Count all expired data for a given configuration.
 	 * 
+	 * <p>
+	 * This counts what {@link UserExpireJobBiz} would delete, so nothing is
+	 * counted if the token of the configuration does not allow any of the data.
+	 * </p>
+	 * 
 	 * @param config
-	 *        the configuration to delete expired data for
-	 * @return the count of expired data deleted
+	 *        the configuration to count expired data for
+	 * @return the count of expired data that would be deleted
 	 */
 	DatumRecordCounts countExpiredDataForConfiguration(ExpireUserDataConfiguration config);
 

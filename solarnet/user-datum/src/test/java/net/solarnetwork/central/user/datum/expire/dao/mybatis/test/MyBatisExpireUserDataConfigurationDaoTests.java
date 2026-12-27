@@ -96,6 +96,7 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 	private static final String TEST_SERVICE_IDENT = "test.ident";
 	private static final int TEST_EXPIRE_DAYS = 35; // 5 weeks
 	private static final String TEST_SOURCE_ID = "test.source";
+	private static final String TEST_TOKEN_ID = "abcdefghij0123456789";
 
 	private MyBatisExpireUserDataConfigurationDao confDao;
 
@@ -235,6 +236,40 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 		assertThat("Filter source ID", f.getSourceId(), equalTo(filter.getSourceId()));
 
 		assertThat("Expire days", updatedConf.getExpireDays(), equalTo(TEST_EXPIRE_DAYS + 1));
+	}
+
+	@Test
+	public void tokenId() {
+		// GIVEN
+		storeNew();
+		final ExpireUserDataConfiguration conf = confDao.get(this.conf.getId(), this.user.getId());
+		final String oldTokenId = conf.getTokenId();
+
+		// WHEN
+		conf.setTokenId(TEST_TOKEN_ID);
+		confDao.save(conf);
+		final ExpireUserDataConfiguration withToken = confDao.get(conf.getId(), user.getId());
+
+		conf.setTokenId(null);
+		confDao.save(conf);
+		final ExpireUserDataConfiguration withoutToken = confDao.get(conf.getId(), user.getId());
+
+		final var created = new ExpireUserDataConfiguration(UNASSIGNED_LONG_ID, user.id(), now(),
+				TEST_NAME, TEST_SERVICE_IDENT);
+		created.setTokenId(TEST_TOKEN_ID);
+		final ExpireUserDataConfiguration createdWithToken = confDao.get(confDao.save(created),
+				user.getId());
+
+		// THEN
+		// @formatter:off
+		then(oldTokenId).as("Created without token").isNull();
+		then(withToken).as("Token updated")
+			.returns(TEST_TOKEN_ID, from(ExpireUserDataConfiguration::getTokenId));
+		then(withoutToken).as("Token removed")
+			.returns(null, from(ExpireUserDataConfiguration::getTokenId));
+		then(createdWithToken).as("Created with token")
+			.returns(TEST_TOKEN_ID, from(ExpireUserDataConfiguration::getTokenId));
+		// @formatter:on
 	}
 
 	@Test

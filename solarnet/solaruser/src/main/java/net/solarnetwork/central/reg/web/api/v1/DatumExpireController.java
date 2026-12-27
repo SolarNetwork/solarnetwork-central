@@ -154,7 +154,10 @@ public class DatumExpireController {
 	@Tag(name = EXPIRE_TAG)
 	@Operation(operationId = "datumExpirePolicyList",
 			summary = "List datum expire policies",
-			description = "List all the datum expire policies of the account, in order of their names.",
+			description = """
+					List all the datum expire policies of the account, in order of their names. If the
+					token's security policy has `nodeIds` or `sourceIds`, then policies that also match
+					others are left out.""",
 			externalDocs = @ExternalDocumentation(description = "List expire configurations",
 					url = UserApiDocs.DATUM_EXPIRE_API_URL + "#list-expire-configurations"))
 	@ApiResponse(responseCode = "200", description = "The policies.", content = {
@@ -188,7 +191,9 @@ public class DatumExpireController {
 
 
 					**The datum that an active policy deletes cannot be restored.** To see what a policy would
-					delete, save it with `active` set to `false`, and use the preview method.""",
+					delete, save it with `active` set to `false`, and use the preview method.
+
+					""" + ExpireApiDocs.TOKEN_ACCESS_NOTE + " " + ExpireApiDocs.TOKEN_LIMIT_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Store expire data configuration",
 					url = UserApiDocs.DATUM_EXPIRE_API_URL + "#store-expire-data-configuration"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -256,7 +261,8 @@ public class DatumExpireController {
 			description = """
 					Count the datum that would be deleted if a policy were applied now, active or not. Nothing
 					is deleted. The counts of aggregates larger than the policy's `aggregationKey` are left
-					out, as those are kept.
+					out, as those are kept. The limits of the token the policy was last saved with apply here
+					too.
 
 					""" + ExpireApiDocs.UNKNOWN_POLICY_NOTE + " " + ExpireApiDocs.SLOW_COUNT_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Preview expire data",

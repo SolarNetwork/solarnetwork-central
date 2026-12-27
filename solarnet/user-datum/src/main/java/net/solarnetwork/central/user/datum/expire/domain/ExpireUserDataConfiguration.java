@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.datum.expire.domain;
 
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
@@ -37,10 +38,10 @@ import net.solarnetwork.codec.jackson.JsonUtils;
  * User related entity for {@link DataConfiguration}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "serviceProps", "active",
-		"expireDays", "datumFilter" })
+		"expireDays", "datumFilter", "tokenId" })
 public class ExpireUserDataConfiguration extends BaseExpireConfigurationEntity
 		implements DataConfiguration, Serializable {
 
@@ -54,6 +55,7 @@ public class ExpireUserDataConfiguration extends BaseExpireConfigurationEntity
 	private int expireDays = DEFAULT_EXPIRE_DAYS;
 	private @Nullable DatumFilterCommand filter;
 	private @Nullable String filterJson;
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -74,6 +76,25 @@ public class ExpireUserDataConfiguration extends BaseExpireConfigurationEntity
 	public ExpireUserDataConfiguration(Long id, Long userId, Instant created, String name,
 			String serviceIdentifier) {
 		super(id, userId, created, name, serviceIdentifier);
+	}
+
+	/**
+	 * Create a copy with a different datum filter.
+	 *
+	 * @param filter
+	 *        the filter to use
+	 * @return the copy
+	 * @since 1.3
+	 */
+	public final ExpireUserDataConfiguration copyWithFilter(@Nullable DatumFilterCommand filter) {
+		final ExpireUserDataConfiguration copy = new ExpireUserDataConfiguration(nonnull(getId(), "ID"),
+				getUserId(), nonnull(getCreated(), "Created"), getName(), getServiceIdentifier());
+		copy.setServicePropsJson(getServicePropsJson());
+		copy.setActive(active);
+		copy.setExpireDays(expireDays);
+		copy.setFilter(filter);
+		copy.setTokenId(tokenId);
+		return copy;
 	}
 
 	@Override
@@ -124,6 +145,32 @@ public class ExpireUserDataConfiguration extends BaseExpireConfigurationEntity
 
 	public final void setActive(boolean enabled) {
 		this.active = enabled;
+	}
+
+	/**
+	 * Get the ID of the security token that last saved the policy.
+	 *
+	 * <p>
+	 * The security policy of the token restricts the datum the expire policy
+	 * applies to.
+	 * </p>
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved the policy.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }

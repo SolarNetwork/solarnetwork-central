@@ -27,6 +27,8 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Collection;
 import java.util.Map;
 import net.solarnetwork.central.scheduler.JobSupport;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.user.datum.expire.biz.UserExpireJobBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.DatumExpireUserEvents;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
@@ -47,18 +49,22 @@ import net.solarnetwork.codec.jackson.JsonUtils;
 public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents {
 
 	private final ExpireUserDataConfigurationDao configDao;
+	private final UserExpireJobBiz expireBiz;
 
 	/**
 	 * Constructor.
 	 * 
 	 * @param configDao
 	 *        the DAO to use
+	 * @param expireBiz
+	 *        the service to delete datum with
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public ExpireDatumJob(ExpireUserDataConfigurationDao configDao) {
+	public ExpireDatumJob(ExpireUserDataConfigurationDao configDao, UserExpireJobBiz expireBiz) {
 		super("UserExpire", "ExpireDatum");
 		this.configDao = requireNonNullArgument(configDao, "configDao");
+		this.expireBiz = requireNonNullArgument(expireBiz, "expireBiz");
 	}
 
 	@Override
@@ -79,7 +85,7 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 								DATUM_EXPIRE_TAGS, "Expire datum",
 								Map.of(CONFIGURATION_DATA_KEY, filter != null ? filter : Map.of(),
 										EXPIRE_DAYS_DATA_KEY, config.getExpireDays())));
-				long count = configDao.deleteExpiredDataForConfiguration(config);
+				long count = expireBiz.deleteExpiredDataForConfiguration(config);
 				addUserEvent(config.getUserId(),
 						eventForUserRelatedKey(new UserLongPK(config.getUserId(), config.getId()),
 								DATUM_EXPIRE_TAGS, "Expire datum end",
@@ -89,6 +95,10 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 							count, (System.currentTimeMillis() - start) / 1000, config.getUserId(),
 							config.getExpireDays(), config.getFilterJson());
 				}
+			} catch ( AuthorizationException e ) {
+				log.warn(
+						"Expire policy {} not applied for user {}: token {} is not active or does not allow it",
+						config.getId(), config.getUserId(), config.getTokenId());
 			} catch ( RuntimeException e ) {
 				log.error(
 						"Exception deleting datum after {}s for user {} older than {} days matching policy {}: {}",

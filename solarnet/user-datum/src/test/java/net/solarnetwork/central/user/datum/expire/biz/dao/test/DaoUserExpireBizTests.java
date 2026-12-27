@@ -29,6 +29,7 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.sameInstance;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
+import net.solarnetwork.central.user.dao.UserAuthTokenDao;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
@@ -53,30 +55,32 @@ import net.solarnetwork.support.PrefixedMessageSource;
  * Test cases for the {@link DaoUserExpireBiz} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DaoUserExpireBizTests {
 
 	private static final Long TEST_USER_ID = -1L;
 
 	private ExpireUserDataConfigurationDao dataConfigurationDao;
+	private UserAuthTokenDao tokenDao;
 
 	private DaoUserExpireBiz biz;
 
 	@BeforeEach
 	public void setup() {
 		dataConfigurationDao = EasyMock.createMock(ExpireUserDataConfigurationDao.class);
+		tokenDao = EasyMock.createMock(UserAuthTokenDao.class);
 
-		biz = new DaoUserExpireBiz(dataConfigurationDao);
+		biz = new DaoUserExpireBiz(Clock.systemUTC(), dataConfigurationDao, tokenDao);
 	}
 
 	private void replayAll() {
-		EasyMock.replay(dataConfigurationDao);
+		EasyMock.replay(dataConfigurationDao, tokenDao);
 	}
 
 	@AfterEach
 	public void teardown() {
-		EasyMock.verify(dataConfigurationDao);
+		EasyMock.verify(dataConfigurationDao, tokenDao);
 	}
 
 	@Test

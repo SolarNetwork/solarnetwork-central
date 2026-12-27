@@ -45,6 +45,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.biz.InMemoryUserEventAppenderBiz;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.domain.UserEvent;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.user.datum.expire.biz.UserExpireJobBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.DatumExpireUserEvents;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
@@ -64,13 +67,16 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 	@Mock
 	private ExpireUserDataConfigurationDao configDao;
 
+	@Mock
+	private UserExpireJobBiz expireBiz;
+
 	private InMemoryUserEventAppenderBiz userEventAppenderBiz;
 	private ExpireDatumJob job;
 
 	@BeforeEach
 	public void setup() {
 		userEventAppenderBiz = new InMemoryUserEventAppenderBiz();
-		job = new ExpireDatumJob(configDao);
+		job = new ExpireDatumJob(configDao, expireBiz);
 		job.setUserEventAppenderBiz(userEventAppenderBiz);
 	}
 
@@ -90,7 +96,7 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 		given(configDao.getAll(null)).willReturn(List.of(config));
 
 		final long deleteCount = randomLong();
-		given(configDao.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
 
 		// WHEN
 		job.run();
@@ -109,7 +115,7 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 		given(configDao.getAll(null)).willReturn(List.of(config));
 
 		final long deleteCount = randomLong();
-		given(configDao.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
+		given(expireBiz.deleteExpiredDataForConfiguration(same(config))).willReturn(deleteCount);
 
 		// WHEN
 		job.run();
@@ -131,13 +137,35 @@ public class ExpireDatumJobTests implements DatumExpireUserEvents {
 		job.run();
 
 		// THEN
-		then(configDao).should(never()).deleteExpiredDataForConfiguration(any());
+		then(expireBiz).should(never()).deleteExpiredDataForConfiguration(any());
 		// @formatter:off
 		and.then(userEventAppenderBiz.getEvents())
 			.as("No events created for policy that is not active")
 			.isEmpty()
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void run_tokenDenied_othersApplied() {
+		// GIVEN
+		final ExpireUserDataConfiguration denied = new ExpireUserDataConfiguration(randomLong(),
+				randomLong(), Instant.now(), randomString(), randomString());
+		denied.setActive(true);
+		denied.setTokenId(randomString());
+		final ExpireUserDataConfiguration config = new ExpireUserDataConfiguration(randomLong(),
+				randomLong(), Instant.now(), randomString(), randomString());
+		config.setActive(true);
+
+		given(configDao.getAll(null)).willReturn(List.of(denied, config));
+		given(expireBiz.deleteExpiredDataForConfiguration(same(denied)))
+				.willThrow(new AuthorizationException(Reason.ACCESS_DENIED, denied.getTokenId()));
+
+		// WHEN
+		job.run();
+
+		// THEN
+		then(expireBiz).should().deleteExpiredDataForConfiguration(same(config));
 	}
 
 	private void thenStartEndEventsGenerated(ExpireUserDataConfiguration info, Map<String, ?> filter,

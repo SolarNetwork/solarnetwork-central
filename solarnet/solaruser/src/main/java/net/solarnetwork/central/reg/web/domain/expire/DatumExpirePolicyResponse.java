@@ -39,7 +39,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 @Schema(name = "DatumExpirePolicy",
 		description = "A policy that deletes the datum of an account when they reach an age.")
 @JsonPropertyOrder({ "id", "created", "userId", "name", "serviceIdentifier", "active", "expireDays",
-		"datumFilter" })
+		"datumFilter", "tokenId" })
 public interface DatumExpirePolicyResponse {
 
 	/**
@@ -108,5 +108,16 @@ public interface DatumExpirePolicyResponse {
 			The datum the policy applies to. Left out if the policy was saved without a filter, and then
 			the policy applies to all the datum of the account, but not to their aggregates.""")
 	DatumExpireFilterResponse getDatumFilter();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The ID of the security token the policy was last saved with. Left out if it was saved in the
+			SolarUser web application, and then no token limits the policy.""",
+			example = ExpireApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

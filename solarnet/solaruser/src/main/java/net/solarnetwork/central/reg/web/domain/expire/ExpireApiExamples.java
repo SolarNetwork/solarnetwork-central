@@ -123,7 +123,8 @@ public final class ExpireApiExamples {
 			      "sourceIds": ["/power/*"],
 			      "aggregation": "None",
 			      "aggregationKey": "0"
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -160,7 +161,8 @@ public final class ExpireApiExamples {
 			          "sourceIds": ["/power/*"],
 			          "aggregation": "None",
 			          "aggregationKey": "0"
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }

@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.AsyncTaskExecutor;
 import net.solarnetwork.central.scheduler.ManagedJob;
 import net.solarnetwork.central.user.datum.expire.biz.UserDatumDeleteJobBiz;
+import net.solarnetwork.central.user.datum.expire.biz.UserExpireJobBiz;
 import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.dao.UserDatumDeleteJobInfoDao;
 import net.solarnetwork.central.user.datum.expire.jobs.DatumDeleteJobInfoCleanerJob;
@@ -39,7 +40,7 @@ import net.solarnetwork.central.user.datum.expire.jobs.ExpireDatumJob;
  * Datum expire jobs configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 public class UserDatumExpireJobsConfig {
@@ -49,6 +50,9 @@ public class UserDatumExpireJobsConfig {
 
 	@Autowired
 	private ExpireUserDataConfigurationDao expireUserDataConfigurationDao;
+
+	@Autowired
+	private UserExpireJobBiz userExpireJobBiz;
 
 	@Autowired
 	private UserDatumDeleteJobBiz userDatumDeleteJobBiz;
@@ -76,7 +80,7 @@ public class UserDatumExpireJobsConfig {
 	@ConfigurationProperties(prefix = "app.job.user-datum-expire.expire")
 	@Bean
 	public ManagedJob expireDatumJob() {
-		ExpireDatumJob job = new ExpireDatumJob(expireUserDataConfigurationDao);
+		ExpireDatumJob job = new ExpireDatumJob(expireUserDataConfigurationDao, userExpireJobBiz);
 		job.setParallelTaskExecutor(taskExecutor);
 		return job;
 	}

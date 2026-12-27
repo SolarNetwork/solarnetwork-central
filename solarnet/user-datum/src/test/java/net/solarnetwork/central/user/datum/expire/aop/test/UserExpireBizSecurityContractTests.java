@@ -38,13 +38,14 @@ import net.solarnetwork.central.user.datum.expire.aop.UserExpireSecurityAspect;
 import net.solarnetwork.central.user.datum.expire.biz.UserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserExpireBiz;
 import net.solarnetwork.central.user.datum.expire.biz.dao.DaoUserDatumDeleteBiz;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
 
 /**
  * Verify the {@link UserExpireBizSecurityContract} for {@link UserExpireBiz}
  * with the {@code UserExpireSecurityAspect} aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserExpireBizSecurityContractTests {
@@ -52,8 +53,8 @@ public class UserExpireBizSecurityContractTests {
 	private final TestTenants tenants = new TestTenants();
 
 	private SecuredProxy<UserExpireBiz> proxy() {
-		return securedProxy((UserExpireBiz) mock(DaoUserExpireBiz.class),
-				new UserExpireSecurityAspect(tenants.ownershipDao()));
+		return securedProxy((UserExpireBiz) mock(DaoUserExpireBiz.class), new UserExpireSecurityAspect(
+				tenants.ownershipDao(), mock(ExpireUserDataConfigurationDao.class)));
 	}
 
 	@TestFactory
