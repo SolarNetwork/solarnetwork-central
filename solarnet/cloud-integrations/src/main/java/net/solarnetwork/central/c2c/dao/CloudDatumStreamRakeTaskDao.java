@@ -49,9 +49,8 @@ public interface CloudDatumStreamRakeTaskDao
 	 *
 	 * <p>
 	 * This will update the same properties as {@code save()}, which include the
-	 * datum stream ID and offset that
-	 * {@link #updateTask(CloudDatumStreamRakeTaskEntity, BasicClaimableJobState...)}
-	 * does <b>not</b> update.
+	 * datum stream ID and offset that {@link #updateTask} does <b>not</b>
+	 * update.
 	 * </p>
 	 *
 	 * @param task

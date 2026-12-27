@@ -172,12 +172,15 @@ public class NodeInstructionControllerTests {
 		// @formatter:off
 		then(response)
 			.as("Response has envelope")
-			.asInstanceOf(type(Result.class))
+			.isInstanceOf(Result.class)
+			;
+		final Result<?> result = (Result<?>) response;
+		then(result.getSuccess())
 			.as("Response is success")
-			.returns(true, from(Result::getSuccess))
+			.isTrue()
 			;
 		// @formatter:on
-		return ((Result<?>) response).getData();
+		return result.getData();
 	}
 
 	private static void thenIsTimeout(Object result, NodeInstruction queued) {

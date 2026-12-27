@@ -56,9 +56,8 @@ public interface UserNodeInstructionTaskDao
 	 * <p>
 	 * This will update the same properties as {@code save()}, which are those a
 	 * user can configure. The properties that hold the results of the last
-	 * execution of the task are <b>not</b> updated: use
-	 * {@link #updateTask(UserNodeInstructionTaskEntity, BasicClaimableJobState...)}
-	 * for those.
+	 * execution of the task are <b>not</b> updated: use {@link #updateTask} for
+	 * those.
 	 * </p>
 	 *
 	 * @param task

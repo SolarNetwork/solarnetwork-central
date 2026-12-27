@@ -114,7 +114,9 @@ public class DaoDatumMaintenanceBiz implements DatumMaintenanceBiz {
 				if ( meta != null ) {
 					StaleAggregateDatum stale = new StaleAggregateDatum(meta.getObjectId(),
 							d.getTimestamp(), meta.getSourceId(), d.getKind().getKey());
-					if ( d instanceof Entity<?> e ) {
+					// test as an Object, because the Eclipse compiler does not allow the types otherwise
+					final Object datum = d;
+					if ( datum instanceof Entity<?> e ) {
 						stale.setCreated(e.getCreated());
 					}
 					data.add(stale);

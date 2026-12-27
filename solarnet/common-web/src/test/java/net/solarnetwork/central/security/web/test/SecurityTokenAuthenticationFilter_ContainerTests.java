@@ -127,8 +127,7 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 		tomcat.getConnector();
 
 		final Context context = tomcat.addContext("", tmpDir.toString());
-		Tomcat.addServlet(context, "test", new RecordingServlet());
-		context.addServletMappingDecoded("/*", "test");
+		Tomcat.addServlet(context, "test", new RecordingServlet()).addMapping("/*");
 
 		// Spring Boot adds the same encoding filter to the apps
 		final var formConfig = new FormContentFilterConfig();
