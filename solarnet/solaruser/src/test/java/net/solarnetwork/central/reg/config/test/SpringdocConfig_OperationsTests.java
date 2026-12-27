@@ -441,6 +441,29 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		// @formatter:on
 	}
 
+	@Test
+	public void operations_formRequestBodyExampleNames() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				JsonNode content = node.path("requestBody").path("content");
+				JsonNode json = content.path(MediaType.APPLICATION_JSON_VALUE);
+				if ( json.isMissingNode() ) {
+					return;
+				}
+				then(json.path("examples").propertyNames())
+					.as("%s form examples have the name of a JSON one, so tools can switch between them", op)
+					.containsAll(content.path(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+							.path("examples").propertyNames())
+					;
+			})
+			;
+		// @formatter:on
+	}
+
 	/**
 	 * Get the properties of an operation's form request body, if it has one.
 	 */

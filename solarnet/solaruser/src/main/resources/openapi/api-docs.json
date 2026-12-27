@@ -10011,9 +10011,9 @@
                 "$ref" : "#/components/schemas/NodeInstructionFormParameters"
               },
               "examples" : {
-                "form" : {
+                "params" : {
                   "summary" : "Set a control value",
-                  "description" : "form",
+                  "description" : "params",
                   "value" : {
                     "nodeId" : 123,
                     "topic" : "SetControlParameter",
@@ -10320,9 +10320,9 @@
                 "$ref" : "#/components/schemas/TopicInstructionFormParameters"
               },
               "examples" : {
-                "form" : {
+                "params" : {
                   "summary" : "Set a control value",
-                  "description" : "form",
+                  "description" : "params",
                   "value" : {
                     "nodeId" : 123,
                     "parameters[0].name" : "/switch/1",
@@ -10658,9 +10658,9 @@
                 "$ref" : "#/components/schemas/NodeInstructionFormParameters"
               },
               "examples" : {
-                "form" : {
+                "params" : {
                   "summary" : "Set a control value",
-                  "description" : "form",
+                  "description" : "params",
                   "value" : {
                     "nodeId" : 123,
                     "topic" : "SetControlParameter",
@@ -10972,9 +10972,9 @@
                 "$ref" : "#/components/schemas/TopicInstructionFormParameters"
               },
               "examples" : {
-                "form" : {
+                "params" : {
                   "summary" : "Set a control value",
-                  "description" : "form",
+                  "description" : "params",
                   "value" : {
                     "nodeId" : 123,
                     "parameters[0].name" : "/switch/1",

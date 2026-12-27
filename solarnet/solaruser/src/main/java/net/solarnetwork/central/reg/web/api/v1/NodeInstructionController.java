@@ -521,7 +521,7 @@ public class NodeInstructionController {
 									value = InstructionApiExamples.INPUT_PARAMETERS) }),
 			@Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
 					schema = @Schema(implementation = NodeInstructionFormParameters.class),
-					examples = @ExampleObject(name = "form", summary = "Set a control value",
+					examples = @ExampleObject(name = "params", summary = "Set a control value",
 							value = InstructionApiExamples.FORM_INPUT)) })
 	@ApiResponse(responseCode = "200", description = "The queued instruction or instructions.", content = {
 			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -608,7 +608,7 @@ public class NodeInstructionController {
 							value = InstructionApiExamples.TOPIC_INPUT)),
 			@Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
 					schema = @Schema(implementation = TopicInstructionFormParameters.class),
-					examples = @ExampleObject(name = "form", summary = "Set a control value",
+					examples = @ExampleObject(name = "params", summary = "Set a control value",
 							value = InstructionApiExamples.TOPIC_FORM_INPUT)) })
 	@ApiResponse(responseCode = "200", description = "The queued instruction or instructions.", content = {
 			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -940,7 +940,7 @@ public class NodeInstructionController {
 									value = InstructionApiExamples.INPUT_PARAMETERS) }),
 			@Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
 					schema = @Schema(implementation = NodeInstructionFormParameters.class),
-					examples = @ExampleObject(name = "form", summary = "Set a control value",
+					examples = @ExampleObject(name = "params", summary = "Set a control value",
 							value = InstructionApiExamples.FORM_INPUT)) })
 	@ApiResponse(responseCode = "200", description = "The finished instruction or instructions.", content = {
 			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -1037,7 +1037,7 @@ public class NodeInstructionController {
 							value = InstructionApiExamples.TOPIC_INPUT)),
 			@Content(mediaType = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
 					schema = @Schema(implementation = TopicInstructionFormParameters.class),
-					examples = @ExampleObject(name = "form", summary = "Set a control value",
+					examples = @ExampleObject(name = "params", summary = "Set a control value",
 							value = InstructionApiExamples.TOPIC_FORM_INPUT)) })
 	@ApiResponse(responseCode = "200", description = "The finished instruction or instructions.", content = {
 			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
