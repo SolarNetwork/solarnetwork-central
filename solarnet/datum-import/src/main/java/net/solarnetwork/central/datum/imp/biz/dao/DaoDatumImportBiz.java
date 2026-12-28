@@ -168,6 +168,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	private int progressLogCount = DEFAULT_PROGRESS_LOG_COUNT;
 
 	private @Nullable ScheduledFuture<?> taskPurgerTask = null;
+
+	/** The jobs performed by this service; other jobs are not kept here. */
 	private final ConcurrentMap<UserUuidPK, DatumImportTask> taskMap = new ConcurrentHashMap<>(16, 0.9f,
 			1);
 
@@ -315,11 +317,6 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		jobInfoDao.save(info);
 
-		DatumImportTask task = taskForId(id);
-
-		CompletableFuture<DatumImportResult> future = new CompletableFuture<>();
-		task.setDelegate(future);
-
 		return new BasicDatumImportReceipt(jobId.toString(),
 				info.getImportState() != null ? info.getImportState() : DatumImportState.Unknown,
 				info.getGroupKey());
@@ -376,6 +373,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		Future<DatumImportResult> future = executor.submit(task);
 		task.setDelegate(future);
+		taskMap.put(id, task);
 
 		return task;
 	}
@@ -415,15 +413,31 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	}
 
 	private DatumImportTask taskForJobInfo(DatumImportJobInfo info) {
-		DatumImportTask task = new DatumImportTask(info);
+		DatumImportTask task = taskMap.get(info.getId());
+		return (task != null && task.isExecuting() ? task : new DatumImportTask(info));
+	}
+
+	/**
+	 * Create a future for a job that is not performed by this service.
+	 *
+	 * <p>
+	 * The future follows the state of the job: it is done if the job has
+	 * completed, and cancelled if the job was retracted. Otherwise, the future
+	 * never completes, as this service does not know when the job does.
+	 * </p>
+	 *
+	 * @param info
+	 *        the job info
+	 * @return the future
+	 */
+	private static Future<DatumImportResult> futureForJobInfo(DatumImportJobInfo info) {
 		CompletableFuture<DatumImportResult> future = new CompletableFuture<>();
-		task.setDelegate(future);
-		DatumImportTask already = taskMap.putIfAbsent(info.getId(), task);
-		if ( already != null && !already.isExecuting() ) {
-			// refresh info in task
-			already.setInfo(info);
+		if ( info.getImportState() == DatumImportState.Completed ) {
+			future.complete(new BasicDatumImportResult(info));
+		} else if ( info.getImportState() == DatumImportState.Retracted ) {
+			future.cancel(false);
 		}
-		return (already != null ? already : task);
+		return future;
 	}
 
 	@Override
@@ -490,7 +504,9 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			DatumImportTask task = e.getValue();
 			boolean remove = userId.equals(task.getUserId()) && jobIds.contains(task.getJobId())
 					&& (allowStates == null || allowStates.contains(task.getJobState()));
-			task.cancel(true);
+			if ( remove ) {
+				task.cancel(true);
+			}
 			return remove;
 		});
 		return jobInfoDao.findForUser(userId, null).stream().filter(
@@ -680,8 +696,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	private class DatumImportTask implements Callable<DatumImportResult>, DatumImportStatus,
 			ProgressListener<DatumImportService>, LoadingExceptionHandler<GeneralNodeDatum> {
 
-		private DatumImportJobInfo info;
-		private @Nullable Future<DatumImportResult> delegate;
+		private final DatumImportJobInfo info;
+		private Future<DatumImportResult> delegate;
 		private @Nullable ExecutorService progressExecutor;
 		private int lastPercentCompleteEvent;
 
@@ -689,7 +705,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		 * Construct from a task info.
 		 *
 		 * <p>
-		 * Once this task has been submitted to an executor, call
+		 * The {@code Future} methods follow the state of the job. Once this
+		 * task has been submitted to an executor, call
 		 * {@link #setDelegate(Future)} with the resulting {@code Future}.
 		 * </p>
 		 *
@@ -699,14 +716,11 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		private DatumImportTask(DatumImportJobInfo info) {
 			super();
 			this.info = requireNonNullArgument(info, "info");
+			this.delegate = futureForJobInfo(info);
 		}
 
 		private void setDelegate(Future<DatumImportResult> delegate) {
 			this.delegate = delegate;
-		}
-
-		private void setInfo(DatumImportJobInfo info) {
-			this.info = requireNonNullArgument(info, "info");
 		}
 
 		private synchronized boolean isExecuting() {
@@ -1037,29 +1051,27 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		@Override
 		public boolean cancel(boolean mayInterruptIfRunning) {
-			return (delegate != null && delegate.cancel(mayInterruptIfRunning));
+			return delegate.cancel(mayInterruptIfRunning);
 		}
 
 		@Override
 		public boolean isCancelled() {
-			return (delegate != null && delegate.isCancelled());
+			return delegate.isCancelled();
 		}
 
 		@Override
 		public boolean isDone() {
-			return (delegate != null && delegate.isDone());
+			return delegate.isDone();
 		}
 
 		@Override
 		public DatumImportResult get() throws InterruptedException, ExecutionException {
-			final var delegate = nonnull(this.delegate, "Task future");
 			return delegate.get();
 		}
 
 		@Override
 		public DatumImportResult get(long timeout, TimeUnit unit)
 				throws InterruptedException, ExecutionException, TimeoutException {
-			final var delegate = nonnull(this.delegate, "Task future");
 			return delegate.get(timeout, unit);
 		}
 

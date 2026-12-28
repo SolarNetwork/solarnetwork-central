@@ -166,7 +166,7 @@ public final class ImportApiExamples {
 			        }
 			      }
 			    },
-			    "done": false,
+			    "done": true,
 			    "groupKey": "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
 			    "importDate": 1798479583456,
 			    "jobId": "7e426ffb-5928-420d-90c6-c7c0404c6da1",
@@ -232,7 +232,7 @@ public final class ImportApiExamples {
 			          }
 			        }
 			      },
-			      "done": false,
+			      "done": true,
 			      "groupKey": "66b8fb0b-5d0c-4c96-8c3d-2f0f4b3c2f6f",
 			      "importDate": 1798479583456,
 			      "jobId": "0a7c4cc9-d27a-4bd0-9b19-0a1ecb0a6f04",

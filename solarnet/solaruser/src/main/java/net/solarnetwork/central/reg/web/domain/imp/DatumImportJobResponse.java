@@ -168,8 +168,8 @@ public interface DatumImportJobResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			Do not rely on this: it can be `false` for a completed job. Use `jobState` instead.""",
-			example = "false")
+			`true` if the job has ended: it completed, with or without an error, or it was
+			cancelled.""", example = "true")
 	boolean getDone();
 
 	/**
@@ -178,8 +178,7 @@ public interface DatumImportJobResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			Do not rely on this: it can be `true` for a job that was not cancelled. Use `jobState`
-			instead.""", example = "false")
+			`true` if the job was cancelled, by deleting it before it completed.""", example = "false")
 	boolean getCancelled();
 
 }

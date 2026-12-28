@@ -30,7 +30,6 @@ import static java.util.stream.Collectors.toList;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.JSON;
 import static net.javacrumbs.jsonunit.assertj.JsonAssertions.json;
 import static net.solarnetwork.central.datum.imp.biz.dao.DaoDatumImportBiz.EMPTY_INPUT_RESOURCE_META;
-import static net.solarnetwork.test.EasyMockUtils.assertWith;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
@@ -137,13 +136,12 @@ import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.service.ProgressListener;
 import net.solarnetwork.service.ResourceStorageService;
 import net.solarnetwork.settings.SettingSpecifier;
-import net.solarnetwork.test.Assertion;
 
 /**
  * Test cases for the {@link DaoDatumImportBiz} class.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @SuppressWarnings("static-access")
 public class DaoDatumImportBizTests implements DatumImportUserEvents {
@@ -237,20 +235,6 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 				return jobInfoCaptor.getValue().getId();
 			}
 		});
-		expect(jobInfoDao.get(assertWith(new Assertion<UserUuidPK>() {
-
-			@Override
-			public void check(UserUuidPK argument) throws Throwable {
-				assertThat(argument, equalTo(jobInfoCaptor.getValue().getId()));
-			}
-		}))).andAnswer(new IAnswer<DatumImportJobInfo>() {
-
-			@Override
-			public DatumImportJobInfo answer() throws Throwable {
-				return jobInfoCaptor.getValue();
-			}
-
-		});
 
 		// when
 		replayAll();
@@ -309,20 +293,6 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 			public UserUuidPK answer() throws Throwable {
 				return jobInfoCaptor.getValue().getId();
 			}
-		});
-		expect(jobInfoDao.get(assertWith(new Assertion<UserUuidPK>() {
-
-			@Override
-			public void check(UserUuidPK argument) throws Throwable {
-				assertThat(argument, equalTo(jobInfoCaptor.getValue().getId()));
-			}
-		}))).andAnswer(new IAnswer<DatumImportJobInfo>() {
-
-			@Override
-			public DatumImportJobInfo answer() throws Throwable {
-				return jobInfoCaptor.getValue();
-			}
-
 		});
 
 		// when
@@ -399,20 +369,6 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 				return jobInfoCaptor.getValue().getId();
 			}
 		});
-		expect(jobInfoDao.get(assertWith(new Assertion<UserUuidPK>() {
-
-			@Override
-			public void check(UserUuidPK argument) throws Throwable {
-				assertThat(argument, equalTo(jobInfoCaptor.getValue().getId()));
-			}
-		}))).andAnswer(new IAnswer<DatumImportJobInfo>() {
-
-			@Override
-			public DatumImportJobInfo answer() throws Throwable {
-				return jobInfoCaptor.getValue();
-			}
-
-		});
 
 		// when
 		replayAll();
@@ -476,20 +432,6 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 			public UserUuidPK answer() throws Throwable {
 				return jobInfoCaptor.getValue().getId();
 			}
-		});
-		expect(jobInfoDao.get(assertWith(new Assertion<UserUuidPK>() {
-
-			@Override
-			public void check(UserUuidPK argument) throws Throwable {
-				assertThat(argument, equalTo(jobInfoCaptor.getValue().getId()));
-			}
-		}))).andAnswer(new IAnswer<DatumImportJobInfo>() {
-
-			@Override
-			public DatumImportJobInfo answer() throws Throwable {
-				return jobInfoCaptor.getValue();
-			}
-
 		});
 
 		// WHEN
