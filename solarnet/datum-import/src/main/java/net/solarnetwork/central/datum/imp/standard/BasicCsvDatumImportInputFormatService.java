@@ -27,6 +27,7 @@ import java.io.InputStreamReader;
 import java.util.Iterator;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import de.siegmar.fastcsv.reader.CsvRecordHandler;
@@ -39,14 +40,13 @@ import net.solarnetwork.central.datum.imp.support.BaseDatumImportInputFormatServ
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.service.ProgressListener;
 import net.solarnetwork.settings.SettingSpecifier;
-import net.solarnetwork.util.ClassUtils;
 
 /**
  * CSV import format that requires JSON formatted columns for the instantaneous,
  * accumulating, status, and tag sample properties of datum.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public class BasicCsvDatumImportInputFormatService extends CsvDatumImportInputFormatServiceSupport {
 
@@ -55,6 +55,11 @@ public class BasicCsvDatumImportInputFormatService extends CsvDatumImportInputFo
 	 */
 	public BasicCsvDatumImportInputFormatService() {
 		super("net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService");
+	}
+
+	@Override
+	public void validate(InputConfiguration config, Errors errors) {
+		validate(new BasicCsvDatumImportInputProperties(), config, errors);
 	}
 
 	@Override
@@ -84,11 +89,8 @@ public class BasicCsvDatumImportInputFormatService extends CsvDatumImportInputFo
 		private CsvImportContext(InputConfiguration config, DatumImportResource resource,
 				@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
 			super(config, resource, progressListener);
-			BasicCsvDatumImportInputProperties props = new BasicCsvDatumImportInputProperties();
-			ClassUtils.setBeanProperties(props, config.getServiceProperties(), true);
-			if ( config.getTimeZoneId() != null ) {
-				props.setTimeZoneId(config.getTimeZoneId());
-			}
+			BasicCsvDatumImportInputProperties props = configure(
+					new BasicCsvDatumImportInputProperties(), config);
 			if ( !props.isValid() ) {
 				throw new IllegalArgumentException("Service configuration is not valid.");
 			}

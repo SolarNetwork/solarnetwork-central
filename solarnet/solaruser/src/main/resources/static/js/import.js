@@ -62,7 +62,8 @@ $(document).ready(function() {
 		var items = jobs.map(function(job) {
 			var id = job.jobId;
 			var shortId = id.replace(/-.*/, '');
-			var ctx = job.configuration.inputConfiguration;
+			// jobs submitted before an input format was required might not have one
+			var ctx = job.configuration.inputConfiguration || { name : job.configuration.name };
 			ctx.id = id;
 			ctx.shortId = shortId;
 			ctx.batchSize = job.configuration.batchSize;
@@ -224,6 +225,12 @@ $(document).ready(function() {
 					updateProgressAmount(uploadProgressBar, uploadProgressBarAmount, event.loaded / event.total);
 				}
 			}
+		}).fail(function() {
+			// show the form again, with the error, so the settings can be corrected
+			modal.find('.before').removeClass('hidden').first()
+				.prepend(modal.find('.upload > .alert-dismissible'));
+			modal.find('.upload').addClass('hidden');
+			updateProgressAmount(uploadProgressBar, uploadProgressBarAmount, 0);
 		});
 		return false;
 	})

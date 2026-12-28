@@ -216,6 +216,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 	@Test
 	public void submitDatumImportRequest() throws IOException {
 		// given
+		biz.setInputServices(singletonList(new TestInputService(List.of())));
 		BasicInputConfiguration inputConfiguration = new BasicInputConfiguration(TEST_USER_ID);
 		inputConfiguration.setName("Test CSV Input");
 		inputConfiguration.setTimeZoneId("UTC");
@@ -275,6 +276,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 	@Test
 	public void submitDatumImportRequest_withToken() throws IOException {
 		// given
+		biz.setInputServices(singletonList(new TestInputService(List.of())));
 		BasicInputConfiguration inputConfiguration = new BasicInputConfiguration(TEST_USER_ID);
 		inputConfiguration.setName("Test CSV Input");
 		inputConfiguration.setTimeZoneId("UTC");
@@ -342,6 +344,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 	public void submitDatumImportRequest_withResourceStorage() throws IOException {
 		// given
 		biz.setResourceStorageService(resourceStorageService);
+		biz.setInputServices(singletonList(new TestInputService(List.of())));
 		BasicInputConfiguration inputConfiguration = new BasicInputConfiguration(TEST_USER_ID);
 		inputConfiguration.setName("Test CSV Input");
 		inputConfiguration.setTimeZoneId("UTC");
@@ -414,6 +417,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 	public void submitDatumImportRequest_withResourceStorage_emptydata() throws IOException {
 		// given
 		biz.setResourceStorageService(resourceStorageService);
+		biz.setInputServices(singletonList(new TestInputService(List.of())));
 		BasicInputConfiguration inputConfiguration = new BasicInputConfiguration(TEST_USER_ID);
 		inputConfiguration.setName("Test CSV Input");
 		inputConfiguration.setTimeZoneId("UTC");

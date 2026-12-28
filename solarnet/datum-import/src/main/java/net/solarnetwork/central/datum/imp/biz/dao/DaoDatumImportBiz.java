@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.datum.imp.biz.dao;
 
+import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static net.solarnetwork.central.datum.imp.domain.DatumImportState.Claimed;
@@ -64,6 +65,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -71,6 +73,9 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.FileCopyUtils;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
@@ -262,9 +267,50 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		}
 	}
 
+	/**
+	 * Verify that an import can work with its input configuration.
+	 *
+	 * @param userId
+	 *        the ID of the user that owns the import job
+	 * @param config
+	 *        the input configuration
+	 * @return the service to import with
+	 * @throws ValidationException
+	 *         if {@code config} is {@code null}, or does not have a supported
+	 *         service, or has settings the service does not support
+	 */
+	private DatumImportInputFormatService requireSupportedInput(Long userId,
+			@Nullable InputConfiguration config) {
+		final Errors errors = new BeanPropertyBindingResult(config, "import");
+		DatumImportInputFormatService service = null;
+		if ( config == null ) {
+			errors.reject("error.import.configuration.required", null, "The Input Format is required.");
+		} else {
+			final String serviceId = config.getServiceIdentifier();
+			service = optionalService(getInputServices(), config);
+			if ( service != null ) {
+				service.validate(new BasicInputConfiguration(userId, config), errors);
+			} else if ( serviceId == null || serviceId.isBlank() ) {
+				errors.reject("error.import.serviceIdentifier.required", null,
+						"The Input Format service ID is required.");
+			} else {
+				errors.reject("error.import.serviceIdentifier.unsupported", null,
+						"The Input Format service ID [%s] is not supported.".formatted(serviceId));
+			}
+		}
+		if ( service == null || errors.hasErrors() ) {
+			final String message = errors.getAllErrors().stream()
+					.map(DefaultMessageSourceResolvable::getDefaultMessage).collect(joining(" "));
+			throw new ValidationException(message, errors, null);
+		}
+		return service;
+	}
+
 	@Override
 	public DatumImportReceipt submitDatumImportRequest(DatumImportRequest request,
 			DatumImportResource resource) throws IOException {
+		requireSupportedInput(request.getUserId(), request.getConfiguration().getInputConfiguration());
+
 		UUID jobId = UUID.randomUUID();
 		UserUuidPK id = new UserUuidPK(request.getUserId(), jobId);
 		DatumImportJobInfo info = new DatumImportJobInfo(id, request.getImportDate());
@@ -450,6 +496,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	@Override
 	public @Nullable DatumImportStatus updateDatumImportJobConfigurationForUser(Long userId,
 			String jobId, Configuration configuration) {
+		requireSupportedInput(userId, configuration.getInputConfiguration());
+
 		UserUuidPK id = new UserUuidPK(userId, UUID.fromString(jobId));
 		jobInfoDao.updateJobConfiguration(id, configuration, SecurityUtils.currentTokenId());
 		DatumImportJobInfo info = jobInfoDao.get(id);
@@ -516,6 +564,11 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 	private ImportContext createImportContext(DatumImportJobInfo info,
 			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
+		Configuration config = info.getConfiguration();
+		InputConfiguration inputConfig = (config != null ? config.getInputConfiguration() : null);
+		DatumImportInputFormatService inputService = requireSupportedInput(info.getUserId(),
+				inputConfig);
+
 		Resource inputData;
 		if ( info.hasMetadataValue(EMPTY_INPUT_RESOURCE_META, true) ) {
 			inputData = new ByteArrayResource(new byte[0], info.getUserId() + "-" + info.getUuid());
@@ -529,16 +582,6 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				}
 			}
 			inputData = new FileSystemResource(dataFile);
-		}
-		Configuration config = info.getConfiguration();
-		if ( config == null || config.getInputConfiguration() == null ) {
-			throw new IllegalArgumentException("Configuration missing for job " + info.id());
-		}
-		InputConfiguration inputConfig = config.getInputConfiguration();
-		DatumImportInputFormatService inputService = optionalService(getInputServices(), inputConfig);
-		if ( inputService == null ) {
-			throw new RuntimeException(
-					"No InputService found for ID " + inputConfig.getServiceIdentifier());
 		}
 
 		var basicInput = new BasicInputConfiguration(info.getUserId(), inputConfig);
@@ -611,6 +654,41 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		}
 	}
 
+	/**
+	 * Verify the source IDs of imported datum with the policy of a token.
+	 */
+	private static final class SourceIdVerifier {
+
+		private final @Nullable SecurityPolicy policy;
+		private final @Nullable String tokenId;
+		private final AntPathMatcher sourceIdMatcher = new AntPathMatcher();
+		private final Set<String> verifiedSourceIds = new HashSet<>(8);
+
+		private SourceIdVerifier(@Nullable SecurityPolicy policy, @Nullable String tokenId) {
+			super();
+			this.policy = policy;
+			this.tokenId = tokenId;
+			sourceIdMatcher.setCachePatterns(false);
+			sourceIdMatcher.setCaseSensitive(true);
+		}
+
+		private boolean isAllowed(GeneralNodeDatum d) {
+			if ( policy == null || policy.getSourceIds() == null || policy.getSourceIds().isEmpty()
+					|| verifiedSourceIds.contains(d.getSourceId()) ) {
+				return true;
+			}
+			try {
+				new SecurityPolicyEnforcer(policy, tokenId, d, sourceIdMatcher)
+						.verifySourceIds(new String[] { d.getSourceId() });
+				verifiedSourceIds.add(d.getSourceId());
+				return true;
+			} catch ( AuthorizationException e ) {
+				return false;
+			}
+		}
+
+	}
+
 	private class DatumImportPreview
 			implements Callable<FilterResults<GeneralNodeDatumComponents, GeneralNodeDatumPK>>,
 			ProgressListener<DatumImportService> {
@@ -638,11 +716,6 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		@Override
 		public FilterResults<GeneralNodeDatumComponents, GeneralNodeDatumPK> call() throws Exception {
-			final Configuration config = info.getConfiguration();
-			if ( config == null || config.getInputConfiguration() == null ) {
-				throw new IllegalArgumentException("Configuration missing for job " + info.getId());
-			}
-
 			final SolarNodeOwnership[] ownerships = nodeOwnershipDao
 					.ownershipsForUserId(info.getUserId());
 			final SecurityPolicy policy = tokenPolicyForId(info.getTokenId());
@@ -660,10 +733,16 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				tzMap = Map.of();
 			}
 
+			final SourceIdVerifier sourceIdVerifier = new SourceIdVerifier(policy, info.getTokenId());
+
 			try (ImportContext input = createImportContext(info, this)) {
 				for ( GeneralNodeDatum d : input ) {
 					if ( !tzMap.containsKey(d.getNodeId()) ) {
 						throw new AuthorizationException(Reason.ACCESS_DENIED, d.getNodeId());
+					}
+					if ( !sourceIdVerifier.isAllowed(d) ) {
+						throw new DatumImportValidationException(
+								"Import not allowed for source " + d.getSourceId());
 					}
 					ReportingGeneralNodeDatumComponents dc = new ReportingGeneralNodeDatumComponents(d);
 					ZoneId tz = tzMap.get(d.getNodeId());
@@ -778,7 +857,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 						msg.append(root.getMessage());
 					}
 					if ( e instanceof DatumImportValidationException dive ) {
-						if ( root.getMessage() != null ) {
+						if ( dive.getCause() != null && root.getMessage() != null ) {
 							msg.insert(0, " ");
 							msg.insert(0, dive.getMessage());
 						}
@@ -849,7 +928,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		private void doImport() throws IOException {
 			Configuration config = info.getConfiguration();
-			if ( config == null || config.getInputConfiguration() == null ) {
+			if ( config == null ) {
 				throw new IllegalArgumentException("Configuration missing for job " + info.id());
 			}
 
@@ -864,15 +943,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 									|| policy.getNodeIds().contains(nodeId))
 							.collect(Collectors.toSet())
 					: Collections.emptySet());
-			Set<String> allowedSourceIds = (policy != null ? policy.getSourceIds() : null);
-			Set<String> verifiedSourceIds = new HashSet<>(8);
-
-			AntPathMatcher sourceIdMatcher = null;
-			if ( allowedSourceIds != null && !allowedSourceIds.isEmpty() ) {
-				sourceIdMatcher = new AntPathMatcher();
-				sourceIdMatcher.setCachePatterns(false);
-				sourceIdMatcher.setCaseSensitive(true);
-			}
+			final SourceIdVerifier sourceIdVerifier = new SourceIdVerifier(policy, info.getTokenId());
 
 			LoadingTransactionMode txMode = LoadingTransactionMode.SingleTransaction;
 			Integer batchSize = null;
@@ -906,20 +977,13 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 									StringUtils.commaDelimitedStringFromCollection(allowedNodeIds));
 							throw new AuthorizationException(Reason.ACCESS_DENIED, d.getNodeId());
 						}
-						if ( allowedSourceIds != null && !allowedSourceIds.isEmpty()
-								&& !verifiedSourceIds.contains(d.getSourceId()) ) {
-							SecurityPolicyEnforcer enforcer = new SecurityPolicyEnforcer(policy,
-									info.getTokenId(), d, sourceIdMatcher);
-							try {
-								enforcer.verifySourceIds(new String[] { d.getSourceId() });
-								verifiedSourceIds.add(d.getSourceId());
-							} catch ( AuthorizationException authException ) {
-								log.warn(
-										"Datum import job {} denied access to source {}; allowed sources are: {}",
-										info.id(), d.getSourceId(), StringUtils
-												.commaDelimitedStringFromCollection(allowedSourceIds));
-								throw new AuthorizationException(Reason.ACCESS_DENIED, d.getSourceId());
-							}
+						if ( !sourceIdVerifier.isAllowed(d) ) {
+							log.warn(
+									"Datum import job {} denied access to source {}; allowed sources are: {}",
+									info.id(), d.getSourceId(),
+									StringUtils.commaDelimitedStringFromCollection(
+											policy != null ? policy.getSourceIds() : null));
+							throw new AuthorizationException(Reason.ACCESS_DENIED, d.getSourceId());
 						}
 						d.setPosted(info.getImportDate());
 						loader.load(d);

@@ -29855,7 +29855,7 @@
       "post" : {
         "tags" : [ "datum-import" ],
         "summary" : "Submit an import job",
-        "description" : "Submit an import, as `multipart/form-data` with two parts: `config` has the\nconfiguration as JSON, and `data` the file to import. A job with `stage` set to `true`\nwaits to be confirmed. Any other job is queued, and runs some time later.\n\nThe CSV example reads a file like this:\n\n```\nnodeId,sourceId,created,i,a\n123,/meter/1,2026-01-01 00:00:00,\"{\"\"watts\"\":1500}\",\"{\"\"wattHours\"\":10200}\"\n123,/meter/1,2026-01-01 01:00:00,\"{\"\"watts\"\":1480}\",\"{\"\"wattHours\"\":11690}\"\n```\n\nThe input format and its settings are not checked: with a mistake in them, the preview\ngets an error, and the import fails when it runs.\n\nAn import can only add datum to the nodes of the account. If the token's\n[security policy](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#security-policy) has `nodeIds` or `sourceIds`, as they are when the import runs, it can only add datum to\nthose. Any other datum makes the import fail.\n\nThe import adds user events with the tags `datum` and `import`, and `error` if it\nfails.",
+        "description" : "Submit an import, as `multipart/form-data` with two parts: `config` has the\nconfiguration as JSON, and `data` the file to import. A job with `stage` set to `true`\nwaits to be confirmed. Any other job is queued, and runs some time later.\n\nThe CSV example reads a file like this:\n\n```\nnodeId,sourceId,created,i,a\n123,/meter/1,2026-01-01 00:00:00,\"{\"\"watts\"\":1500}\",\"{\"\"wattHours\"\":10200}\"\n123,/meter/1,2026-01-01 01:00:00,\"{\"\"watts\"\":1480}\",\"{\"\"wattHours\"\":11690}\"\n```\n\nA configuration that can never work gets a `422` response that says why: for example an\ninput format that does not exist, a time zone or date format that is not valid, or a cloud\ndatum stream that is not complete. The data itself is not checked. To find a setting that\ndoes not fit the data, such as the wrong column, stage the job and preview it.\n\nAn import can only add datum to the nodes of the account. If the token's\n[security policy](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#security-policy) has `nodeIds` or `sourceIds`, as they are when the import runs, it can only add datum to\nthose. Any other datum makes the import fail.\n\nThe import adds user events with the tags `datum` and `import`, and `error` if it\nfails.",
         "externalDocs" : {
           "description" : "Import task submit",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-submit"
@@ -30387,7 +30387,7 @@
       "post" : {
         "tags" : [ "datum-import" ],
         "summary" : "Update an import job",
-        "description" : "Replace the configuration of a staged job, for example to correct it after a preview.\nThe job stays staged. From then on, the limits of the token of this request apply to the\nimport, or none if the token has none. A job in any other state is not changed, and the\nresponse shows the configuration it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nThe input format and its settings are not checked: with a mistake in them, the preview\ngets an error, and the import fails when it runs.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "description" : "Replace the configuration of a staged job, for example to correct it after a preview.\nThe job stays staged. From then on, the limits of the token of this request apply to the\nimport, or none if the token has none. A job in any other state is not changed, and the\nresponse shows the configuration it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nA configuration that can never work gets a `422` response that says why: for example an\ninput format that does not exist, a time zone or date format that is not valid, or a cloud\ndatum stream that is not complete. The data itself is not checked. To find a setting that\ndoes not fit the data, such as the wrong column, stage the job and preview it.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Import task update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-update"
@@ -31180,7 +31180,7 @@
       "get" : {
         "tags" : [ "datum-import" ],
         "summary" : "Preview an import job",
-        "description" : "Read the first datum of a staged job, to check that its configuration is right. If one\ncannot be read, or is of a node that cannot be imported to, the response is a `422`\nwith the reason, and the number and content of the line in its `data`. The\n`sourceIds` of the token's security policy are not checked, and `totalResults` is an\nestimate. A job that is not staged gets a `422` response as well. A job that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Read the first datum of a staged job, to check that its configuration is right. If one\ncannot be read, or is of a node or source that cannot be imported to, the response is a\n`422` with the reason. If a line of the data caused the error, `data` has its number and\ncontent. The `totalResults` is an estimate. A job that is not staged gets a `422`\nresponse as well. A job that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Import task preview",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-preview"
@@ -39082,7 +39082,8 @@
           "serviceIdentifier" : {
             "type" : "string",
             "description" : "The input format, as the `id` of one of the services of the list input formats method.",
-            "example" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService"
+            "example" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+            "minLength" : 1
           },
           "serviceProperties" : {
             "type" : "object",

@@ -110,10 +110,12 @@ public final class ImportApiDocs {
 			123,/meter/1,2026-01-01 01:00:00,"{""watts"":1480}","{""wattHours"":11690}"
 			```""";
 
-	/** A note about configurations that are not checked, in Markdown. */
+	/** A note about configurations that are refused, in Markdown. */
 	public static final String CONFIGURATION_NOTE = """
-			The input format and its settings are not checked: with a mistake in them, the preview
-			gets an error, and the import fails when it runs.""";
+			A configuration that can never work gets a `422` response that says why: for example an
+			input format that does not exist, a time zone or date format that is not valid, or a cloud
+			datum stream that is not complete. The data itself is not checked. To find a setting that
+			does not fit the data, such as the wrong column, stage the job and preview it.""";
 
 	/** A note about the limits of the token used for an import, in Markdown. */
 	public static final String TOKEN_LIMIT_NOTE = """

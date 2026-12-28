@@ -62,6 +62,7 @@ public class DatumImportConfigurationInput {
 	private @Nullable String groupKey;
 
 	@Schema(description = "How to read the data to import.", requiredMode = Schema.RequiredMode.REQUIRED)
+	@NotNull
 	@Valid
 	private @Nullable DatumImportFormatConfigurationInput inputConfiguration;
 

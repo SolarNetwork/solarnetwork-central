@@ -27,6 +27,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,10 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.imp.biz.dao.DaoDatumImportBiz;
 import net.solarnetwork.central.datum.imp.dao.DatumImportJobInfoDao;
 import net.solarnetwork.central.datum.imp.domain.BasicConfiguration;
+import net.solarnetwork.central.datum.imp.domain.BasicInputConfiguration;
 import net.solarnetwork.central.datum.imp.domain.DatumImportJobInfo;
 import net.solarnetwork.central.datum.imp.domain.DatumImportStatus;
+import net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
@@ -89,12 +92,17 @@ public class DaoDatumImportBiz_UpdateTests {
 		a = new TestTenants().a();
 		biz = new DaoDatumImportBiz(Clock.systemUTC(), userEventAppenderBiz, scheduler, executor,
 				nodeOwnershipDao, securityTokenDao, jobInfoDao, datumDao);
+		biz.setInputServices(List.of(new BasicCsvDatumImportInputFormatService()));
 	}
 
 	private void updateConfiguration(TestActor actor, String expectedTokenId) {
 		// GIVEN
 		final var id = new UserUuidPK(a.userId(), UUID.randomUUID());
+		final var input = new BasicInputConfiguration(a.userId());
+		input.setServiceIdentifier(new BasicCsvDatumImportInputFormatService().getId());
+		input.setTimeZoneId("UTC");
 		final var config = new BasicConfiguration("Test", true);
+		config.setInputConfiguration(input);
 		final var info = new DatumImportJobInfo(id, Instant.now());
 		info.setConfig(config);
 		info.setTokenId(expectedTokenId);

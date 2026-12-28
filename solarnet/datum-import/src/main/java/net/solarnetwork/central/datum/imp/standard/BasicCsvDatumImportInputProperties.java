@@ -25,6 +25,7 @@ package net.solarnetwork.central.datum.imp.standard;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
 
@@ -32,7 +33,7 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * Service properties for basic CSV based datum import.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class BasicCsvDatumImportInputProperties extends CsvDatumImportInputProperties {
 
@@ -78,6 +79,20 @@ public class BasicCsvDatumImportInputProperties extends CsvDatumImportInputPrope
 					|| isValidColumnsReference(statusDataColumn));
 		}
 		return valid;
+	}
+
+	@Override
+	public void validate(Errors errors) {
+		super.validate(errors);
+		if ( !isColumn(instantaneousDataColumn()) && !isColumn(accumulatingDataColumn())
+				&& !isColumn(statusDataColumn()) ) {
+			errors.reject("error.import.csv.dataColumns.required", null,
+					"At least one Instantaneous, Accumulating, or Status Data Column setting is required.");
+		}
+	}
+
+	private static boolean isColumn(@Nullable Integer column) {
+		return column != null && column > 0;
 	}
 
 	@Override

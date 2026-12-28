@@ -26,6 +26,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import net.solarnetwork.central.datum.imp.domain.BasicInputConfiguration;
 
 /**
@@ -46,6 +47,7 @@ public class DatumImportFormatConfigurationInput {
 
 	@Schema(description = ImportApiDocs.SERVICE_IDENTIFIER, requiredMode = Schema.RequiredMode.REQUIRED,
 			example = ImportApiDocs.BASIC_CSV_SERVICE_ID)
+	@NotBlank
 	private @Nullable String serviceIdentifier;
 
 	@Schema(description = ImportApiDocs.SERVICE_PROPERTIES,

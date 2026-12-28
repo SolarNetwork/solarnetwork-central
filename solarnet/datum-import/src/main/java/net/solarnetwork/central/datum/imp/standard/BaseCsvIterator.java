@@ -26,18 +26,13 @@ import static java.util.stream.Collectors.toMap;
 import static net.solarnetwork.util.StringUtils.commaDelimitedStringFromCollection;
 import java.io.Closeable;
 import java.io.IOException;
-import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.chrono.IsoChronology;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
-import java.time.temporal.ChronoField;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -64,7 +59,7 @@ import tools.jackson.databind.ObjectMapper;
  * @param <T>
  *        the properties type
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties>
 		implements Iterator<E>, Closeable {
@@ -78,21 +73,6 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 			super();
 		}
 
-	}
-
-	private static final DateTimeFormatter ISO_LOCAL_DATE_OPTIONAL_TIME;
-
-	static {
-		// @formatter:off
-		ISO_LOCAL_DATE_OPTIONAL_TIME = new DateTimeFormatterBuilder()
-				.parseCaseInsensitive()
-				.append(DateTimeFormatter.ISO_LOCAL_DATE)
-				.optionalStart()
-				.appendLiteral('T')
-				.append(DateTimeFormatter.ISO_LOCAL_TIME)
-				.toFormatter()
-				.withChronology(IsoChronology.INSTANCE);
-		// @formatter:on
 	}
 
 	private final CsvReader<CsvRecord> reader;
@@ -124,29 +104,7 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 		this.delegate = reader.iterator();
 		this.props = props;
 		this.headerRow = parseHeaderRows(delegate, props);
-
-		DateTimeFormatter formatter = null;
-		if ( props.getDateFormat() != null ) {
-			try {
-				// @formatter:off
-				formatter = new DateTimeFormatterBuilder().appendPattern(props.getDateFormat())
-						.parseDefaulting(ChronoField.ERA, ChronoField.ERA.range().getMaximum())
-						.toFormatter()
-						.withResolverStyle(ResolverStyle.STRICT)
-						.withChronology(IsoChronology.INSTANCE);
-				// @formatter:on
-			} catch ( DateTimeException e ) {
-				// ignore
-			}
-		}
-		if ( formatter == null ) {
-			formatter = ISO_LOCAL_DATE_OPTIONAL_TIME;
-		}
-		if ( props.getTimeZoneId() != null && !props.getTimeZoneId().isEmpty() ) {
-			formatter = formatter.withZone(ZoneId.of(props.getTimeZoneId()));
-		}
-		this.dateFormatter = formatter;
-
+		this.dateFormatter = props.createDateFormatter();
 		this.objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 	}
 

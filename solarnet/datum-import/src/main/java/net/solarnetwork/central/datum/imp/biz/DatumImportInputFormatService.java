@@ -25,6 +25,7 @@ package net.solarnetwork.central.datum.imp.biz;
 import java.io.Closeable;
 import java.io.IOException;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.imp.domain.DatumImportResource;
 import net.solarnetwork.central.datum.imp.domain.InputConfiguration;
@@ -49,7 +50,7 @@ import net.solarnetwork.settings.SettingSpecifierProvider;
  * </p>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public interface DatumImportInputFormatService extends DatumImportService {
 
@@ -68,6 +69,24 @@ public interface DatumImportInputFormatService extends DatumImportService {
 	 */
 	@Nullable
 	String getInputContentType();
+
+	/**
+	 * Validate the settings of an input format, before they are saved or used.
+	 *
+	 * <p>
+	 * This does not read any data. Only settings that an import can never work
+	 * with should be rejected. This implementation does not reject anything.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration to validate
+	 * @param errors
+	 *        the errors to add to, for settings this service can not support
+	 * @since 2.1
+	 */
+	default void validate(InputConfiguration config, Errors errors) {
+		// nothing to validate
+	}
 
 	/**
 	 * A runtime context object for decoding datum from the input format

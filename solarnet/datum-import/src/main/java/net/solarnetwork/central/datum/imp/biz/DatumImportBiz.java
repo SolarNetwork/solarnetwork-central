@@ -73,6 +73,9 @@ public interface DatumImportBiz {
 	 * @return the receipt
 	 * @throws IOException
 	 *         if any IO error occurs
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the configuration has no input configuration with a supported
+	 *         service, or has settings the service does not support
 	 */
 	DatumImportReceipt submitDatumImportRequest(DatumImportRequest request, DatumImportResource resource)
 			throws IOException;
@@ -125,6 +128,9 @@ public interface DatumImportBiz {
 	 * @param configuration
 	 *        the configuration to save with the job
 	 * @return the job status, or {@code null} if not available
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the configuration has no input configuration with a supported
+	 *         service, or has settings the service does not support
 	 */
 	@Nullable
 	DatumImportStatus updateDatumImportJobConfigurationForUser(Long userId, String jobId,

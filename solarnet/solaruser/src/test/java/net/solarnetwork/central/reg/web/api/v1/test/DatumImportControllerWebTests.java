@@ -31,6 +31,7 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.stringContainsInOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -54,6 +55,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -69,6 +71,8 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.validation.BeanPropertyBindingResult;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.imp.biz.DatumImportBiz;
 import net.solarnetwork.central.datum.imp.biz.DatumImportInputFormatService;
 import net.solarnetwork.central.datum.imp.domain.BasicDatumImportReceipt;
@@ -223,7 +227,9 @@ public class DatumImportControllerWebTests extends AbstractJUnit5CentralTransact
 				UUID.randomUUID().toString(), DatumImportState.Queued, randomString()));
 
 		// WHEN
-		performSubmit("{\"name\":\"n\", \"stage\":false}", new byte[0]).andExpect(status().isOk());
+		performSubmit("""
+				{"name":"n", "stage":false, "inputConfiguration":{"serviceIdentifier":"s"}}
+				""", new byte[0]).andExpect(status().isOk());
 
 		// THEN
 		// @formatter:off
@@ -234,7 +240,11 @@ public class DatumImportControllerWebTests extends AbstractJUnit5CentralTransact
 			.returns(false, from(Configuration::isStage))
 			.returns(null, from(Configuration::getBatchSize))
 			.returns(null, from(Configuration::getGroupKey))
-			.returns(null, from(Configuration::getInputConfiguration))
+			.extracting(Configuration::getInputConfiguration)
+			.returns("s", from(InputConfiguration::getServiceIdentifier))
+			.returns(null, from(InputConfiguration::getName))
+			.returns(null, from(InputConfiguration::getTimeZoneId))
+			.returns(null, from(InputConfiguration::getServiceProperties))
 			;
 		// @formatter:on
 	}
@@ -248,7 +258,8 @@ public class DatumImportControllerWebTests extends AbstractJUnit5CentralTransact
 			.andExpect(jsonPath("$.code", is("VAL.00004")))
 			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
 					"The Import Job name is required.",
-					"The Import Job stage setting is required.")))
+					"The Import Job stage setting is required.",
+					"The Input Format is required.")))
 			;
 
 		// THEN
@@ -264,11 +275,57 @@ public class DatumImportControllerWebTests extends AbstractJUnit5CentralTransact
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
 					"The Import Job name is required.",
-					"The Import Job stage setting is required.")))
+					"The Import Job stage setting is required.",
+					"The Input Format is required.")))
 			;
 
 		// THEN
 		then(importBiz).should(never()).updateDatumImportJobConfigurationForUser(any(), any(), any());
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "{\"serviceIdentifier\":null}", "{\"serviceIdentifier\":\" \"}" })
+	public void noInputFormatService(String inputConfiguration) throws Exception {
+		// GIVEN
+		final String json = "{\"name\":\"n\", \"stage\":true, \"inputConfiguration\":%s}"
+				.formatted(inputConfiguration);
+
+		// WHEN
+		for ( ResultActions result : new ResultActions[] { performSubmit(json, new byte[0]),
+				perform(HttpMethod.POST, JOBS_URL + '/' + UUID.randomUUID(), json) } ) {
+			// @formatter:off
+			result
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.errors[*].message", contains(
+						"The Input Format service ID is required.")))
+				;
+			// @formatter:on
+		}
+
+		// THEN
+		then(importBiz).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void submit_refusedByService() throws Exception {
+		// GIVEN
+		final var errors = new BeanPropertyBindingResult(null, "import");
+		errors.reject("test.one", null, "The first problem.");
+		errors.reject("test.two", null, "The second problem.");
+		given(importBiz.submitDatumImportRequest(any(), any()))
+				.willThrow(new ValidationException(errors));
+
+		// WHEN
+		// @formatter:off
+		performSubmit("""
+				{"name":"n", "stage":false, "inputConfiguration":{"serviceIdentifier":"s"}}
+				""", new byte[0])
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", stringContainsInOrder(
+					"The first problem.", "The second problem.")))
+			;
 		// @formatter:on
 	}
 

@@ -26,6 +26,17 @@ import static java.util.stream.Collectors.toList;
 import static net.solarnetwork.central.datum.imp.standard.CsvUtils.parseColumnsReference;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.StringUtils.commaDelimitedStringFromCollection;
+import java.time.DateTimeException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.chrono.IsoChronology;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalQuery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -33,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
 import net.solarnetwork.util.StringUtils;
@@ -41,7 +53,7 @@ import net.solarnetwork.util.StringUtils;
  * Service properties for CSV based datum import.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class CsvDatumImportInputProperties {
 
@@ -63,6 +75,14 @@ public class CsvDatumImportInputProperties {
 	/** The default date column; contains just {@literal 3}. */
 	public static final List<Integer> DEFAULT_DATE_COLUMNS = Collections
 			.singletonList(DEFAULT_DATE_COLUMN);
+
+	/**
+	 * Dates to test date formats with. A format only has to support one, as a
+	 * format can be ambiguous with some dates only.
+	 */
+	private static final List<ZonedDateTime> SAMPLE_DATES = List.of(
+			ZonedDateTime.of(2026, 1, 2, 3, 4, 5, 600_000_000, ZoneOffset.UTC),
+			ZonedDateTime.of(2026, 11, 22, 13, 24, 35, 678_000_000, ZoneId.of("America/New_York")));
 
 	private Integer headerRowCount = DEFAULT_HEADER_ROW_COUNT;
 	private String dateColumns = DEFAULT_DATE_COLUMN.toString();
@@ -104,6 +124,124 @@ public class CsvDatumImportInputProperties {
 		return (isValidColumnsReference(dateColumns) && dateFormat != null
 				&& !dateFormat.trim().isEmpty() && isValidColumnsReference(nodeIdColumn)
 				&& isValidColumnsReference(sourceIdColumn));
+	}
+
+	/**
+	 * Validate the settings.
+	 *
+	 * @param errors
+	 *        the errors to add to, for settings that an import can never work
+	 *        with
+	 * @since 1.2
+	 */
+	public void validate(Errors errors) {
+		final Integer nodeColumn = nodeIdColumn();
+		if ( nodeColumn == null || nodeColumn < 1 ) {
+			rejectSetting(errors, "nodeIdColumn", "Node Column", nodeIdColumn);
+		}
+		final Integer sourceColumn = sourceIdColumn();
+		if ( sourceColumn == null || sourceColumn < 1 ) {
+			rejectSetting(errors, "sourceIdColumn", "Source Column", sourceIdColumn);
+		}
+		final Set<String> dateReferences = StringUtils.commaDelimitedStringToSet(dateColumns);
+		if ( dateReferences == null || dateReferences.isEmpty()
+				|| !dateReferences.stream().allMatch(c -> isValidColumnsReference(c)) ) {
+			rejectSetting(errors, "dateColumnsValue", "Date Columns", dateColumns);
+		}
+		validateDateFormat(errors);
+	}
+
+	private void validateDateFormat(Errors errors) {
+		if ( dateFormat.isBlank() ) {
+			rejectSetting(errors, "dateFormat", "Date Format", dateFormat);
+			return;
+		}
+		final DateTimeFormatter formatter;
+		try {
+			formatter = createDateFormatter();
+		} catch ( DateTimeException e ) {
+			errors.reject("error.import.timeZone.unsupported", null,
+					"The time zone [%s] is not supported.".formatted(timeZoneId));
+			return;
+		} catch ( IllegalArgumentException e ) {
+			rejectSetting(errors, "dateFormat", "Date Format", dateFormat);
+			return;
+		}
+		if ( formatter.getZone() != null ) {
+			if ( !canParseDates(formatter, LocalDateTime::from) ) {
+				rejectLocalDateFormat(errors);
+			}
+		} else if ( !canParseDates(formatter, ZonedDateTime::from) ) {
+			if ( canParseDates(formatter.withZone(ZoneOffset.UTC), LocalDateTime::from) ) {
+				errors.reject("error.import.timeZone.required", null,
+						"The time zone is required, as the Date Format setting [%s] has no time zone or offset."
+								.formatted(dateFormat));
+			} else {
+				rejectLocalDateFormat(errors);
+			}
+		}
+	}
+
+	private void rejectLocalDateFormat(Errors errors) {
+		errors.reject("error.import.csv.dateFormat.incomplete", null,
+				"The Date Format setting [%s] must have a date and a time.".formatted(dateFormat));
+	}
+
+	private static boolean canParseDates(DateTimeFormatter formatter, TemporalQuery<?> query) {
+		for ( ZonedDateTime date : SAMPLE_DATES ) {
+			try {
+				formatter.parse(formatter.format(date), query);
+				return true;
+			} catch ( DateTimeException e ) {
+				// try next
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Reject a setting that is missing or not valid.
+	 *
+	 * @param errors
+	 *        the errors to add to
+	 * @param key
+	 *        the key of the setting
+	 * @param name
+	 *        the display name of the setting
+	 * @param value
+	 *        the value of the setting
+	 * @since 1.2
+	 */
+	static void rejectSetting(Errors errors, String key, String name, @Nullable Object value) {
+		if ( value == null || value.toString().isBlank() ) {
+			errors.reject("error.import.csv.%s.required".formatted(key), null,
+					"The %s setting is required.".formatted(name));
+		} else {
+			errors.reject("error.import.csv.%s.invalid".formatted(key), null,
+					"The %s setting [%s] is not valid.".formatted(name, value));
+		}
+	}
+
+	/**
+	 * Create a formatter for the configured date format and time zone.
+	 *
+	 * @return the formatter
+	 * @throws IllegalArgumentException
+	 *         if the date format is not valid
+	 * @throws DateTimeException
+	 *         if the time zone is not valid
+	 * @since 1.2
+	 */
+	public final DateTimeFormatter createDateFormatter() {
+		// @formatter:off
+		final DateTimeFormatter formatter = new DateTimeFormatterBuilder().appendPattern(dateFormat)
+				.parseDefaulting(ChronoField.ERA, ChronoField.ERA.range().getMaximum())
+				.toFormatter()
+				.withResolverStyle(ResolverStyle.STRICT)
+				.withChronology(IsoChronology.INSTANCE);
+		// @formatter:on
+		return (timeZoneId != null && !timeZoneId.isEmpty() ? formatter.withZone(ZoneId.of(timeZoneId))
+				: formatter);
 	}
 
 	/**

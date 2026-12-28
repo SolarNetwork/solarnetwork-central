@@ -25,6 +25,7 @@ package net.solarnetwork.central.datum.imp.standard;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
@@ -34,7 +35,7 @@ import net.solarnetwork.util.IntRangeSet;
  * Service properties for simple CSV based datum import.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SimpleCsvDatumImportInputProperties extends CsvDatumImportInputProperties {
 
@@ -127,6 +128,21 @@ public class SimpleCsvDatumImportInputProperties extends CsvDatumImportInputProp
 							|| isValidColumnsReference(statusDataColumns));
 		}
 		return valid;
+	}
+
+	@Override
+	public void validate(Errors errors) {
+		super.validate(errors);
+		if ( getHeaderRowCount() < 1 ) {
+			errors.reject("error.import.csv.headerRowCount.required", null,
+					"The Skip Rows setting must be at least 1, as the first row has the names of the properties.");
+		}
+		if ( !isValidColumnsReference(instantaneousDataColumns)
+				&& !isValidColumnsReference(accumulatingDataColumns)
+				&& !isValidColumnsReference(statusDataColumns) ) {
+			errors.reject("error.import.csv.dataColumns.required", null,
+					"At least one Instantaneous, Accumulating, or Status Data Columns setting is required.");
+		}
 	}
 
 	@Override

@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
@@ -92,7 +93,7 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * </p>
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImportInputFormatService
 		implements CloudIntegrationsUserEvents, DatumImportUserEvents {
@@ -169,6 +170,85 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 				"datumStreamMetadataDao");
 		this.datumStreamServiceProvider = requireNonNullArgument(datumStreamServiceProvider,
 				"datumStreamServiceProvider");
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * This looks up the datum stream of the configuration's user, but does not
+	 * read any data from it.
+	 * </p>
+	 */
+	@Override
+	public void validate(InputConfiguration config, Errors errors) {
+		final Long datumStreamId = config.serviceProperty(DATUM_STREAM_ID_SETTING, Long.class);
+		if ( datumStreamId == null ) {
+			rejectSetting(config, errors, DATUM_STREAM_ID_SETTING, "Datum Stream ID", "");
+		}
+
+		final Instant startDate = validateDate(config, errors, START_DATE_SETTING, "Start Date");
+		final Instant endDate = validateDate(config, errors, END_DATE_SETTING, "End Date");
+		if ( startDate != null && endDate != null && !endDate.isAfter(startDate) ) {
+			errors.reject("error.import.cloudDatumStream.dates.order", null,
+					"The End Date must be after the Start Date.");
+		}
+
+		final String retries = config.serviceProperty(RETRY_COUNT_SETTING, String.class);
+		if ( retries != null && !retries.isBlank()
+				&& config.serviceProperty(RETRY_COUNT_SETTING, Integer.class) == null ) {
+			rejectSetting(config, errors, RETRY_COUNT_SETTING, "Retry Count", "");
+		}
+
+		if ( datumStreamId != null ) {
+			validateDatumStream(errors, datumStreamId,
+					datumStreamDao.get(new UserLongCompositePK(config.getUserId(), datumStreamId)));
+		}
+	}
+
+	private void validateDatumStream(Errors errors, Long datumStreamId,
+			@Nullable CloudDatumStreamConfiguration datumStream) {
+		if ( datumStream == null ) {
+			errors.reject("error.import.cloudDatumStream.unknown", null,
+					"The Datum Stream [%d] does not exist.".formatted(datumStreamId));
+		} else if ( !datumStream.isFullyConfigured() ) {
+			errors.reject("error.import.cloudDatumStream.incomplete", null,
+					"The Datum Stream [%d] is not fully configured.".formatted(datumStreamId));
+		} else if ( datumStream.getKind() != ObjectDatumKind.Node ) {
+			errors.reject("error.import.cloudDatumStream.kind.unsupported", null,
+					"The Datum Stream [%d] is not for a node.".formatted(datumStreamId));
+		} else if ( datumStreamServiceProvider.apply(datumStream.getServiceIdentifier()) == null ) {
+			errors.reject("error.import.cloudDatumStream.serviceIdentifier.unsupported", null,
+					"The Datum Stream [%d] service ID [%s] is not supported.".formatted(datumStreamId,
+							datumStream.getServiceIdentifier()));
+		}
+	}
+
+	private static @Nullable Instant validateDate(InputConfiguration config, Errors errors, String key,
+			String name) {
+		final String value = config.serviceProperty(key, String.class);
+		if ( value != null ) {
+			try {
+				return Instant.parse(value);
+			} catch ( DateTimeException e ) {
+				// fall through to reject
+			}
+		}
+		rejectSetting(config, errors, key, name,
+				" It must be a timestamp such as 2026-01-31T00:00:00Z.");
+		return null;
+	}
+
+	private static void rejectSetting(InputConfiguration config, Errors errors, String key, String name,
+			String help) {
+		final String value = config.serviceProperty(key, String.class);
+		if ( value == null || value.isBlank() ) {
+			errors.reject("error.import.cloudDatumStream.%s.required".formatted(key), null,
+					"The %s setting is required.".formatted(name));
+		} else {
+			errors.reject("error.import.cloudDatumStream.%s.invalid".formatted(key), null,
+					"The %s setting [%s] is not valid.%s".formatted(name, value, help));
+		}
 	}
 
 	@Override

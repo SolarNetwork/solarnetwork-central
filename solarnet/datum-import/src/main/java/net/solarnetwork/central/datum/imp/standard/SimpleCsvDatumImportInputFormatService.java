@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import de.siegmar.fastcsv.reader.CsvRecordHandler;
@@ -45,7 +46,6 @@ import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.service.ProgressListener;
 import net.solarnetwork.settings.SettingSpecifier;
-import net.solarnetwork.util.ClassUtils;
 import net.solarnetwork.util.IntRangeSet;
 import net.solarnetwork.util.NumberUtils;
 import net.solarnetwork.util.StringUtils;
@@ -56,7 +56,7 @@ import net.solarnetwork.util.StringUtils;
  * classification mapping settings.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class SimpleCsvDatumImportInputFormatService extends CsvDatumImportInputFormatServiceSupport {
 
@@ -65,6 +65,11 @@ public class SimpleCsvDatumImportInputFormatService extends CsvDatumImportInputF
 	 */
 	public SimpleCsvDatumImportInputFormatService() {
 		super("net.solarnetwork.central.datum.imp.standard.SimpleCsvDatumImportInputFormatService");
+	}
+
+	@Override
+	public void validate(InputConfiguration config, Errors errors) {
+		validate(new SimpleCsvDatumImportInputProperties(), config, errors);
 	}
 
 	@Override
@@ -156,11 +161,8 @@ public class SimpleCsvDatumImportInputFormatService extends CsvDatumImportInputF
 		private CsvImportContext(InputConfiguration config, DatumImportResource resource,
 				@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
 			super(config, resource, progressListener);
-			SimpleCsvDatumImportInputProperties props = new SimpleCsvDatumImportInputProperties();
-			ClassUtils.setBeanProperties(props, config.getServiceProperties(), true);
-			if ( config.getTimeZoneId() != null ) {
-				props.setTimeZoneId(config.getTimeZoneId());
-			}
+			SimpleCsvDatumImportInputProperties props = configure(
+					new SimpleCsvDatumImportInputProperties(), config);
 			if ( !props.isValid() ) {
 				throw new IllegalArgumentException("Service configuration is not valid.");
 			}
