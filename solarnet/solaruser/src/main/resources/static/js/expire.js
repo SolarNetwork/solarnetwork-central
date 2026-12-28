@@ -238,9 +238,6 @@ $(document).ready(function() {
 			item.success = job.success;
 			item.message = job.message;
 			item.duration = durationDisplay(job.startedDate, job.completionDate);
-			if ( job.message ) {
-				item.messageHtml = $.parseHTML(job.message);
-			}
 			item.submitDateDisplay = moment(job.submitDate).format('D MMM YYYY HH:mm');
 			if ( job.completionDate ) {
 				item.completionDateDisplay = moment(job.completionDate).format('D MMM YYYY HH:mm');

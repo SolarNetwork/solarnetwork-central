@@ -143,8 +143,8 @@ SolarReg.Templates.populateTemplateItems = function populateTemplateItems(contai
 * 
 * This method replaces parameters in a DOM structure, based on parameter names encoded as HTML
 * `data-tprop` attributes. For any element with a matching `data-tprop` value, its text content will 
-* be replaced by the parameter value. If the parameter value is an array, then it is treated as HTML
-* instead of text. 
+* be replaced by the parameter value. If the parameter value is an array, then its values are shown
+* as text with a comma between them, unless they are all DOM nodes, which become the element's content.
 * 
 * Imagine a DOM structure like:
 * 
@@ -248,7 +248,12 @@ SolarReg.Templates.replaceTemplateProperties = function replaceTemplatePropertie
 			qualifiedPropName = (prefix || '') +prop;
 			sel = "[data-tprop='" +qualifiedPropName +"']";
 			if ( Array.isArray(val) ) {
-				el.find(sel).addBack(sel).html(val);
+				vel = el.find(sel).addBack(sel);
+				if ( val.length > 0 && val.every(v => v instanceof Node) ) {
+					vel.html(val);
+				} else {
+					vel.text(val.join(', '));
+				}
 			} else if ( typeof val === 'object' ) {
 				replaceTemplateProperties(el, val, prefix + prop + '.');
 				continue;
@@ -274,15 +279,11 @@ SolarReg.Templates.replaceTemplateProperties = function replaceTemplatePropertie
 				vel.text(vel.data(vkey) ? vel.data(vkey) : val);
 			}
 			sel = "[data-tattr^='" + qualifiedPropName + "@']";
-			if ( Array.isArray(val) ) {
-				el.find(sel).addBack(sel).html(val);
-			} else {
-				vel = el.find(sel).addBack(sel);
-				vel.each(function() {
-					let attrName = this.dataset.tattr.substring(qualifiedPropName.length + 1);
-					$(this).attr(attrName, val);
-				});
-			}
+			vel = el.find(sel).addBack(sel);
+			vel.each(function() {
+				let attrName = this.dataset.tattr.substring(qualifiedPropName.length + 1);
+				$(this).attr(attrName, val);
+			});
 		}
 	}
 	return el;
