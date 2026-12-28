@@ -45,6 +45,7 @@ import net.solarnetwork.central.datum.export.domain.Configuration;
 import net.solarnetwork.central.datum.export.domain.DatumExportResource;
 import net.solarnetwork.central.datum.export.domain.DestinationConfiguration;
 import net.solarnetwork.central.datum.export.support.BaseDatumExportDestinationService;
+import net.solarnetwork.central.support.InternalAddressFilteringSocketFactory;
 import net.solarnetwork.central.web.support.UrlEncodingOnAccessMap;
 import net.solarnetwork.io.ConcatenatingInputStream;
 import net.solarnetwork.service.ProgressListener;
@@ -57,7 +58,7 @@ import net.solarnetwork.util.ClassUtils;
  * FTP implementation of {@link DatumExportDestinationService}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class FtpDatumExportDestinationService extends BaseDatumExportDestinationService {
 
@@ -66,6 +67,8 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 	 * level.
 	 */
 	public static final String FTP_CONTROL_AND_DATA_PROTECTION_LEVEL = "P";
+
+	private boolean allowLocalHosts;
 
 	/**
 	 * Constructor.
@@ -121,6 +124,9 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 		} catch ( URISyntaxException e ) {
 			throw new IOException("Invalid URL [" + destUrl + "]: " + e, e);
 		}
+		if ( uri.getHost() == null ) {
+			throw new IOException("Invalid URL [" + destUrl + "]: no host");
+		}
 
 		FTPClient ftp = ("ftps".equalsIgnoreCase(uri.getScheme()) ? new FTPSClient(props.isImplicitTls())
 				: new FTPClient());
@@ -128,6 +134,11 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 				: "ftps".equalsIgnoreCase(uri.getScheme()) && props.isImplicitTls()
 						? FTPSClient.DEFAULT_FTPS_PORT
 						: FTP.DEFAULT_PORT);
+		if ( !allowLocalHosts ) {
+			ftp.setSocketFactory(new InternalAddressFilteringSocketFactory());
+		}
+		// connect data connections to the host checked here, not to one the server gives
+		ftp.setIpAddressFromPasvResponse(false);
 		ftp.connect(uri.getHost(), port);
 		ftp.enterLocalPassiveMode();
 		if ( props.isDataTls() && ftp instanceof FTPSClient ftps ) {
@@ -176,6 +187,34 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 		} finally {
 			ftp.disconnect();
 		}
+	}
+
+	/**
+	 * Get the "allow local hosts" mode.
+	 *
+	 * @return {@code true} to allow exports to internal addresses; defaults to
+	 *         {@code false}
+	 * @since 1.1
+	 */
+	public final boolean isAllowLocalHosts() {
+		return allowLocalHosts;
+	}
+
+	/**
+	 * Set the "allow local hosts" mode.
+	 *
+	 * <p>
+	 * When {@code false}, an export is refused if the address of its host is an
+	 * internal address, as defined by
+	 * {@link net.solarnetwork.central.support.NetUtils}.
+	 * </p>
+	 *
+	 * @param allowLocalHosts
+	 *        {@code true} to allow exports to internal addresses
+	 * @since 1.1
+	 */
+	public final void setAllowLocalHosts(boolean allowLocalHosts) {
+		this.allowLocalHosts = allowLocalHosts;
 	}
 
 }

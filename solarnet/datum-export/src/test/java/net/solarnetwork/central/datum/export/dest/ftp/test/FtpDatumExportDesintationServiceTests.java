@@ -88,6 +88,7 @@ public class FtpDatumExportDesintationServiceTests {
 		ftpServer.start();
 
 		service = new FtpDatumExportDestinationService();
+		service.setAllowLocalHosts(true);
 	}
 
 	@AfterEach

@@ -22,8 +22,11 @@
 
 package net.solarnetwork.central.datum.export.config;
 
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.classic.MinimalHttpClient;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -31,6 +34,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import net.solarnetwork.central.common.http.InternalAddressFilteringDnsResolver;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.dest.ftp.FtpDatumExportDestinationService;
@@ -47,13 +51,24 @@ import net.solarnetwork.central.datum.export.standard.JsonDatumExportOutputForma
  * Datum export standard service configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Configuration(proxyBeanMethods = false)
 public class DatumExportStandardServiceConfig implements SolarNetDatumExportConfiguration {
 
 	@Value("${app.datum.export.temporary-dir}")
 	private String temporaryDir;
+
+	/**
+	 * Allow exports to internal addresses, for example during development.
+	 *
+	 * <p>
+	 * Users choose the hosts of the HTTP and FTP destinations, so exports to
+	 * internal addresses are refused otherwise.
+	 * </p>
+	 */
+	@Value("${app.datum.export.allow-local-hosts:false}")
+	private boolean allowLocalHosts;
 
 	@Bean
 	public DatumExportOutputFormatService csvDatumExportOutputFormatService() {
@@ -113,7 +128,10 @@ public class DatumExportStandardServiceConfig implements SolarNetDatumExportConf
 
 	@Bean
 	public DatumExportDestinationService httpDatumExportDestinationService() {
-		MinimalHttpClient client = HttpClients.createMinimal();
+		final DnsResolver dnsResolver = (allowLocalHosts ? SystemDefaultDnsResolver.INSTANCE
+				: new InternalAddressFilteringDnsResolver(SystemDefaultDnsResolver.INSTANCE));
+		MinimalHttpClient client = HttpClients.createMinimal(
+				PoolingHttpClientConnectionManagerBuilder.create().setDnsResolver(dnsResolver).build());
 		HttpDatumExportDestinationService service = new HttpDatumExportDestinationService(client);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
@@ -126,6 +144,7 @@ public class DatumExportStandardServiceConfig implements SolarNetDatumExportConf
 	@Bean
 	public DatumExportDestinationService ftpDatumExportDestinationService() {
 		FtpDatumExportDestinationService service = new FtpDatumExportDestinationService();
+		service.setAllowLocalHosts(allowLocalHosts);
 
 		ResourceBundleMessageSource msgSource = new ResourceBundleMessageSource();
 		msgSource.setBasenames(FtpDestinationProperties.class.getName());

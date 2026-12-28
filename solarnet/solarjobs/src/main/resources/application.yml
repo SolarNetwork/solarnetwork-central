@@ -152,6 +152,7 @@ app:
     initialize: false
   datum:
     export:
+      allow-local-hosts: false
       completed-task-minimum-cache-time: 14400000
       temporary-dir: "${java.io.tmpdir}"
       encryptor:
