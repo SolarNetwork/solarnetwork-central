@@ -42,7 +42,7 @@ The following Spring runtime profiles are available:
 | `rate-limit` | Enables rate-limiting API access. See [RateLimitConfig][RateLimitConfig]. |
 | `snf-billing` | Enable SNF billing. See [SnfBillingConfig][SnfBillingConfig]. |
 | `sqs-user-event-appender` | Enable the SQS-backed user event queue processor. :warning: By default reading from SQS is disabled, under the assumption that the SolarJobs app will process SQS messages. |
-| `user-event-sqs` | Enable the SQS user event service. See [UserEventServiceSqsConfig][UserEventServiceSqsConfig]. |
+| `user-event-sqs` | Enable the SQS destination for node event hooks. See [UserEventServiceSqsConfig][UserEventServiceSqsConfig]. |
 | `user-instr` | Enable user instructions. |
 | `user-secrets` | Enable user secrets. |
 | `user-service-auditor` | Enable user service auditing. |
@@ -118,11 +118,11 @@ document by running that test with the `openapi.update` property, then commit th
 [JdbcNodeServiceAuditorConfig]: ../common/src/main/java/net/solarnetwork/central/common/config/JdbcNodeServiceAuditorConfig.java
 [PkiDogtagConfig]: ../user/src/main/java/net/solarnetwork/central/user/config/PkiDogtagConfig.java
 [RateLimitConfig]: src/main/java/net/solarnetwork/central/reg/config/RateLimitConfig.java
-[S3ResourceStorageConfig]: ../datum/src/main/java/net/solarnetwork/central/datum/imp/config/S3ResourceStorageConfig.java
-[SnfBillingConfig]: src/main/java/net/solarnetwork/central/jobs/config/SnfBillingConfig.java
-[SolarFluxPublishingConfig]: src/main/java/net/solarnetwork/central/jobs/config/SolarFluxPublishingConfig.java
+[S3ResourceStorageConfig]: ../datum-import/src/main/java/net/solarnetwork/central/datum/imp/config/S3ResourceStorageConfig.java
+[SnfBillingConfig]: src/main/java/net/solarnetwork/central/reg/config/SnfBillingConfig.java
+[SolarFluxPublishingConfig]: src/main/java/net/solarnetwork/central/reg/config/SolarFluxPublishingConfig.java
 [SolarNetOcppConfiguration]: ../ocpp/src/main/java/net/solarnetwork/central/ocpp/config/SolarNetOcppConfiguration.java
 [SolarNetOscpConfiguration]: ../oscp/src/main/java/net/solarnetwork/central/oscp/config/SolarNetOscpConfiguration.java
 [SolarNetUserDatumInputConfiguration]: ../user-datum-input/src/main/java/net/solarnetwork/central/user/din/config/SolarNetUserDatumInputConfiguration.java
 [SolarNetUserInstructionInputConfiguration]: ../user-instructor-input/src/main/java/net/solarnetwork/central/user/inin/config/SolarNetUserInstructionInputConfiguration.java
-[UserEventServiceSqsConfig]: ../user-datum/src/main/java/net/solarnetwork/central/user/event/config/UserEventServiceSqsConfig.java
+[UserEventServiceSqsConfig]: ../user-datum/src/main/java/net/solarnetwork/central/user/datum/event/config/UserEventServiceSqsConfig.java

@@ -18,7 +18,7 @@ The following Spring runtime profiles are available:
 
 | Profile | Description |
 |:--------|:------------|
-| `mqtt` | Enables integration with SolarIn/MQTT. See [MqttDataCollectorConfig][MqttDataCollectorConfig]. |
+| `mqtt` | Enables handling OCPP instructions over MQTT, and publishing to SolarFlux. See [OcppV16MqttConfig][OcppV16MqttConfig], [OcppV201MqttConfig][OcppV201MqttConfig], [SolarFluxPublishingConfig][SolarFluxPublishingConfig]. |
 | `no-solarflux` | Disable SolarFlux MQTT integration when `mqtt` profile is active. |
 | `ocpp-charge-session` | Enable OCPP charge session support. See [OcppChargeSessionManagerConfig][OcppChargeSessionManagerConfig]. |
 | `ocpp-v16` | Enables OCPP v1.6 integration. See references to [SolarNetOcppConfiguration][SolarNetOcppConfiguration]. |
@@ -63,7 +63,8 @@ The build produces an executable JAR at `build/libs/solarocpp-x.y.z.jar`.
 [solarnet-instructor]: ../instructor/
 [solarnet-ocpp]: ../ocpp/
 [solarnet-user]: ../user/
-[MqttDataCollectorConfig]: src/main/java/net/solarnetwork/central/in/config/MqttDataCollectorConfig.java
 [OcppChargeSessionManagerConfig]: ../ocpp/src/main/java/net/solarnetwork/central/ocpp/config/OcppChargeSessionManagerConfig.java
+[OcppV16MqttConfig]: src/main/java/net/solarnetwork/central/in/ocpp/config/OcppV16MqttConfig.java
+[OcppV201MqttConfig]: src/main/java/net/solarnetwork/central/in/ocpp/config/OcppV201MqttConfig.java
+[SolarFluxPublishingConfig]: src/main/java/net/solarnetwork/central/in/ocpp/config/SolarFluxPublishingConfig.java
 [SolarNetOcppConfiguration]: ../ocpp/src/main/java/net/solarnetwork/central/ocpp/config/SolarNetOcppConfiguration.java
-[UserEventServiceSqsConfig]: ../user-datum/src/main/java/net/solarnetwork/central/user/event/config/UserEventServiceSqsConfig.java
