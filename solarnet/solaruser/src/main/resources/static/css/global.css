@@ -327,6 +327,22 @@ table.table-body-borderless > tbody + tbody {
 	margin-top: 4rem;
 }
 
+/*
+ * A line of an imported file, within an error message. It can be long without any break opportunity,
+ * so it wraps anywhere, with a minimum width so a narrow page does not squeeze it.
+ */
+.input-line {
+	display: inline-block;
+	min-width: 16rem;
+	padding: 0.25rem;
+	font-family: var(--bs-font-monospace);
+	font-size: 0.875em;
+	background-color: var(--bs-tertiary-bg);
+	border: var(--bs-border-width) solid var(--bs-border-color);
+	border-radius: var(--bs-border-radius-sm);
+	overflow-wrap: anywhere;
+}
+
 td.edit-dropdown,
 th.edit-dropdown {
 	min-width: 100px;
