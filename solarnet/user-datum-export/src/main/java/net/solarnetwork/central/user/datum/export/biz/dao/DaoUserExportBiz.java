@@ -523,7 +523,8 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * @throws ValidationException
 	 *         if {@code config} has no date range, or one that does not end
 	 *         after it starts, or virtual IDs, or no output or destination with
-	 *         a supported service
+	 *         a supported service, or destination settings the service does not
+	 *         support
 	 */
 	private void requireCompleteExport(UserDatumExportConfiguration config) {
 		final Errors errors = new BindException(config, "export");
@@ -540,8 +541,7 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		validateNoVirtualIds(errors, criteria);
 		validateService(errors, "Export Format", config.getUserOutputConfiguration(),
 				outputFormatServices);
-		validateService(errors, "Export Destination", config.getUserDestinationConfiguration(),
-				destinationServices);
+		validateDestination(errors, config.getUserDestinationConfiguration());
 		if ( errors.hasErrors() ) {
 			throw new ValidationException(errors);
 		}
@@ -565,14 +565,15 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 *        the configuration
 	 * @throws ValidationException
 	 *         if {@code config} has virtual IDs, or is for an output or
-	 *         destination and does not have a supported service
+	 *         destination and does not have a supported service, or has
+	 *         destination settings the service does not support
 	 */
 	private void requireSupportedConfiguration(UserRelatedIdentifiableConfigurationEntity<?> config) {
 		final Errors errors = new BindException(config, "configuration");
 		if ( config instanceof UserOutputConfiguration c ) {
 			validateService(errors, "Export Format", c, outputFormatServices);
 		} else if ( config instanceof UserDestinationConfiguration c ) {
-			validateService(errors, "Export Destination", c, destinationServices);
+			validateDestination(errors, c);
 		} else if ( config instanceof UserDataConfiguration c ) {
 			validateNoVirtualIds(errors, criteriaFromFilter(c.getDatumFilter()));
 		}
@@ -586,6 +587,18 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		if ( criteria != null && criteria.hasIdMappings() ) {
 			errors.reject("error.export.virtualIds.unsupported", null,
 					"The Export Data Set does not support virtual node or source IDs.");
+		}
+	}
+
+	private void validateDestination(Errors errors, @Nullable UserDestinationConfiguration config) {
+		validateService(errors, "Export Destination", config, destinationServices);
+		if ( config == null ) {
+			return;
+		}
+		for ( DatumExportDestinationService service : destinationServices ) {
+			if ( Objects.equals(service.getId(), config.getServiceIdentifier()) ) {
+				service.validate(config, errors);
+			}
 		}
 	}
 

@@ -178,8 +178,8 @@ public interface UserExportBiz {
 	 *         user has no configuration with that key
 	 * @throws net.solarnetwork.central.ValidationException
 	 *         if {@code configuration} is for an output or destination, and
-	 *         does not have a supported service, or is for data with virtual
-	 *         IDs
+	 *         does not have a supported service, or has destination settings
+	 *         the service does not support, or is for data with virtual IDs
 	 */
 	Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration);
 
@@ -231,8 +231,8 @@ public interface UserExportBiz {
 	 * @throws net.solarnetwork.central.ValidationException
 	 *         if {@code configuration} has no date range, or one that does not
 	 *         end after it starts, or virtual IDs, or no output or destination
-	 *         with a supported service, or the user has no nodes to export
-	 *         datum from
+	 *         with a supported service, or destination settings the service
+	 *         does not support, or the user has no nodes to export datum from
 	 * @since 1.1
 	 */
 	UserAdhocDatumExportTaskInfo saveAdhocDatumExportTaskForConfiguration(

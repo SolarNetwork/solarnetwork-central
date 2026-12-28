@@ -96,7 +96,8 @@ public final class ExportApiDocs {
 			[wiki](""" + UserApiDocs.DATUM_EXPORT_API_URL
 			+ """
 					#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have
-					a public address, or the export fails.""";
+					a public address, or the export fails. The path of an S3 destination must be on AWS S3: other
+					S3 compatible services are refused.""";
 
 	/** The secret settings description, in Markdown. */
 	public static final String SECRET_PROPERTIES_NOTE = """

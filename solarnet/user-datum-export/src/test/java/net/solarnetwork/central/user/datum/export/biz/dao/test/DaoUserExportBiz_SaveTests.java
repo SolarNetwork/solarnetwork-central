@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +60,7 @@ import net.solarnetwork.central.datum.domain.CombiningType;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
+import net.solarnetwork.central.datum.export.dest.s3.S3DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.SolarLocation;
@@ -100,6 +102,10 @@ public class DaoUserExportBiz_SaveTests {
 
 	private static final String DESTINATION_SERVICE_ID = "test.destination";
 
+	private static final String S3_DESTINATION_SERVICE_ID = "net.solarnetwork.central.datum.export.dest.s3.S3DatumExportDestinationService";
+
+	private static final String S3_PATH_MESSAGE = "The S3 Path must be an AWS S3 path, such as s3.us-west-2.amazonaws.com/my-bucket/folder.";
+
 	@Mock
 	private UserDao userDao;
 
@@ -129,6 +135,9 @@ public class DaoUserExportBiz_SaveTests {
 
 	@Mock
 	private DatumExportDestinationService destinationService;
+
+	@Mock
+	private ExecutorService executorService;
 
 	@Captor
 	private ArgumentCaptor<UserDatumExportConfiguration> exportCaptor;
@@ -496,6 +505,91 @@ public class DaoUserExportBiz_SaveTests {
 
 		// THEN
 		then(destinationConfigDao).should(never()).save(any());
+	}
+
+	private void useS3Destination() {
+		biz = new DaoUserExportBiz(CLOCK, userDao, datumExportConfigDao, dataConfigDao,
+				destinationConfigDao, outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz,
+				Encryptors.noOpText(), List.of(outputService),
+				List.of(destinationService, new S3DatumExportDestinationService(executorService)));
+	}
+
+	private UserDestinationConfiguration s3Destination(UserLongCompositePK id, String path) {
+		final var result = destination(id, S3_DESTINATION_SERVICE_ID);
+		result.setServiceProps(Map.of("path", path, "secretKey", "secret"));
+		return result;
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			false | minio.example.com/my-bucket/folder
+			false | s3.us-east-1.wasabisys.com/my-bucket/folder
+			true  | s3.us-east-1.wasabisys.com/my-bucket/folder
+			""")
+	public void destination_s3_otherServer(boolean update, String path) {
+		// GIVEN
+		useS3Destination();
+		final var config = s3Destination(update ? id() : unassignedEntityIdKey(userId), path);
+
+		// WHEN
+		thenRefused(config, S3_PATH_MESSAGE);
+
+		// THEN
+		then(destinationConfigDao).should(never()).save(any());
+	}
+
+	@Test
+	public void destination_s3() {
+		// GIVEN
+		useS3Destination();
+		final var config = s3Destination(unassignedEntityIdKey(userId),
+				"s3.us-west-2.amazonaws.com/my-bucket/folder");
+		final var createdId = id();
+		given(destinationConfigDao.save(any())).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		and.then(result).as("A destination on AWS S3 is saved").isEqualTo(createdId.getEntityId());
+	}
+
+	@Test
+	public void destination_s3_noPath() {
+		// GIVEN
+		useS3Destination();
+		final var config = destination(unassignedEntityIdKey(userId), S3_DESTINATION_SERVICE_ID);
+		final var createdId = id();
+		given(destinationConfigDao.save(any())).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		and.then(result).as("A destination without a path can be saved, to complete later")
+				.isEqualTo(createdId.getEntityId());
+	}
+
+	@Test
+	public void adhoc_s3_otherServer() {
+		// GIVEN
+		useS3Destination();
+		final var filter = new DatumFilterCommand();
+		filter.setStartDate(Instant.parse("2026-01-01T00:00:00Z"));
+		filter.setEndDate(Instant.parse("2026-01-02T00:00:00Z"));
+		final var data = data(id());
+		data.setFilter(filter);
+		final var config = export(unassignedEntityIdKey(userId));
+		config.setUserDataConfiguration(data);
+		config.setUserOutputConfiguration(output(id()));
+		config.setUserDestinationConfiguration(
+				s3Destination(id(), "s3.us-east-1.wasabisys.com/my-bucket/folder"));
+
+		// WHEN
+		thenRefused(() -> biz.saveAdhocDatumExportTaskForConfiguration(config), S3_PATH_MESSAGE);
+
+		// THEN
+		then(adhocTaskDao).shouldHaveNoInteractions();
 	}
 
 	private void thenRefused(BaseExportConfigurationEntity<?> config, String message) {

@@ -26,8 +26,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.datum.export.domain.Configuration;
 import net.solarnetwork.central.datum.export.domain.DatumExportResource;
+import net.solarnetwork.central.datum.export.domain.DestinationConfiguration;
 import net.solarnetwork.service.ProgressListener;
 import net.solarnetwork.settings.SettingSpecifierProvider;
 
@@ -51,10 +53,28 @@ import net.solarnetwork.settings.SettingSpecifierProvider;
  * </p>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.23
  */
 public interface DatumExportDestinationService extends DatumExportService {
+
+	/**
+	 * Validate the settings of a destination, before it is saved or used.
+	 *
+	 * <p>
+	 * This does not connect to the destination. This implementation does not
+	 * reject anything.
+	 * </p>
+	 *
+	 * @param config
+	 *        the destination to validate
+	 * @param errors
+	 *        the errors to add to, for settings this service can not support
+	 * @since 2.1
+	 */
+	default void validate(DestinationConfiguration config, Errors errors) {
+		// nothing to validate
+	}
 
 	/**
 	 * Create a new {@link OutputStream} suitable for writing export data to

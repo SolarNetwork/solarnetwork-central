@@ -36,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportService;
 import net.solarnetwork.central.datum.export.domain.Configuration;
@@ -67,9 +68,11 @@ import software.amazon.awssdk.transfer.s3.progress.TransferProgressSnapshot;
  * AWS S3 implementation of {@link DatumExportDestinationService}.
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  */
 public class S3DatumExportDestinationService extends BaseDatumExportDestinationService {
+
+	private static final String INVALID_PATH_MESSAGE = "The S3 Path must be an AWS S3 path, such as s3.us-west-2.amazonaws.com/my-bucket/folder.";
 
 	private final ExecutorService executorService;
 
@@ -104,6 +107,22 @@ public class S3DatumExportDestinationService extends BaseDatumExportDestinationS
 	}
 
 	@Override
+	public void validate(DestinationConfiguration config, Errors errors) {
+		final Map<String, ?> serviceProps = config.getServiceProperties();
+		final Object path = (serviceProps != null ? serviceProps.get("path") : null);
+		if ( path == null || path.toString().isBlank() ) {
+			return;
+		}
+		final S3DestinationProperties props = new S3DestinationProperties();
+		props.setPath(path.toString());
+		try {
+			props.getUri();
+		} catch ( IllegalArgumentException e ) {
+			errors.reject("error.export.s3.path.unsupported", null, INVALID_PATH_MESSAGE);
+		}
+	}
+
+	@Override
 	public void export(Configuration config, Iterable<DatumExportResource> resources,
 			Map<String, ?> runtimeProperties,
 			@Nullable ProgressListener<DatumExportService> progressListener) throws IOException {
@@ -121,6 +140,14 @@ public class S3DatumExportDestinationService extends BaseDatumExportDestinationS
 		ClassUtils.setBeanProperties(props, destConfig.getServiceProperties(), true);
 		if ( !props.isValid() ) {
 			throw new IOException("Service configuration is not valid.");
+		}
+
+		final S3Uri uri;
+		try {
+			uri = nonnull(props.getUri(), "S3 URI");
+		} catch ( IllegalArgumentException e ) {
+			log.debug("Invalid S3 path [{}]: {}", props.getPath(), e.getMessage());
+			throw new IOException(INVALID_PATH_MESSAGE);
 		}
 
 		List<DatumExportResource> resourceList = StreamSupport.stream(resources.spliterator(), false)
@@ -143,7 +170,6 @@ public class S3DatumExportDestinationService extends BaseDatumExportDestinationS
 
 		};
 
-		S3Uri uri = nonnull(props.getUri(), "S3 URI");
 		S3TransferManager mgr = getTransferManager(uri, props);
 		for ( ListIterator<DatumExportResource> itr = resourceList.listIterator(); itr.hasNext(); ) {
 			// if we have >1 resource to upload, then we'll insert an index suffix in the key name, like -1, -2, etc.

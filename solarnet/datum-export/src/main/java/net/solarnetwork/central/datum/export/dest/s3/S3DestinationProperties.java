@@ -23,9 +23,10 @@
 package net.solarnetwork.central.datum.export.dest.s3;
 
 import java.net.URI;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
+import software.amazon.awssdk.regions.PartitionMetadata;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Uri;
 import software.amazon.awssdk.services.s3.S3Utilities;
 
@@ -33,7 +34,7 @@ import software.amazon.awssdk.services.s3.S3Utilities;
  * Service properties for the S3 export destination.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class S3DestinationProperties {
 
@@ -52,6 +53,9 @@ public class S3DestinationProperties {
 
 	/** A filename parameter for the export extension. */
 	public static final String FILENAME_PARAM_EXTENSION = "ext";
+
+	/** The region to assume for a path that does not have one. */
+	private static final Region DEFAULT_REGION = Region.US_WEST_2;
 
 	private @Nullable String path;
 	private String filenameTemplate = DEFAULT_FILENAME_TEMPLATE;
@@ -104,6 +108,8 @@ public class S3DestinationProperties {
 	 * Get a URI from the configured path.
 	 *
 	 * @return the URI
+	 * @throws IllegalArgumentException
+	 *         if the configured path is not an AWS S3 path
 	 */
 	public synchronized @Nullable S3Uri getUri() {
 		S3Uri result = uri;
@@ -114,11 +120,37 @@ public class S3DestinationProperties {
 			} else if ( !absUri.contains("://") ) {
 				absUri = "https://" + absUri;
 			}
-			S3Utilities utils = S3Client.builder().region(Region.US_WEST_2).build().utilities();
+			S3Utilities utils = S3Utilities.builder().region(DEFAULT_REGION).build();
 			result = utils.parseUri(URI.create(absUri));
+			requireAwsHost(result);
 			uri = result;
 		}
 		return result;
+	}
+
+	/**
+	 * Verify the host of a URI is an AWS one.
+	 *
+	 * <p>
+	 * Only the region of the host is used to connect to S3, and the parser also
+	 * accepts other hosts that look like {@code s3.region.example.com}.
+	 * </p>
+	 *
+	 * @param uri
+	 *        the URI
+	 * @throws IllegalArgumentException
+	 *         if the host is not an AWS one
+	 */
+	private static void requireAwsHost(S3Uri uri) {
+		if ( "s3".equalsIgnoreCase(uri.uri().getScheme()) ) {
+			// has a bucket name in place of a host
+			return;
+		}
+		final String host = uri.uri().getHost();
+		final String awsDomain = PartitionMetadata.of(uri.region().orElse(DEFAULT_REGION)).dnsSuffix();
+		if ( host == null || !host.toLowerCase(Locale.ROOT).endsWith("." + awsDomain) ) {
+			throw new IllegalArgumentException("Host [%s] is not an AWS S3 host.".formatted(host));
+		}
 	}
 
 	/**
