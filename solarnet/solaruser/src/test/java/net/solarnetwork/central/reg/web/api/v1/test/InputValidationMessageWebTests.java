@@ -56,6 +56,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.env.Profiles;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -68,6 +69,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.validation.DefaultMessageCodesResolver;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.method.annotation.ModelFactory;
 import jakarta.validation.Validator;
 import jakarta.validation.metadata.CascadableDescriptor;
@@ -423,8 +425,12 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 			ParameterDescriptor param) {
 		final Class<?>[] types = method.getParameterDescriptors().stream()
 				.map(ElementDescriptor::getElementClass).toArray(Class<?>[]::new);
-		return ModelFactory.getNameForParameter(new MethodParameter(
-				ReflectionUtils.findMethod(controller, method.getName(), types), param.getIndex()));
+		final MethodParameter p = new MethodParameter(
+				ReflectionUtils.findMethod(controller, method.getName(), types), param.getIndex());
+		final RequestPart part = p.getParameterAnnotation(RequestPart.class);
+		// a part of a multipart request has the name of the part
+		return (part != null ? AnnotationUtils.synthesizeAnnotation(part, p.getParameter()).name()
+				: ModelFactory.getNameForParameter(p));
 	}
 
 	@Test

@@ -23,6 +23,7 @@
 package net.solarnetwork.central.reg.config.test;
 
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.security.Principal;
@@ -2083,6 +2084,104 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(parameterNames("GET /user/export/adhoc"))
 			.as("Task list criteria")
 			.containsExactly("states", "success")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumImport_operations() {
+		// THEN
+		// @formatter:off
+		then(responseSchema("GET /user/import/services/input"))
+			.as("Input formats are services with settings")
+			.isEqualTo("ConfigurableServiceInfoListResult")
+			;
+		then(responseSchema("POST /user/import/jobs"))
+			.as("Submit gives a receipt")
+			.isEqualTo("DatumImportReceiptResult")
+			;
+		then(responseSchema("GET /user/import/jobs"))
+			.as("List gives jobs")
+			.isEqualTo("DatumImportJobListResult")
+			;
+		then(List.of("GET /user/import/jobs/{jobId}", "POST /user/import/jobs/{jobId}",
+				"DELETE /user/import/jobs/{jobId}", "POST /user/import/jobs/{jobId}/confirm"))
+			.as("View, update, delete and confirm give the job")
+			.allSatisfy(op -> then(responseSchema(op)).isEqualTo("DatumImportJobResult"))
+			;
+		then(responseSchema("GET /user/import/jobs/{jobId}/preview"))
+			.as("Preview gives a page of datum")
+			.isEqualTo("DatumImportPreviewDatumPagedListResult")
+			;
+		then(requestSchema("POST /user/import/jobs/{jobId}"))
+			.as("Update takes a configuration")
+			.isEqualTo("DatumImportConfigurationInput")
+			;
+		then(parameterNames("GET /user/import/jobs"))
+			.as("List criteria")
+			.containsExactly("states")
+			;
+		then(parameterNames("GET /user/import/jobs/{jobId}/preview"))
+			.as("Preview parameters")
+			.containsExactly("jobId", "count")
+			;
+		then(parameterNames("DELETE /user/import/jobs/{jobId}"))
+			.as("Delete parameters")
+			.containsExactly("jobId", "force")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumImport_submit() {
+		// GIVEN
+		JsonNode content = ops.get("POST /user/import/jobs").path("requestBody").path("content");
+		JsonNode body = content.path(MediaType.MULTIPART_FORM_DATA_VALUE);
+
+		// THEN
+		// @formatter:off
+		then(content.propertyNames())
+			.as("Only multipart content is accepted")
+			.containsExactly(MediaType.MULTIPART_FORM_DATA_VALUE)
+			;
+		then(body.path("schema").path("$ref").asString())
+			.as("Parts have a schema")
+			.endsWith("/DatumImportSubmitInput")
+			;
+		then(schema("DatumImportSubmitInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Both parts are required")
+			.containsExactlyInAnyOrder("config", "data")
+			;
+		then(schema("DatumImportSubmitInput").path("properties").path("config").path("$ref").asString())
+			.as("Configuration part has the schema of an update")
+			.endsWith("/DatumImportConfigurationInput")
+			;
+		thenObject(schema("DatumImportSubmitInput").path("properties").path("data"))
+			.as("Data part is a file")
+			.returns("string", n -> n.path("type").asString())
+			.returns("binary", n -> n.path("format").asString())
+			;
+		then(body.path("encoding").path("config").path("contentType").asString())
+			.as("Configuration part is JSON, or it is refused")
+			.isEqualTo(MediaType.APPLICATION_JSON_VALUE)
+			;
+		then(body.path("examples").valueStream().map(e -> e.path("value")))
+			.as("Has examples")
+			.isNotEmpty()
+			.allSatisfy(e -> {
+				thenObject(e.path("data").asString())
+					.as("Data is given as a file, in the form cURL uses, or it is refused")
+					.asString().startsWith("@")
+					;
+				then(schema("DatumImportConfigurationInput").path("properties").propertyNames())
+					.as("Configuration has documented properties only")
+					.containsAll(e.path("config").propertyNames())
+					;
+				then(schema("DatumImportFormatConfigurationInput").path("properties").propertyNames())
+					.as("Input configuration has documented properties only")
+					.containsAll(e.path("config").path("inputConfiguration").propertyNames())
+					;
+			})
 			;
 		// @formatter:on
 	}

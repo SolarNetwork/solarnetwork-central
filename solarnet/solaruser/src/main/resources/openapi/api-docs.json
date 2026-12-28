@@ -43,6 +43,9 @@
     "name" : "datum-export",
     "description" : "Methods to export the datum of an account to another place, such as an S3 bucket or a\nweb server. An **ad hoc** export runs once. A **scheduled** export runs each hour,\nday, week, or month, and exports the datum of the hour, day, week, or month before. It\njoins three other configurations: a **data** configuration chooses the datum, an\n**output** configuration the format, and a **destination** configuration the place.\n\nThe account needs the `ROLE_EXPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response."
   }, {
+    "name" : "datum-import",
+    "description" : "Methods to import datum in bulk, from a file or from a Cloud Integrations datum stream. An\nimport is a **job**: submit it, then use the view an import job method to find out when it\nis done and what the result is. Submit a job **staged** to check it first: preview the\ndatum it would import, correct its configuration if needed, and then confirm it.\n\nThe account needs the `ROLE_IMPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response."
+  }, {
     "name" : "datum-maintenance",
     "description" : "Methods to list the datum aggregates that are waiting to be re-computed, and to have more of\nthem re-computed.",
     "externalDocs" : {
@@ -29566,6 +29569,2121 @@
         } ]
       }
     },
+    "/user/import/jobs" : {
+      "get" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "List import jobs",
+        "description" : "List the import jobs of the account, the newest first. A completed job is removed some\nhours after it completed, 12 by default. A staged job stays until it is confirmed or\ndeleted.",
+        "externalDocs" : {
+          "description" : "Import task list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-list"
+        },
+        "operationId" : "datumImportJobList",
+        "parameters" : [ {
+          "name" : "states",
+          "in" : "query",
+          "description" : "The [state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-import-task-state-type)s of the jobs to list. If left out, all jobs are listed. Give a comma-delimited list, or repeat the parameter.",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "Unknown", "Staged", "Retracted", "Queued", "Claimed", "Executing", "Completed" ]
+            }
+          },
+          "example" : "Staged"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The import jobs.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "A staged job, and one that failed",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "cancelled" : false,
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : false,
+                        "groupKey" : "meter-1",
+                        "importDate" : 1798479583456,
+                        "jobId" : "2bb84d1e-6ab0-4d36-a1a5-c9f3d5a1c0aa",
+                        "jobState" : "Staged",
+                        "loadedCount" : 0,
+                        "percentComplete" : 0.0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798479583457,
+                        "success" : false,
+                        "userId" : 42
+                      }, {
+                        "cancelled" : false,
+                        "completionDate" : 1798479603126,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : false,
+                        "groupKey" : "66b8fb0b-5d0c-4c96-8c3d-2f0f4b3c2f6f",
+                        "importDate" : 1798479583456,
+                        "jobId" : "0a7c4cc9-d27a-4bd0-9b19-0a1ecb0a6f04",
+                        "jobState" : "Completed",
+                        "loadedCount" : 0,
+                        "message" : "Error parsing date from column 3. Text 'notadate' could not be parsed at index 0; line 7; <span class=\"input-line\">123,/meter/1,notadate,{\"watts\":1500},</span>",
+                        "percentComplete" : 1.0,
+                        "startedDate" : 1798479603037,
+                        "submitDate" : 1798479583457,
+                        "success" : false,
+                        "userId" : 42
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "Submit an import job",
+        "description" : "Submit an import, as `multipart/form-data` with two parts: `config` has the\nconfiguration as JSON, and `data` the file to import. A job with `stage` set to `true`\nwaits to be confirmed. Any other job is queued, and runs some time later.\n\nThe CSV example reads a file like this:\n\n```\nnodeId,sourceId,created,i,a\n123,/meter/1,2026-01-01 00:00:00,\"{\"\"watts\"\":1500}\",\"{\"\"wattHours\"\":10200}\"\n123,/meter/1,2026-01-01 01:00:00,\"{\"\"watts\"\":1480}\",\"{\"\"wattHours\"\":11690}\"\n```\n\nThe input format and its settings are not checked: with a mistake in them, the preview\ngets an error, and the import fails when it runs.\n\nAn import can only add datum to the nodes of the account. If the token's\n[security policy](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#security-policy) has `nodeIds` or `sourceIds`, as they are when the import runs, it can only add datum to\nthose. Any other datum makes the import fail.\n\nThe import adds user events with the tags `datum` and `import`, and `error` if it\nfails.",
+        "externalDocs" : {
+          "description" : "Import task submit",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-submit"
+        },
+        "operationId" : "datumImportJobSubmit",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumImportSubmitInput"
+              },
+              "examples" : {
+                "csv" : {
+                  "summary" : "Stage a CSV file",
+                  "description" : "csv",
+                  "value" : {
+                    "config" : {
+                      "name" : "Meter history",
+                      "stage" : true,
+                      "batchSize" : 1000,
+                      "inputConfiguration" : {
+                        "name" : "Meter CSV",
+                        "timeZoneId" : "America/New_York",
+                        "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                        "serviceProperties" : {
+                          "headerRowCount" : "1",
+                          "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                        }
+                      }
+                    },
+                    "data" : "@meter.csv"
+                  }
+                },
+                "cloud" : {
+                  "summary" : "Stage an import from a cloud datum stream",
+                  "description" : "cloud",
+                  "value" : {
+                    "config" : {
+                      "name" : "Inverter backfill",
+                      "stage" : true,
+                      "batchSize" : 1,
+                      "inputConfiguration" : {
+                        "name" : "Cloud datum stream",
+                        "serviceIdentifier" : "s10k.c2c.ds-import",
+                        "serviceProperties" : {
+                          "datumStreamId" : "321",
+                          "startDate" : "2026-01-01T00:00:00Z",
+                          "endDate" : "2026-02-01T00:00:00Z"
+                        }
+                      }
+                    },
+                    "data" : "@empty.csv"
+                  }
+                }
+              },
+              "encoding" : {
+                "config" : {
+                  "contentType" : "application/json"
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The new job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportReceiptResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A staged job",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "groupKey" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
+                        "jobId" : "7e426ffb-5928-420d-90c6-c7c0404c6da1",
+                        "jobState" : "Staged"
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportReceiptResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportReceiptResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/import/jobs/{jobId}" : {
+      "get" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "View an import job",
+        "description" : "View an import job, with its progress and result. A job that does not exist, or belongs to another account, gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Import task view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-view"
+        },
+        "operationId" : "datumImportJobView",
+        "parameters" : [ {
+          "name" : "jobId",
+          "in" : "path",
+          "description" : "The ID of the job.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A completed job",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "cancelled" : false,
+                        "completionDate" : 1798479603126,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : false,
+                        "groupKey" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
+                        "importDate" : 1798479583456,
+                        "jobId" : "7e426ffb-5928-420d-90c6-c7c0404c6da1",
+                        "jobState" : "Completed",
+                        "loadedCount" : 5,
+                        "message" : "Loaded 5 datum.",
+                        "percentComplete" : 1.0,
+                        "startedDate" : 1798479603037,
+                        "submitDate" : 1798479583457,
+                        "success" : true,
+                        "userId" : 42
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "post" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "Update an import job",
+        "description" : "Replace the configuration of a staged job, for example to correct it after a preview.\nThe job stays staged. From then on, the limits of the token of this request apply to the\nimport, or none if the token has none. A job in any other state is not changed, and the\nresponse shows the configuration it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nThe input format and its settings are not checked: with a mistake in them, the preview\ngets an error, and the import fails when it runs.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "externalDocs" : {
+          "description" : "Import task update",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-update"
+        },
+        "operationId" : "datumImportJobUpdate",
+        "parameters" : [ {
+          "name" : "jobId",
+          "in" : "path",
+          "description" : "The ID of the job to update.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DatumImportConfigurationInput"
+              },
+              "examples" : {
+                "update" : {
+                  "summary" : "Change the date format",
+                  "description" : "update",
+                  "value" : {
+                    "name" : "Meter history",
+                    "stage" : true,
+                    "batchSize" : 1000,
+                    "inputConfiguration" : {
+                      "name" : "Meter CSV",
+                      "timeZoneId" : "America/New_York",
+                      "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                      "serviceProperties" : {
+                        "headerRowCount" : "1",
+                        "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A staged job",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "cancelled" : false,
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : false,
+                        "groupKey" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
+                        "importDate" : 1798479583456,
+                        "jobId" : "7e426ffb-5928-420d-90c6-c7c0404c6da1",
+                        "jobState" : "Staged",
+                        "loadedCount" : 0,
+                        "percentComplete" : 0.0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798479583457,
+                        "success" : false,
+                        "userId" : 42
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "Delete an import job",
+        "description" : "Cancel a job that has not started, or remove one that completed. The datum it imported\nare kept. A job that is executing is not changed, unless `force` is `true`. A job that\ndoes not exist is ignored, and the response has no `data`.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "externalDocs" : {
+          "description" : "Import task delete",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-delete"
+        },
+        "operationId" : "datumImportJobDelete",
+        "parameters" : [ {
+          "name" : "jobId",
+          "in" : "path",
+          "description" : "The ID of the job to delete.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+        }, {
+          "name" : "force",
+          "in" : "query",
+          "description" : "If `true`, then a job that is executing is removed as well. The import itself is not\nstopped: it goes on, and the job is there again when it completes.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The job, if it existed. It was deleted, unless its `jobState` is `Executing`.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A deleted job",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "cancelled" : true,
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : true,
+                        "groupKey" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
+                        "importDate" : 1798479583456,
+                        "jobId" : "7e426ffb-5928-420d-90c6-c7c0404c6da1",
+                        "jobState" : "Retracted",
+                        "loadedCount" : 0,
+                        "percentComplete" : 0.0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798479583457,
+                        "success" : false,
+                        "userId" : 42
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/import/jobs/{jobId}/confirm" : {
+      "post" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "Confirm an import job",
+        "description" : "Queue a staged job, so that it runs some time later. A job in any other state is not\nchanged, and the response shows the state it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nThe import is limited by the security policy of the token the job was submitted or last\nupdated with, not by that of the token of this request. A token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "externalDocs" : {
+          "description" : "Import task confirm",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-confirm"
+        },
+        "operationId" : "datumImportJobConfirm",
+        "parameters" : [ {
+          "name" : "jobId",
+          "in" : "path",
+          "description" : "The ID of the job to confirm.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                },
+                "examples" : {
+                  "job" : {
+                    "summary" : "A queued job",
+                    "description" : "job",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "cancelled" : false,
+                        "completionDate" : 0,
+                        "configuration" : {
+                          "name" : "Meter history",
+                          "stage" : true,
+                          "batchSize" : 1000,
+                          "inputConfiguration" : {
+                            "name" : "Meter CSV",
+                            "serviceIdentifier" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                            "timeZoneId" : "America/New_York",
+                            "serviceProperties" : {
+                              "headerRowCount" : "1",
+                              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+                            }
+                          }
+                        },
+                        "done" : false,
+                        "groupKey" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f",
+                        "importDate" : 1798479583456,
+                        "jobId" : "7e426ffb-5928-420d-90c6-c7c0404c6da1",
+                        "jobState" : "Queued",
+                        "loadedCount" : 0,
+                        "percentComplete" : 0.0,
+                        "startedDate" : 0,
+                        "submitDate" : 1798479583457,
+                        "success" : false,
+                        "userId" : 42
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportJobResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/import/jobs/{jobId}/preview" : {
+      "get" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "Preview an import job",
+        "description" : "Read the first datum of a staged job, to check that its configuration is right. If one\ncannot be read, or is of a node that cannot be imported to, the response is a `422`\nwith the reason, and the number and content of the line in its `data`. The\n`sourceIds` of the token's security policy are not checked, and `totalResults` is an\nestimate. A job that is not staged gets a `422` response as well. A job that does not exist, or belongs to another account, gets a `403` response.",
+        "externalDocs" : {
+          "description" : "Import task preview",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-preview"
+        },
+        "operationId" : "datumImportJobPreview",
+        "parameters" : [ {
+          "name" : "jobId",
+          "in" : "path",
+          "description" : "The ID of the job to preview.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+        }, {
+          "name" : "count",
+          "in" : "query",
+          "description" : "The most datum to give, up to `100`.",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100
+          },
+          "example" : 10
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The first datum of the job.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportPreviewDatumPagedListResult"
+                },
+                "examples" : {
+                  "preview" : {
+                    "summary" : "A preview",
+                    "description" : "preview",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "totalResults" : 2,
+                        "startingOffset" : 0,
+                        "returnedResultCount" : 2,
+                        "results" : [ {
+                          "created" : "2026-01-01 05:00:00Z",
+                          "localDate" : "2026-01-01",
+                          "localTime" : "00:00",
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "i" : {
+                            "watts" : 1500
+                          },
+                          "a" : {
+                            "wattHours" : 10200
+                          }
+                        }, {
+                          "created" : "2026-01-01 06:00:00Z",
+                          "localDate" : "2026-01-01",
+                          "localTime" : "01:00",
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "i" : {
+                            "watts" : 1480
+                          },
+                          "a" : {
+                            "wattHours" : 11690
+                          }
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportPreviewDatumPagedListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumImportPreviewDatumPagedListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/import/services/input" : {
+      "get" : {
+        "tags" : [ "datum-import" ],
+        "summary" : "List input formats",
+        "description" : "List the formats that data can be imported from, with the settings of each. The names\nand descriptions are in the language of the `Accept-Language` header, if a translation\nis available.",
+        "externalDocs" : {
+          "description" : "Input format list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#input-format-list"
+        },
+        "operationId" : "datumImportInputServiceList",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The input formats.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigurableServiceInfoListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "One of the input formats, with some of its settings",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "id" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService",
+                        "locale" : "en-US",
+                        "localizedDescription" : "Import data in a basic CSV format, with JSON encoded columns for instantaneous, accumulating, status, and tag sample data.",
+                        "localizedInfoMessages" : {
+                          "headerRowCount.key" : "Skip Rows",
+                          "headerRowCount.desc" : "The number of rows to skip. Can be used to skip header rows, or to skip previously loaded rows from  a partially completed import job.",
+                          "nodeIdColumn.key" : "Node Column",
+                          "nodeIdColumn.desc" : "The node ID column number or name (starting from 1 or A)."
+                        },
+                        "localizedName" : "CSV - Basic",
+                        "settingSpecifiers" : [ {
+                          "defaultValue" : "1",
+                          "key" : "headerRowCount",
+                          "markup" : false,
+                          "secureTextEntry" : false,
+                          "transient" : false,
+                          "type" : "net.solarnetwork.settings.TextFieldSettingSpecifier"
+                        }, {
+                          "defaultValue" : "1",
+                          "key" : "nodeIdColumn",
+                          "markup" : false,
+                          "secureTextEntry" : false,
+                          "transient" : false,
+                          "type" : "net.solarnetwork.settings.TextFieldSettingSpecifier"
+                        } ]
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConfigurableServiceInfoListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
     "/user/instr/simulate" : {
       "post" : {
         "tags" : [ "user-instruction" ],
@@ -36858,6 +38976,445 @@
           }
         },
         "required" : [ "success" ]
+      },
+      "DatumImportConfiguration" : {
+        "type" : "object",
+        "description" : "The configuration of an import.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the import.",
+            "example" : "Meter history"
+          },
+          "stage" : {
+            "type" : "boolean",
+            "description" : "`true` if the job was asked to be staged.",
+            "example" : true
+          },
+          "batchSize" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How many datum to save at a time. If the import fails, the datum of the batches before are\nkept. With `1`, every datum before the problem is kept. If left out, or less than `1`,\nnothing is kept unless the whole import succeeds. Between 1,000 and 10,000 is a good size\nfor a large file, and `1` for a Cloud Integrations datum stream.",
+            "example" : 1000
+          },
+          "inputConfiguration" : {
+            "$ref" : "#/components/schemas/DatumImportFormatConfiguration",
+            "description" : "How to read the data to import."
+          }
+        }
+      },
+      "DatumImportConfigurationInput" : {
+        "type" : "object",
+        "description" : "The configuration of an import.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the import.",
+            "example" : "Meter history"
+          },
+          "stage" : {
+            "type" : "boolean",
+            "description" : "`true` to stage the job, so it can be previewed and does not run until it is confirmed, or\n`false` to run it without that. It has no effect in an update.",
+            "example" : true
+          },
+          "batchSize" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How many datum to save at a time. If the import fails, the datum of the batches before are\nkept. With `1`, every datum before the problem is kept. If left out, or less than `1`,\nnothing is kept unless the whole import succeeds. Between 1,000 and 10,000 is a good size\nfor a large file, and `1` for a Cloud Integrations datum stream.",
+            "example" : 1000
+          },
+          "groupKey" : {
+            "type" : "string",
+            "description" : "Jobs with the same group key run one after the other, in the order they were submitted.\nOther jobs can run at the same time. Use the same key for imports of the same sources, as\nthey can fail if they save the same datum at the same time. If left out, the job gets a key of its own. It has no effect in an update.",
+            "example" : "meter-1"
+          },
+          "inputConfiguration" : {
+            "$ref" : "#/components/schemas/DatumImportFormatConfigurationInput",
+            "description" : "How to read the data to import."
+          }
+        },
+        "required" : [ "inputConfiguration", "name", "stage" ]
+      },
+      "DatumImportFormatConfiguration" : {
+        "type" : "object",
+        "description" : "How to read the data to import.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the input format configuration.",
+            "example" : "Meter CSV"
+          },
+          "timeZoneId" : {
+            "type" : "string",
+            "description" : "The time zone of the dates in the data. If left out, the date format must include a time\nzone or offset. If given, a time zone or offset in the data is ignored.",
+            "example" : "America/New_York"
+          },
+          "serviceIdentifier" : {
+            "type" : "string",
+            "description" : "The input format, as the `id` of one of the services of the list input formats method.",
+            "example" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService"
+          },
+          "serviceProperties" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "The settings of the input format, by their keys, as they were given.",
+            "example" : {
+              "headerRowCount" : "1",
+              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+            }
+          }
+        }
+      },
+      "DatumImportFormatConfigurationInput" : {
+        "type" : "object",
+        "description" : "How to read the data to import.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "A name for the input format configuration.",
+            "example" : "Meter CSV"
+          },
+          "timeZoneId" : {
+            "type" : "string",
+            "description" : "The time zone of the dates in the data. If left out, the date format must include a time\nzone or offset. If given, a time zone or offset in the data is ignored.",
+            "example" : "America/New_York"
+          },
+          "serviceIdentifier" : {
+            "type" : "string",
+            "description" : "The input format, as the `id` of one of the services of the list input formats method.",
+            "example" : "net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService"
+          },
+          "serviceProperties" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "The settings of the input format, by their keys. The list input formats method gives the\nsettings of each format, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#input-formats) describes them in detail. A setting that is left out has its default\nvalue.",
+            "example" : {
+              "headerRowCount" : "1",
+              "dateFormat" : "yyyy-MM-dd HH:mm:ss"
+            }
+          }
+        },
+        "required" : [ "serviceIdentifier" ]
+      },
+      "DatumImportJob" : {
+        "type" : "object",
+        "description" : "A job that imports datum.",
+        "properties" : {
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The job ID.",
+            "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the account that owns the job.",
+            "example" : 42
+          },
+          "jobState" : {
+            "type" : "string",
+            "description" : "The [state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-import-task-state-type) of the job.",
+            "enum" : [ "Unknown", "Staged", "Retracted", "Queued", "Claimed", "Executing", "Completed" ],
+            "example" : "Completed"
+          },
+          "groupKey" : {
+            "type" : "string",
+            "description" : "Jobs with the same group key run one after the other, in the order they were submitted.\nOther jobs can run at the same time. Use the same key for imports of the same sources, as\nthey can fail if they save the same datum at the same time.",
+            "example" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f"
+          },
+          "configuration" : {
+            "$ref" : "#/components/schemas/DatumImportConfiguration",
+            "description" : "The configuration of the import."
+          },
+          "percentComplete" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "How much of the data was read, from `0` to `1`. A job that failed can have `1` as well.",
+            "example" : 1.0
+          },
+          "loadedCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "How many datum were imported so far.",
+            "example" : 5
+          },
+          "submitDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job was submitted, as the number of milliseconds since the epoch.",
+            "example" : 1798479583457
+          },
+          "importDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date that the imported datum are recorded as received, as the number of milliseconds\nsince the epoch. It is about the same as `submitDate`.",
+            "example" : 1798479583456
+          },
+          "startedDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job started, as the number of milliseconds since the epoch, or `0` if it has\nnot.",
+            "example" : 1798479603037
+          },
+          "completionDate" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The date the job completed, as the number of milliseconds since the epoch, or `0` if it has\nnot.",
+            "example" : 1798479603126
+          },
+          "success" : {
+            "type" : "boolean",
+            "description" : "`true` if the job completed without an error. It is `false` until the job completes.",
+            "example" : true
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "The result, or the error if the job failed. If a line of the data caused the error, the\nmessage ends with that line, in a `<span class=\"input-line\">` element. The line is not\nescaped in any way, so do not show the message as HTML. Left out until the job completes.",
+            "example" : "Loaded 5 datum."
+          },
+          "done" : {
+            "type" : "boolean",
+            "description" : "Do not rely on this: it can be `false` for a completed job. Use `jobState` instead.",
+            "example" : false
+          },
+          "cancelled" : {
+            "type" : "boolean",
+            "description" : "Do not rely on this: it can be `true` for a job that was not cancelled. Use `jobState`\ninstead.",
+            "example" : false
+          }
+        }
+      },
+      "DatumImportJobListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of datum import jobs.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "description" : "The jobs, the newest first.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumImportJob"
+            }
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumImportJobResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a datum import job.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumImportJob",
+            "description" : "The job."
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumImportPreviewDatum" : {
+        "type" : "object",
+        "description" : "A datum, as it would be imported.",
+        "properties" : {
+          "created" : {
+            "type" : "string",
+            "description" : "The date of the datum, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-01-01 05:00:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "localDate" : {
+            "type" : "string",
+            "description" : "The date of the datum in the time zone of the node, in `yyyy-MM-dd` form.",
+            "example" : "2026-01-01"
+          },
+          "localTime" : {
+            "type" : "string",
+            "description" : "The time of the datum in the time zone of the node, in `HH:mm` form.",
+            "example" : "00:00"
+          },
+          "i" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "description" : "The instantaneous properties, if there are any.",
+            "example" : {
+              "watts" : 1500
+            }
+          },
+          "a" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "description" : "The accumulating properties, if there are any.",
+            "example" : {
+              "wattHours" : 10200
+            }
+          },
+          "s" : {
+            "type" : "object",
+            "additionalProperties" : { },
+            "description" : "The status properties, if there are any.",
+            "example" : {
+              "mode" : "auto"
+            }
+          },
+          "t" : {
+            "type" : "array",
+            "description" : "The tags, if there are any.",
+            "example" : [ "backfill" ],
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "DatumImportPreviewDatumPagedListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a page of `DatumImportPreviewDatum` results.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumImportPreviewDatumPagedResults"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumImportPreviewDatumPagedResults" : {
+        "type" : "object",
+        "description" : "A page of `DatumImportPreviewDatum` results.",
+        "properties" : {
+          "totalResults" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The total number of results available, if known.",
+            "example" : 2
+          },
+          "startingOffset" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The offset of the first returned result within all results.",
+            "example" : 0
+          },
+          "returnedResultCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of results returned.",
+            "example" : 2
+          },
+          "results" : {
+            "type" : "array",
+            "description" : "The results.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumImportPreviewDatum"
+            }
+          }
+        }
+      },
+      "DatumImportReceipt" : {
+        "type" : "object",
+        "description" : "A job that was submitted.",
+        "properties" : {
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The job ID, for use in the other methods.",
+            "example" : "7e426ffb-5928-420d-90c6-c7c0404c6da1"
+          },
+          "jobState" : {
+            "type" : "string",
+            "description" : "The [state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#datum-import-task-state-type) of the job: `Staged` or `Queued`.",
+            "enum" : [ "Unknown", "Staged", "Retracted", "Queued", "Claimed", "Executing", "Completed" ],
+            "example" : "Staged"
+          },
+          "groupKey" : {
+            "type" : "string",
+            "description" : "The group key of the job: the one given, or one that SolarNetwork made.",
+            "example" : "4dff899d-0fee-47e1-8f74-a0e74941ac1f"
+          }
+        }
+      },
+      "DatumImportReceiptResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `DatumImportReceipt`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumImportReceipt"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumImportSubmitInput" : {
+        "type" : "object",
+        "description" : "An import to submit, as two parts.",
+        "properties" : {
+          "config" : {
+            "$ref" : "#/components/schemas/DatumImportConfigurationInput",
+            "description" : "The configuration of the import, as a part with the `application/json` content type."
+          },
+          "data" : {
+            "type" : "string",
+            "format" : "binary",
+            "description" : "The data to import, as a file. The data is UTF-8 text, or that compressed with bzip2, gzip, lz4, or xz, which is detected.\nIt can be encoded as Base64, if the part has a `Content-Transfer-Encoding: base64` header.\nThe whole request can be up to 20 MB. The part must have a file name, and is required even if the input format does not read a\nfile: use an empty file then."
+          }
+        },
+        "required" : [ "config", "data" ]
       },
       "DatumRecordCounts" : {
         "type" : "object",

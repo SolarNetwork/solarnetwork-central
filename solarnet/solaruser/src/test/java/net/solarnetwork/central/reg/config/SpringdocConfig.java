@@ -29,6 +29,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import net.solarnetwork.central.datum.domain.GeneralNodeDatumComponents;
+import net.solarnetwork.central.datum.imp.domain.DatumImportReceipt;
+import net.solarnetwork.central.reg.web.api.v1.DatumImportController;
+import net.solarnetwork.central.reg.web.domain.imp.DatumImportPreviewDatumResponse;
+import net.solarnetwork.central.reg.web.domain.imp.DatumImportReceiptResponse;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.filters.GlobalOpenApiMethodFilter;
 import org.springdoc.core.utils.SpringDocUtils;
@@ -218,12 +223,13 @@ public class SpringdocConfig {
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AuthenticationController.class,
 			ConfigurationController.class, DatumAuxiliaryController.class, DatumExpireController.class,
-			DatumExportController.class, DatumMaintenanceController.class, DatumMetadataController.class,
-			DatumStreamAliasController.class, DatumStreamMetadataController.class,
-			LocationMetadataController.class, NewNodeController.class, NodeInstructionController.class,
-			NodeMetadataController.class, NodesController.class, UserAuthTokenController.class,
-			UserFluxSettingsController.class, UserMetadataController.class,
-			UserNodeInstructionsController.class, UserSecretsController.class);
+			DatumExportController.class, DatumImportController.class, DatumMaintenanceController.class,
+			DatumMetadataController.class, DatumStreamAliasController.class,
+			DatumStreamMetadataController.class, LocationMetadataController.class,
+			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
+			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
+			UserMetadataController.class, UserNodeInstructionsController.class,
+			UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -280,6 +286,8 @@ public class SpringdocConfig {
 				DatumExportDestinationConfigurationInput.class),
 			entry(OutputConfiguration.class, DatumExportOutputConfigurationResponse.class),
 			entry(UserOutputConfigurationInput.class, DatumExportOutputConfigurationInput.class),
+			entry(DatumImportReceipt.class, DatumImportReceiptResponse.class),
+			entry(GeneralNodeDatumComponents.class, DatumImportPreviewDatumResponse.class),
 			entry(LocalizedServiceInfo.class, LocalizedServiceInfoResponse.class),
 			entry(GeneralDatumMetadata.class, GeneralMetadataResponse.class),
 			entry(GeneralLocationDatumMetadataFilterMatch.class, LocationSourceMetadataResponse.class),

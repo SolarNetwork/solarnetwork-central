@@ -90,6 +90,13 @@ public final class UserApiDocs {
 	 */
 	public static final String DATUM_EXPORT_API_URL = ApiDocs.WIKI_URL + "SolarUser-Datum-Export-API";
 
+	/**
+	 * The SolarUser Datum Import API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DATUM_IMPORT_API_URL = ApiDocs.WIKI_URL + "SolarUser-Datum-Import-API";
+
 	/** The SolarUser Secrets API wiki page URL. */
 	public static final String SECRETS_API_URL = ApiDocs.WIKI_URL + "SolarUser-Secrets-API";
 
