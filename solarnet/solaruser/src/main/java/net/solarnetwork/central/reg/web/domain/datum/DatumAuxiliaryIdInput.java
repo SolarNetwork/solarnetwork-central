@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.domain.datum;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -53,7 +54,7 @@ public class DatumAuxiliaryIdInput {
 
 	@Schema(description = DatumApiDocs.SOURCE_ID, example = "/meter/1")
 	@NotBlank
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
 	@Schema(description = DatumApiDocs.AUXILIARY_TYPE, defaultValue = "Reset")

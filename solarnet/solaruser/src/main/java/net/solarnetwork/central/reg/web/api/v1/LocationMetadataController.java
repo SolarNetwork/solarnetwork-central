@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.api.v1;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.central.security.SecurityUtils.getCurrentActorUserId;
 import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
@@ -104,9 +105,6 @@ public class LocationMetadataController {
 
 	/** The path of location requests. */
 	private static final String REQUEST_PATH = SEC_PATH + "/request";
-
-	/** The maximum length of a source ID. */
-	private static final int SOURCE_ID_MAX_LENGTH = 64;
 
 	/** The API documentation tag of the location metadata methods. */
 	private static final String META_TAG = "location-meta";

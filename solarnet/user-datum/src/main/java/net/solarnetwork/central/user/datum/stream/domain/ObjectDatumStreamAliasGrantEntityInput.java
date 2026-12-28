@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.datum.stream.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -68,7 +69,7 @@ public class ObjectDatumStreamAliasGrantEntityInput
 			The source IDs the grant covers, which can be wildcard patterns such as `meter/*`. Omit
 			for all sources.""", example = "[\"meter/*\"]")
 	@Size(min = 1, max = 100)
-	private @Nullable List<@NotBlank @Size(max = 64) String> sourceIds;
+	private @Nullable List<@NotBlank @Size(max = SOURCE_ID_MAX_LENGTH) String> sourceIds;
 
 	/**
 	 * Constructor.

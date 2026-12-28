@@ -132,8 +132,8 @@ public class BasicCsvDatumImportInputFormatService extends CsvDatumImportInputFo
 				s.setStatus(parseMap(row, props.statusDataColumn()));
 				s.setTags(parseSet(row, props.tagDataColumn()));
 
-				if ( s.getInstantaneous() != null || s.getAccumulating() != null
-						|| s.getStatus() != null ) {
+				if ( s.getInstantaneous() != null || s.getAccumulating() != null || s.getStatus() != null
+						|| s.getTags() != null ) {
 					d.setSamples(s);
 				}
 

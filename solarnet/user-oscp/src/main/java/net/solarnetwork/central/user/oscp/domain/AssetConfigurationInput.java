@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.oscp.domain;
 
 import static java.time.Instant.now;
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import org.jspecify.annotations.Nullable;
 import jakarta.validation.Valid;
@@ -40,7 +41,7 @@ import net.solarnetwork.central.oscp.domain.Phase;
  * DTO for asset configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class AssetConfigurationInput extends BaseOscpConfigurationInput<AssetConfiguration> {
@@ -60,7 +61,7 @@ public class AssetConfigurationInput extends BaseOscpConfigurationInput<AssetCon
 
 	@NotNull
 	@NotBlank
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
 	@NotNull

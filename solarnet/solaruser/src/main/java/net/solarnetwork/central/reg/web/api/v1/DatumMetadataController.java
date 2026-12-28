@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.api.v1;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.domain.Result.success;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,9 +93,6 @@ public class DatumMetadataController {
 
 	/** The secure path of a node's metadata, the only path for writing. */
 	private static final String SEC_NODE_PATH = "/sec/datum/meta/{nodeId}";
-
-	/** The maximum length of a source ID. */
-	private static final int SOURCE_ID_MAX_LENGTH = 64;
 
 	private final DatumMetadataBiz datumMetadataBiz;
 

@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * Constants for entities.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class EntityConstants {
 
@@ -61,6 +61,21 @@ public final class EntityConstants {
 	 */
 	public static final UUID UNASSIGNED_UUID_ID = UUID
 			.fromString("00000000-0000-7000-b000-000000000000");
+
+	/**
+	 * The maximum length of a datum stream source ID, in characters.
+	 *
+	 * <p>
+	 * This must match the database, where the {@code source_id} column of the
+	 * datum stream metadata tables, such as {@code solardatm.da_datm_meta},
+	 * defines the limit. It is not for settings that are resolved to a source
+	 * ID later, for example because they can have placeholders. Those can be
+	 * longer.
+	 * </p>
+	 *
+	 * @since 1.1
+	 */
+	public static final int SOURCE_ID_MAX_LENGTH = 64;
 
 	/**
 	 * Test if an Integer is assigned a value.

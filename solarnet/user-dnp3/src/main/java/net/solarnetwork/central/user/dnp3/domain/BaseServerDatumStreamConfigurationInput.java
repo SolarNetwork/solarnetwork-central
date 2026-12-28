@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.dnp3.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
 import jakarta.validation.constraints.NotBlank;
@@ -40,7 +41,7 @@ import net.solarnetwork.domain.CodedValue;
  * @param <T>
  *        the enum type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public abstract class BaseServerDatumStreamConfigurationInput<C extends BaseServerDatumStreamConfiguration<C, T>, T extends Enum<? extends CodedValue>>
@@ -51,7 +52,7 @@ public abstract class BaseServerDatumStreamConfigurationInput<C extends BaseServ
 
 	@NotNull
 	@NotBlank
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
 	@Size(max = 255)

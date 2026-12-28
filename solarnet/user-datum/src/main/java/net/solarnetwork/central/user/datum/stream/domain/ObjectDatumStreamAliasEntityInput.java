@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.datum.stream.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -52,7 +53,7 @@ public class ObjectDatumStreamAliasEntityInput {
 	@Schema(description = "The source ID of the alias.", example = "/mine/meter")
 	@NotNull
 	@NotBlank
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
 	@Schema(description = """
@@ -64,7 +65,7 @@ public class ObjectDatumStreamAliasEntityInput {
 	@Schema(description = "The source ID of the datum stream the alias points to.", example = "/meter/1")
 	@NotNull
 	@NotBlank
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String originalSourceId;
 
 	/**

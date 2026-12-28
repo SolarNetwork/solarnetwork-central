@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.datum.flux.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.util.Arrays;
@@ -46,7 +47,7 @@ import net.solarnetwork.util.StringUtils;
  * </p>
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Schema(name = "FluxAggregatePublishSettingsInput", description = """
 		SolarFlux aggregate datum publish settings for some nodes and sources. All the properties are
@@ -63,7 +64,7 @@ public class UserFluxAggregatePublishConfigurationInput {
 			The source IDs to apply the settings to, which must match a datum stream's source ID
 			exactly. Omit for all sources. Saved in ascending order.""",
 			example = "[\"/meter/1\", \"/meter/2\"]")
-	private @Nullable List<@NotBlank @Size(max = 64) String> sourceIds;
+	private @Nullable List<@NotBlank @Size(max = SOURCE_ID_MAX_LENGTH) String> sourceIds;
 
 	@Schema(description = "`true` to publish the aggregate datum of matching streams to SolarFlux.")
 	private boolean publish;

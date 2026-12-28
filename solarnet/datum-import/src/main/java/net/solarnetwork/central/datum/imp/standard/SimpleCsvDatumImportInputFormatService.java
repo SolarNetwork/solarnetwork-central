@@ -208,8 +208,8 @@ public class SimpleCsvDatumImportInputFormatService extends CsvDatumImportInputF
 				s.setStatus(parseObjectColumns(headerRow, row, statusColumns));
 				s.setTags(parseSetColumns(row, tagColumns));
 
-				if ( s.getInstantaneous() != null || s.getAccumulating() != null
-						|| s.getStatus() != null ) {
+				if ( s.getInstantaneous() != null || s.getAccumulating() != null || s.getStatus() != null
+						|| s.getTags() != null ) {
 					d.setSamples(s);
 				}
 

@@ -157,9 +157,10 @@ public interface DatumImportJobResponse {
 	 */
 	@Schema(description = """
 			The result, or the error if the job failed. If a line of the data caused the error, the
-			message ends with that line, in a `<span class="input-line">` element. The line is not
-			escaped in any way, so do not show the message as HTML. Left out until the job completes.""",
-			example = "Loaded 5 datum.")
+			message ends with the number of that line and its content, in a
+			`<span class="input-line">` element. The content is left out if the line is not valid CSV.
+			It is not escaped in any way, so do not show the message as HTML. Left out until the job
+			completes.""", example = "Loaded 5 datum.")
 	String getMessage();
 
 	/**

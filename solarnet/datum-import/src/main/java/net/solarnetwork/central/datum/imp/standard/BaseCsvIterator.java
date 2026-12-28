@@ -23,6 +23,7 @@
 package net.solarnetwork.central.datum.imp.standard;
 
 import static java.util.stream.Collectors.toMap;
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.StringUtils.commaDelimitedStringFromCollection;
 import java.io.Closeable;
 import java.io.IOException;
@@ -42,7 +43,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import de.siegmar.fastcsv.reader.CsvParseException;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
@@ -79,6 +83,55 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 
 	}
 
+	/**
+	 * An iterator of records that throws {@link DatumImportValidationException}
+	 * for a row that is not valid CSV.
+	 */
+	private static final class RecordIterator implements Iterator<CsvRecord> {
+
+		private static final Pattern LINE_NUMBER = Pattern.compile("line (\\d+)");
+
+		private final Iterator<CsvRecord> delegate;
+
+		private RecordIterator(Iterator<CsvRecord> delegate) {
+			super();
+			this.delegate = delegate;
+		}
+
+		@Override
+		public boolean hasNext() {
+			// reads the next row
+			try {
+				return delegate.hasNext();
+			} catch ( CsvParseException e ) {
+				throw notCsvException(e);
+			}
+		}
+
+		@Override
+		public CsvRecord next() {
+			try {
+				return delegate.next();
+			} catch ( CsvParseException e ) {
+				throw notCsvException(e);
+			}
+		}
+
+		private static DatumImportValidationException notCsvException(CsvParseException e) {
+			// the line number is only in the message, unless it is the first row
+			final String message = String.valueOf(e.getMessage());
+			final Matcher m = LINE_NUMBER.matcher(message);
+			final Long lineNumber = (m.find() ? Long.valueOf(m.group(1))
+					: message.contains("first record") ? Long.valueOf(1) : null);
+			final Throwable cause = e.getCause();
+			return new DatumImportValidationException(
+					"The row is not valid CSV: %s.".formatted(
+							cause != null && cause.getMessage() != null ? cause.getMessage() : message),
+					null, lineNumber, null);
+		}
+
+	}
+
 	private final CsvReader<CsvRecord> reader;
 	private final Iterator<CsvRecord> delegate;
 	protected final @Nullable List<String> headerRow;
@@ -111,7 +164,7 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	public BaseCsvIterator(CsvReader<CsvRecord> reader, T props) throws IOException {
 		super();
 		this.reader = reader;
-		this.delegate = reader.iterator();
+		this.delegate = new RecordIterator(reader.iterator());
 		this.props = props;
 		this.headerRow = parseHeaderRows(delegate, props);
 		this.dateFormatter = props.createDateFormatter();
@@ -331,6 +384,12 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 		return result;
 	}
 
+	private static DatumImportValidationException rowException(String message, @Nullable CsvRecord row) {
+		return new DatumImportValidationException(message, null,
+				(row != null ? row.getStartingLineNumber() : null),
+				(row != null ? commaDelimitedStringFromCollection(row.getFields()) : null));
+	}
+
 	/**
 	 * Parse the basic properties of a datum from a row of data.
 	 *
@@ -354,11 +413,17 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	 * @param row
 	 *        the row of data
 	 * @return the datum
+	 * @throws DatumImportValidationException
+	 *         if any of the properties is missing or not valid
 	 */
 	protected GeneralNodeDatum parseDatum(@Nullable CsvRecord row) {
+		final String nodeIdValue = getColumnValue(row, props.nodeIdColumn());
+		if ( nodeIdValue == null || nodeIdValue.isBlank() ) {
+			throw rowException("The node ID in column " + props.getNodeIdColumn() + " is missing.", row);
+		}
 		Long nodeId;
 		try {
-			nodeId = Long.valueOf(getColumnValue(row, props.nodeIdColumn()));
+			nodeId = Long.valueOf(nodeIdValue);
 		} catch ( NumberFormatException e ) {
 			throw new DatumImportValidationException(
 					"Error parsing node ID from column " + props.getNodeIdColumn() + ".", e,
@@ -367,11 +432,19 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 		}
 
 		String sourceId = getColumnValue(row, props.sourceIdColumn());
-		if ( sourceId == null ) {
-			throw new DatumImportValidationException(
-					"Unable to parse source ID from column " + props.getSourceIdColumn(),
-					new NullPointerException(), (row != null ? row.getStartingLineNumber() : null),
-					(row != null ? commaDelimitedStringFromCollection(row.getFields()) : null));
+		if ( sourceId == null || sourceId.isBlank() ) {
+			throw rowException("The source ID in column " + props.getSourceIdColumn() + " is missing.",
+					row);
+		} else if ( sourceId.codePointCount(0, sourceId.length()) > SOURCE_ID_MAX_LENGTH ) {
+			throw rowException("The source ID in column %s is longer than %d characters."
+					.formatted(props.getSourceIdColumn(), SOURCE_ID_MAX_LENGTH), row);
+		}
+
+		final String dateValue = getColumnsValue(row, props.getDateColumns(), " ");
+		if ( dateValue == null || dateValue.isBlank() ) {
+			final List<Integer> dateCols = props.getDateColumns();
+			throw rowException("The date in column%s %s is missing.".formatted(
+					dateCols.size() > 1 ? "s" : "", commaDelimitedStringFromCollection(dateCols)), row);
 		}
 
 		Instant date;
@@ -379,11 +452,9 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 			final ZoneId zone = dateFormatter.getZone();
 			// use the time zone or offset of the date itself if it has one; without a configured
 			// time zone the date must have one
-			final Temporal parsedDate = dataDateFormatter
-					.parse(getColumnsValue(row, props.getDateColumns(), " "),
-							t -> zone == null || t.query(TemporalQueries.zone()) != null
-									? ZonedDateTime.from(t)
-									: LocalDateTime.from(t));
+			final Temporal parsedDate = dataDateFormatter.parse(dateValue,
+					t -> zone == null || t.query(TemporalQueries.zone()) != null ? ZonedDateTime.from(t)
+							: LocalDateTime.from(t));
 			if ( parsedDate instanceof LocalDateTime dt && zone != null ) {
 				// guard against invalid DST date inputs here, to avoid ambiguity associated with
 				// importing strictly invalid timestamps in a DST gap

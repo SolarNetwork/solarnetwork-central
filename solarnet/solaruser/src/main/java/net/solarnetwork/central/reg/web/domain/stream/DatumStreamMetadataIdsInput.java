@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.domain.stream;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
@@ -46,7 +47,7 @@ public class DatumStreamMetadataIdsInput {
 	@Schema(description = "The new source ID. Omit to leave the source ID unchanged.",
 			example = "/meter/1")
 	@Pattern(regexp = ".*\\S.*", message = "must not be blank")
-	@Size(max = 64)
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
 	/**
