@@ -78,7 +78,7 @@ import net.solarnetwork.settings.SettingSpecifier;
  * Test cases for the {@link HttpDatumExportDestinationService}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class HttpDatumExportDestinationServiceTests extends BaseHttpClientTests {
 
@@ -302,7 +302,8 @@ public class HttpDatumExportDestinationServiceTests extends BaseHttpClientTests 
 		final Path tmpDir = Files.createTempDirectory("multipart-");
 		final DatumExportResource rsrc = getExportResource(data);
 
-		Handler handler = new Handler.Abstract.NonBlocking() {
+		// must be a blocking handler, because it waits for the request body to be parsed
+		Handler handler = new Handler.Abstract() {
 
 			@Override
 			public boolean handle(Request request, Response response, Callback callback)
