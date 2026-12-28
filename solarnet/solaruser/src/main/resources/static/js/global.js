@@ -5,17 +5,25 @@ var SolarReg = {
 	/**
 	 * Insert an alert element before a given element.
 	 *
+	 * A string message is shown as plain text, as it can come from the server and contain values
+	 * that users provide. Only pass elements for text that is part of the application.
+	 *
 	 * @param {jQuery} el the element to insert the alert before
 	 * @param {String} clazz an alert class to add
-	 * @param {String} msg a message to show
+	 * @param {(String|jQuery|Node[])} msg a message to show, as plain text or as elements
 	 * @returns {void}
 	 */
 	showAlertBefore: function(el, clazz, msg) {
-	    $('<div class="alert alert-dismissible'+(clazz.length > 0 ? ' ' +clazz : '')
-	    		+'">' +msg
-	    		+'<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>')
-	    	.find('.btn-close').attr('aria-label', (SolarReg.i18n && SolarReg.i18n.closeLabel) || 'Close').end()
-	    	.insertBefore(el);
+		const alert = $('<div class="alert alert-dismissible"></div>').addClass(clazz);
+		if ( msg !== null && typeof msg === 'object' ) {
+			alert.append(msg);
+		} else {
+			alert.text(String(msg));
+		}
+		$('<button type="button" class="btn-close" data-bs-dismiss="alert"></button>')
+			.attr('aria-label', (SolarReg.i18n && SolarReg.i18n.closeLabel) || 'Close')
+			.appendTo(alert);
+		alert.insertBefore(el);
 	},
 
 	solarUserURL: function(relativeURL) {

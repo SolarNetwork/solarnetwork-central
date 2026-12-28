@@ -12,8 +12,7 @@ function accountManagement() {
 	 */
 	function showModalError(modal, msg) {
 		modal.find('.modal-body .alert').remove();
-		SolarReg.showAlertBefore(modal.find('.modal-body > *:first-child'), 'alert-warning',
-			$('<div>').text(msg).html());
+		SolarReg.showAlertBefore(modal.find('.modal-body > *:first-child'), 'alert-warning', msg);
 	}
 
 	/**

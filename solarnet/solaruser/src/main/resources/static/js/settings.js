@@ -644,7 +644,8 @@ SolarReg.Settings.encodeServiceItemForm = function encodeServiceItemForm(form, e
  * @param {boolean} [options.urlId] if `true` then if the form has an `id` input with a non-empty value, add the value to the submit URL after a `/`;
  * 									can also be provided via a `settings-url-id` data attribute on the form element
  * @param {function} [options.errorMessageGenerator] an optional function called after an error to generate the error message to show,
- *                                                   with (xhr, json, form, formData) arguments
+ *                                                   with (xhr, json, form, formData) arguments; the message is HTML, so it
+ *                                                   must not include any value of the response
  * @returns {jqXHR} the jQuery XHR object
  */
 SolarReg.Settings.handlePostEditServiceForm = function handlePostEditServiceForm(event, onSuccess, serializer, options) {
@@ -712,6 +713,10 @@ SolarReg.Settings.handlePostEditServiceForm = function handlePostEditServiceForm
 		}
 		if ( options && typeof options.errorMessageGenerator === 'function' ) {
 			msg = options.errorMessageGenerator(xhr, json, form, body);
+			if ( msg ) {
+				// text of the application itself, that can have formatting
+				msg = $.parseHTML(msg);
+			}
 		}
 		if ( !msg ) {
 			msg = 'Error: ' +(json && json.message ? json.message : statusText);
