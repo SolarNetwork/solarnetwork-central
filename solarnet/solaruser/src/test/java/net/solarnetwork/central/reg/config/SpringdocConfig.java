@@ -89,6 +89,7 @@ import net.solarnetwork.central.reg.web.domain.LocalizedServiceInfoResponse;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.UserDataConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.UserDatumExportConfigurationInput;
+import net.solarnetwork.central.reg.web.domain.UserDatumExportDateInput;
 import net.solarnetwork.central.reg.web.domain.UserDestinationConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.UserOutputConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
@@ -101,6 +102,7 @@ import net.solarnetwork.central.reg.web.domain.export.DatumExportConfigurationIn
 import net.solarnetwork.central.reg.web.domain.export.DatumExportConfigurationResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDataConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDataConfigurationResponse;
+import net.solarnetwork.central.reg.web.domain.export.DatumExportDateInput;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDestinationConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDestinationConfigurationResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportOutputConfigurationInput;
@@ -269,6 +271,7 @@ public class SpringdocConfig {
 			entry(ObjectDatumId.class, DatumIdResponse.class),
 			entry(DatumExportProperties.class, DatumExportConfigurationResponse.class),
 			entry(UserDatumExportConfigurationInput.class, DatumExportConfigurationInput.class),
+			entry(UserDatumExportDateInput.class, DatumExportDateInput.class),
 			entry(net.solarnetwork.central.datum.export.domain.DataConfiguration.class,
 				DatumExportDataConfigurationResponse.class),
 			entry(UserDataConfigurationInput.class, DatumExportDataConfigurationInput.class),

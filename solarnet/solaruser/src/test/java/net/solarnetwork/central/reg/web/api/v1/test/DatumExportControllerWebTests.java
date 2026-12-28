@@ -502,7 +502,7 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 		// WHEN
 		// @formatter:off
 		mvc.perform(saveRequest(CONFIGS_URL + "/" + SAVED_ID + "/date", """
-				{"startingExportDate":"%s"}
+				{"id":"1", "name":"Stored Export", "startingExportDate":"%s"}
 				""".formatted(date)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.success").value(true))
@@ -523,7 +523,7 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "tomorrow", "2026-13-01", "2026-03-04 25:00", "2026-03-04 10", "" })
+	@ValueSource(strings = { "tomorrow", "2026-13-01", "2026-03-04 25:00", "2026-03-04 10" })
 	public void updateDate_notADate(String date) throws Exception {
 		// GIVEN
 		given(userExportBiz.datumExportConfigurationForUser(DEFAULT_USER_ID, SAVED_ID))
@@ -536,6 +536,44 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 				""".formatted(date)))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success").value(false))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userExportBiz).should(never()).saveDatumExportConfiguration(any());
+	}
+
+	private static Stream<Arguments> missingDates() {
+		final String required = "The Export Job starting date is required.";
+		final String empty = "The Export Job starting date must not be empty.";
+		// @formatter:off
+		return Stream.of(
+				Arguments.of("{}", List.of(required, empty)),
+				Arguments.of("""
+						{"startingExportDate":null}
+						""", List.of(required, empty)),
+				Arguments.of("""
+						{"minimumExportDate":"2026-03-04 10:00:00Z"}
+						""", List.of(required, empty)),
+				Arguments.of("""
+						{"startingExportDate":""}
+						""", List.of(empty)),
+				Arguments.of("""
+						{"startingExportDate":" "}
+						""", List.of(empty))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("missingDates")
+	public void updateDate_noDate(String json, List<String> messages) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveRequest(CONFIGS_URL + "/" + SAVED_ID + "/date", json))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("VAL.00004"))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(messages.toArray())))
 			;
 		// @formatter:on
 

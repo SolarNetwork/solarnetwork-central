@@ -121,7 +121,7 @@ public interface DatumExportTaskExecutionResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The error, if the task failed. Some errors have an empty message.""")
+			The error, if the task failed.""")
 	String getMessage();
 
 	/**

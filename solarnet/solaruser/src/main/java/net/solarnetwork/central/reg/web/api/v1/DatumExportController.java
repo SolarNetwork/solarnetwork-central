@@ -32,6 +32,7 @@ import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.service.IdentifiableConfiguration.maskConfiguration;
 import static net.solarnetwork.service.IdentifiableConfiguration.maskConfigurations;
 import static net.solarnetwork.service.LocalizedServiceInfoProvider.localizedServiceSettings;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
@@ -40,7 +41,6 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -83,6 +83,7 @@ import net.solarnetwork.central.reg.web.domain.DatumExportProperties;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.UserDataConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.UserDatumExportConfigurationInput;
+import net.solarnetwork.central.reg.web.domain.UserDatumExportDateInput;
 import net.solarnetwork.central.reg.web.domain.UserDestinationConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.UserOutputConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportAdhocInput;
@@ -90,7 +91,6 @@ import net.solarnetwork.central.reg.web.domain.export.DatumExportAdhocReferenceI
 import net.solarnetwork.central.reg.web.domain.export.DatumExportConfigurationResultResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportConfigurationsResultResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDataConfigurationResultResponse;
-import net.solarnetwork.central.reg.web.domain.export.DatumExportDateInput;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDateResultResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportDestinationConfigurationResultResponse;
 import net.solarnetwork.central.reg.web.domain.export.DatumExportOutputConfigurationResultResponse;
@@ -376,8 +376,9 @@ public class DatumExportController {
 					+ "\n\n" + """
 					An export runs once it has a data, an output, and a destination configuration, and the
 					hour, day, week, or month to export is over. An hour, day, week, or month starts in
-					the time zone of the account, and a week on Monday. If an export fails, it is tried
-					again some hours later, unless a later one has succeeded by then.
+					the time zone of the account, and a week on Monday. If an export fails, a user event
+					with the reason is added, tagged `export` and `error`, and the export is tried again
+					some hours later, unless a later one has succeeded by then.
 
 					Exports with the same schedule run at about the same time. If they are saved in the
 					same place, use a file name with `{jobName}` or `{id}` in it, so that they do not
@@ -502,7 +503,6 @@ public class DatumExportController {
 					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = DatumExportDateInput.class),
 					examples = @ExampleObject(name = "date", summary = "Continue from a date",
 							value = ExportApiExamples.DATE_INPUT)))
 	@ApiResponse(responseCode = "200", description = "The start of the hour, day, week, or month that has the date, in the time zone of the account.", content = {
@@ -518,20 +518,17 @@ public class DatumExportController {
 	public Result<LocalDateTime> updateExportConfigurationDate(
 			@Parameter(description = "The ID of the export configuration to change.",
 					example = ExportApiDocs.EXPORT_ID_EXAMPLE) @PathVariable Long configId,
-			@RequestBody Map<String, Object> body) {
+			@Valid @RequestBody UserDatumExportDateInput input) {
 		LocalDateTime result = null;
 		if ( exportBiz != null ) {
 			final Long userId = getCurrentActorUserId();
 			final UserDatumExportConfiguration config = requireNonNullObject(
 					exportBiz.datumExportConfigurationForUser(userId, configId), configId);
-			final Object date = body.get("startingExportDate");
-			if ( date != null ) {
-				config.setStartingExportDate(parseStartingExportDate(date.toString()));
-				exportBiz.saveDatumExportConfiguration(config);
-				result = requireNonNullObject(
-						exportBiz.datumExportConfigurationForUser(userId, configId), configId)
-								.getStartingExportDate();
-			}
+			config.setStartingExportDate(parseStartingExportDate(
+					nonnull(input.getStartingExportDate(), "startingExportDate")));
+			exportBiz.saveDatumExportConfiguration(config);
+			result = requireNonNullObject(exportBiz.datumExportConfigurationForUser(userId, configId),
+					configId).getStartingExportDate();
 		}
 		return success(result);
 	}

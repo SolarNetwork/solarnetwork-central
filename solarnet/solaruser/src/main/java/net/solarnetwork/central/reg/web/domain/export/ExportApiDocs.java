@@ -186,7 +186,7 @@ public final class ExportApiDocs {
 	public static final String TASK_NOTE = """
 			The response is the new task, which is queued and runs some minutes later. Use the list ad hoc
 			export tasks method to find out when it is done. The task also adds user events with the tags
-			`datum` and `export`.""";
+			`datum` and `export`, and `error` if it fails.""";
 
 	/** A note about ad hoc exports that are not complete, in Markdown. */
 	public static final String TASK_INCOMPLETE_NOTE = """
