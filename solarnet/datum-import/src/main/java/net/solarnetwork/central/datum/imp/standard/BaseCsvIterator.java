@@ -50,7 +50,9 @@ import net.solarnetwork.central.datum.imp.biz.DatumImportValidationException;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.util.StringUtils;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.UnexpectedEndOfInputException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -183,6 +185,48 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	}
 
 	/**
+	 * Parse a JSON column.
+	 *
+	 * @param <V>
+	 *        the value type
+	 * @param row
+	 *        the data row
+	 * @param col
+	 *        the column to parse
+	 * @param type
+	 *        the type to parse
+	 * @param typeName
+	 *        a name for the type, for the error message
+	 * @param typeDescription
+	 *        a description of the type, for the error message
+	 * @return the value, or {@code null} if the column is not available or is
+	 *         empty
+	 * @throws DatumImportValidationException
+	 *         if the column is not valid JSON of the given type
+	 */
+	private <V> @Nullable V parseJson(@Nullable CsvRecord row, @Nullable Integer col,
+			TypeReference<V> type, String typeName, String typeDescription) {
+		final String v = getColumnValue(row, col);
+		if ( row == null || v == null || v.isBlank() ) {
+			return null;
+		}
+		String problem;
+		try {
+			return objectMapper.readValue(v, type);
+		} catch ( DatabindException e ) {
+			// the JSON is fine, but not of the required type
+			problem = "the value is not " + typeDescription;
+		} catch ( UnexpectedEndOfInputException e ) {
+			problem = "the value is not complete";
+		} catch ( JacksonException e ) {
+			problem = e.getOriginalMessage();
+		}
+		throw new DatumImportValidationException(
+				"Unable to parse JSON %s from column %d: %s.".formatted(typeName, col, problem), null,
+				row.getStartingLineNumber(), commaDelimitedStringFromCollection(row.getFields()));
+	}
+
+	/**
 	 * Parse a JSON object string into a map arbitrary values.
 	 *
 	 * @param row
@@ -191,17 +235,13 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	 *        the column to parse as a JSON map
 	 * @return the map, or {@code null} if the column is not available or the
 	 *         resulting map would be empty
+	 * @throws DatumImportValidationException
+	 *         if the column is not a JSON object
 	 */
 	protected @Nullable Map<String, Object> parseMap(@Nullable CsvRecord row, @Nullable Integer col) {
-		String v = getColumnValue(row, col);
-		Map<String, Object> result = null;
-		if ( v != null ) {
-			result = JsonUtils.getStringMap(v);
-			if ( result != null && result.isEmpty() ) {
-				result = null;
-			}
-		}
-		return result;
+		final Map<String, Object> result = parseJson(row, col, JsonUtils.STRING_MAP_TYPE, "object",
+				"a JSON object");
+		return (result == null || result.isEmpty() ? null : result);
 	}
 
 	/**
@@ -213,59 +253,69 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	 *        the column to parse as a JSON number map
 	 * @return the map, or {@code null} if the column is not available or the
 	 *         resulting map would be empty
+	 * @throws DatumImportValidationException
+	 *         if the column is not a JSON object
 	 */
 	protected @Nullable Map<String, Number> parseNumberMap(@Nullable CsvRecord row,
 			@Nullable Integer col) {
-		String v = getColumnValue(row, col);
-		Map<String, Number> result = null;
-		if ( v != null ) {
-			Map<String, Object> m = JsonUtils.getStringMap(v);
-			if ( m != null ) {
-				result = m.entrySet().stream().filter(e -> e.getValue() instanceof Number)
-						.collect(toMap(Map.Entry::getKey, e -> (Number) e.getValue()));
-				if ( result.isEmpty() ) {
-					result = null;
-				}
-			}
+		final Map<String, Object> m = parseMap(row, col);
+		if ( m == null ) {
+			return null;
 		}
-		return result;
+		final Map<String, Number> result = m.entrySet().stream()
+				.filter(e -> e.getValue() instanceof Number)
+				.collect(toMap(Map.Entry::getKey, e -> (Number) e.getValue()));
+		return (result.isEmpty() ? null : result);
 	}
 
 	/**
-	 * Parse a JSON array into a list of string values.
+	 * Parse a list of string values.
+	 *
+	 * <p>
+	 * The list can be a JSON array or a comma-delimited list. Empty values are
+	 * left out.
+	 * </p>
 	 *
 	 * @param row
 	 *        the data row
 	 * @param col
-	 *        the column to parse as a JSON array
+	 *        the column to parse as a list
 	 * @return the list, or {@code null} if the column is not available or the
 	 *         resulting list would be empty
+	 * @throws DatumImportValidationException
+	 *         if the column looks like JSON, but is not a JSON array of strings
 	 */
 	protected @Nullable List<String> parseList(@Nullable CsvRecord row, @Nullable Integer col) {
-		String v = getColumnValue(row, col);
-		List<String> result = null;
-		if ( v != null ) {
-			try {
-				result = objectMapper.readValue(v, STRING_LIST_TYPE);
-			} catch ( JacksonException e ) {
-				throw new DatumImportValidationException("Unable to parse JSON array from column " + col,
-						e, (row != null ? row.getStartingLineNumber() : null),
-						(row != null ? commaDelimitedStringFromCollection(row.getFields()) : null));
-			}
-			if ( result.isEmpty() ) {
-				result = null;
+		final String v = getColumnValue(row, col);
+		if ( v == null ) {
+			return null;
+		}
+		final String trimmed = v.trim();
+		final @Nullable List<? extends @Nullable String> values;
+		if ( trimmed.startsWith("[") || trimmed.startsWith("{") || "null".equals(trimmed) ) {
+			values = parseJson(row, col, STRING_LIST_TYPE, "array", "a JSON array of strings");
+		} else {
+			values = List.of(trimmed.split("\\s*,\\s*"));
+		}
+		if ( values == null ) {
+			return null;
+		}
+		final List<String> result = new ArrayList<>(values.size());
+		for ( String value : values ) {
+			if ( value != null && !value.isBlank() ) {
+				result.add(value);
 			}
 		}
-		return result;
+		return (result.isEmpty() ? null : result);
 	}
 
 	/**
-	 * Parse a JSON array into a set of string values.
+	 * Parse a set of string values.
 	 *
 	 * @param row
 	 *        the data row
 	 * @param col
-	 *        the column to parse as a JSON array
+	 *        the column to parse as a list
 	 * @return the list, or {@code null} if the column is not available or the
 	 *         resulting list would be empty
 	 */

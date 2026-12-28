@@ -51,8 +51,8 @@ public class CsvDatumImportInputFormatService_CloseTests {
 
 	private static final byte[] DATA = """
 			node,source,date,w
-			1,a,2026-12-01 01:00:00,1
-			1,a,2026-12-01 02:00:00,2
+			1,a,2026-12-01 01:00:00,{}
+			1,a,2026-12-01 02:00:00,{}
 			""".getBytes(UTF_8);
 
 	private static Stream<DatumImportInputFormatService> services() {

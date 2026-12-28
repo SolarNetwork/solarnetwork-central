@@ -59,7 +59,7 @@ public class CsvDatumImportInputFormatService_TimeZoneTests {
 		config.setTimeZoneId(timeZoneId);
 		config.setServiceProps(Map.of("dateFormat", dateFormat, "instantaneousDataColumns", "4"));
 
-		final var data = "node,source,date,w\n1,a,%s,1\n".formatted(date).getBytes(UTF_8);
+		final var data = "node,source,date,w\n1,a,%s,{}\n".formatted(date).getBytes(UTF_8);
 		try (ImportContext ctx = service.createImportContext(config,
 				new BasicDatumImportResource(new ByteArrayResource(data), "text/csv"), null)) {
 			final GeneralNodeDatum d = ctx.iterator().next();
