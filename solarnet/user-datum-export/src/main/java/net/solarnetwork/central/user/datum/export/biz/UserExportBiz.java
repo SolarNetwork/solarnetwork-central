@@ -122,6 +122,8 @@ public interface UserExportBiz {
 	 *         user has no configuration with that key, or if it refers to a
 	 *         data, output, or destination configuration that the user does not
 	 *         have
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if {@code configuration} has the ad hoc schedule
 	 */
 	Long saveDatumExportConfiguration(UserDatumExportConfiguration configuration);
 

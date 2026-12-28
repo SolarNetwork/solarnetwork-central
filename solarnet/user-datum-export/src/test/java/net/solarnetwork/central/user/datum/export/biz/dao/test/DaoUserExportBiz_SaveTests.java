@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -275,6 +276,24 @@ public class DaoUserExportBiz_SaveTests {
 		// @formatter:on
 	}
 
+	/**
+	 * Only ad hoc exports, which are not saved, have the ad hoc schedule.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	public void export_adhocSchedule(boolean update) {
+		// GIVEN
+		final var config = export(update ? id() : unassignedEntityIdKey(userId));
+		config.setSchedule(ScheduleType.Adhoc);
+
+		// WHEN
+		thenRefused(() -> biz.saveDatumExportConfiguration(config),
+				"The Export Job schedule must be hourly, daily, weekly, or monthly.");
+
+		// THEN
+		then(datumExportConfigDao).should(never()).create(any(), any());
+	}
+
 	@Test
 	public void export_update() {
 		// GIVEN
@@ -480,10 +499,14 @@ public class DaoUserExportBiz_SaveTests {
 	}
 
 	private void thenRefused(BaseExportConfigurationEntity<?> config, String message) {
+		thenRefused(() -> biz.saveConfiguration(config), message);
+	}
+
+	private void thenRefused(ThrowingCallable save, String message) {
 		// @formatter:off
 		thenExceptionOfType(ValidationException.class)
 			.as("A configuration that cannot work is refused")
-			.isThrownBy(() -> biz.saveConfiguration(config))
+			.isThrownBy(save)
 			.extracting(ValidationException::getErrors)
 			.isNotNull()
 			.satisfies(e -> and.then(e.getAllErrors())

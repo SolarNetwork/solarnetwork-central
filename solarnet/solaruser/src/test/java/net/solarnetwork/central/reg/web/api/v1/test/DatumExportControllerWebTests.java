@@ -638,6 +638,44 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 		// @formatter:on
 	}
 
+	private static Stream<Arguments> invalidKeys() {
+		// @formatter:off
+		return Stream.of(
+				Arguments.of("/configs", """
+						{"name":"Test", "scheduleKey":"z"}
+						""", "scheduleKey"),
+				Arguments.of("/configs", """
+						{"name":"Test", "scheduleKey":"D"}
+						""", "scheduleKey"),
+				Arguments.of("/configs/1", """
+						{"name":"Test", "scheduleKey":" "}
+						""", "scheduleKey"),
+				Arguments.of("/configs/output", """
+						{"name":"Test", "serviceIdentifier":"test", "compressionTypeKey":"z"}
+						""", "compressionTypeKey"),
+				Arguments.of("/adhoc", """
+						{"name":"Test", "outputConfiguration":{"compressionTypeKey":"z"}}
+						""", "outputConfiguration.compressionTypeKey")
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidKeys")
+	public void save_invalidKey(String path, String json, String property) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveRequest("/api/v1/sec/user/export" + path, json))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("The '%s' value is not valid.".formatted(property)))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userExportBiz).shouldHaveNoInteractions();
+	}
+
 	private static Stream<Arguments> invalidConfigurations() {
 		final String long65 = "x".repeat(65);
 		final String long129 = "x".repeat(129);

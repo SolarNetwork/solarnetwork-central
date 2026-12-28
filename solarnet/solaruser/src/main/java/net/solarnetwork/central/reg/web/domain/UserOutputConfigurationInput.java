@@ -124,18 +124,12 @@ public final class UserOutputConfigurationInput extends
 	 * Set the output compression type via its key value.
 	 *
 	 * @param key
-	 *        the key of the compression type to set; if {@code key} is
-	 *        unsupported, the compression will be set to
-	 *        {@link OutputCompressionType#None}
+	 *        the key of the compression type to set
+	 * @throws IllegalArgumentException
+	 *         if {@code key} is not supported
 	 */
 	public final void setCompressionTypeKey(char key) {
-		OutputCompressionType type = OutputCompressionType.None;
-		try {
-			type = OutputCompressionType.forKey(key);
-		} catch ( IllegalArgumentException e ) {
-			// ignore, and force to None
-		}
-		setCompressionType(type);
+		setCompressionType(OutputCompressionType.forKey(key));
 	}
 
 }

@@ -217,18 +217,12 @@ public final class UserDatumExportConfigurationInput
 	 * Set the schedule type via its key value.
 	 *
 	 * @param key
-	 *        the key of the schedule type to set; if {@code key} is
-	 *        unsupported, the compression will be set to
-	 *        {@link ScheduleType#Daily}
+	 *        the key of the schedule type to set
+	 * @throws IllegalArgumentException
+	 *         if {@code key} is not supported
 	 */
 	public final void setScheduleKey(char key) {
-		ScheduleType type = ScheduleType.Daily;
-		try {
-			type = ScheduleType.forKey(key);
-		} catch ( IllegalArgumentException e ) {
-			// ignore
-		}
-		setSchedule(type);
+		setSchedule(ScheduleType.forKey(key));
 	}
 
 	/**

@@ -258,6 +258,13 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveDatumExportConfiguration(UserDatumExportConfiguration configuration) {
+		if ( configuration.getSchedule() == ScheduleType.Adhoc ) {
+			// nothing runs a saved configuration with this schedule
+			final Errors errors = new BindException(configuration, "export");
+			errors.reject("error.export.schedule.unsupported", null,
+					"The Export Job schedule must be hourly, daily, weekly, or monthly.");
+			throw new ValidationException(errors);
+		}
 		UserDatumExportConfiguration existing = null;
 		if ( configuration.id().entityIdIsAssigned() ) {
 			final Long id = configuration.getConfigId();
