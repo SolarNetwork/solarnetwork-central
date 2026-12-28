@@ -45,12 +45,12 @@ public interface InputConfiguration extends IdentifiableConfiguration, UserIdRel
 	 *
 	 * <p>
 	 * The data to import might have dates encoded without any time zone
-	 * information. This property can be used to apply a single time zone to all
-	 * data imported.
+	 * information. This property can be used to apply a single time zone to
+	 * such dates. It has no effect on dates with a time zone or offset.
 	 * </p>
 	 *
-	 * @return the time zone to apply to all imported data, or {@code null} if
-	 *         the data already has time zone information
+	 * @return the time zone to apply to imported data without time zone
+	 *         information, or {@code null} if all data has it
 	 */
 	@Nullable
 	String getTimeZoneId();

@@ -79,8 +79,8 @@ public final class ImportApiDocs {
 
 	/** The time zone description, in Markdown. */
 	public static final String TIME_ZONE_ID = """
-			The time zone of the dates in the data. If left out, the date format must include a time
-			zone or offset. If given, a time zone or offset in the data is ignored.""";
+			The time zone of the dates in the data that have no time zone or offset of their own. If
+			left out, the date format must include one.""";
 
 	/** The service identifier description, in Markdown. */
 	public static final String SERVICE_IDENTIFIER = """

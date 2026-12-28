@@ -39046,7 +39046,7 @@
           },
           "timeZoneId" : {
             "type" : "string",
-            "description" : "The time zone of the dates in the data. If left out, the date format must include a time\nzone or offset. If given, a time zone or offset in the data is ignored.",
+            "description" : "The time zone of the dates in the data that have no time zone or offset of their own. If\nleft out, the date format must include one.",
             "example" : "America/New_York"
           },
           "serviceIdentifier" : {
@@ -39076,7 +39076,7 @@
           },
           "timeZoneId" : {
             "type" : "string",
-            "description" : "The time zone of the dates in the data. If left out, the date format must include a time\nzone or offset. If given, a time zone or offset in the data is ignored.",
+            "description" : "The time zone of the dates in the data that have no time zone or offset of their own. If\nleft out, the date format must include one.",
             "example" : "America/New_York"
           },
           "serviceIdentifier" : {

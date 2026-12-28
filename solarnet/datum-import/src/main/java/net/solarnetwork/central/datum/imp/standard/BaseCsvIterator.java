@@ -33,6 +33,8 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.Temporal;
+import java.time.temporal.TemporalQueries;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -79,7 +81,13 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	private final Iterator<CsvRecord> delegate;
 	protected final @Nullable List<String> headerRow;
 	protected final T props;
+
+	/** A formatter for dates, with the configured time zone if there is one. */
 	protected final DateTimeFormatter dateFormatter;
+
+	/** The date formatter without the configured time zone. */
+	private final DateTimeFormatter dataDateFormatter;
+
 	protected final ObjectMapper objectMapper;
 
 	private @Nullable E next;
@@ -105,6 +113,7 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 		this.props = props;
 		this.headerRow = parseHeaderRows(delegate, props);
 		this.dateFormatter = props.createDateFormatter();
+		this.dataDateFormatter = this.dateFormatter.withZone(null);
 		this.objectMapper = JsonUtils.JSON_OBJECT_MAPPER;
 	}
 
@@ -287,6 +296,11 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 	 * <li>date</li>
 	 * </ul>
 	 *
+	 * <p>
+	 * A time zone or offset in the date is used if there is one. The configured
+	 * time zone is used for a date without.
+	 * </p>
+	 *
 	 * @param row
 	 *        the row of data
 	 * @return the datum
@@ -312,12 +326,17 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 
 		Instant date;
 		try {
-			if ( dateFormatter.getZone() != null ) {
+			final ZoneId zone = dateFormatter.getZone();
+			// use the time zone or offset of the date itself if it has one; without a configured
+			// time zone the date must have one
+			final Temporal parsedDate = dataDateFormatter
+					.parse(getColumnsValue(row, props.getDateColumns(), " "),
+							t -> zone == null || t.query(TemporalQueries.zone()) != null
+									? ZonedDateTime.from(t)
+									: LocalDateTime.from(t));
+			if ( parsedDate instanceof LocalDateTime dt && zone != null ) {
 				// guard against invalid DST date inputs here, to avoid ambiguity associated with
 				// importing strictly invalid timestamps in a DST gap
-				LocalDateTime dt = dateFormatter.parse(getColumnsValue(row, props.getDateColumns(), " "),
-						LocalDateTime::from);
-				ZoneId zone = dateFormatter.getZone();
 				if ( !zone.getRules().isFixedOffset() ) {
 					List<ZoneOffset> offsets = zone.getRules().getValidOffsets(dt);
 					if ( offsets.isEmpty() ) {
@@ -340,10 +359,7 @@ public abstract class BaseCsvIterator<E, T extends CsvDatumImportInputProperties
 				}
 				date = dt.atZone(zone).toInstant();
 			} else {
-				// assume date format includes zone
-				ZonedDateTime dt = dateFormatter.parse(getColumnsValue(row, props.getDateColumns(), " "),
-						ZonedDateTime::from);
-				date = dt.toInstant();
+				date = Instant.from(parsedDate);
 			}
 		} catch ( DateTimeParseException e ) {
 			List<Integer> dateCols = props.getDateColumns();
