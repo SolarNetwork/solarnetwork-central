@@ -320,6 +320,28 @@ public class MyBatisDatumExportTaskInfoDaoTests extends AbstractMyBatisDaoTestSu
 	}
 
 	@Test
+	public void getByClaim_backInQueue() {
+		// GIVEN
+		storeNew();
+		final DatumExportTaskInfo claimed = dao.claimQueuedTask();
+		claimed.setStatus(DatumExportState.Queued);
+		dao.save(claimed);
+
+		// WHEN
+		DatumExportTaskInfo info = dao.claimQueuedTask();
+
+		// THEN
+		// @formatter:off
+		then(info)
+			.as("Claimed again")
+			.isNotNull()
+			.returns(this.info.getId(), from(DatumExportTaskInfo::getId))
+			.returns(DatumExportState.Claimed, from(DatumExportTaskInfo::getStatus))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void getByClaimNothingLeftToClaim() {
 		// GIVEN
 		getByClaim();

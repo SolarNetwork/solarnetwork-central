@@ -23,6 +23,8 @@
 package net.solarnetwork.central.datum.export.jobs;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.time.InstantSource;
+import java.util.concurrent.RejectedExecutionException;
 import net.solarnetwork.central.datum.export.biz.DatumExportBiz;
 import net.solarnetwork.central.datum.export.dao.DatumExportTaskInfoDao;
 import net.solarnetwork.central.datum.export.domain.DatumExportState;
@@ -34,10 +36,11 @@ import net.solarnetwork.central.scheduler.JobSupport;
  * Job to claim datum export tasks for processing and submit them for execution.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class DatumExportProcessorJob extends JobSupport {
 
+	private final InstantSource clock;
 	private final DatumExportTaskInfoDao taskDao;
 	private final DatumExportBiz datumExportBiz;
 
@@ -50,7 +53,26 @@ public class DatumExportProcessorJob extends JobSupport {
 	 *        the export service to use
 	 */
 	public DatumExportProcessorJob(DatumExportTaskInfoDao taskDao, DatumExportBiz datumExportBiz) {
+		this(InstantSource.system(), taskDao, datumExportBiz);
+	}
+
+	/**
+	 * Construct with properties.
+	 *
+	 * @param clock
+	 *        the clock to use
+	 * @param taskDao
+	 *        the DAO to use
+	 * @param datumExportBiz
+	 *        the export service to use
+	 * @throws IllegalArgumentException
+	 *         if any argument is {@code null}
+	 * @since 2.2
+	 */
+	public DatumExportProcessorJob(InstantSource clock, DatumExportTaskInfoDao taskDao,
+			DatumExportBiz datumExportBiz) {
 		super("DatumExport", "DatumExportProcessor");
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.taskDao = requireNonNullArgument(taskDao, "taskDao");
 		this.datumExportBiz = requireNonNullArgument(datumExportBiz, "datumExportBiz");
 		setMaximumWaitMs(1800000L);
@@ -68,11 +90,19 @@ public class DatumExportProcessorJob extends JobSupport {
 			try {
 				DatumExportStatus status = datumExportBiz.performExport(task);
 				log.info("Submitted datum export task {}", status);
+			} catch ( RejectedExecutionException e ) {
+				// most likely shutting down: put back in the queue, and do not claim any more
+				log.info("Datum export task {} not accepted, returning to queue: {}", task.getId(),
+						e.getMessage());
+				task.setStatus(DatumExportState.Queued);
+				taskDao.save(task);
+				break;
 			} catch ( RuntimeException e ) {
 				log.error("Error submitting datum export task {}", task, e);
 				task.setMessage(e.getMessage());
 				task.setTaskSuccess(Boolean.FALSE);
 				task.setStatus(DatumExportState.Completed);
+				task.setCompleted(clock.instant());
 				taskDao.save(task);
 			}
 		}

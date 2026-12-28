@@ -48,7 +48,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
-import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.crypto.encrypt.Encryptors;
@@ -188,16 +187,18 @@ public class DaoDatumExportBiz_FailureTests implements DatumExportUserEvents {
 			.returns(message, from(DatumExportResult::getMessage))
 			;
 		// @formatter:on
-		thenFailedEventGenerated(request, eventMessage);
+		thenFailedEventGenerated(request, eventMessage, true);
 	}
 
-	private void thenFailedEventGenerated(DatumExportTaskInfo request, String message) {
+	private void thenFailedEventGenerated(DatumExportTaskInfo request, String message, boolean started) {
 		// @formatter:off
 		then(events.getEvents())
 			.filteredOn(e -> !e.hasTag(PROGRESS_TAG))
-			.as("Start and failed events generated")
+			.as("Failed event generated, after a start event if the export started")
 			.extracting(UserEvent::getMessage)
-			.containsExactly("Export datum", "Export datum failed")
+			.containsExactlyElementsOf(started
+				? List.of("Export datum", "Export datum failed")
+				: List.of("Export datum failed"))
 			;
 		then(events.getEvents().getLast())
 			.as("Event for the owner of the export")
@@ -303,20 +304,20 @@ public class DaoDatumExportBiz_FailureTests implements DatumExportUserEvents {
 
 			@Override
 			protected void doExecute(Runnable task) {
-				throw new TaskRejectedException("Shutting down");
+				throw new IllegalStateException("Boom!");
 			}
 		});
 
 		// WHEN
 		// @formatter:off
-		thenExceptionOfType(TaskRejectedException.class)
+		thenExceptionOfType(IllegalStateException.class)
 			.as("The caller handles the error")
 			.isThrownBy(() -> service.performExport(request))
 			;
 		// @formatter:on
 
 		// THEN
-		thenFailedEventGenerated(request, INTERNAL_ERROR);
+		thenFailedEventGenerated(request, INTERNAL_ERROR, false);
 	}
 
 }

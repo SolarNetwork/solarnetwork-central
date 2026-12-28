@@ -42,6 +42,9 @@ public interface DatumExportBiz {
 	 *        the export info with full configuration for the export task; the
 	 *        UUID uniquely identifies the export request
 	 * @return a status
+	 * @throws java.util.concurrent.RejectedExecutionException
+	 *         if the export cannot be accepted now, for example because the
+	 *         service is shutting down, but can be tried again later
 	 */
 	DatumExportStatus performExport(DatumExportRequest info);
 

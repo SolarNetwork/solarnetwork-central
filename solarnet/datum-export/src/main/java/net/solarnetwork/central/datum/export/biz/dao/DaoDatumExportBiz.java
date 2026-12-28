@@ -50,15 +50,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
@@ -91,6 +94,7 @@ import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.datum.export.support.DatumExportException;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
+import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
@@ -145,6 +149,7 @@ public class DaoDatumExportBiz
 	private @Nullable AppEventPublisher eventPublisher;
 	private long completedTaskMinimumCacheTime = TimeUnit.HOURS.toMillis(4);
 
+	private volatile boolean shutdown;
 	private @Nullable ScheduledFuture<?> taskPurgerTask;
 	private @Nullable QueryAuditor queryAuditor;
 
@@ -227,12 +232,32 @@ public class DaoDatumExportBiz
 	/**
 	 * Shutdown after the service is no longer needed.
 	 *
+	 * <p>
+	 * Exports that have not started yet are put back in the queue, so that they
+	 * can be claimed again. No more exports are accepted.
+	 * </p>
+	 *
 	 * @since 1.1
 	 */
 	@Override
 	public void serviceDidShutdown() {
+		shutdown = true;
 		if ( taskPurgerTask != null ) {
 			taskPurgerTask.cancel(true);
+		}
+		int count = 0;
+		for ( DatumExportTask task : taskMap.values() ) {
+			try {
+				if ( task.returnToQueue() ) {
+					count++;
+				}
+			} catch ( RuntimeException e ) {
+				log.warn("Error returning datum export task {} to queue: {}", task.getJobId(),
+						e.toString());
+			}
+		}
+		if ( count > 0 ) {
+			log.info("Returned {} datum export tasks to queue", count);
 		}
 	}
 
@@ -269,7 +294,12 @@ public class DaoDatumExportBiz
 		private static final int COUNT_UNKNOWN = -1;
 
 		private final DatumExportTaskInfo info;
+		private final LogEventInfo startEvent;
 		private final Configuration config;
+
+		/** Set by whichever is first: starting, or returning to the queue. */
+		private final AtomicBoolean handled = new AtomicBoolean();
+
 		private final CountTracker countTracker;
 		private DatumExportState jobState;
 		private double percentComplete;
@@ -288,10 +318,13 @@ public class DaoDatumExportBiz
 		 *
 		 * @param info
 		 *        the info
+		 * @param startEvent
+		 *        the user event to add when the export starts
 		 */
-		private DatumExportTask(DatumExportTaskInfo info) {
+		private DatumExportTask(DatumExportTaskInfo info, LogEventInfo startEvent) {
 			super();
 			this.info = info;
+			this.startEvent = startEvent;
 			this.jobState = DatumExportState.Claimed;
 			this.config = requireNonNullArgument(info.getConfiguration(), "info.configuration");
 			this.countTracker = new StringLongMapping();
@@ -307,9 +340,30 @@ public class DaoDatumExportBiz
 			this.delegate = delegate;
 		}
 
+		/**
+		 * Return this task to the queue, if it has not started yet.
+		 *
+		 * @return {@code true} if the task was returned to the queue
+		 */
+		private boolean returnToQueue() {
+			if ( !handled.compareAndSet(false, true) ) {
+				return false;
+			}
+			cancel(false);
+			updateTaskStatus(DatumExportState.Queued);
+			return true;
+		}
+
 		@Override
 		public DatumExportResult call() throws Exception {
+			if ( !handled.compareAndSet(false, true) ) {
+				// back in the queue already
+				return new BasicDatumExportResult(info);
+			}
+
 			percentComplete = 0;
+
+			userEventAppenderBiz.addEvent(info.userId(), startEvent);
 
 			// update status to indicate we've started
 			updateTaskStatus(DatumExportState.Executing);
@@ -601,19 +655,26 @@ public class DaoDatumExportBiz
 			throw new IllegalArgumentException("The configuration argument is required.");
 		}
 
-		userEventAppenderBiz.addEvent(info.userId(),
-				eventForUserRelatedKey(new UserUuidPK(info.userId(), info.id()), DATUM_EXPORT_TAGS,
-						"Export datum", exportDatumUserEventData(info)));
+		if ( shutdown ) {
+			throw new TaskRejectedException("The datum export service is shutting down.");
+		}
 
 		try {
-			return startExport(info, info.getConfiguration());
+			return submitExport(info, info.getConfiguration());
+		} catch ( RejectedExecutionException e ) {
+			// not failed, as the caller can try again
+			throw e;
 		} catch ( RuntimeException e ) {
 			addFailedUserEvent(info, INTERNAL_ERROR_MESSAGE);
 			throw e;
 		}
 	}
 
-	private DatumExportStatus startExport(DatumExportRequest info, Configuration configuration) {
+	private DatumExportStatus submitExport(DatumExportRequest info, Configuration configuration) {
+		// create this before decrypting any settings
+		final LogEventInfo startEvent = eventForUserRelatedKey(new UserUuidPK(info.userId(), info.id()),
+				DATUM_EXPORT_TAGS, "Export datum", exportDatumUserEventData(info));
+
 		// copy configs and decrypt
 		var config = new BasicConfiguration(configuration);
 		if ( config.getOutputConfiguration() != null ) {
@@ -632,10 +693,18 @@ public class DaoDatumExportBiz
 		taskInfo.setStatus(DatumExportState.Claimed);
 		taskInfo.setTokenId(info.getTokenId());
 		taskInfo.setUserId(info.getUserId());
-		DatumExportTask task = new DatumExportTask(taskInfo);
-		Future<DatumExportResult> future = executor.submit(task);
-		task.setDelegate(future);
-		taskMap.putIfAbsent(task.getJobId(), task);
+		DatumExportTask task = new DatumExportTask(taskInfo, startEvent);
+		taskMap.put(task.getJobId(), task);
+		try {
+			task.setDelegate(executor.submit(task));
+		} catch ( RuntimeException e ) {
+			taskMap.remove(task.getJobId(), task);
+			throw e;
+		}
+		if ( shutdown ) {
+			// shut down since checking above, which might have missed this task
+			task.returnToQueue();
+		}
 		return task;
 	}
 
