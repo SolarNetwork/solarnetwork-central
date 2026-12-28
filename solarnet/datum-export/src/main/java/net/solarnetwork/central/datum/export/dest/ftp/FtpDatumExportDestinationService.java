@@ -39,6 +39,7 @@ import org.apache.commons.net.ftp.FTPReply;
 import org.apache.commons.net.ftp.FTPSClient;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.FileCopyUtils;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportService;
 import net.solarnetwork.central.datum.export.domain.Configuration;
@@ -68,6 +69,8 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 	 */
 	public static final String FTP_CONTROL_AND_DATA_PROTECTION_LEVEL = "P";
 
+	private static final String NO_URL_MESSAGE = "The FTP URL is required.";
+
 	private boolean allowLocalHosts;
 
 	/**
@@ -95,6 +98,13 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 	}
 
 	@Override
+	public void validate(DestinationConfiguration config, Errors errors) {
+		if ( settingValue(config, "url") == null ) {
+			errors.reject("error.export.ftp.url.required", null, NO_URL_MESSAGE);
+		}
+	}
+
+	@Override
 	public void export(Configuration config, Iterable<DatumExportResource> resources,
 			Map<String, ?> runtimeProperties,
 			@Nullable ProgressListener<DatumExportService> progressListener) throws IOException {
@@ -111,7 +121,7 @@ public class FtpDatumExportDestinationService extends BaseDatumExportDestination
 		FtpDestinationProperties props = new FtpDestinationProperties();
 		ClassUtils.setBeanProperties(props, destConfig.getServiceProperties(), true);
 		if ( !props.isValid() ) {
-			throw new IOException("Service configuration is not valid.");
+			throw new IOException(NO_URL_MESSAGE);
 		}
 
 		@SuppressWarnings({ "unchecked", "rawtypes" })

@@ -72,6 +72,8 @@ import software.amazon.awssdk.transfer.s3.progress.TransferProgressSnapshot;
  */
 public class S3DatumExportDestinationService extends BaseDatumExportDestinationService {
 
+	private static final String NO_PATH_MESSAGE = "The S3 Path is required.";
+
 	private static final String INVALID_PATH_MESSAGE = "The S3 Path must be an AWS S3 path, such as s3.us-west-2.amazonaws.com/my-bucket/folder.";
 
 	private final ExecutorService executorService;
@@ -108,13 +110,13 @@ public class S3DatumExportDestinationService extends BaseDatumExportDestinationS
 
 	@Override
 	public void validate(DestinationConfiguration config, Errors errors) {
-		final Map<String, ?> serviceProps = config.getServiceProperties();
-		final Object path = (serviceProps != null ? serviceProps.get("path") : null);
-		if ( path == null || path.toString().isBlank() ) {
+		final String path = settingValue(config, "path");
+		if ( path == null ) {
+			errors.reject("error.export.s3.path.required", null, NO_PATH_MESSAGE);
 			return;
 		}
 		final S3DestinationProperties props = new S3DestinationProperties();
-		props.setPath(path.toString());
+		props.setPath(path);
 		try {
 			props.getUri();
 		} catch ( IllegalArgumentException e ) {
@@ -138,6 +140,9 @@ public class S3DatumExportDestinationService extends BaseDatumExportDestinationS
 		}
 		S3DestinationProperties props = new S3DestinationProperties();
 		ClassUtils.setBeanProperties(props, destConfig.getServiceProperties(), true);
+		if ( props.getPath() == null || props.getPath().isBlank() ) {
+			throw new IOException(NO_PATH_MESSAGE);
+		}
 		if ( !props.isValid() ) {
 			throw new IOException("Service configuration is not valid.");
 		}

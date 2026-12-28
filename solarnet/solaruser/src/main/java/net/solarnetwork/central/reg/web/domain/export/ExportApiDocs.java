@@ -93,11 +93,10 @@ public final class ExportApiDocs {
 	public static final String DESTINATION_SERVICE_PROPERTIES = """
 			The settings of the destination, by their keys. The list destinations method gives the
 			settings of each destination, as its `settingSpecifiers`, and the
-			[wiki](""" + UserApiDocs.DATUM_EXPORT_API_URL
-			+ """
-					#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have
-					a public address, or the export fails. The path of an S3 destination must be on AWS S3: other
-					S3 compatible services are refused.""";
+			[wiki](""" + UserApiDocs.DATUM_EXPORT_API_URL + """
+			#list-destinations) describes them in detail. The URL of an FTP or HTTP destination is
+			required, and its host must have a public address, or the export fails. The path of an S3
+			destination is required, and must be on AWS S3: other S3 compatible services are refused.""";
 
 	/** The secret settings description, in Markdown. */
 	public static final String SECRET_PROPERTIES_NOTE = """

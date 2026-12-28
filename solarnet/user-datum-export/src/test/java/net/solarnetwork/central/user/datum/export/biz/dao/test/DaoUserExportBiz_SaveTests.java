@@ -554,24 +554,29 @@ public class DaoUserExportBiz_SaveTests {
 		and.then(result).as("A destination on AWS S3 is saved").isEqualTo(createdId.getEntityId());
 	}
 
-	@Test
-	public void destination_s3_noPath() {
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void destination_s3_noPath(boolean update) {
 		// GIVEN
 		useS3Destination();
-		final var config = destination(unassignedEntityIdKey(userId), S3_DESTINATION_SERVICE_ID);
-		final var createdId = id();
-		given(destinationConfigDao.save(any())).willReturn(createdId);
+		final var config = destination(update ? id() : unassignedEntityIdKey(userId),
+				S3_DESTINATION_SERVICE_ID);
+		config.setServiceProps(Map.of("path", "", "secretKey", "secret"));
 
 		// WHEN
-		Long result = biz.saveConfiguration(config);
+		thenRefused(config, "The S3 Path is required.");
 
 		// THEN
-		and.then(result).as("A destination without a path can be saved, to complete later")
-				.isEqualTo(createdId.getEntityId());
+		then(destinationConfigDao).should(never()).save(any());
 	}
 
-	@Test
-	public void adhoc_s3_otherServer() {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|',
+			textBlock = """
+					s3.us-east-1.wasabisys.com/my-bucket/folder | The S3 Path must be an AWS S3 path, such as s3.us-west-2.amazonaws.com/my-bucket/folder.
+					''                                          | The S3 Path is required.
+					""")
+	public void adhoc_s3_unsupportedPath(String path, String message) {
 		// GIVEN
 		useS3Destination();
 		final var filter = new DatumFilterCommand();
@@ -582,11 +587,10 @@ public class DaoUserExportBiz_SaveTests {
 		final var config = export(unassignedEntityIdKey(userId));
 		config.setUserDataConfiguration(data);
 		config.setUserOutputConfiguration(output(id()));
-		config.setUserDestinationConfiguration(
-				s3Destination(id(), "s3.us-east-1.wasabisys.com/my-bucket/folder"));
+		config.setUserDestinationConfiguration(s3Destination(id(), path));
 
 		// WHEN
-		thenRefused(() -> biz.saveAdhocDatumExportTaskForConfiguration(config), S3_PATH_MESSAGE);
+		thenRefused(() -> biz.saveAdhocDatumExportTaskForConfiguration(config), message);
 
 		// THEN
 		then(adhocTaskDao).shouldHaveNoInteractions();

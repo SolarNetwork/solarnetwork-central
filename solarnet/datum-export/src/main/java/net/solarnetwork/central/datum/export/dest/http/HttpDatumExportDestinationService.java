@@ -42,6 +42,7 @@ import org.apache.hc.core5.http.HttpStatus;
 import org.apache.hc.core5.http.io.entity.InputStreamEntity;
 import org.apache.hc.core5.http.io.support.ClassicRequestBuilder;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.Errors;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportService;
 import net.solarnetwork.central.datum.export.domain.Configuration;
@@ -61,9 +62,11 @@ import net.solarnetwork.util.ClassUtils;
  * HTTP implementation of {@link DatumExportDestinationService}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class HttpDatumExportDestinationService extends BaseDatumExportDestinationService {
+
+	private static final String NO_URL_MESSAGE = "The HTTP URL is required.";
 
 	private final HttpClient client;
 
@@ -97,6 +100,13 @@ public class HttpDatumExportDestinationService extends BaseDatumExportDestinatio
 	}
 
 	@Override
+	public void validate(DestinationConfiguration config, Errors errors) {
+		if ( settingValue(config, "url") == null ) {
+			errors.reject("error.export.http.url.required", null, NO_URL_MESSAGE);
+		}
+	}
+
+	@Override
 	public void export(Configuration config, Iterable<DatumExportResource> resources,
 			Map<String, ?> runtimeProperties,
 			@Nullable ProgressListener<DatumExportService> progressListener) throws IOException {
@@ -113,7 +123,7 @@ public class HttpDatumExportDestinationService extends BaseDatumExportDestinatio
 		HttpDestinationProperties props = new HttpDestinationProperties();
 		ClassUtils.setBeanProperties(props, destConfig.getServiceProperties(), true);
 		if ( !props.isValid() ) {
-			throw new IOException("Service configuration is not valid.");
+			throw new IOException(NO_URL_MESSAGE);
 		}
 
 		@SuppressWarnings({ "unchecked", "rawtypes" })

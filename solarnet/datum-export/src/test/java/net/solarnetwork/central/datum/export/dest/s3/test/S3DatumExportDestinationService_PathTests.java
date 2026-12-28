@@ -47,6 +47,7 @@ import net.solarnetwork.central.datum.export.dest.s3.S3DatumExportDestinationSer
 import net.solarnetwork.central.datum.export.domain.BasicConfiguration;
 import net.solarnetwork.central.datum.export.domain.BasicDestinationConfiguration;
 import net.solarnetwork.central.datum.export.domain.DatumExportResource;
+import net.solarnetwork.codec.jackson.JsonUtils;
 
 /**
  * Test cases for the {@code path} setting of the
@@ -61,6 +62,8 @@ public class S3DatumExportDestinationService_PathTests {
 
 	private static final String PATH_MESSAGE = "The S3 Path must be an AWS S3 path, such as s3.us-west-2.amazonaws.com/my-bucket/folder.";
 
+	private static final String NO_PATH_MESSAGE = "The S3 Path is required.";
+
 	@Mock
 	private ExecutorService executorService;
 
@@ -74,7 +77,7 @@ public class S3DatumExportDestinationService_PathTests {
 		service = new S3DatumExportDestinationService(executorService);
 	}
 
-	private static BasicDestinationConfiguration destination(Map<String, Object> props) {
+	private static BasicDestinationConfiguration destination(@Nullable Map<String, Object> props) {
 		final BasicDestinationConfiguration result = new BasicDestinationConfiguration();
 		result.setServiceProps(props);
 		return result;
@@ -102,35 +105,74 @@ public class S3DatumExportDestinationService_PathTests {
 	}
 
 	@ParameterizedTest
-	@NullSource
-	@ValueSource(strings = { "", " ", "/my-bucket/folder", "s3://my-bucket/folder",
+	@ValueSource(strings = { "/my-bucket/folder", "s3://my-bucket/folder",
 			"s3-us-west-2.amazonaws.com/my-bucket/folder",
 			"https://my-bucket.s3.us-west-2.amazonaws.com/folder" })
-	public void validate_ok(@Nullable String path) {
+	public void validate_ok(String path) {
 		// GIVEN
-		final var props = new HashMap<String, Object>();
-		props.put("path", path);
-		final var config = destination(props);
+		final var config = destination(Map.of("path", path));
 		final var errors = new BindException(config, "configuration");
 
 		// WHEN
 		service.validate(config, errors);
 
 		// THEN
-		and.then(errors.getAllErrors()).as("An AWS S3 path, or none, is accepted").isEmpty();
+		and.then(errors.getAllErrors()).as("An AWS S3 path is accepted").isEmpty();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " " })
+	public void validate_noPath(@Nullable String path) {
+		// GIVEN
+		final var props = new HashMap<String, Object>();
+		props.put("path", path);
+
+		// THEN
+		thenPathRequired(destination(props));
 	}
 
 	@Test
 	public void validate_noSettings() {
+		thenPathRequired(new BasicDestinationConfiguration());
+	}
+
+	private void thenPathRequired(BasicDestinationConfiguration config) {
 		// GIVEN
-		final var config = new BasicDestinationConfiguration();
 		final var errors = new BindException(config, "configuration");
 
 		// WHEN
 		service.validate(config, errors);
 
 		// THEN
-		and.then(errors.getAllErrors()).as("A destination without settings is accepted").isEmpty();
+		// @formatter:off
+		and.then(errors.getAllErrors())
+			.as("A destination without a path is refused")
+			.extracting(ObjectError::getDefaultMessage)
+			.containsExactly(NO_PATH_MESSAGE)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "{\"path\":\"\"}", "{\"path\":\" \",\"accessKey\":\"key\"}" })
+	public void export_noPath(String props) throws IOException {
+		// GIVEN
+		final var config = new BasicConfiguration();
+		config.setDestinationConfiguration(destination(JsonUtils.getStringMap(props)));
+
+		// WHEN
+		// @formatter:off
+		thenIOException()
+			.as("A destination without a path fails with a message for the user")
+			.isThrownBy(() -> service.export(config, List.of(resource), Map.of(), null))
+			.withMessage(NO_PATH_MESSAGE)
+			.withNoCause()
+			;
+		// @formatter:on
+
+		// THEN
+		then(resource).should(never()).getInputStream();
 	}
 
 	@ParameterizedTest

@@ -35652,7 +35652,7 @@
           "serviceProperties" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have\na public address, or the export fails. The path of an S3 destination must be on AWS S3: other\nS3 compatible services are refused.",
+            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The URL of an FTP or HTTP destination is\nrequired, and its host must have a public address, or the export fails. The path of an S3\ndestination is required, and must be on AWS S3: other S3 compatible services are refused.",
             "example" : {
               "path" : "s3-us-west-2.amazonaws.com/my-bucket/data-exports",
               "filenameTemplate" : "data-export-{date}.{ext}",
@@ -36177,7 +36177,7 @@
           "serviceProperties" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have\na public address, or the export fails. The path of an S3 destination must be on AWS S3: other\nS3 compatible services are refused. Secret settings, like a password, are only ever given as a digest.",
+            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The URL of an FTP or HTTP destination is\nrequired, and its host must have a public address, or the export fails. The path of an S3\ndestination is required, and must be on AWS S3: other S3 compatible services are refused. Secret settings, like a password, are only ever given as a digest.",
             "example" : {
               "path" : "s3-us-west-2.amazonaws.com/my-bucket/data-exports",
               "filenameTemplate" : "data-export-{date}.{ext}",
@@ -36217,7 +36217,7 @@
           "serviceProperties" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have\na public address, or the export fails. The path of an S3 destination must be on AWS S3: other\nS3 compatible services are refused.",
+            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The URL of an FTP or HTTP destination is\nrequired, and its host must have a public address, or the export fails. The path of an S3\ndestination is required, and must be on AWS S3: other S3 compatible services are refused.",
             "example" : {
               "path" : "s3-us-west-2.amazonaws.com/my-bucket/data-exports",
               "filenameTemplate" : "data-export-{date}.{ext}",
@@ -36554,7 +36554,7 @@
           "serviceProperties" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The host of an FTP or HTTP destination must have\na public address, or the export fails. The path of an S3 destination must be on AWS S3: other\nS3 compatible services are refused. Secret settings, like a password, are only ever given as a digest.",
+            "description" : "The settings of the destination, by their keys. The list destinations method gives the\nsettings of each destination, as its `settingSpecifiers`, and the\n[wiki](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#list-destinations) describes them in detail. The URL of an FTP or HTTP destination is\nrequired, and its host must have a public address, or the export fails. The path of an S3\ndestination is required, and must be on AWS S3: other S3 compatible services are refused. Secret settings, like a password, are only ever given as a digest.",
             "example" : {
               "path" : "s3-us-west-2.amazonaws.com/my-bucket/data-exports",
               "filenameTemplate" : "data-export-{date}.{ext}",

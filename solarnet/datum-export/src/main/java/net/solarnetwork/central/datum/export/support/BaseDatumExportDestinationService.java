@@ -22,7 +22,10 @@
 
 package net.solarnetwork.central.datum.export.support;
 
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
+import net.solarnetwork.central.datum.export.domain.DestinationConfiguration;
 import net.solarnetwork.settings.support.BaseSettingsSpecifierLocalizedServiceInfoProvider;
 
 /**
@@ -30,7 +33,7 @@ import net.solarnetwork.settings.support.BaseSettingsSpecifierLocalizedServiceIn
  * {@link DatumExportDestinationService}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  * @since 1.23
  */
 public abstract class BaseDatumExportDestinationService extends
@@ -44,6 +47,23 @@ public abstract class BaseDatumExportDestinationService extends
 	 */
 	public BaseDatumExportDestinationService(String id) {
 		super(id);
+	}
+
+	/**
+	 * Get a setting of a destination.
+	 *
+	 * @param config
+	 *        the destination
+	 * @param key
+	 *        the key of the setting to get
+	 * @return the value, or {@code null} if it is missing or blank
+	 * @since 2.1
+	 */
+	protected static @Nullable String settingValue(DestinationConfiguration config, String key) {
+		final Map<String, ?> serviceProps = config.getServiceProperties();
+		final Object value = (serviceProps != null ? serviceProps.get(key) : null);
+		final String result = (value != null ? value.toString() : null);
+		return (result == null || result.isBlank() ? null : result);
 	}
 
 }
