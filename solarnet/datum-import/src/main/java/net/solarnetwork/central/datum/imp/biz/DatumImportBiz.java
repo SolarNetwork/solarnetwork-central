@@ -179,7 +179,8 @@ public interface DatumImportBiz {
 	 * Delete jobs.
 	 *
 	 * <p>
-	 * Note that currently claimed or executing jobs will not be removed.
+	 * Note that currently claimed or executing jobs will not be removed. The
+	 * data that was submitted with the removed jobs is deleted as well.
 	 * </p>
 	 *
 	 * @param userId
@@ -194,6 +195,10 @@ public interface DatumImportBiz {
 
 	/**
 	 * Delete jobs.
+	 *
+	 * <p>
+	 * The data that was submitted with the removed jobs is deleted as well.
+	 * </p>
 	 *
 	 * @param userId
 	 *        the user ID that owns the job

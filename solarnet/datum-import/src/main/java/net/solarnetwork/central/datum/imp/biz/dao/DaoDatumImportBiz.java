@@ -23,8 +23,8 @@
 package net.solarnetwork.central.datum.imp.biz.dao;
 
 import static java.util.stream.Collectors.joining;
+import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toList;
-import static java.util.stream.Collectors.toSet;
 import static net.solarnetwork.central.datum.imp.domain.DatumImportState.Claimed;
 import static net.solarnetwork.central.datum.imp.domain.DatumImportState.Executing;
 import static net.solarnetwork.central.domain.CommonUserEvents.eventForUserRelatedKey;
@@ -328,7 +328,13 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			File f = saveToWorkDirectory(resource, id);
 			final ResourceStorageService rss = this.resourceStorageService;
 			if ( rss != null && rss.isConfigured() ) {
-				CompletableFuture<Boolean> saveFuture = saveToResourceStorage(f, id, rss);
+				CompletableFuture<Boolean> saveFuture = saveToResourceStorage(f, id, rss)
+						.whenComplete((saved, e) -> {
+							if ( e == null && !Boolean.FALSE.equals(saved) ) {
+								// a preview or import gets the data from the storage now
+								var _ = f.delete();
+							}
+						});
 				if ( this.resourceStorageWaitMs > 0 ) {
 					try {
 						Boolean result = saveFuture.get(this.resourceStorageWaitMs,
@@ -351,6 +357,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 						while ( t.getCause() != null ) {
 							t = t.getCause();
 						}
+						// there will be no job for this data
+						var _ = f.delete();
 						throw new RuntimeException(
 								"Failed to save import data to resource storage: " + t.getMessage());
 					}
@@ -560,7 +568,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		}
 		Set<DatumImportState> allowStates = (force ? null
 				: EnumSet.complementOf(EnumSet.of(Claimed, Executing)));
-		Set<UUID> ids = jobIds.stream().map(UUID::fromString).collect(toSet());
+		Set<UUID> ids = jobIds.stream().map(UUID::fromString).collect(toCollection(HashSet::new));
 		int deleted = jobInfoDao.deleteForUser(userId, ids, allowStates);
 		log.debug("Deleted {} import jobs for user {} matching ids {} in states {}", deleted, userId,
 				jobIds, allowStates);
@@ -573,12 +581,75 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			}
 			return remove;
 		});
-		return jobInfoDao.findForUser(userId, null).stream().filter(
-				job -> userId.equals(job.getUserId()) && jobIds.contains(job.id().getUuid().toString()))
-				.map(this::taskForJobInfo).collect(toList());
+		List<DatumImportJobInfo> notDeleted = jobInfoDao.findForUser(userId, null).stream()
+				.filter(job -> userId.equals(job.getUserId()) && ids.contains(job.id().getUuid()))
+				.toList();
+		notDeleted.forEach(job -> ids.remove(job.id().getUuid()));
+		deleteImportDataFiles(userId, ids);
+		return notDeleted.stream().map(this::taskForJobInfo).collect(toList());
 	}
 
-	private ImportContext createImportContext(DatumImportJobInfo info,
+	/**
+	 * Delete the data files of deleted jobs.
+	 *
+	 * <p>
+	 * This does not wait for the resource storage. A problem there is only
+	 * logged, as the jobs are deleted already.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the ID of the user that owns the jobs
+	 * @param jobIds
+	 *        the IDs of the deleted jobs
+	 */
+	private void deleteImportDataFiles(Long userId, Set<UUID> jobIds) {
+		if ( jobIds.isEmpty() ) {
+			return;
+		}
+		final List<String> fileNames = new ArrayList<>(jobIds.size());
+		for ( UUID jobId : jobIds ) {
+			final File dataFile = getImportDataFile(new UserUuidPK(userId, jobId));
+			fileNames.add(dataFile.getName());
+			var _ = dataFile.delete();
+		}
+		final ResourceStorageService rss = this.resourceStorageService;
+		if ( rss == null || !rss.isConfigured() ) {
+			return;
+		}
+		try {
+			var _ = rss.deleteResources(fileNames).whenComplete((failed, e) -> {
+				if ( e != null ) {
+					log.error("Error deleting files {} of deleted import jobs from storage [{}]: {}",
+							fileNames, rss.getUid(), e.toString());
+				} else if ( !failed.isEmpty() ) {
+					log.warn("Files {} of deleted import jobs were not deleted from storage [{}]",
+							failed, rss.getUid());
+				} else {
+					log.info("Deleted files {} of deleted import jobs from storage [{}]", fileNames,
+							rss.getUid());
+				}
+			});
+		} catch ( RuntimeException e ) {
+			log.error("Error deleting files {} of deleted import jobs from storage [{}]: {}", fileNames,
+					rss.getUid(), e.toString());
+		}
+	}
+
+	/**
+	 * Create an import context for a job.
+	 *
+	 * @param info
+	 *        the job
+	 * @param dataFile
+	 *        the file with the data of the job; if it does not exist then the
+	 *        data is copied there from the resource storage
+	 * @param progressListener
+	 *        an optional progress listener
+	 * @return the context
+	 * @throws IOException
+	 *         if any IO error occurs
+	 */
+	private ImportContext createImportContext(DatumImportJobInfo info, File dataFile,
 			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
 		Configuration config = info.getConfiguration();
 		InputConfiguration inputConfig = (config != null ? config.getInputConfiguration() : null);
@@ -589,9 +660,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		if ( info.hasMetadataValue(EMPTY_INPUT_RESOURCE_META, true) ) {
 			inputData = new ByteArrayResource(new byte[0], info.getUserId() + "-" + info.getUuid());
 		} else {
-			File dataFile = getImportDataFile(info.id());
 			if ( !dataFile.canRead() ) {
-				boolean fetched = fetchImportResource(dataFile);
+				boolean fetched = fetchImportResource(getImportDataFile(info.id()).getName(), dataFile);
 				if ( !fetched || !dataFile.canRead() ) {
 					throw new FileNotFoundException(
 							"Data file for job " + info.id().getUuid() + " not found");
@@ -606,12 +676,11 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		return inputService.createImportContext(basicInput, resource, progressListener);
 	}
 
-	private boolean fetchImportResource(File dataFile) throws IOException {
+	private boolean fetchImportResource(String resourceName, File dataFile) throws IOException {
 		final ResourceStorageService rss = this.resourceStorageService;
 		if ( rss != null && rss.isConfigured() ) {
 			try {
-				CompletableFuture<Iterable<Resource>> resourcesFuture = rss
-						.listResources(dataFile.getName());
+				CompletableFuture<Iterable<Resource>> resourcesFuture = rss.listResources(resourceName);
 				Iterable<Resource> resources = resourcesFuture.get(resourceStorageWaitMs,
 						TimeUnit.MILLISECONDS);
 				for ( Resource r : resources ) {
@@ -623,18 +692,18 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			} catch ( TimeoutException e ) {
 				log.warn(
 						"Timeout waiting {}ms to fetch data import file [{}] from resource storage [{}]",
-						this.resourceStorageWaitMs, dataFile.getName(), rss.getUid());
+						this.resourceStorageWaitMs, resourceName, rss.getUid());
 			} catch ( InterruptedException e ) {
 				log.warn(
 						"Interrupted waiting {}ms for data import file [{}] to save to resource storage [{}], moving on",
-						this.resourceStorageWaitMs, dataFile.getName(), rss.getUid());
+						this.resourceStorageWaitMs, resourceName, rss.getUid());
 			} catch ( ExecutionException | RuntimeException e ) {
 				Throwable t = e;
 				while ( t.getCause() != null ) {
 					t = t.getCause();
 				}
 				log.error("Error fetching data import file [{}] from resource storage [{}]: {}",
-						dataFile.getName(), rss.getUid(), t.getMessage(), t);
+						resourceName, rss.getUid(), t.getMessage(), t);
 				throw new RuntimeException(
 						"Failed to save import data to resource storage: " + t.getMessage());
 			}
@@ -751,7 +820,13 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 			final SourceIdVerifier sourceIdVerifier = new SourceIdVerifier(policy, info.getTokenId());
 
-			try (ImportContext input = createImportContext(info, this)) {
+			// data from the resource storage is only for this preview, as others might run now
+			final File jobFile = getImportDataFile(info.id());
+			final File previewFile = (jobFile.canRead() ? null
+					: new File(getWorkDirectory(), jobFile.getName() + "-preview-" + UUID.randomUUID()));
+
+			try (ImportContext input = createImportContext(info,
+					previewFile != null ? previewFile : jobFile, this)) {
 				for ( GeneralNodeDatum d : input ) {
 					if ( !tzMap.containsKey(d.getNodeId()) ) {
 						throw new AuthorizationException(Reason.ACCESS_DENIED, d.getNodeId());
@@ -772,6 +847,10 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				throw e;
 			} catch ( Exception e ) {
 				throw new RuntimeException(e);
+			} finally {
+				if ( previewFile != null ) {
+					var _ = previewFile.delete();
+				}
 			}
 			// provide an estimate of the overall results by extrapolating percentComplete
 			Long totalCountEstimate = null;
@@ -1006,7 +1085,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			userEventAppenderBiz.addEvent(info.getUserId(), eventForUserRelatedKey(info.getId(),
 					DATUM_IMPORT_TAGS, "Import datum", importDatumUserEventData(txMode)));
 
-			try (ImportContext input = createImportContext(info, this);
+			try (ImportContext input = createImportContext(info, getImportDataFile(info.id()), this);
 					LoadingContext<GeneralNodeDatum> loader = datumDao
 							.createBulkLoadingContext(loadingOptions, this)) {
 				try {
@@ -1346,9 +1425,11 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	 * <p>
 	 * This can be used as shared storage between different applications that
 	 * accept the import data file versus later process it. Files will still be
-	 * copied to the configured work directory. If this service is available,
-	 * the data file will also be copied to this service so it can be shared by
-	 * other applications.
+	 * copied to the configured work directory first. If this service is
+	 * available, the data file will then be copied to this service so it can be
+	 * shared by other applications, and deleted from the work directory. A
+	 * preview copies the file from this service to the work directory, for as
+	 * long as it takes.
 	 * </p>
 	 *
 	 * @param resourceStorageService

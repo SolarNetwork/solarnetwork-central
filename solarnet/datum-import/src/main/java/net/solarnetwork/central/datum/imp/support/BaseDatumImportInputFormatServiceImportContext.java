@@ -28,6 +28,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.commons.compress.compressors.CompressorException;
 import org.apache.commons.compress.compressors.CompressorStreamFactory;
 import org.apache.commons.io.input.BoundedInputStream;
@@ -44,13 +46,14 @@ import net.solarnetwork.service.ProgressListener;
  * Base class for {@link ImportContext} implementations.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public abstract class BaseDatumImportInputFormatServiceImportContext implements ImportContext {
 
 	protected final InputConfiguration config;
 	protected final DatumImportResource resource;
 	protected final @Nullable ProgressListener<DatumImportService> progressListener;
+	private final List<InputStream> resourceStreams = new ArrayList<>(1);
 	private long estimatedResultCount = -1;
 	private long complete = 0;
 
@@ -79,6 +82,10 @@ public abstract class BaseDatumImportInputFormatServiceImportContext implements 
 	 * Get an {@link InputStream} that tracks the progress of reading the stream
 	 * content against the reported length of the import resource.
 	 *
+	 * <p>
+	 * The stream is closed by {@link #close()}.
+	 * </p>
+	 *
 	 * @param context
 	 *        the progress context
 	 * @return the input stream
@@ -87,14 +94,15 @@ public abstract class BaseDatumImportInputFormatServiceImportContext implements 
 	 */
 	protected InputStream getResourceProgressInputStream(DatumImportService context) throws IOException {
 		MutableLong byteCount = new MutableLong(0);
-		InputStream in = BoundedInputStream.builder().setInputStream(resource.getInputStream())
-				.setAfterRead(n -> {
-					if ( n > 0 && progressListener != null ) {
-						byteCount.add(n);
-						progressListener.progressChanged(context,
-								Math.min(1.0, byteCount.doubleValue() / resource.contentLength()));
-					}
-				}).get();
+		InputStream resourceStream = resource.getInputStream();
+		resourceStreams.add(resourceStream);
+		InputStream in = BoundedInputStream.builder().setInputStream(resourceStream).setAfterRead(n -> {
+			if ( n > 0 && progressListener != null ) {
+				byteCount.add(n);
+				progressListener.progressChanged(context,
+						Math.min(1.0, byteCount.doubleValue() / resource.contentLength()));
+			}
+		}).get();
 
 		// see if we can decompress
 		BufferedInputStream bufIn = new BufferedInputStream(in);
@@ -227,9 +235,24 @@ public abstract class BaseDatumImportInputFormatServiceImportContext implements 
 		}
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * This closes all streams returned from
+	 * {@link #getResourceProgressInputStream(DatumImportService)}.
+	 * </p>
+	 */
 	@Override
 	public void close() throws IOException {
-		// extending classes might do something
+		for ( InputStream resourceStream : resourceStreams ) {
+			try {
+				resourceStream.close();
+			} catch ( IOException e ) {
+				// ignore, as the data has been read
+			}
+		}
+		resourceStreams.clear();
 	}
 
 }

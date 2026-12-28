@@ -406,11 +406,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 				equalTo(inputConfiguration.getServiceProperties()));
 
 		File dataFile = biz.getImportDataFile(info.getId());
-		assertThat("Data copied to file in work dir",
-				Arrays.equals(copyToByteArray(dataFile),
-						copyToByteArray(getClass().getResourceAsStream("test-data-01.csv"))),
-				equalTo(true));
-		dataFile.delete();
+		assertThat("File in work dir deleted after saved to storage", dataFile.exists(), equalTo(false));
 	}
 
 	@Test
