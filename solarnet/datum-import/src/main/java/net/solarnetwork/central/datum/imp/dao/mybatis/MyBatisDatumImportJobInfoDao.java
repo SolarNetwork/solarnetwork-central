@@ -155,6 +155,7 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 
 		params.put("id", id);
 		params.put("configJson", info.getConfigJson());
+		params.put("groupKey", configuration.getGroupKey());
 		params.put("expectedStates", new String[] { String.valueOf(DatumImportState.Staged.getKey()) });
 		int count = getSqlSession().update(updateJobConfiguration, params);
 		return (count > 0);

@@ -118,7 +118,8 @@ public interface DatumImportBiz {
 	 * This method can only be called on a job in the
 	 * {@link DatumImportState#Staged} state. The job is then associated with
 	 * the security token of the active user, or with none if a token is not
-	 * used.
+	 * used. If the configuration has no group key, then the job keeps the one
+	 * it has.
 	 * </p>
 	 *
 	 * @param userId
@@ -128,6 +129,8 @@ public interface DatumImportBiz {
 	 * @param configuration
 	 *        the configuration to save with the job
 	 * @return the job status, or {@code null} if not available
+	 * @throws DatumImportValidationException
+	 *         if the job is not in the {@link DatumImportState#Staged} state
 	 * @throws net.solarnetwork.central.ValidationException
 	 *         if the configuration has no input configuration with a supported
 	 *         service, or has settings the service does not support
@@ -163,6 +166,10 @@ public interface DatumImportBiz {
 	 *        to change it to {@code desiredState}, or {@code null} if the
 	 *        current state of the job does not matter
 	 * @return the job status, or {@code null} if not available
+	 * @throws DatumImportValidationException
+	 *         if {@code desiredState} is {@link DatumImportState#Queued} and
+	 *         the state of the job is not one of {@code expectedStates}; for
+	 *         any other desired state the job is returned unchanged
 	 */
 	@Nullable
 	DatumImportStatus updateDatumImportJobStateForUser(Long userId, String jobId,

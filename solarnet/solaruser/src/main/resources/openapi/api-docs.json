@@ -30387,7 +30387,7 @@
       "post" : {
         "tags" : [ "datum-import" ],
         "summary" : "Update an import job",
-        "description" : "Replace the configuration of a staged job, for example to correct it after a preview.\nThe job stays staged. From then on, the limits of the token of this request apply to the\nimport, or none if the token has none. A job in any other state is not changed, and the\nresponse shows the configuration it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nA configuration that can never work gets a `422` response that says why: for example an\ninput format that does not exist, a time zone or date format that is not valid, or a cloud\ndatum stream that is not complete. The data itself is not checked. To find a setting that\ndoes not fit the data, such as the wrong column, stage the job and preview it.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "description" : "Replace the configuration of a staged job, for example to correct it after a preview.\nThe job stays staged. From then on, the limits of the token of this request apply to the\nimport, or none if the token has none. A job in any other state gets a `422`\nresponse. A job that does not exist, or belongs to another account, gets a `403` response.\n\nA configuration that can never work gets a `422` response that says why: for example an\ninput format that does not exist, a time zone or date format that is not valid, or a cloud\ndatum stream that is not complete. The data itself is not checked. To find a setting that\ndoes not fit the data, such as the wrong column, stage the job and preview it.\n\nA token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Import task update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-update"
@@ -30928,7 +30928,7 @@
       "post" : {
         "tags" : [ "datum-import" ],
         "summary" : "Confirm an import job",
-        "description" : "Queue a staged job, so that it runs some time later. A job in any other state is not\nchanged, and the response shows the state it has. A job that does not exist, or belongs to another account, gets a `403` response.\n\nThe import is limited by the security policy of the token the job was submitted or last\nupdated with, not by that of the token of this request. A token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
+        "description" : "Queue a staged job, so that it runs some time later. A job in any other state, for\nexample one that was confirmed before, gets a `422` response. A job that does not exist, or belongs to another account, gets a `403` response.\n\nThe import is limited by the security policy of the token the job was submitted or last\nupdated with, not by that of the token of this request. A token whose security policy has any restriction can only change, confirm, or delete a job\nthat was submitted or last updated with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Import task confirm",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-confirm"
@@ -39025,7 +39025,7 @@
           },
           "groupKey" : {
             "type" : "string",
-            "description" : "Jobs with the same group key run one after the other, in the order they were submitted.\nOther jobs can run at the same time. Use the same key for imports of the same sources, as\nthey can fail if they save the same datum at the same time. If left out, the job gets a key of its own. It has no effect in an update.",
+            "description" : "Jobs with the same group key run one after the other, in the order they were submitted.\nOther jobs can run at the same time. Use the same key for imports of the same sources, as\nthey can fail if they save the same datum at the same time. If left out, a new job gets a key of its own, and an updated one keeps the key it has.",
             "example" : "meter-1"
           },
           "inputConfiguration" : {

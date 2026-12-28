@@ -590,6 +590,35 @@ public class MyBatisDatumImportJobInfoDaoTests extends AbstractMyBatisDatumImpor
 	}
 
 	@Test
+	public void updateConfig_groupKey() {
+		// GIVEN
+		storeNew();
+		dao.updateJobState(info.getId(), DatumImportState.Staged, null);
+		final String before = dao.get(info.getId()).getGroupKey();
+		final var config = new BasicConfiguration(info.getConfiguration());
+
+		// WHEN
+		config.setGroupKey(null);
+		dao.updateJobConfiguration(info.getId(), config, null);
+		final String notGiven = dao.get(info.getId()).getGroupKey();
+
+		config.setGroupKey("new.key");
+		dao.updateJobConfiguration(info.getId(), config, null);
+		final String given = dao.get(info.getId()).getGroupKey();
+
+		config.setGroupKey("other.key");
+		dao.updateJobState(info.getId(), DatumImportState.Queued, null);
+		final boolean queuedUpdated = dao.updateJobConfiguration(info.getId(), config, null);
+		final String queued = dao.get(info.getId()).getGroupKey();
+
+		// THEN
+		then(notGiven).as("Group key kept when not given").isNotNull().isEqualTo(before);
+		then(given).as("Group key saved when given").isEqualTo("new.key");
+		then(queuedUpdated).as("Queued job not updated").isFalse();
+		then(queued).as("Group key of queued job not changed").isEqualTo("new.key");
+	}
+
+	@Test
 	public void updateConfigWithExpectedStateNotFound() {
 		storeNew();
 

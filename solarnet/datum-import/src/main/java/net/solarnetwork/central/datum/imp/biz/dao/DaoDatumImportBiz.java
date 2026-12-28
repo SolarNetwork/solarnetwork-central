@@ -499,10 +499,14 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		requireSupportedInput(userId, configuration.getInputConfiguration());
 
 		UserUuidPK id = new UserUuidPK(userId, UUID.fromString(jobId));
-		jobInfoDao.updateJobConfiguration(id, configuration, SecurityUtils.currentTokenId());
+		final boolean updated = jobInfoDao.updateJobConfiguration(id, configuration,
+				SecurityUtils.currentTokenId());
 		DatumImportJobInfo info = jobInfoDao.get(id);
 		if ( info == null ) {
 			return null;
+		}
+		if ( !updated ) {
+			throw notStagedException("update", info);
 		}
 		DatumImportTask task = taskForId(id);
 		task.info.setConfig(info.getConfig());
@@ -514,15 +518,26 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	public @Nullable DatumImportStatus updateDatumImportJobStateForUser(Long userId, String jobId,
 			DatumImportState desiredState, @Nullable Set<DatumImportState> expectedStates) {
 		UserUuidPK id = new UserUuidPK(userId, UUID.fromString(jobId));
-		jobInfoDao.updateJobState(id, desiredState, expectedStates);
+		final boolean updated = jobInfoDao.updateJobState(id, desiredState, expectedStates);
 		DatumImportJobInfo info = jobInfoDao.get(id);
 		if ( info == null ) {
 			return null;
+		}
+		if ( !updated && desiredState == DatumImportState.Queued ) {
+			throw notStagedException("confirm", info);
 		}
 		DatumImportTask task = taskForId(id);
 		task.info.setImportState(
 				info.getImportState() != null ? info.getImportState() : DatumImportState.Unknown);
 		return task;
+	}
+
+	private static DatumImportValidationException notStagedException(String action,
+			DatumImportJobInfo info) {
+		return new DatumImportValidationException(
+				"Cannot %s import job that is not currently staged; current state is %s"
+						.formatted(action, info.getImportState() != null ? info.getImportState()
+								: DatumImportState.Unknown));
 	}
 
 	@Override

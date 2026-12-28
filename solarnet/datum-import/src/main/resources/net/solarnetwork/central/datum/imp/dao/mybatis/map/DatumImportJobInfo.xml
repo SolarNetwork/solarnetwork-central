@@ -177,6 +177,7 @@
 		SET
 			config = #{configJson}::jsonb
 			, modified = CURRENT_TIMESTAMP
+			<if test="groupKey != null">, group_key = #{groupKey}</if>
 			<if test="updateToken != null and updateToken">, auth_token = #{tokenId}</if>
 		WHERE
 			id = #{id.uuid}

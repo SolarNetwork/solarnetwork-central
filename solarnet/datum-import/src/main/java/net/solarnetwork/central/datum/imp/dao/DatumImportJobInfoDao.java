@@ -58,6 +58,11 @@ public interface DatumImportJobInfoDao extends GenericDao<DatumImportJobInfo, Us
 	 * Update the configuration of a specific job, and the token the job is
 	 * associated with.
 	 *
+	 * <p>
+	 * Only a job in the {@link DatumImportState#Staged} state is updated. If
+	 * the configuration has no group key, then the job keeps the one it has.
+	 * </p>
+	 *
 	 * @param id
 	 *        the ID of the job to update
 	 * @param configuration

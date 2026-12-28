@@ -23,15 +23,19 @@
 package net.solarnetwork.central.datum.imp.biz.dao.test;
 
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -39,11 +43,13 @@ import org.springframework.scheduling.TaskScheduler;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.datum.imp.biz.DatumImportValidationException;
 import net.solarnetwork.central.datum.imp.biz.dao.DaoDatumImportBiz;
 import net.solarnetwork.central.datum.imp.dao.DatumImportJobInfoDao;
 import net.solarnetwork.central.datum.imp.domain.BasicConfiguration;
 import net.solarnetwork.central.datum.imp.domain.BasicInputConfiguration;
 import net.solarnetwork.central.datum.imp.domain.DatumImportJobInfo;
+import net.solarnetwork.central.datum.imp.domain.DatumImportState;
 import net.solarnetwork.central.datum.imp.domain.DatumImportStatus;
 import net.solarnetwork.central.datum.imp.standard.BasicCsvDatumImportInputFormatService;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
@@ -95,18 +101,31 @@ public class DaoDatumImportBiz_UpdateTests {
 		biz.setInputServices(List.of(new BasicCsvDatumImportInputFormatService()));
 	}
 
-	private void updateConfiguration(TestActor actor, String expectedTokenId) {
-		// GIVEN
-		final var id = new UserUuidPK(a.userId(), UUID.randomUUID());
+	private BasicConfiguration config() {
 		final var input = new BasicInputConfiguration(a.userId());
 		input.setServiceIdentifier(new BasicCsvDatumImportInputFormatService().getId());
 		input.setTimeZoneId("UTC");
-		final var config = new BasicConfiguration("Test", true);
-		config.setInputConfiguration(input);
-		final var info = new DatumImportJobInfo(id, Instant.now());
-		info.setConfig(config);
+		final var result = new BasicConfiguration("Test", true);
+		result.setInputConfiguration(input);
+		return result;
+	}
+
+	private DatumImportJobInfo givenJob(DatumImportState state) {
+		final var result = new DatumImportJobInfo(new UserUuidPK(a.userId(), UUID.randomUUID()),
+				Instant.now());
+		result.setConfig(config());
+		result.setImportState(state);
+		given(jobInfoDao.get(result.id())).willReturn(result);
+		return result;
+	}
+
+	private void updateConfiguration(TestActor actor, String expectedTokenId) {
+		// GIVEN
+		final var info = givenJob(DatumImportState.Staged);
 		info.setTokenId(expectedTokenId);
-		given(jobInfoDao.get(id)).willReturn(info);
+		final var id = info.id();
+		final var config = config();
+		given(jobInfoDao.updateJobConfiguration(id, config, expectedTokenId)).willReturn(true);
 
 		// WHEN
 		actor.become();
@@ -126,6 +145,84 @@ public class DaoDatumImportBiz_UpdateTests {
 	@Test
 	public void updateConfiguration_user_noToken() {
 		updateConfiguration(a.userActor(), null);
+	}
+
+	private static String jobId(DatumImportJobInfo info) {
+		return info.id().getUuid().toString();
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = DatumImportState.class, mode = EnumSource.Mode.EXCLUDE, names = "Staged")
+	public void updateConfiguration_notStaged(DatumImportState state) {
+		// GIVEN
+		final DatumImportJobInfo info = givenJob(state);
+
+		// THEN
+		and.thenThrownBy(
+				() -> biz.updateDatumImportJobConfigurationForUser(a.userId(), jobId(info), config()))
+				.as("Update refused, as the job was not changed")
+				.isInstanceOf(DatumImportValidationException.class)
+				.hasMessage("Cannot update import job that is not currently staged; current state is "
+						+ state);
+	}
+
+	@Test
+	public void updateConfiguration_unknownJob() {
+		and.then(biz.updateDatumImportJobConfigurationForUser(a.userId(), UUID.randomUUID().toString(),
+				config())).as("No job for unknown ID").isNull();
+	}
+
+	@Test
+	public void confirm() {
+		// GIVEN
+		final DatumImportJobInfo info = givenJob(DatumImportState.Queued);
+		final Set<DatumImportState> expectedStates = Set.of(DatumImportState.Staged);
+		given(jobInfoDao.updateJobState(info.id(), DatumImportState.Queued, expectedStates))
+				.willReturn(true);
+
+		// WHEN
+		final DatumImportStatus result = biz.updateDatumImportJobStateForUser(a.userId(), jobId(info),
+				DatumImportState.Queued, expectedStates);
+
+		// THEN
+		and.thenObject(result).as("Queued job returned").isNotNull().returns(DatumImportState.Queued,
+				from(DatumImportStatus::getJobState));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = DatumImportState.class, mode = EnumSource.Mode.EXCLUDE, names = "Staged")
+	public void confirm_notStaged(DatumImportState state) {
+		// GIVEN
+		final DatumImportJobInfo info = givenJob(state);
+
+		// THEN
+		and.thenThrownBy(() -> biz.updateDatumImportJobStateForUser(a.userId(), jobId(info),
+				DatumImportState.Queued, Set.of(DatumImportState.Staged)))
+				.as("Confirm refused, as the job was not changed")
+				.isInstanceOf(DatumImportValidationException.class)
+				.hasMessage("Cannot confirm import job that is not currently staged; current state is "
+						+ state);
+	}
+
+	@Test
+	public void confirm_unknownJob() {
+		and.then(biz.updateDatumImportJobStateForUser(a.userId(), UUID.randomUUID().toString(),
+				DatumImportState.Queued, Set.of(DatumImportState.Staged))).as("No job for unknown ID")
+				.isNull();
+	}
+
+	@Test
+	public void retract_completed() {
+		// GIVEN
+		final DatumImportJobInfo info = givenJob(DatumImportState.Completed);
+
+		// WHEN
+		final DatumImportStatus result = biz.updateDatumImportJobStateForUser(a.userId(), jobId(info),
+				DatumImportState.Retracted, Set.of(DatumImportState.Staged));
+
+		// THEN
+		and.thenObject(result).as("Job that can not be retracted is returned, so it can be deleted")
+				.isNotNull().returns(DatumImportState.Completed, from(DatumImportStatus::getJobState));
 	}
 
 }

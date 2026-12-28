@@ -57,7 +57,7 @@ public class DatumImportConfigurationInput {
 	private @Nullable Integer batchSize;
 
 	@Schema(description = ImportApiDocs.GROUP_KEY + " " + """
-			If left out, the job gets a key of its own. It has no effect in an update.""",
+			If left out, a new job gets a key of its own, and an updated one keeps the key it has.""",
 			example = "meter-1")
 	private @Nullable String groupKey;
 

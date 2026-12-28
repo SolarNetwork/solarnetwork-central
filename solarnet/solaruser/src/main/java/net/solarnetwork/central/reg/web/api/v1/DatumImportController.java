@@ -475,8 +475,8 @@ public class DatumImportController {
 	@Operation(operationId = "datumImportJobConfirm",
 			summary = "Confirm an import job",
 			description = """
-					Queue a staged job, so that it runs some time later. A job in any other state is not
-					changed, and the response shows the state it has."""
+					Queue a staged job, so that it runs some time later. A job in any other state, for
+					example one that was confirmed before, gets a `422` response."""
 					+ " " + ImportApiDocs.UNKNOWN_JOB_NOTE
 					+ "\n\n" + ImportApiDocs.JOB_TOKEN_LIMIT_NOTE
 					+ " " + ImportApiDocs.SAVED_TOKEN_NOTE,
@@ -525,8 +525,8 @@ public class DatumImportController {
 			description = """
 					Replace the configuration of a staged job, for example to correct it after a preview.
 					The job stays staged. From then on, the limits of the token of this request apply to the
-					import, or none if the token has none. A job in any other state is not changed, and the
-					response shows the configuration it has."""
+					import, or none if the token has none. A job in any other state gets a `422`
+					response."""
 					+ " " + ImportApiDocs.UNKNOWN_JOB_NOTE
 					+ "\n\n" + ImportApiDocs.CONFIGURATION_NOTE
 					+ "\n\n" + ImportApiDocs.SAVED_TOKEN_NOTE,

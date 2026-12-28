@@ -75,6 +75,7 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.imp.biz.DatumImportBiz;
 import net.solarnetwork.central.datum.imp.biz.DatumImportInputFormatService;
+import net.solarnetwork.central.datum.imp.biz.DatumImportValidationException;
 import net.solarnetwork.central.datum.imp.domain.BasicDatumImportReceipt;
 import net.solarnetwork.central.datum.imp.domain.Configuration;
 import net.solarnetwork.central.datum.imp.domain.DatumImportRequest;
@@ -373,6 +374,32 @@ public class DatumImportControllerWebTests extends AbstractJUnit5CentralTransact
 		// THEN
 		then(importBiz).should().updateDatumImportJobStateForUser(DEFAULT_USER_ID, jobId,
 				DatumImportState.Queued, Set.of(DatumImportState.Staged));
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAndConfirm_notStaged() throws Exception {
+		// GIVEN
+		final String url = JOBS_URL + '/' + UUID.randomUUID();
+		given(importBiz.updateDatumImportJobConfigurationForUser(any(), any(), any()))
+				.willThrow(new DatumImportValidationException("Cannot update."));
+		given(importBiz.updateDatumImportJobStateForUser(any(), any(), any(), any()))
+				.willThrow(new DatumImportValidationException("Cannot confirm."));
+
+		// THEN
+		// @formatter:off
+		perform(HttpMethod.POST, url, """
+				{"name":"n", "stage":true, "inputConfiguration":{"serviceIdentifier":"s"}}
+				""")
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("Cannot update.")))
+			;
+		perform(HttpMethod.POST, url + "/confirm", null)
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("Cannot confirm.")))
+			;
 		// @formatter:on
 	}
 

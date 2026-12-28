@@ -315,6 +315,9 @@ $(document).ready(function() {
 				var id = event.target.elements['id'].value;
 				return SolarReg.replaceTemplateParameters(url, {id:id});
 			}
+		}).fail(function() {
+			// the job might not be staged any more, so show its current state
+			loadDatumImportJobs(true);
 		});
 		return false;
 	})
