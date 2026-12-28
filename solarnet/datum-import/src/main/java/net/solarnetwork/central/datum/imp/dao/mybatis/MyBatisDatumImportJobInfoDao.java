@@ -79,6 +79,14 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 	public static final String UPDATE_JOB_PROGRESS = "update-DatumImportJobInfo-progress";
 
 	/**
+	 * The {@code UPDATE} query name used for
+	 * {@link #updateJobStatus(DatumImportJobInfo)}.
+	 *
+	 * @since 2.3
+	 */
+	public static final String UPDATE_JOB_STATUS = "update-DatumImportJobInfo-status";
+
+	/**
 	 * The query name used for {@link #findForUser(Long, Set)}.
 	 */
 	public static final String QUERY_FOR_USER = "find-DatumImportJobInfo-for-user";
@@ -89,6 +97,7 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 	private String updateJobState;
 	private String updateJobConfiguration;
 	private String updateJobProgress;
+	private String updateJobStatus;
 	private String queryForUser;
 
 	/**
@@ -102,6 +111,7 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 		this.updateJobState = UPDATE_JOB_STATE;
 		this.updateJobConfiguration = UPDATE_JOB_CONFIG;
 		this.updateJobProgress = UPDATE_JOB_PROGRESS;
+		this.updateJobStatus = UPDATE_JOB_STATUS;
 		this.updateDeleteForUser = UPDATE_DELETE_FOR_USER;
 	}
 
@@ -158,6 +168,12 @@ public class MyBatisDatumImportJobInfoDao extends BaseMyBatisGenericDao<DatumImp
 		params.put("groupKey", configuration.getGroupKey());
 		params.put("expectedStates", new String[] { String.valueOf(DatumImportState.Staged.getKey()) });
 		int count = getSqlSession().update(updateJobConfiguration, params);
+		return (count > 0);
+	}
+
+	@Override
+	public boolean updateJobStatus(DatumImportJobInfo info) {
+		int count = getSqlSession().update(updateJobStatus, info);
 		return (count > 0);
 	}
 

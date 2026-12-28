@@ -29,13 +29,15 @@ import net.solarnetwork.central.datum.imp.domain.DatumImportJobInfo;
 import net.solarnetwork.central.datum.imp.domain.DatumImportState;
 import net.solarnetwork.central.datum.imp.domain.DatumImportStatus;
 import net.solarnetwork.central.scheduler.JobSupport;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.util.ObjectUtils;
 
 /**
  * Job to claim datum import tasks for processing and submit them for execution.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class DatumImportProcessorJob extends JobSupport {
 
@@ -71,6 +73,12 @@ public class DatumImportProcessorJob extends JobSupport {
 						EnumSet.of(DatumImportState.Claimed));
 				break;
 			} catch ( RuntimeException e ) {
+				if ( e instanceof AuthorizationException ae
+						&& ae.getReason() == Reason.UNKNOWN_OBJECT ) {
+					// do not save the job, as that would create it again
+					log.info("Claimed datum import job {} was deleted before it started", info.id());
+					continue;
+				}
 				log.error("Error submitting datum import task {}", info, e);
 				info.setMessage(e.getMessage());
 				info.setJobSuccess(Boolean.FALSE);

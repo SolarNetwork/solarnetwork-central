@@ -76,6 +76,24 @@ public interface DatumImportJobInfoDao extends GenericDao<DatumImportJobInfo, Us
 	boolean updateJobConfiguration(UserUuidPK id, Configuration configuration, @Nullable String tokenId);
 
 	/**
+	 * Update the status of an existing job, from its state to its results.
+	 *
+	 * <p>
+	 * Unlike {@link #save(net.solarnetwork.dao.Entity)} this does not create a
+	 * job that does not exist, so a job that was deleted stays deleted. A job
+	 * in the {@link DatumImportState#Retracted} state is about to be deleted,
+	 * and is not updated.
+	 * </p>
+	 *
+	 * @param info
+	 *        the job info to update
+	 * @return {@code true} if the job was updated, or {@code false} if it does
+	 *         not exist or is retracted
+	 * @since 1.4
+	 */
+	boolean updateJobStatus(DatumImportJobInfo info);
+
+	/**
 	 * Delete job info entities for a specific user.
 	 *
 	 * @param userId

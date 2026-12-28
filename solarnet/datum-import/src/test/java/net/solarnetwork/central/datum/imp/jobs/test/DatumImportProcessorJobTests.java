@@ -24,8 +24,10 @@ package net.solarnetwork.central.datum.imp.jobs.test;
 
 import static java.time.Instant.now;
 import static java.util.UUID.randomUUID;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.util.EnumSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,12 +42,14 @@ import net.solarnetwork.central.datum.imp.domain.DatumImportState;
 import net.solarnetwork.central.datum.imp.domain.DatumImportStatus;
 import net.solarnetwork.central.datum.imp.jobs.DatumImportProcessorJob;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 
 /**
  * Test cases for the {@link DatumImportProcessorJob} class.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @ExtendWith(MockitoExtension.class)
 public class DatumImportProcessorJobTests {
@@ -83,6 +87,34 @@ public class DatumImportProcessorJobTests {
 
 		// THEN
 		then(importJobBiz).shouldHaveNoMoreInteractions();
+	}
+
+	private void executeJob_failed(RuntimeException failure) {
+		// GIVEN
+		final var info1 = new DatumImportJobInfo(new UserUuidPK(TEST_USER_ID, randomUUID()), now());
+		final var info2 = new DatumImportJobInfo(new UserUuidPK(TEST_USER_ID, randomUUID()), now());
+		given(importJobBiz.claimQueuedJob()).willReturn(info1, info2);
+		given(importJobBiz.performImport(info1.getId())).willThrow(failure);
+
+		// WHEN
+		job.run();
+
+		// THEN
+		then(importJobBiz).should().performImport(info2.getId());
+	}
+
+	@Test
+	public void executeJob_deletedAfterClaim() {
+		executeJob_failed(new AuthorizationException(Reason.UNKNOWN_OBJECT, "test"));
+
+		// the job must not be created again
+		then(importJobBiz).should(never()).saveJobInfo(any());
+	}
+
+	@Test
+	public void executeJob_error() {
+		executeJob_failed(new AuthorizationException(Reason.ACCESS_DENIED, "test"));
+		then(importJobBiz).should().saveJobInfo(any());
 	}
 
 	@Test

@@ -30686,7 +30686,7 @@
         }, {
           "name" : "force",
           "in" : "query",
-          "description" : "If `true`, then a job that is executing is removed as well. The import itself is not\nstopped: it goes on, and the job is there again when it completes.",
+          "description" : "If `true`, then a job that is executing is removed as well, and its import stops. Datum\nthat it saved already are kept: with a `batchSize`, those of the batches before.",
           "required" : false,
           "schema" : {
             "type" : "boolean",

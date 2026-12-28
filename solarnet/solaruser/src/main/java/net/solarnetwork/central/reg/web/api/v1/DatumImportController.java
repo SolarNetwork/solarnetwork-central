@@ -597,10 +597,11 @@ public class DatumImportController {
 	public Result<DatumImportStatus> retractJob(
 			@Parameter(description = "The ID of the job to delete.",
 					example = ImportApiDocs.JOB_ID_EXAMPLE) @PathVariable UUID jobId,
-			@Parameter(description = """
-					If `true`, then a job that is executing is removed as well. The import itself is not
-					stopped: it goes on, and the job is there again when it completes.""") @RequestParam(
-					name = "force", required = false, defaultValue = "false") boolean force) {
+			@Parameter(
+					description = """
+							If `true`, then a job that is executing is removed as well, and its import stops. Datum
+							that it saved already are kept: with a `batchSize`, those of the batches before.""") @RequestParam(
+							name = "force", required = false, defaultValue = "false") boolean force) {
 		DatumImportStatus result = null;
 		if ( importBiz != null ) {
 			Long userId = SecurityUtils.getCurrentActorUserId();

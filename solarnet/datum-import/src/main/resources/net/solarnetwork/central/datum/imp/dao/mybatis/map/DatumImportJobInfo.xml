@@ -187,6 +187,26 @@
 			</if>
 	</update>
 
+	<!-- does not create a job, so that a deleted job stays deleted; a retracted ('r') job is about to be deleted -->
+	<update id="update-DatumImportJobInfo-status" parameterType="net.solarnetwork.central.datum.imp.domain.DatumImportJobInfo">
+		UPDATE
+			solarnet.sn_datum_import_job
+		SET
+			state = #{importStateKey}
+			, modified = CURRENT_TIMESTAMP
+			, success = #{jobSuccess}
+			, message = #{message}
+			, started = #{started}
+			, completed = #{completed}
+			, load_count = #{loadedCount}
+			, progress = #{percentComplete}
+			, jmeta = #{metaJson}::jsonb
+		WHERE
+			id = #{uuid,typeHandler=net.solarnetwork.central.dao.mybatis.type.UUIDTypeHandler}
+			AND user_id = #{userId}
+			AND state != 'r'
+	</update>
+
 	<update id="update-DatumImportJobInfo-progress" parameterType="map">
 		UPDATE
 			solarnet.sn_datum_import_job

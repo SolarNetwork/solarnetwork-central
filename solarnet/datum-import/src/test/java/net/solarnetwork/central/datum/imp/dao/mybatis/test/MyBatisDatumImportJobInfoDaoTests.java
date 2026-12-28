@@ -634,6 +634,80 @@ public class MyBatisDatumImportJobInfoDaoTests extends AbstractMyBatisDatumImpor
 				equalTo(info.getConfiguration().getName()));
 	}
 
+	private DatumImportJobInfo completedCopy() {
+		final var result = new DatumImportJobInfo(info.getId(), info.getImportDate());
+		result.setImportState(DatumImportState.Completed);
+		result.setStarted(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+		result.setCompleted(result.getStarted().plusSeconds(1));
+		result.setJobSuccess(true);
+		result.setMessage("Done.");
+		result.setLoadedCount(5);
+		result.setPercentComplete(1);
+		result.setMetadata(Map.of("foo", "bar"));
+		return result;
+	}
+
+	@Test
+	public void updateStatus() {
+		// GIVEN
+		storeNew();
+		final DatumImportJobInfo before = dao.get(info.getId());
+		final DatumImportJobInfo update = completedCopy();
+
+		// WHEN
+		final boolean result = dao.updateJobStatus(update);
+
+		// THEN
+		then(result).as("Job updated").isTrue();
+		// @formatter:off
+		then(dao.get(info.getId()))
+			.as("Status saved")
+			.returns(update.getImportState(), from(DatumImportJobInfo::getImportState))
+			.returns(update.getStarted(), from(DatumImportJobInfo::getStarted))
+			.returns(update.getCompleted(), from(DatumImportJobInfo::getCompleted))
+			.returns(true, from(DatumImportJobInfo::isSuccess))
+			.returns("Done.", from(DatumImportJobInfo::getMessage))
+			.returns(5L, from(DatumImportJobInfo::getLoadedCount))
+			.returns(1.0, from(DatumImportJobInfo::getPercentComplete))
+			.returns(Map.of("foo", "bar"), from(DatumImportJobInfo::getMetadata))
+			.as("Other properties not changed")
+			.returns(before.getConfigJson(), from(DatumImportJobInfo::getConfigJson))
+			.returns(before.getGroupKey(), from(DatumImportJobInfo::getGroupKey))
+			.returns(before.getTokenId(), from(DatumImportJobInfo::getTokenId))
+			.returns(before.getCreated(), from(DatumImportJobInfo::getCreated))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateStatus_deleted() {
+		// GIVEN
+		storeNew();
+		dao.deleteForUser(info.getUserId(), Set.of(info.getId().getUuid()), null);
+
+		// WHEN
+		final boolean result = dao.updateJobStatus(completedCopy());
+
+		// THEN
+		then(result).as("Deleted job not updated").isFalse();
+		then(dao.get(info.getId())).as("Deleted job not created again").isNull();
+	}
+
+	@Test
+	public void updateStatus_retracted() {
+		// GIVEN
+		storeNew();
+		dao.updateJobState(info.getId(), DatumImportState.Retracted, null);
+
+		// WHEN
+		final boolean result = dao.updateJobStatus(completedCopy());
+
+		// THEN
+		then(result).as("Retracted job not updated").isFalse();
+		then(dao.get(info.getId())).as("State not changed").returns(DatumImportState.Retracted,
+				from(DatumImportJobInfo::getImportState));
+	}
+
 	@Test
 	public void updateProgress() {
 		storeNew();

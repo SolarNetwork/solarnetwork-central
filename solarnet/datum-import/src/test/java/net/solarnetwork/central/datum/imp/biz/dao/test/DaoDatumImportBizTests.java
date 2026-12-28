@@ -589,9 +589,6 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		CompletableFuture<FilterResults<GeneralNodeDatumComponents, GeneralNodeDatumPK>> future = new CompletableFuture<>();
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
-		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
-
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
 				ZoneId.of("Pacific/Auckland"), false, false);
@@ -648,7 +645,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -843,7 +840,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership1 = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -941,7 +938,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership1 = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1016,7 +1013,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership1 = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1092,7 +1089,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership1 = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1208,7 +1205,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(resourceStorageService.getUid()).andReturn("Magic Storage").anyTimes();
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1302,7 +1299,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1406,7 +1403,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",
@@ -1492,7 +1489,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		expect(executorSercvice.submit(capture(taskCaptor))).andReturn(future);
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node NOT owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID_2, TEST_USER_ID, "NZ",
@@ -1657,7 +1654,7 @@ public class DaoDatumImportBizTests implements DatumImportUserEvents {
 		});
 
 		// allow updating the status as job progresses
-		expect(jobInfoDao.save(info)).andReturn(pk).anyTimes();
+		expect(jobInfoDao.updateJobStatus(info)).andReturn(true).anyTimes();
 
 		// make test node owned by job's user
 		SolarNodeOwnership ownership = new BasicSolarNodeOwnership(TEST_NODE_ID, TEST_USER_ID, "NZ",

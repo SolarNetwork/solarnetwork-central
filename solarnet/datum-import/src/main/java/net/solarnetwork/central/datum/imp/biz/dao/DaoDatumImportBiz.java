@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -795,6 +796,9 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		private @Nullable ExecutorService progressExecutor;
 		private int lastPercentCompleteEvent;
 
+		/** Set when the job turns out to be deleted while it is performed. */
+		private volatile boolean deleted;
+
 		/**
 		 * Construct from a task info.
 		 *
@@ -815,6 +819,27 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 		private void setDelegate(Future<DatumImportResult> delegate) {
 			this.delegate = delegate;
+		}
+
+		/**
+		 * Handle the result of an update of the job.
+		 *
+		 * @param updated
+		 *        {@code false} if there was no job to update, because it was
+		 *        deleted
+		 */
+		private void jobUpdated(boolean updated) {
+			if ( !updated && !deleted ) {
+				log.info("Datum import job {} for user {} was deleted; stopping import",
+						info.id().getUuid(), info.getUserId());
+				deleted = true;
+			}
+		}
+
+		private void requireNotDeleted() {
+			if ( deleted ) {
+				throw new CancellationException("Import cancelled, because the job was deleted.");
+			}
 		}
 
 		private synchronized boolean isExecuting() {
@@ -842,7 +867,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				String msg = "Loaded " + getLoadedCount() + " datum.";
 				updateTaskStatus(DatumImportState.Completed, Boolean.TRUE, msg, clock.instant());
 			} catch ( Exception e ) {
-				if ( e instanceof RemoteServiceException ) {
+				if ( e instanceof RemoteServiceException || e instanceof CancellationException ) {
 					// don't bother with stack trace
 					log.warn("Error importing datum for task {}: {}", this, e.getMessage());
 				} else {
@@ -927,7 +952,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				info.setCompleted(completionDate);
 			}
 			postJobStatusChangedEvent(this, info);
-			var _ = progressExecutor().submit(new StatusUpdater((DatumImportJobInfo) info.clone()));
+			var _ = progressExecutor()
+					.submit(new StatusUpdater(this, (DatumImportJobInfo) info.clone()));
 		}
 
 		@Override
@@ -985,6 +1011,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 							.createBulkLoadingContext(loadingOptions, this)) {
 				try {
 					for ( GeneralNodeDatum d : input ) {
+						requireNotDeleted();
 						if ( !allowedNodeIds.contains(d.getNodeId()) ) {
 							log.warn(
 									"Datum import job {} denied access to node {}; allowed nodes are: {}",
@@ -1010,6 +1037,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 									info.getPercentComplete());
 						}
 					}
+					requireNotDeleted();
 					loader.commit();
 					userEventAppenderBiz.addEvent(info.getUserId(),
 							eventForUserRelatedKey(info.getId(), DATUM_IMPORT_TAGS, "Import datum end",
@@ -1057,10 +1085,12 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 				double amountComplete) {
 			log.trace("Datum import job {} for user {} progress changed: {}", info.id().getUuid(),
 					info.getUserId(), amountComplete);
+			// some input makes progress without any datum, so stop here as well
+			requireNotDeleted();
 			// update progress in different thread, so state updated outside import transaction
 			DatumImportJobInfo info = this.info;
 			var _ = progressExecutor()
-					.submit(new ProgressUpdater(info.id(), amountComplete, getLoadedCount()));
+					.submit(new ProgressUpdater(this, amountComplete, getLoadedCount()));
 			info.setPercentComplete(amountComplete);
 			final int eventBucket = nonnull(down((int) (amountComplete * 100), 10), "Amount complete")
 					.intValue();
@@ -1181,36 +1211,38 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 
 	private class StatusUpdater implements Runnable {
 
+		private final DatumImportTask task;
 		private final DatumImportJobInfo info;
 
-		private StatusUpdater(DatumImportJobInfo info) {
+		private StatusUpdater(DatumImportTask task, DatumImportJobInfo info) {
 			super();
+			this.task = task;
 			this.info = info;
 		}
 
 		@Override
 		public void run() {
-			jobInfoDao.save(info);
+			task.jobUpdated(jobInfoDao.updateJobStatus(info));
 		}
 
 	}
 
 	private class ProgressUpdater implements Runnable {
 
-		private final UserUuidPK id;
+		private final DatumImportTask task;
 		private final double percentComplete;
 		private final long loadedCount;
 
-		private ProgressUpdater(UserUuidPK id, double percentComplete, long loadedCount) {
+		private ProgressUpdater(DatumImportTask task, double percentComplete, long loadedCount) {
 			super();
-			this.id = id;
+			this.task = task;
 			this.percentComplete = percentComplete;
 			this.loadedCount = loadedCount;
 		}
 
 		@Override
 		public void run() {
-			jobInfoDao.updateJobProgress(id, percentComplete, loadedCount);
+			task.jobUpdated(jobInfoDao.updateJobProgress(task.info.id(), percentComplete, loadedCount));
 		}
 
 	}
