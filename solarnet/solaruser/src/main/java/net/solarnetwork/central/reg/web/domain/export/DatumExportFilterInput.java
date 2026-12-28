@@ -39,7 +39,8 @@ import net.solarnetwork.domain.datum.DatumReadingType;
  * @version 1.0
  */
 @Schema(name = "DatumExportFilterInput", description = """
-		The datum to export. The schedule of the export chooses the dates.""")
+		The datum to export. The schedule of the export chooses the dates. Virtual node and source
+		IDs are not supported, and get a `422` response.""")
 @JsonPropertyOrder({ "nodeId", "nodeIds", "sourceId", "sourceIds", "aggregation", "aggregationKey",
 		"readingType" })
 public interface DatumExportFilterInput {

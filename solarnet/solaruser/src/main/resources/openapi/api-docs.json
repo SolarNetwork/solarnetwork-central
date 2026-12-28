@@ -35665,7 +35665,7 @@
       },
       "DatumExportAdhocFilterInput" : {
         "type" : "object",
-        "description" : "The datum to export. A date range is required, with either both `startDate` and\n`endDate`, or both `localStartDate` and `localEndDate`.",
+        "description" : "The datum to export. A date range is required, with either both `startDate` and\n`endDate`, or both `localStartDate` and `localEndDate`. Virtual node and source IDs are not\nsupported, and get a `422` response.",
         "properties" : {
           "nodeId" : {
             "type" : "integer",
@@ -36292,7 +36292,7 @@
       },
       "DatumExportFilterInput" : {
         "type" : "object",
-        "description" : "The datum to export. The schedule of the export chooses the dates.",
+        "description" : "The datum to export. The schedule of the export chooses the dates. Virtual node and source\nIDs are not supported, and get a `422` response.",
         "properties" : {
           "nodeId" : {
             "type" : "integer",

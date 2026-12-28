@@ -471,7 +471,7 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration) {
-		requireSupportedService(configuration);
+		requireSupportedConfiguration(configuration);
 		if ( configuration instanceof BaseExportConfigurationEntity<?> c ) {
 			c.setTokenId(SecurityUtils.currentTokenId());
 		}
@@ -515,8 +515,8 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 *        the export
 	 * @throws ValidationException
 	 *         if {@code config} has no date range, or one that does not end
-	 *         after it starts, or no output or destination with a supported
-	 *         service
+	 *         after it starts, or virtual IDs, or no output or destination with
+	 *         a supported service
 	 */
 	private void requireCompleteExport(UserDatumExportConfiguration config) {
 		final Errors errors = new BindException(config, "export");
@@ -530,6 +530,7 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 			errors.reject("error.export.dates.order", null,
 					"The Export Data Set end date must be after the start date.");
 		}
+		validateNoVirtualIds(errors, criteria);
 		validateService(errors, "Export Format", config.getUserOutputConfiguration(),
 				outputFormatServices);
 		validateService(errors, "Export Destination", config.getUserDestinationConfiguration(),
@@ -551,23 +552,33 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	}
 
 	/**
-	 * Verify that the service of an output or destination configuration is
-	 * supported.
+	 * Verify that exports support a configuration.
 	 *
 	 * @param config
 	 *        the configuration
 	 * @throws ValidationException
-	 *         if {@code config} does not have a supported service
+	 *         if {@code config} has virtual IDs, or is for an output or
+	 *         destination and does not have a supported service
 	 */
-	private void requireSupportedService(UserRelatedIdentifiableConfigurationEntity<?> config) {
+	private void requireSupportedConfiguration(UserRelatedIdentifiableConfigurationEntity<?> config) {
 		final Errors errors = new BindException(config, "configuration");
 		if ( config instanceof UserOutputConfiguration c ) {
 			validateService(errors, "Export Format", c, outputFormatServices);
 		} else if ( config instanceof UserDestinationConfiguration c ) {
 			validateService(errors, "Export Destination", c, destinationServices);
+		} else if ( config instanceof UserDataConfiguration c ) {
+			validateNoVirtualIds(errors, criteriaFromFilter(c.getDatumFilter()));
 		}
 		if ( errors.hasErrors() ) {
 			throw new ValidationException(errors);
+		}
+	}
+
+	private static void validateNoVirtualIds(Errors errors, @Nullable BasicDatumCriteria criteria) {
+		// the DAO method that exports datum does not support virtual IDs
+		if ( criteria != null && criteria.hasIdMappings() ) {
+			errors.reject("error.export.virtualIds.unsupported", null,
+					"The Export Data Set does not support virtual node or source IDs.");
 		}
 	}
 

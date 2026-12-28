@@ -37,7 +37,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(name = "DatumExportAdhocFilterInput", description = """
 		The datum to export. A date range is required, with either both `startDate` and
-		`endDate`, or both `localStartDate` and `localEndDate`.""")
+		`endDate`, or both `localStartDate` and `localEndDate`. Virtual node and source IDs are not
+		supported, and get a `422` response.""")
 @JsonPropertyOrder({ "nodeId", "nodeIds", "sourceId", "sourceIds", "aggregation", "aggregationKey",
 		"readingType", "startDate", "endDate", "localStartDate", "localEndDate" })
 public interface DatumExportAdhocFilterInput extends DatumExportFilterInput {

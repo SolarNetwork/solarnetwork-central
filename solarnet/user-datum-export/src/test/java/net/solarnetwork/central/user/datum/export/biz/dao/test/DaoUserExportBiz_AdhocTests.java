@@ -53,6 +53,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.datum.domain.CombiningType;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.biz.DatumExportService;
 import net.solarnetwork.central.datum.export.domain.Configuration;
@@ -97,6 +98,8 @@ public class DaoUserExportBiz_AdhocTests {
 	private static final TestDestinationService DESTINATION = new TestDestinationService();
 
 	private static final String DATES_REQUIRED = "The Export Data Set must have a start date and an end date.";
+
+	private static final String VIRTUAL_IDS = "The Export Data Set does not support virtual node or source IDs.";
 
 	private static final String DATES_ORDER = "The Export Data Set end date must be after the start date.";
 
@@ -186,6 +189,15 @@ public class DaoUserExportBiz_AdhocTests {
 		return filter;
 	}
 
+	private static DatumFilterCommand virtualIds(@Nullable String nodeIdMap,
+			@Nullable String sourceIdMap) {
+		final var filter = dates(START, END, null, null);
+		filter.setCombiningType(CombiningType.Sum);
+		filter.setNodeIdMaps(nodeIdMap != null ? new String[] { nodeIdMap } : null);
+		filter.setSourceIdMaps(sourceIdMap != null ? new String[] { sourceIdMap } : null);
+		return filter;
+	}
+
 	/** Get an export that works. */
 	private static UserDatumExportConfiguration export() {
 		final var export = new UserDatumExportConfiguration(unassignedEntityIdKey(USER_ID),
@@ -210,7 +222,9 @@ public class DaoUserExportBiz_AdhocTests {
 		// @formatter:off
 		return Stream.of(
 				change("dates", _ -> {}),
-				change("local dates", e -> e.setUserDataConfiguration(data(dates(null, null, LOCAL_START, LOCAL_END))))
+				change("local dates", e -> e.setUserDataConfiguration(data(dates(null, null, LOCAL_START, LOCAL_END)))),
+				change("combining type without virtual IDs",
+						e -> e.setUserDataConfiguration(data(virtualIds(null, null))))
 				);
 		// @formatter:on
 	}
@@ -256,6 +270,10 @@ public class DaoUserExportBiz_AdhocTests {
 						DATES_ORDER),
 				change("one of two date ranges wrong", e -> e.setUserDataConfiguration(
 						data(dates(START, END, LOCAL_END, LOCAL_START))), DATES_ORDER),
+				change("virtual source IDs", e -> e.setUserDataConfiguration(
+						data(virtualIds(null, "V:/a,/b"))), VIRTUAL_IDS),
+				change("virtual node IDs", e -> e.setUserDataConfiguration(
+						data(virtualIds("1:2,3", null))), VIRTUAL_IDS),
 				change("no output", e -> e.setUserOutputConfiguration(null),
 						"The Export Format is required."),
 				change("no output service", e -> e.setUserOutputConfiguration(output("")),

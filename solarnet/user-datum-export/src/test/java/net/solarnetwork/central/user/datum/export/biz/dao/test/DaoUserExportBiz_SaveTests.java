@@ -54,6 +54,8 @@ import org.mockito.quality.Strictness;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.datum.domain.CombiningType;
+import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
@@ -480,7 +482,7 @@ public class DaoUserExportBiz_SaveTests {
 	private void thenRefused(BaseExportConfigurationEntity<?> config, String message) {
 		// @formatter:off
 		thenExceptionOfType(ValidationException.class)
-			.as("A service that does not exist cannot be used")
+			.as("A configuration that cannot work is refused")
 			.isThrownBy(() -> biz.saveConfiguration(config))
 			.extracting(ValidationException::getErrors)
 			.isNotNull()
@@ -490,6 +492,44 @@ public class DaoUserExportBiz_SaveTests {
 			)
 			;
 		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			1:2,3 |
+			      | V:/a,/b
+			1:2,3 | V:/a,/b
+			""")
+	public void data_virtualIds(@Nullable String nodeIdMap, @Nullable String sourceIdMap) {
+		// GIVEN
+		final var filter = new DatumFilterCommand();
+		filter.setNodeIdMaps(nodeIdMap != null ? new String[] { nodeIdMap } : null);
+		filter.setSourceIdMaps(sourceIdMap != null ? new String[] { sourceIdMap } : null);
+		final var config = data(unassignedEntityIdKey(userId));
+		config.setFilter(filter);
+
+		// WHEN
+		thenRefused(config, "The Export Data Set does not support virtual node or source IDs.");
+
+		// THEN
+		then(dataConfigDao).should(never()).save(any());
+	}
+
+	@Test
+	public void data_combiningTypeWithoutVirtualIds() {
+		// GIVEN
+		final var filter = new DatumFilterCommand();
+		filter.setCombiningType(CombiningType.Sum);
+		final var config = data(unassignedEntityIdKey(userId));
+		config.setFilter(filter);
+		final var createdId = id();
+		given(dataConfigDao.save(config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		and.then(result).as("Saved, as it changes nothing").isEqualTo(createdId.getEntityId());
 	}
 
 	@Test
