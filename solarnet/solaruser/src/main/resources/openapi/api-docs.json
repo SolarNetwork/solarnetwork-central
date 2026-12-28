@@ -31180,7 +31180,7 @@
       "get" : {
         "tags" : [ "datum-import" ],
         "summary" : "Preview an import job",
-        "description" : "Read the first datum of a staged job, to check that its configuration is right. If one\ncannot be read, or is of a node or source that cannot be imported to, the response is a\n`422` with the reason. If a line of the data caused the error, `data` has its number, and\nits content unless it is not valid CSV. The `totalResults` is an estimate. A job that is\nnot staged gets a `422` response as well. A job that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Read the first datum of a staged job, to check that its configuration is right. If one\ncannot be read, or is of a node or source that cannot be imported to, the response is a\n`422` with the reason. For a line that cannot be read, `data` has its number, and its\ncontent unless it is not valid CSV. The `totalResults` is an estimate. A job that is not\nstaged gets a `422` response as well. A job that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Import task preview",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API#import-task-preview"
@@ -39171,7 +39171,7 @@
           },
           "message" : {
             "type" : "string",
-            "description" : "The result, or the error if the job failed. If a line of the data caused the error, the\nmessage ends with the number of that line and its content, in a\n`<span class=\"input-line\">` element. The content is left out if the line is not valid CSV.\nIt is not escaped in any way, so do not show the message as HTML. Left out until the job\ncompletes.",
+            "description" : "The result, or the error if the job failed. If a line of the data cannot be read, the\nmessage ends with the number of that line and its content, in a\n`<span class=\"input-line\">` element. The content is left out if the line is not valid CSV.\nIt is not escaped in any way, so do not show the message as HTML. Left out until the job\ncompletes.",
             "example" : "Loaded 5 datum."
           },
           "done" : {
