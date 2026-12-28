@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -386,6 +387,12 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * Merge the service properties of a configuration to save with those of the
 	 * existing configuration it updates, if it has an assigned primary key.
 	 *
+	 * <p>
+	 * The given properties replace the existing ones, but a sensitive property
+	 * keeps its existing value if it is not given, or given as an empty value
+	 * or a digest. It is removed if it is given as only white space.
+	 * </p>
+	 *
 	 * @param <T>
 	 *        the configuration type
 	 * @param entity
@@ -401,15 +408,12 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 				? requireNonNullObject(configurationForUser(entity.getUserId(), entity.getClass(),
 						entity.getConfigId()), entity.getConfigId())
 				: null);
-		Map<String, Object> serviceProps = entity.getServiceProps();
-		if ( serviceProps == null || serviceProps.isEmpty() ) {
-			return entity;
-		}
-		serviceProps = new LinkedHashMap<>(serviceProps);
-
-		Map<String, Object> existingServiceProps = (existing != null ? existing.getServiceProps()
+		final Map<String, Object> givenServiceProps = Objects
+				.requireNonNullElseGet(entity.getServiceProps(), Map::of);
+		final Map<String, Object> serviceProps = new LinkedHashMap<>(givenServiceProps);
+		final Map<String, Object> existingServiceProps = (existing != null ? existing.getServiceProps()
 				: null);
-		Set<String> secureEntrySettings = serviceSecureKeys.get(entity.getServiceIdentifier());
+		final Set<String> secureEntrySettings = serviceSecureKeys.get(entity.getServiceIdentifier());
 		for ( Iterator<Entry<String, Object>> propItr = serviceProps.entrySet().iterator(); propItr
 				.hasNext(); ) {
 			Entry<String, Object> prop = propItr.next();
@@ -436,6 +440,22 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 				// remove blank property
 				propItr.remove();
 			}
+		}
+
+		if ( secureEntrySettings != null && existing != null && existingServiceProps != null
+				&& Objects.equals(entity.getServiceIdentifier(), existing.getServiceIdentifier()) ) {
+			for ( String propName : secureEntrySettings ) {
+				final Object existingVal = existingServiceProps.get(propName);
+				if ( !givenServiceProps.containsKey(propName) && existingVal != null
+						&& !existingVal.toString().isBlank() ) {
+					// secure value is not provided; do not change existing value
+					serviceProps.put(propName, existingVal);
+				}
+			}
+		}
+
+		if ( serviceProps.isEmpty() && givenServiceProps.isEmpty() ) {
+			return entity;
 		}
 
 		if ( !serviceProps.equals(entity.getServiceProps()) ) {

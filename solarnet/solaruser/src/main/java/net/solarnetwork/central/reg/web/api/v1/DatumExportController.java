@@ -684,9 +684,10 @@ public class DatumExportController {
 					one by giving its `id`. An update replaces all its properties."""
 					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ "\n\n" + """
-					A secret setting, such as a password, keeps its value in an update if it is given as
-					an empty value, or as the digest that the responses have in its place. It is removed
-					if it is left out, or given as a single space."""
+					A secret setting, such as a password, keeps its value in an update if it is left out,
+					or given as an empty value, or as the digest that the responses have in its place. It
+					is removed if it is given as a single space, or left out when the `serviceIdentifier`
+					is changed."""
 					+ "\n\n" + ExportApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))

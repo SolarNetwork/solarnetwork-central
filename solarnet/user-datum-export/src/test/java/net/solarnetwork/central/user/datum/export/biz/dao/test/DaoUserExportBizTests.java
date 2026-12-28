@@ -33,12 +33,20 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
@@ -46,6 +54,7 @@ import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.datum.export.biz.UserExportTaskBiz;
 import net.solarnetwork.central.user.datum.export.biz.dao.DaoUserExportBiz;
@@ -334,6 +343,116 @@ public class DaoUserExportBizTests {
 		and.then(result)
 			.as("DAO entity ID returned")
 			.isEqualTo(entityId)
+			;
+		// @formatter:on
+	}
+
+	/** Get properties that do not have the secure setting. */
+	private static Stream<Arguments> propertiesWithoutSecure() {
+		// @formatter:off
+		return Stream.of(
+				Arguments.of(Map.of("foo", 2)),
+				Arguments.of(Map.of()),
+				Arguments.of((Object) null)
+				);
+		// @formatter:on
+	}
+
+	private UserDestinationConfiguration existingDestination(UserLongCompositePK pk, String serviceId) {
+		final var existing = new UserDestinationConfiguration(pk, Instant.now(), randomString(),
+				serviceId);
+		existing.setServiceProps(
+				Map.of("foo", 1, "bar", 1, TEST_SECURE_SETTING, textEncryptor.encrypt("bing")));
+		given(destinationConfigDao.get(pk, pk.getUserId())).willReturn(existing);
+		return existing;
+	}
+
+	/**
+	 * A secure setting that is left out is kept, but others are removed.
+	 */
+	@ParameterizedTest
+	@MethodSource("propertiesWithoutSecure")
+	public void destinationConfiguration_update_preserveSecure_leftOut(
+			@Nullable Map<String, Object> props) {
+		// GIVEN
+		final var pk = new UserLongCompositePK(randomLong(), randomLong());
+		existingDestination(pk, TEST_DESTINATION_SERVICE_ID);
+
+		final var conf = new UserDestinationConfiguration(pk, Instant.now(), randomString(),
+				TEST_DESTINATION_SERVICE_ID);
+		conf.setServiceProps(props);
+		given(destinationConfigDao.save(same(conf))).willReturn(pk);
+
+		// WHEN
+		biz.saveConfiguration(conf);
+
+		// THEN
+		final var expected = new HashMap<String, Object>(props != null ? props : Map.of());
+		expected.put(TEST_SECURE_SETTING, "bing");
+		// @formatter:off
+		and.then(conf.getServiceProps())
+			.as("Stored encrypted")
+			.hasEntrySatisfying(TEST_SECURE_SETTING, v -> and.then(v).asInstanceOf(STRING)
+				.startsWith(textEncryptor.getPrefix())
+			)
+			;
+		and.then(SecurityUtils.decryptedMap(conf.getServiceProps(), Set.of(TEST_SECURE_SETTING), textEncryptor))
+			.as("Only the secure setting is kept")
+			.isEqualTo(expected)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A secure setting is not used with another service, even if that has a
+	 * setting with the same name.
+	 */
+	@Test
+	public void destinationConfiguration_update_otherService_secureLeftOut() {
+		// GIVEN
+		final var pk = new UserLongCompositePK(randomLong(), randomLong());
+		existingDestination(pk, "other.service");
+
+		final var conf = new UserDestinationConfiguration(pk, Instant.now(), randomString(),
+				TEST_DESTINATION_SERVICE_ID);
+		conf.setServiceProps(Map.of("foo", 2));
+		given(destinationConfigDao.save(same(conf))).willReturn(pk);
+
+		// WHEN
+		biz.saveConfiguration(conf);
+
+		// THEN
+		// @formatter:off
+		and.then(conf.getServiceProps())
+			.as("Secure setting of the other service not kept")
+			.isEqualTo(Map.of("foo", 2))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A secure setting is removed by giving a value of only white space.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { " ", "   " })
+	public void destinationConfiguration_update_removeSecure_fromSpace(String space) {
+		// GIVEN
+		final var pk = new UserLongCompositePK(randomLong(), randomLong());
+		existingDestination(pk, TEST_DESTINATION_SERVICE_ID);
+
+		final var conf = new UserDestinationConfiguration(pk, Instant.now(), randomString(),
+				TEST_DESTINATION_SERVICE_ID);
+		conf.setServiceProps(Map.of("foo", 2, TEST_SECURE_SETTING, space));
+		given(destinationConfigDao.save(same(conf))).willReturn(pk);
+
+		// WHEN
+		biz.saveConfiguration(conf);
+
+		// THEN
+		// @formatter:off
+		and.then(conf.getServiceProps())
+			.as("Secure setting removed")
+			.isEqualTo(Map.of("foo", 2))
 			;
 		// @formatter:on
 	}
