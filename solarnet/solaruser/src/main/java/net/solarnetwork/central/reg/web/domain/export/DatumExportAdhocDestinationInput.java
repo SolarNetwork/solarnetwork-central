@@ -45,8 +45,9 @@ public interface DatumExportAdhocDestinationInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = ExportApiDocs.DESTINATION_SERVICE_IDENTIFIER,
-			requiredMode = Schema.RequiredMode.REQUIRED, example = ExportApiDocs.S3_SERVICE_ID)
+	@Schema(description = ExportApiDocs.DESTINATION_SERVICE_IDENTIFIER
+			+ ExportApiDocs.UNSUPPORTED_SERVICE_NOTE, requiredMode = Schema.RequiredMode.REQUIRED,
+			example = ExportApiDocs.S3_SERVICE_ID)
 	String getServiceIdentifier();
 
 	/**

@@ -29,6 +29,7 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
@@ -124,7 +125,9 @@ public class DaoUserExportBizTests {
 	public void setup() {
 
 		given(outputFormatService.getSettingUid()).willReturn(TEST_OUTPUT_SERVICE_ID);
+		lenient().when(outputFormatService.getId()).thenReturn(TEST_OUTPUT_SERVICE_ID);
 		given(destinationService.getSettingUid()).willReturn(TEST_DESTINATION_SERVICE_ID);
+		lenient().when(destinationService.getId()).thenReturn(TEST_DESTINATION_SERVICE_ID);
 
 		// provide settings to verify masking sensitive values
 		List<SettingSpecifier> settings = Arrays.asList(new BasicTextFieldSettingSpecifier("foo", null),

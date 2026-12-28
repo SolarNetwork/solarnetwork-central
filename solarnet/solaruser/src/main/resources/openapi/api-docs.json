@@ -35646,7 +35646,7 @@
         "properties" : {
           "serviceIdentifier" : {
             "type" : "string",
-            "description" : "The kind of destination, as the `id` of one of the services of the list destinations method.",
+            "description" : "The kind of destination, as the `id` of one of the services of the list destinations method. Any other value gets a `422` response.",
             "example" : "net.solarnetwork.central.datum.export.dest.s3.S3DatumExportDestinationService"
           },
           "serviceProperties" : {
@@ -35758,7 +35758,7 @@
         "properties" : {
           "serviceIdentifier" : {
             "type" : "string",
-            "description" : "The output format, as the `id` of one of the services of the list output formats method.",
+            "description" : "The output format, as the `id` of one of the services of the list output formats method. Any other value gets a `422` response.",
             "example" : "net.solarnetwork.central.datum.export.standard.CsvDatumExportOutputFormatService"
           },
           "compressionTypeKey" : {
@@ -36210,7 +36210,7 @@
           },
           "serviceIdentifier" : {
             "type" : "string",
-            "description" : "The kind of destination, as the `id` of one of the services of the list destinations method.",
+            "description" : "The kind of destination, as the `id` of one of the services of the list destinations method. Any other value gets a `422` response.",
             "example" : "net.solarnetwork.central.datum.export.dest.s3.S3DatumExportDestinationService",
             "maxLength" : 128
           },
@@ -36407,7 +36407,7 @@
           },
           "serviceIdentifier" : {
             "type" : "string",
-            "description" : "The output format, as the `id` of one of the services of the list output formats method.",
+            "description" : "The output format, as the `id` of one of the services of the list output formats method. Any other value gets a `422` response.",
             "example" : "net.solarnetwork.central.datum.export.standard.CsvDatumExportOutputFormatService",
             "maxLength" : 128
           },

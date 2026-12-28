@@ -471,6 +471,7 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration) {
+		requireSupportedService(configuration);
 		if ( configuration instanceof BaseExportConfigurationEntity<?> c ) {
 			c.setTokenId(SecurityUtils.currentTokenId());
 		}
@@ -547,6 +548,27 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		final LocalDateTime localStart = criteria.getLocalStartDate();
 		final LocalDateTime localEnd = criteria.getLocalEndDate();
 		return (localStart == null || localEnd == null || localEnd.isAfter(localStart));
+	}
+
+	/**
+	 * Verify that the service of an output or destination configuration is
+	 * supported.
+	 *
+	 * @param config
+	 *        the configuration
+	 * @throws ValidationException
+	 *         if {@code config} does not have a supported service
+	 */
+	private void requireSupportedService(UserRelatedIdentifiableConfigurationEntity<?> config) {
+		final Errors errors = new BindException(config, "configuration");
+		if ( config instanceof UserOutputConfiguration c ) {
+			validateService(errors, "Export Format", c, outputFormatServices);
+		} else if ( config instanceof UserDestinationConfiguration c ) {
+			validateService(errors, "Export Destination", c, destinationServices);
+		}
+		if ( errors.hasErrors() ) {
+			throw new ValidationException(errors);
+		}
 	}
 
 	private static void validateService(Errors errors, String name,

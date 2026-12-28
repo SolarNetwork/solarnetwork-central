@@ -81,6 +81,9 @@ public final class ExportApiDocs {
 	public static final String DESTINATION_SERVICE_IDENTIFIER = """
 			The kind of destination, as the `id` of one of the services of the list destinations method.""";
 
+	/** A note about services that are not supported, in Markdown. */
+	public static final String UNSUPPORTED_SERVICE_NOTE = " Any other value gets a `422` response.";
+
 	/** The output service properties description, in Markdown. */
 	public static final String OUTPUT_SERVICE_PROPERTIES = """
 			The settings of the output format, by their keys. The list output formats method gives the

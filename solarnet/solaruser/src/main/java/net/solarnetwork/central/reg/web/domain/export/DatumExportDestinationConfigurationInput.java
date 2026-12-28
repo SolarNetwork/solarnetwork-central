@@ -65,7 +65,8 @@ public interface DatumExportDestinationConfigurationInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = ExportApiDocs.DESTINATION_SERVICE_IDENTIFIER, maxLength = 128,
+	@Schema(description = ExportApiDocs.DESTINATION_SERVICE_IDENTIFIER
+			+ ExportApiDocs.UNSUPPORTED_SERVICE_NOTE, maxLength = 128,
 			requiredMode = Schema.RequiredMode.REQUIRED, example = ExportApiDocs.S3_SERVICE_ID)
 	String getServiceIdentifier();
 

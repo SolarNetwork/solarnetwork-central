@@ -174,6 +174,9 @@ public interface UserExportBiz {
 	 * @throws net.solarnetwork.central.security.AuthorizationException
 	 *         if {@code configuration} has an assigned primary key, and the
 	 *         user has no configuration with that key
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if {@code configuration} is for an output or destination, and
+	 *         does not have a supported service
 	 */
 	Long saveConfiguration(UserRelatedIdentifiableConfigurationEntity<?> configuration);
 

@@ -32,10 +32,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +51,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.security.crypto.encrypt.Encryptors;
+import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
+import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.SolarLocation;
@@ -65,6 +71,7 @@ import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurati
 import net.solarnetwork.central.user.datum.export.dao.UserDatumExportTaskInfoDao;
 import net.solarnetwork.central.user.datum.export.dao.UserDestinationConfigurationDao;
 import net.solarnetwork.central.user.datum.export.dao.UserOutputConfigurationDao;
+import net.solarnetwork.central.user.datum.export.domain.BaseExportConfigurationEntity;
 import net.solarnetwork.central.user.datum.export.domain.UserDataConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 import net.solarnetwork.central.user.datum.export.domain.UserDestinationConfiguration;
@@ -85,6 +92,10 @@ public class DaoUserExportBiz_SaveTests {
 	/** A Saturday in UTC, and a Sunday in New Zealand. */
 	private static final InstantSource CLOCK = InstantSource
 			.fixed(Instant.parse("2026-12-26T14:35:10.123Z"));
+
+	private static final String OUTPUT_SERVICE_ID = "test.output";
+
+	private static final String DESTINATION_SERVICE_ID = "test.destination";
 
 	@Mock
 	private UserDao userDao;
@@ -110,6 +121,12 @@ public class DaoUserExportBiz_SaveTests {
 	@Mock
 	private UserExportTaskBiz userExportTaskBiz;
 
+	@Mock
+	private DatumExportOutputFormatService outputService;
+
+	@Mock
+	private DatumExportDestinationService destinationService;
+
 	@Captor
 	private ArgumentCaptor<UserDatumExportConfiguration> exportCaptor;
 
@@ -119,9 +136,13 @@ public class DaoUserExportBiz_SaveTests {
 	@BeforeEach
 	public void setup() {
 		userId = randomLong();
+		given(outputService.getSettingUid()).willReturn(OUTPUT_SERVICE_ID);
+		lenient().when(outputService.getId()).thenReturn(OUTPUT_SERVICE_ID);
+		given(destinationService.getSettingUid()).willReturn(DESTINATION_SERVICE_ID);
+		lenient().when(destinationService.getId()).thenReturn(DESTINATION_SERVICE_ID);
 		biz = new DaoUserExportBiz(CLOCK, userDao, datumExportConfigDao, dataConfigDao,
 				destinationConfigDao, outputConfigDao, taskDao, adhocTaskDao, userExportTaskBiz,
-				Encryptors.noOpText(), List.of(), List.of());
+				Encryptors.noOpText(), List.of(outputService), List.of(destinationService));
 	}
 
 	private UserLongCompositePK id() {
@@ -138,12 +159,20 @@ public class DaoUserExportBiz_SaveTests {
 	}
 
 	private UserOutputConfiguration output(UserLongCompositePK id) {
-		return new UserOutputConfiguration(id, Instant.now(), randomString(), randomString(),
+		return output(id, OUTPUT_SERVICE_ID);
+	}
+
+	private UserOutputConfiguration output(UserLongCompositePK id, String serviceId) {
+		return new UserOutputConfiguration(id, Instant.now(), randomString(), serviceId,
 				OutputCompressionType.None);
 	}
 
 	private UserDestinationConfiguration destination(UserLongCompositePK id) {
-		return new UserDestinationConfiguration(id, Instant.now(), randomString(), randomString());
+		return destination(id, DESTINATION_SERVICE_ID);
+	}
+
+	private UserDestinationConfiguration destination(UserLongCompositePK id, String serviceId) {
+		return new UserDestinationConfiguration(id, Instant.now(), randomString(), serviceId);
 	}
 
 	@Test
@@ -409,6 +438,86 @@ public class DaoUserExportBiz_SaveTests {
 
 		// THEN
 		then(destinationConfigDao).should(never()).save(any());
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			false | nope             | The Export Format service ID [nope] is not supported.
+			false | test.destination | The Export Format service ID [test.destination] is not supported.
+			false | ''               | The Export Format service ID is required.
+			true  | nope             | The Export Format service ID [nope] is not supported.
+			""")
+	public void output_unsupportedService(boolean update, String serviceId, String message) {
+		// GIVEN
+		final var config = output(update ? id() : unassignedEntityIdKey(userId), serviceId);
+
+		// WHEN
+		thenRefused(config, message);
+
+		// THEN
+		then(outputConfigDao).should(never()).save(any());
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			false | nope        | The Export Destination service ID [nope] is not supported.
+			false | test.output | The Export Destination service ID [test.output] is not supported.
+			false | ''          | The Export Destination service ID is required.
+			true  | nope        | The Export Destination service ID [nope] is not supported.
+			""")
+	public void destination_unsupportedService(boolean update, String serviceId, String message) {
+		// GIVEN
+		final var config = destination(update ? id() : unassignedEntityIdKey(userId), serviceId);
+		config.setServiceProps(Map.of("password", "secret"));
+
+		// WHEN
+		thenRefused(config, message);
+
+		// THEN
+		then(destinationConfigDao).should(never()).save(any());
+	}
+
+	private void thenRefused(BaseExportConfigurationEntity<?> config, String message) {
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("A service that does not exist cannot be used")
+			.isThrownBy(() -> biz.saveConfiguration(config))
+			.extracting(ValidationException::getErrors)
+			.isNotNull()
+			.satisfies(e -> and.then(e.getAllErrors())
+				.extracting(DefaultMessageSourceResolvable::getDefaultMessage)
+				.containsExactly(message)
+			)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void output_create() {
+		// GIVEN
+		final var config = output(unassignedEntityIdKey(userId));
+		final var createdId = id();
+		given(outputConfigDao.save(config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		and.then(result).as("ID of the new configuration returned").isEqualTo(createdId.getEntityId());
+	}
+
+	@Test
+	public void destination_create() {
+		// GIVEN
+		final var config = destination(unassignedEntityIdKey(userId));
+		final var createdId = id();
+		given(destinationConfigDao.save(config)).willReturn(createdId);
+
+		// WHEN
+		Long result = biz.saveConfiguration(config);
+
+		// THEN
+		and.then(result).as("ID of the new configuration returned").isEqualTo(createdId.getEntityId());
 	}
 
 }
