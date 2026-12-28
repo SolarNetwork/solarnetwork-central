@@ -82,7 +82,7 @@ $(document).ready(function() {
 			item.duration = durationDisplay(job.startedDate, job.completionDate);
 			item.eta = jobEta(job);
 			if ( job.message ) {
-				item.messageHtml = $.parseHTML(job.message);
+				item.messageHtml = jobMessageElements(job.message);
 			}
 			item.submitDateDisplay = moment(job.submitDate).format('D MMM YYYY HH:mm');
 			if ( job.completionDate ) {
@@ -103,6 +103,24 @@ $(document).ready(function() {
 		return jobs;
 	}
 	
+	/**
+	 * Create the elements to show for a job message.
+	 *
+	 * A message can contain values of the imported file, so it is shown as plain text. The only
+	 * markup supported is the `<span class="input-line">` element that the server adds to the end
+	 * of an error message, around the line of the file the error occurred on.
+	 *
+	 * @param {String} message the job message
+	 * @returns {Node[]} the elements
+	 */
+	function jobMessageElements(message) {
+		const match = /^([^]*?)<span class="input-line">([^]*)<\/span>$/.exec(message);
+		if ( !match ) {
+			return [document.createTextNode(message)];
+		}
+		return [document.createTextNode(match[1]), $('<span class="input-line"></span>').text(match[2])[0]];
+	}
+
 	function handleServiceIdentifierChange(event, services) {
 		var target = event.target;
 		if ( target.name === 'serviceIdentifier' ) {
