@@ -5,6 +5,15 @@ SolarReg.Settings = {};
 SolarReg.Settings.modalAlertBeforeSelector = '.modal-body:not(.hidden):first > *:first-child';
 
 /**
+ * Remove all the alerts that have been shown in a form.
+ *
+ * @param {HTMLFormElement} form the form to remove the alerts from
+ */
+SolarReg.Settings.removeFormAlerts = function removeFormAlerts(form) {
+	$(form).find('.modal-body > .alert-dismissible').remove();
+};
+
+/**
  * Reset an edit service form for reuse.
  *
  * @param {HTMLFormElement} form the form to reset
@@ -60,8 +69,8 @@ SolarReg.Settings.resetEditServiceForm = function resetEditServiceForm(form, con
 	// clear any context item
 	SolarReg.Templates.setContextItem(f, null);
 
-	// clean any alert
-	f.find(SolarReg.Settings.modalAlertBeforeSelector +'.alert-warning').remove();
+	// clean any alerts
+	SolarReg.Settings.removeFormAlerts(form);
 };
 
 /**
@@ -135,6 +144,7 @@ SolarReg.Settings.handleEditServiceItemDeleteAction = function handleEditService
 		modal.addClass('danger');
 	} else {
 		// perform delete
+		SolarReg.Settings.removeFormAlerts(form);
 		const deleteUrl = urlFn.call(form, form.action, body);
 		$.ajax({
 			type: 'DELETE',
@@ -669,6 +679,7 @@ SolarReg.Settings.handlePostEditServiceForm = function handlePostEditServiceForm
 			SolarReg.csrf(xhr);
 		}
 	};
+	SolarReg.Settings.removeFormAlerts(form);
 	modal.find('button[type=submit]').prop('disabled', true);
 	if ( body instanceof FormData ) {
 		jqXhrOpts.data = body;

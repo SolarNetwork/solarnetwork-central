@@ -35,12 +35,13 @@ $(document).ready(function() {
 				return;
 			}
 			var task = adhocConfig.task;
+			var filter = config.dataConfiguration.datumFilter;
 			var model = {
 				_contextItem: adhocConfig,
 				id: config.id,
 				name: config.name,
-				startDate: moment(config.dataConfiguration.datumFilter.startDate).format('D MMM YYYY'),
-				endDate: moment(config.dataConfiguration.datumFilter.endDate).format('D MMM YYYY'),
+				startDate: moment(filter.startDate || filter.localStartDate).format('D MMM YYYY'),
+				endDate: moment(filter.endDate || filter.localEndDate).format('D MMM YYYY'),
 				destinationConfigName: config.destinationConfiguration.name,
 				outputConfigName: config.outputConfiguration.name,
 			};
