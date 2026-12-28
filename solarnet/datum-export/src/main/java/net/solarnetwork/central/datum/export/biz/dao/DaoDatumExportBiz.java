@@ -31,6 +31,7 @@ import static net.solarnetwork.util.NumberUtils.down;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -58,8 +59,10 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
@@ -109,7 +112,7 @@ import net.solarnetwork.util.StringLongMapping;
  * DAO-based implementation of {@link DatumExportBiz}.
  *
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 public class DaoDatumExportBiz
 		implements DatumExportBiz, ServiceLifecycleObserver, DatumExportUserEvents {
@@ -119,6 +122,9 @@ public class DaoDatumExportBiz
 
 	/** The default query page size. */
 	public static final int DEFAULT_QUERY_PAGE_SIZE = 1000;
+
+	/** The reason a user event gives for an internal error. */
+	private static final String INTERNAL_ERROR_MESSAGE = "The datum could not be exported because of an internal error.";
 
 	private final ConcurrentMap<String, DatumExportTask> taskMap = new ConcurrentHashMap<>(16);
 	private final Logger log = LoggerFactory.getLogger(getClass());
@@ -329,19 +335,20 @@ public class DaoDatumExportBiz
 				while ( root.getCause() != null ) {
 					root = root.getCause();
 				}
-				final boolean justMessage = (root instanceof DatumExportException);
-				StringBuilder msg = new StringBuilder();
-				if ( !justMessage || root.getMessage() == null ) {
-					msg.append(root.getClass().getSimpleName());
+				final String msg;
+				if ( root.getMessage() == null ) {
+					msg = root.getClass().getSimpleName();
+				} else if ( root instanceof DatumExportException ) {
+					msg = root.getMessage();
+				} else {
+					msg = root.getClass().getSimpleName() + ": " + root.getMessage();
 				}
-				if ( !justMessage && root.getMessage() != null ) {
-					msg.append(": ").append(root.getMessage());
-				}
-				if ( !justMessage ) {
+				if ( !(root instanceof DatumExportException) ) {
 					log.warn("Task {} root cause", this, root);
 				}
-				updateTaskStatus(DatumExportState.Completed, Boolean.FALSE, msg.toString(),
-						clock.instant());
+				updateTaskStatus(DatumExportState.Completed, Boolean.FALSE, msg, clock.instant());
+				// do not show the details of a database error to the user
+				addFailedUserEvent(info, isDatabaseError(e) ? INTERNAL_ERROR_MESSAGE : msg);
 			} finally {
 				if ( info.getStatus() != DatumExportState.Completed ) {
 					updateTaskStatus(DatumExportState.Completed);
@@ -598,8 +605,17 @@ public class DaoDatumExportBiz
 				eventForUserRelatedKey(new UserUuidPK(info.userId(), info.id()), DATUM_EXPORT_TAGS,
 						"Export datum", exportDatumUserEventData(info)));
 
+		try {
+			return startExport(info, info.getConfiguration());
+		} catch ( RuntimeException e ) {
+			addFailedUserEvent(info, INTERNAL_ERROR_MESSAGE);
+			throw e;
+		}
+	}
+
+	private DatumExportStatus startExport(DatumExportRequest info, Configuration configuration) {
 		// copy configs and decrypt
-		var config = new BasicConfiguration(info.getConfiguration());
+		var config = new BasicConfiguration(configuration);
 		if ( config.getOutputConfiguration() != null ) {
 			config.setOutputConfiguration(unmaskSensitiveInformation(
 					new BasicOutputConfiguration(config.getOutputConfiguration())));
@@ -621,6 +637,27 @@ public class DaoDatumExportBiz
 		task.setDelegate(future);
 		taskMap.putIfAbsent(task.getJobId(), task);
 		return task;
+	}
+
+	private void addFailedUserEvent(DatumExportRequest info, String message) {
+		final Map<String, Object> data = new LinkedHashMap<>(4);
+		if ( info.getTokenId() != null ) {
+			data.put(TOKEN_ID_DATA_KEY, info.getTokenId());
+		}
+		data.put(MESSAGE_DATA_KEY, message);
+		userEventAppenderBiz.addEvent(info.userId(),
+				eventForUserRelatedKey(new UserUuidPK(info.userId(), info.id()), DATUM_EXPORT_ERROR_TAGS,
+						"Export datum failed", data));
+	}
+
+	private static boolean isDatabaseError(Throwable e) {
+		for ( Throwable t = e; t != null; t = t.getCause() ) {
+			if ( t instanceof DataAccessException || t instanceof TransactionException
+					|| t instanceof SQLException ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private Map<String, Object> exportDatumUserEventData(DatumExportRequest info) {
