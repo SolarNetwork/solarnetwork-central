@@ -66,9 +66,9 @@ public interface DatumImportJobBiz {
 	 * <p>
 	 * This method will delete the job status associated with jobs that have
 	 * reached a {@link DatumImportState#Completed} state and whose completion
-	 * date is older than a given date, <b>or</b> are in the
-	 * {@link DatumImportState#Staged} state and whose creation date is older
-	 * than a given date.
+	 * date is older than a given date. Jobs in any other state are not deleted,
+	 * so {@link DatumImportState#Staged} jobs remain until they are confirmed
+	 * or deleted.
 	 * </p>
 	 *
 	 * @param olderThanDate

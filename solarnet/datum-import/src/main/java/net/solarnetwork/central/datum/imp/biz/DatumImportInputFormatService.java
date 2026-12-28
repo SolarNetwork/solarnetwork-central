@@ -114,4 +114,34 @@ public interface DatumImportInputFormatService extends DatumImportService {
 	ImportContext createImportContext(InputConfiguration config, DatumImportResource resource,
 			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException;
 
+	/**
+	 * Create an import context for previewing the data with.
+	 *
+	 * <p>
+	 * The context provides the same datum as an import would, but must not
+	 * change anything, such as by storing or deleting data. This implementation
+	 * calls
+	 * {@link #createImportContext(InputConfiguration, DatumImportResource, ProgressListener)}.
+	 * A service must override this method if its import context changes
+	 * anything itself.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration to create the context for
+	 * @param resource
+	 *        the resource to decode
+	 * @param progressListener
+	 *        the progress listener
+	 * @return the context
+	 * @throws IOException
+	 *         if an IO error occurs
+	 * @throws IllegalArgumentException
+	 *         if {@code config} is not valid for any reason
+	 * @since 2.1
+	 */
+	default ImportContext createPreviewContext(InputConfiguration config, DatumImportResource resource,
+			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
+		return createImportContext(config, resource, progressListener);
+	}
+
 }

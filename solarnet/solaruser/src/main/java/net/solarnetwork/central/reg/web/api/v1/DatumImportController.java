@@ -310,11 +310,12 @@ public class DatumImportController {
 	@Operation(operationId = "datumImportJobPreview",
 			summary = "Preview an import job",
 			description = """
-					Read the first datum of a staged job, to check that its configuration is right. If one
-					cannot be read, or is of a node or source that cannot be imported to, the response is a
-					`422` with the reason. For a line that cannot be read, `data` has its number, and its
-					content unless it is not valid CSV. The `totalResults` is an estimate. A job that is not
-					staged gets a `422` response as well."""
+					Read the first datum of a staged job, to check that its configuration is right. This does
+					not import or change anything. If one cannot be read, or is of a node or source that
+					cannot be imported to, the response is a `422` with the reason. For a line that cannot
+					be read, `data` has its number, and its content unless it is not valid CSV. The
+					`totalResults` is an estimate. A job that is not staged gets a `422` response as
+					well."""
 					+ " " + ImportApiDocs.UNKNOWN_JOB_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Import task preview",
 					url = UserApiDocs.DATUM_IMPORT_API_URL + "#import-task-preview"))

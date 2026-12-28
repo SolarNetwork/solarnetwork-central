@@ -643,13 +643,15 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 	 * @param dataFile
 	 *        the file with the data of the job; if it does not exist then the
 	 *        data is copied there from the resource storage
+	 * @param preview
+	 *        {@code true} to only preview the data, without changing anything
 	 * @param progressListener
 	 *        an optional progress listener
 	 * @return the context
 	 * @throws IOException
 	 *         if any IO error occurs
 	 */
-	private ImportContext createImportContext(DatumImportJobInfo info, File dataFile,
+	private ImportContext createImportContext(DatumImportJobInfo info, File dataFile, boolean preview,
 			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
 		Configuration config = info.getConfiguration();
 		InputConfiguration inputConfig = (config != null ? config.getInputConfiguration() : null);
@@ -673,7 +675,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 		var basicInput = new BasicInputConfiguration(info.getUserId(), inputConfig);
 
 		var resource = new BasicDatumImportResource(inputData, inputService.getInputContentType());
-		return inputService.createImportContext(basicInput, resource, progressListener);
+		return (preview ? inputService.createPreviewContext(basicInput, resource, progressListener)
+				: inputService.createImportContext(basicInput, resource, progressListener));
 	}
 
 	private boolean fetchImportResource(String resourceName, File dataFile) throws IOException {
@@ -826,7 +829,7 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 					: new File(getWorkDirectory(), jobFile.getName() + "-preview-" + UUID.randomUUID()));
 
 			try (ImportContext input = createImportContext(info,
-					previewFile != null ? previewFile : jobFile, this)) {
+					previewFile != null ? previewFile : jobFile, true, this)) {
 				for ( GeneralNodeDatum d : input ) {
 					if ( !tzMap.containsKey(d.getNodeId()) ) {
 						throw new AuthorizationException(Reason.ACCESS_DENIED, d.getNodeId());
@@ -1085,7 +1088,8 @@ public class DaoDatumImportBiz extends BaseDatumImportBiz
 			userEventAppenderBiz.addEvent(info.getUserId(), eventForUserRelatedKey(info.getId(),
 					DATUM_IMPORT_TAGS, "Import datum", importDatumUserEventData(txMode)));
 
-			try (ImportContext input = createImportContext(info, getImportDataFile(info.id()), this);
+			try (ImportContext input = createImportContext(info, getImportDataFile(info.id()), false,
+					this);
 					LoadingContext<GeneralNodeDatum> loader = datumDao
 							.createBulkLoadingContext(loadingOptions, this)) {
 				try {

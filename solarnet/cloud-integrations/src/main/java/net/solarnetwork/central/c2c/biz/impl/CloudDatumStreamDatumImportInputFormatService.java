@@ -89,7 +89,8 @@ import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
  * This service will delete generated {@link DatumAuxiliaryEntity} for the time
  * range and node/source IDs given in each datum query issued. Then any records
  * returned by a given query's
- * {@link CloudDatumStreamQueryResult#getAuxiliary()} will be persisted.
+ * {@link CloudDatumStreamQueryResult#getAuxiliary()} will be persisted. A
+ * preview does neither.
  * </p>
  *
  * @author matt
@@ -255,7 +256,24 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 	public ImportContext createImportContext(InputConfiguration config, DatumImportResource resource,
 			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
 		requireNonNullArgument(config, "config");
-		return new DatumStreamImportContext(config, resource, progressListener);
+		return new DatumStreamImportContext(config, resource, false, progressListener);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * This reads from the cloud datum stream, but does not delete or save any
+	 * generated {@link DatumAuxiliaryEntity}.
+	 * </p>
+	 *
+	 * @since 1.4
+	 */
+	@Override
+	public ImportContext createPreviewContext(InputConfiguration config, DatumImportResource resource,
+			@Nullable ProgressListener<DatumImportService> progressListener) throws IOException {
+		requireNonNullArgument(config, "config");
+		return new DatumStreamImportContext(config, resource, true, progressListener);
 	}
 
 	@Override
@@ -273,6 +291,7 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 		private final Instant startDate;
 		private final Instant endDate;
 		private final int retryCount;
+		private final boolean preview;
 
 		private final CloudDatumStreamService service;
 		private final CloudDatumStreamConfiguration datumStream;
@@ -286,6 +305,9 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 		 *        the input configuration
 		 * @param resource
 		 *        the resource (unused)
+		 * @param preview
+		 *        {@code true} to only read datum, without changing any
+		 *        auxiliary records
 		 * @param progressListener
 		 *        the progress listener
 		 * @throws IllegalArgumentException
@@ -293,8 +315,9 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 		 *         configuration is not valid
 		 */
 		private DatumStreamImportContext(InputConfiguration config, DatumImportResource resource,
-				@Nullable ProgressListener<DatumImportService> progressListener) {
+				boolean preview, @Nullable ProgressListener<DatumImportService> progressListener) {
 			super(config, resource, progressListener);
+			this.preview = preview;
 
 			Long datumStreamId = requireNonNullArgument(
 					config.serviceProperty(DATUM_STREAM_ID_SETTING, Long.class),
@@ -337,7 +360,7 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 			setEstimatedResultCount(ChronoUnit.SECONDS.between(startDate, endDate));
 
 			// for node streams, support auxiliary records
-			if ( datumStream.getKind() == ObjectDatumKind.Node ) {
+			if ( !preview && datumStream.getKind() == ObjectDatumKind.Node ) {
 				auxFilter.setDatumAuxiliaryType(DatumAuxiliaryType.Mark);
 				auxFilter.setSearchFilter(CloudDatumStreamService.GENERATED_AUXILIARY_SEARCH_FILTER);
 				auxFilter.setObjectKind(datumStream.getKind());
@@ -441,7 +464,7 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 						? results.getUsedQueryFilter()
 						: f);
 
-				if ( auxFilter.hasSourceCriteria() ) {
+				if ( !preview && auxFilter.hasSourceCriteria() ) {
 					auxFilter.setStartDate(usedFilter.getStartDate());
 					auxFilter.setEndDate(usedFilter.getEndDate());
 					long deleteCount = datumAuxiliaryDao.deleteFiltered(auxFilter);
@@ -479,7 +502,7 @@ public class CloudDatumStreamDatumImportInputFormatService extends BaseDatumImpo
 
 				// save any auxiliary records returned
 				final SequencedCollection<DatumAuxiliaryRecord> auxiliary = results.getAuxiliary();
-				if ( auxiliary != null ) {
+				if ( !preview && auxiliary != null ) {
 					final Map<String, UUID> sourceToStreamIds = sourceToStreamIds();
 					for ( DatumAuxiliaryRecord aux : auxiliary ) {
 						final UUID streamId = sourceToStreamIds.get(aux.getSourceId());

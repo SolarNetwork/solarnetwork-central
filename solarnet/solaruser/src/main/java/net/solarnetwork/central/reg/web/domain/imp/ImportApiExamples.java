@@ -48,9 +48,9 @@ public final class ImportApiExamples {
 			      "localizedDescription": "Import data in a basic CSV format, with JSON encoded columns for instantaneous, accumulating, status, and tag sample data.",
 			      "localizedInfoMessages": {
 			        "headerRowCount.key": "Skip Rows",
-			        "headerRowCount.desc": "The number of rows to skip. Can be used to skip header rows, or to skip previously loaded rows from  a partially completed import job.",
+			        "headerRowCount.desc": "The number of rows to skip. Can be used to skip header rows, or to skip previously loaded rows from a partially completed import job.",
 			        "nodeIdColumn.key": "Node Column",
-			        "nodeIdColumn.desc": "The node ID column number or name (starting from 1 or A)."
+			        "nodeIdColumn.desc": "The node ID column number or letter (starting from 1 or A)."
 			      },
 			      "localizedName": "CSV - Basic",
 			      "settingSpecifiers": [
