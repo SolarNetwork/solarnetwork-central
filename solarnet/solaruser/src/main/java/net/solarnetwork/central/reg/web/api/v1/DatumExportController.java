@@ -823,6 +823,7 @@ public class DatumExportController {
 					destination configuration."""
 					+ " " + ExportApiDocs.TASK_NOTE
 					+ "\n\n" + ExportApiDocs.TASK_INCOMPLETE_NOTE
+					+ " " + ExportApiDocs.UNKNOWN_CONFIGURATION_NOTE
 					+ " " + ExportApiDocs.TOKEN_LIMIT_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Submit ad hoc reference export task",
 					url = UserApiDocs.DATUM_EXPORT_API_URL + "#submit-ad-hoc-reference-export-task"))
@@ -849,12 +850,18 @@ public class DatumExportController {
 					getCurrentActorUserId(),
 					input.getId() != null ? input.getId() : UserLongCompositePK.UNASSIGNED_ENTITY_ID));
 			if ( input.getDestinationConfigurationId() != null ) {
-				config.setUserDestinationConfiguration(exportBiz.configurationForUser(config.getUserId(),
-						UserDestinationConfiguration.class, input.getDestinationConfigurationId()));
+				config.setUserDestinationConfiguration(requireNonNullObject(
+						exportBiz.configurationForUser(config.getUserId(),
+								UserDestinationConfiguration.class,
+								input.getDestinationConfigurationId()),
+						input.getDestinationConfigurationId()));
 			}
 			if ( input.getOutputConfigurationId() != null ) {
-				config.setUserOutputConfiguration(exportBiz.configurationForUser(config.getUserId(),
-						UserOutputConfiguration.class, input.getOutputConfigurationId()));
+				config.setUserOutputConfiguration(
+						requireNonNullObject(
+								exportBiz.configurationForUser(config.getUserId(),
+										UserOutputConfiguration.class, input.getOutputConfigurationId()),
+								input.getOutputConfigurationId()));
 			}
 			UserAdhocDatumExportTaskInfo info = exportBiz
 					.saveAdhocDatumExportTaskForConfiguration(config);

@@ -28,6 +28,7 @@ import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -42,6 +43,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.BDDMockito;
 import org.springframework.security.crypto.encrypt.Encryptors;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
+import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
+import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -113,11 +116,18 @@ public class UserExportBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		outputDao = new MyBatisUserOutputConfigurationDao();
 		outputDao.setSqlSessionFactory(getSqlSessionFactory());
 
+		final var outputService = mock(DatumExportOutputFormatService.class);
+		given(outputService.getId()).willReturn("test");
+		given(outputService.getSettingUid()).willReturn("test.output");
+		final var destinationService = mock(DatumExportDestinationService.class);
+		given(destinationService.getId()).willReturn("test");
+		given(destinationService.getSettingUid()).willReturn("test.destination");
+
 		taskBiz = mock(UserExportTaskBiz.class);
 		biz = securedProxy((UserExportBiz) new DaoUserExportBiz(InstantSource.system(),
 				mock(UserDao.class), exportDao, dataDao, destinationDao, outputDao,
 				mock(UserDatumExportTaskInfoDao.class), mock(UserAdhocDatumExportTaskInfoDao.class),
-				taskBiz, Encryptors.noOpText(), List.of(), List.of()),
+				taskBiz, Encryptors.noOpText(), List.of(outputService), List.of(destinationService)),
 				new UserExportSecurityAspect(tenants.ownershipDao(), exportDao, dataDao, destinationDao,
 						outputDao)).proxy();
 	}
@@ -490,7 +500,13 @@ public class UserExportBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 	public void adhocTask_restrictedToken_notAffected() {
 		// GIVEN
 		final Long id = saveAs(a.userActor(), Kind.Export);
+		final var filter = new DatumFilterCommand();
+		filter.setStartDate(Instant.parse("2026-12-01T00:00:00Z"));
+		filter.setEndDate(Instant.parse("2026-12-02T00:00:00Z"));
 		final var config = export(id);
+		config.setUserDataConfiguration(data(null, filter));
+		config.setUserOutputConfiguration(output(saveAs(a.userActor(), Kind.Output)));
+		config.setUserDestinationConfiguration(destination(saveAs(a.userActor(), Kind.Destination)));
 		a.restrictedTokenActor().become();
 
 		// WHEN

@@ -222,9 +222,10 @@ public interface UserExportBiz {
 	 * @param configuration
 	 *        the configuration to save the task for
 	 * @return the created task, never {@code null}
-	 * @throws IllegalArgumentException
-	 *         if {@code configuration} is not complete enough to create an
-	 *         export task
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if {@code configuration} has no date range, or one that does not
+	 *         end after it starts, or no output or destination with a supported
+	 *         service, or the user has no nodes to export datum from
 	 * @since 1.1
 	 */
 	UserAdhocDatumExportTaskInfo saveAdhocDatumExportTaskForConfiguration(

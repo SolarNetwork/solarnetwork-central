@@ -65,7 +65,7 @@ public interface UserExportTaskBiz {
 	 * @throws IllegalArgumentException
 	 *         if {@code configuration} is not complete enough to create an
 	 *         export task
-	 * @throws IllegalStateException
+	 * @throws net.solarnetwork.central.ValidationException
 	 *         if no nodes are available for the export
 	 * @since 1.1
 	 */

@@ -543,6 +543,46 @@ public class DatumExportControllerWebTests extends AbstractJUnit5CentralTransact
 		then(userExportBiz).should(never()).saveDatumExportConfiguration(any());
 	}
 
+	private static final String ADHOC_REFERENCE_URL = "/api/v1/sec/user/export/adhocRef";
+
+	/**
+	 * An ad hoc export can only use saved configurations that exist.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "output", "destination" })
+	public void submitAdhocReference_unknownConfiguration(String unknown) throws Exception {
+		// GIVEN
+		final var output = new UserOutputConfiguration(DEFAULT_USER_ID, 2L, STORED_DATE, "Output",
+				"test", OutputCompressionType.None);
+		given(userExportBiz.configurationForUser(DEFAULT_USER_ID, UserOutputConfiguration.class, 2L))
+				.willReturn("output".equals(unknown) ? null : output);
+		final var destination = new UserDestinationConfiguration(DEFAULT_USER_ID, 3L, STORED_DATE,
+				"Destination", "test");
+		given(userExportBiz.configurationForUser(DEFAULT_USER_ID, UserDestinationConfiguration.class,
+				3L)).willReturn("destination".equals(unknown) ? null : destination);
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(saveRequest(ADHOC_REFERENCE_URL, """
+				{
+					"name":"Test",
+					"dataConfiguration":{
+						"datumFilter":{"startDate":"2026-01-01 00:00","endDate":"2026-02-01 00:00"}
+					},
+					"outputConfigurationId":2,
+					"destinationConfigurationId":3
+				}
+				"""))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("UNKNOWN_OBJECT"))
+			;
+		// @formatter:on
+
+		// THEN
+		then(userExportBiz).should(never()).saveAdhocDatumExportTaskForConfiguration(any());
+	}
+
 	private static Stream<Arguments> missingDates() {
 		final String required = "The Export Job starting date is required.";
 		final String empty = "The Export Job starting date must not be empty.";

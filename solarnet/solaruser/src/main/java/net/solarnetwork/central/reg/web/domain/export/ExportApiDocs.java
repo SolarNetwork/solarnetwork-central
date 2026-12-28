@@ -190,8 +190,9 @@ public final class ExportApiDocs {
 
 	/** A note about ad hoc exports that are not complete, in Markdown. */
 	public static final String TASK_INCOMPLETE_NOTE = """
-			The request is not checked for missing dates, or an output or a destination that is missing
-			or does not exist: the task is accepted, and fails when it runs.""";
+			A request without a start and end date, an output, or a destination gets a `422` response, and
+			so does one with an end date that is not after the start date, or with a service that is not
+			supported.""";
 
 	/** A link to the task states, in Markdown. */
 	public static final String TASK_STATE_LINK = "[state](" + UserApiDocs.ENUMERATED_TYPES_URL

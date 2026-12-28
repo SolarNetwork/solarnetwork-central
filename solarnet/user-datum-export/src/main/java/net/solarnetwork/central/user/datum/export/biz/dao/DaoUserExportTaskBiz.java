@@ -35,6 +35,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.PathMatcher;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.domain.BasicConfiguration;
 import net.solarnetwork.central.datum.export.domain.BasicDataConfiguration;
@@ -135,7 +138,10 @@ public class DaoUserExportTaskBiz implements UserExportTaskBiz {
 				taskDatumFilter.setNodeIds(nodeIds.toArray(Long[]::new));
 			} else {
 				log.info("User {} has no nodes available for datum export", config.getUserId());
-				throw new IllegalStateException("No nodes available for datum export.");
+				final Errors errors = new BindException(config, "export");
+				errors.reject("error.export.nodes.required", null,
+						"The account has no nodes to export datum from.");
+				throw new ValidationException(errors);
 			}
 		}
 

@@ -22986,7 +22986,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Submit an ad hoc export",
-        "description" : "Export the datum in a date range, once, with the given output and destination. The response is the new task, which is queued and runs some minutes later. Use the list ad hoc\nexport tasks method to find out when it is done. The task also adds user events with the tags\n`datum` and `export`, and `error` if it fails.\n\nThe request is not checked for missing dates, or an output or a destination that is missing\nor does not exist: the task is accepted, and fails when it runs. Only the datum that the `nodeIds` and `sourceIds` of the token's security policy allow, as\nthey are when the export runs, are exported.",
+        "description" : "Export the datum in a date range, once, with the given output and destination. The response is the new task, which is queued and runs some minutes later. Use the list ad hoc\nexport tasks method to find out when it is done. The task also adds user events with the tags\n`datum` and `export`, and `error` if it fails.\n\nA request without a start and end date, an output, or a destination gets a `422` response, and\nso does one with an end date that is not after the start date, or with a service that is not\nsupported. Only the datum that the `nodeIds` and `sourceIds` of the token's security policy allow, as\nthey are when the export runs, are exported.",
         "externalDocs" : {
           "description" : "Submit ad hoc export task",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#submit-ad-hoc-export-task"
@@ -23280,7 +23280,7 @@
       "post" : {
         "tags" : [ "datum-export" ],
         "summary" : "Submit an ad hoc export with saved configurations",
-        "description" : "Export the datum in a date range, once, with a saved output configuration and\ndestination configuration. The response is the new task, which is queued and runs some minutes later. Use the list ad hoc\nexport tasks method to find out when it is done. The task also adds user events with the tags\n`datum` and `export`, and `error` if it fails.\n\nThe request is not checked for missing dates, or an output or a destination that is missing\nor does not exist: the task is accepted, and fails when it runs. Only the datum that the `nodeIds` and `sourceIds` of the token's security policy allow, as\nthey are when the export runs, are exported.",
+        "description" : "Export the datum in a date range, once, with a saved output configuration and\ndestination configuration. The response is the new task, which is queued and runs some minutes later. Use the list ad hoc\nexport tasks method to find out when it is done. The task also adds user events with the tags\n`datum` and `export`, and `error` if it fails.\n\nA request without a start and end date, an output, or a destination gets a `422` response, and\nso does one with an end date that is not after the start date, or with a service that is not\nsupported. A configuration that does not exist, or belongs to another account, gets a `403` response. Only the datum that the `nodeIds` and `sourceIds` of the token's security policy allow, as\nthey are when the export runs, are exported.",
         "externalDocs" : {
           "description" : "Submit ad hoc reference export task",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API#submit-ad-hoc-reference-export-task"

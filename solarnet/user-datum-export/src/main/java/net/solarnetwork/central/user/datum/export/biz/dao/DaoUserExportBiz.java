@@ -23,11 +23,13 @@
 package net.solarnetwork.central.user.datum.export.biz.dao;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
+import static net.solarnetwork.central.datum.v2.support.DatumUtils.criteriaFromFilter;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -49,6 +51,9 @@ import org.springframework.context.MessageSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.dao.UserRelatedIdentifiableConfigurationEntity;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
@@ -56,6 +61,7 @@ import net.solarnetwork.central.datum.export.domain.DatumExportState;
 import net.solarnetwork.central.datum.export.domain.DatumExportStatus;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
+import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.dao.UserDao;
@@ -76,10 +82,12 @@ import net.solarnetwork.central.user.datum.export.domain.UserDestinationConfigur
 import net.solarnetwork.central.user.datum.export.domain.UserOutputConfiguration;
 import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
+import net.solarnetwork.domain.Identity;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.event.AppEvent;
 import net.solarnetwork.event.AppEventHandler;
+import net.solarnetwork.service.IdentifiableConfiguration;
 import net.solarnetwork.settings.SettingSpecifierProvider;
 import net.solarnetwork.settings.support.SettingUtils;
 import net.solarnetwork.util.StringUtils;
@@ -479,10 +487,70 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		return userExportTaskBiz.submitDatumExportConfiguration(configuration, exportDate);
 	}
 
+	/**
+	 * Verify that an ad hoc export has everything it needs to run.
+	 *
+	 * @param config
+	 *        the export
+	 * @throws ValidationException
+	 *         if {@code config} has no date range, or one that does not end
+	 *         after it starts, or no output or destination with a supported
+	 *         service
+	 */
+	private void requireCompleteExport(UserDatumExportConfiguration config) {
+		final Errors errors = new BindException(config, "export");
+		final BasicDatumCriteria criteria = (config.getUserDataConfiguration() != null
+				? criteriaFromFilter(config.getUserDataConfiguration().getDatumFilter())
+				: null);
+		if ( criteria == null || !criteria.hasDateOrLocalDateRange() ) {
+			errors.reject("error.export.dates.required", null,
+					"The Export Data Set must have a start date and an end date.");
+		} else if ( !hasPositiveDateRange(criteria) ) {
+			errors.reject("error.export.dates.order", null,
+					"The Export Data Set end date must be after the start date.");
+		}
+		validateService(errors, "Export Format", config.getUserOutputConfiguration(),
+				outputFormatServices);
+		validateService(errors, "Export Destination", config.getUserDestinationConfiguration(),
+				destinationServices);
+		if ( errors.hasErrors() ) {
+			throw new ValidationException(errors);
+		}
+	}
+
+	private static boolean hasPositiveDateRange(BasicDatumCriteria criteria) {
+		final Instant start = criteria.getStartDate();
+		final Instant end = criteria.getEndDate();
+		if ( start != null && end != null && !end.isAfter(start) ) {
+			return false;
+		}
+		final LocalDateTime localStart = criteria.getLocalStartDate();
+		final LocalDateTime localEnd = criteria.getLocalEndDate();
+		return (localStart == null || localEnd == null || localEnd.isAfter(localStart));
+	}
+
+	private static void validateService(Errors errors, String name,
+			@Nullable IdentifiableConfiguration config, List<? extends Identity<String>> services) {
+		if ( config == null ) {
+			errors.reject("error.export.configuration.required", new Object[] { name },
+					"The %s is required.".formatted(name));
+			return;
+		}
+		final String serviceId = config.getServiceIdentifier();
+		if ( serviceId == null || serviceId.isBlank() ) {
+			errors.reject("error.export.serviceIdentifier.required", new Object[] { name },
+					"The %s service ID is required.".formatted(name));
+		} else if ( services.stream().noneMatch(s -> serviceId.equals(s.getId())) ) {
+			errors.reject("error.export.serviceIdentifier.unsupported", new Object[] { name, serviceId },
+					"The %s service ID [%s] is not supported.".formatted(name, serviceId));
+		}
+	}
+
 	@Transactional(propagation = Propagation.SUPPORTS)
 	@Override
 	public UserAdhocDatumExportTaskInfo saveAdhocDatumExportTaskForConfiguration(
 			UserDatumExportConfiguration config) {
+		requireCompleteExport(config);
 		if ( config.getUserOutputConfiguration() != null ) {
 			config.getUserOutputConfiguration().maskSensitiveInformation(serviceSecureKeys::get,
 					textEncryptor);
