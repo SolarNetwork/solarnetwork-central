@@ -73,6 +73,8 @@ import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AccountController;
 import net.solarnetwork.central.reg.web.api.v1.AccountRegistrationController;
 import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
+import net.solarnetwork.central.reg.web.api.v1.BillingController;
+import net.solarnetwork.central.reg.web.api.v1.BillingSystemController;
 import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
 import net.solarnetwork.central.reg.web.api.v1.DatumAuxiliaryController;
 import net.solarnetwork.central.reg.web.api.v1.DatumExpireController;
@@ -104,6 +106,11 @@ import net.solarnetwork.central.reg.web.domain.UserDestinationConfigurationInput
 import net.solarnetwork.central.reg.web.domain.UserOutputConfigurationInput;
 import net.solarnetwork.central.reg.web.domain.account.AccountInfoResponse;
 import net.solarnetwork.central.reg.web.domain.account.LinkedAccountResponse;
+import net.solarnetwork.central.reg.web.domain.billing.BillingSystemInfoResponse;
+import net.solarnetwork.central.reg.web.domain.billing.ConsolidatedInvoicePreviewStatusResponse;
+import net.solarnetwork.central.reg.web.domain.billing.CostTiersResponse;
+import net.solarnetwork.central.reg.web.domain.billing.InvoicePreviewStatusResponse;
+import net.solarnetwork.central.reg.web.domain.billing.InvoiceResponse;
 import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
 import net.solarnetwork.central.reg.web.domain.datum.DatumInsightStatisticsResponse;
 import net.solarnetwork.central.reg.web.domain.datum.StaleAggregateDatumResponse;
@@ -146,6 +153,11 @@ import net.solarnetwork.central.reg.web.domain.token.SecurityPolicyResponse;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenResponse;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnLinkedAccountInfo;
+import net.solarnetwork.central.user.billing.domain.BillingSystemInfo;
+import net.solarnetwork.central.user.billing.domain.ConsolidatedInvoicePreviewStatus;
+import net.solarnetwork.central.user.billing.domain.Invoice;
+import net.solarnetwork.central.user.billing.domain.InvoicePreviewStatus;
+import net.solarnetwork.central.user.billing.domain.NamedCostTiers;
 import net.solarnetwork.central.user.datum.expire.domain.DataConfiguration;
 import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobInfo;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
@@ -232,14 +244,15 @@ public class SpringdocConfig {
 	 * </p>
 	 */
 	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AccountController.class,
-			AccountRegistrationController.class, AuthenticationController.class,
-			ConfigurationController.class, DatumAuxiliaryController.class, DatumExpireController.class,
-			DatumExportController.class, DatumImportController.class, DatumInsightController.class,
-			DatumMaintenanceController.class, DatumMetadataController.class,
-			DatumStreamAliasController.class, DatumStreamMetadataController.class,
-			LocationMetadataController.class, NewNodeController.class, NodeInstructionController.class,
-			NodeMetadataController.class, NodesController.class, UserAuthTokenController.class,
-			UserEventController.class, UserFluxSettingsController.class, UserMetadataController.class,
+			AccountRegistrationController.class, AuthenticationController.class, BillingController.class,
+			BillingSystemController.class, ConfigurationController.class, DatumAuxiliaryController.class,
+			DatumExpireController.class, DatumExportController.class, DatumImportController.class,
+			DatumInsightController.class, DatumMaintenanceController.class,
+			DatumMetadataController.class, DatumStreamAliasController.class,
+			DatumStreamMetadataController.class, LocationMetadataController.class,
+			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
+			NodesController.class, UserAuthTokenController.class, UserEventController.class,
+			UserFluxSettingsController.class, UserMetadataController.class,
 			UserNodeInstructionsController.class, UserSecretsController.class);
 
 	/**
@@ -275,6 +288,12 @@ public class SpringdocConfig {
 	public static final Map<Class<?>, Class<?>> API_TYPES = Map.ofEntries(
 			entry(SnAccountInfo.class, AccountInfoResponse.class),
 			entry(SnLinkedAccountInfo.class, LinkedAccountResponse.class),
+			entry(BillingSystemInfo.class, BillingSystemInfoResponse.class),
+			entry(NamedCostTiers.class, CostTiersResponse.class),
+			entry(Invoice.class, InvoiceResponse.class),
+			entry(InvoicePreviewStatus.class, InvoicePreviewStatusResponse.class),
+			entry(ConsolidatedInvoicePreviewStatus.class,
+				ConsolidatedInvoicePreviewStatusResponse.class),
 			entry(DatumInsightOverallStatistics.class, DatumInsightStatisticsResponse.class),
 			entry(UserAuthToken.class, SecurityTokenResponse.class),
 			entry(GeneratedUserAuthToken.class, GeneratedSecurityTokenResponse.class),

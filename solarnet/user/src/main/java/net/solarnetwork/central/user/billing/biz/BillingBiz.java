@@ -27,6 +27,7 @@ import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.util.MimeType;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.billing.domain.ConsolidatedInvoicePreviewStatus;
 import net.solarnetwork.central.user.billing.domain.Invoice;
 import net.solarnetwork.central.user.billing.domain.InvoiceFilter;
@@ -40,7 +41,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * API for billing business logic.
  * 
  * @author matt
- * @version 1.6
+ * @version 1.7
  */
 public interface BillingBiz {
 
@@ -100,9 +101,11 @@ public interface BillingBiz {
 	 *        the invoice ID to get
 	 * @param locale
 	 *        the desired output locale
-	 * @return the invoice, or {@code null} if not available
+	 * @return the invoice, never {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such invoice
 	 */
-	@Nullable
 	Invoice getInvoice(Long userId, String invoiceId, Locale locale);
 
 	/**
@@ -133,12 +136,13 @@ public interface BillingBiz {
 	 *        the desired output type, e.g. {@literal text/html}
 	 * @param locale
 	 *        the desired output locale
-	 * @return a resource with the result data, or {@code null} if the invoice
-	 *         is not available
+	 * @return a resource with the result data, never {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such invoice
 	 * @throws IllegalArgumentException
 	 *         if {@code outputType} is not supported
 	 */
-	@Nullable
 	Resource renderInvoice(Long userId, String invoiceId, MimeType outputType, Locale locale);
 
 	/**
@@ -205,10 +209,12 @@ public interface BillingBiz {
 	 *        the consolidated invoice ID
 	 * @param locale
 	 *        the desired locale
-	 * @return the consolidated invoice, or {@code null} if not available
+	 * @return the consolidated invoice, never {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such consolidated invoice
 	 * @since 1.5
 	 */
-	@Nullable
 	Invoice getConsolidatedInvoice(Long userId, String invoiceId, Locale locale);
 
 	/**
@@ -222,11 +228,14 @@ public interface BillingBiz {
 	 *        the desired output type, e.g. {@literal text/html}
 	 * @param locale
 	 *        the desired output locale
-	 * @return a resource with the result data, or {@code null} if the invoice
-	 *         is not available
+	 * @return a resource with the result data, never {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
+	 *         user has no such consolidated invoice
+	 * @throws IllegalArgumentException
+	 *         if {@code outputType} is not supported
 	 * @since 1.5
 	 */
-	@Nullable
 	Resource renderConsolidatedInvoice(Long userId, String invoiceId, MimeType outputType,
 			Locale locale);
 

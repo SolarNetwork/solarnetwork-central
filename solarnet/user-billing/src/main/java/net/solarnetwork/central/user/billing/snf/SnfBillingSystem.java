@@ -352,10 +352,23 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 				results.getReturnedResultCount());
 	}
 
-	private @Nullable SnfInvoice getSnfInvoice(final Long userId, final String invoiceId)
-			throws AuthorizationException {
-		final UserLongCompositePK id = new UserLongCompositePK(userId, Long.valueOf(invoiceId));
-		return invoiceDao.get(id);
+	/**
+	 * Get an invoice key.
+	 *
+	 * @return the key, or {@code null} if {@code invoiceId} is not a number, as
+	 *         no invoice has such an ID
+	 */
+	private static @Nullable UserLongCompositePK invoicePk(final Long userId, final String invoiceId) {
+		try {
+			return new UserLongCompositePK(userId, Long.valueOf(invoiceId));
+		} catch ( NumberFormatException e ) {
+			return null;
+		}
+	}
+
+	private @Nullable SnfInvoice getSnfInvoice(final Long userId, final String invoiceId) {
+		final UserLongCompositePK id = invoicePk(userId, invoiceId);
+		return (id != null ? invoiceDao.get(id) : null);
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -438,7 +451,7 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		return account;
 	}
 
-	private static SnfInvoicePreviewKey previewKey(Account account,
+	private SnfInvoicePreviewKey previewKey(Account account,
 			net.solarnetwork.central.user.billing.domain.@Nullable InvoiceGenerationOptions options) {
 		return new SnfInvoicePreviewKey(account.getUserId(),
 				YearMonth.from(previewStartDate(account, options)),
@@ -465,7 +478,7 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 				invoice != null ? localizedInvoice(invoice, locale) : null);
 	}
 
-	private static LocalDate previewStartDate(Account account,
+	private LocalDate previewStartDate(Account account,
 			net.solarnetwork.central.user.billing.domain.@Nullable InvoiceGenerationOptions options) {
 		if ( options != null && options.getMonth() != null ) {
 			return options.getMonth().atDay(1);
@@ -475,7 +488,7 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		if ( zone == null ) {
 			zone = ZoneId.systemDefault();
 		}
-		return LocalDate.now(zone).withDayOfMonth(1);
+		return LocalDate.ofInstant(clock.instant(), zone).withDayOfMonth(1);
 	}
 
 	/**
@@ -571,8 +584,8 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 
 	private @Nullable SnfConsolidatedInvoice getSnfConsolidatedInvoice(final Long userId,
 			final String invoiceId) {
-		return invoicingSystem
-				.getConsolidatedInvoice(new UserLongCompositePK(userId, Long.valueOf(invoiceId)));
+		final UserLongCompositePK id = invoicePk(userId, invoiceId);
+		return (id != null ? invoicingSystem.getConsolidatedInvoice(id) : null);
 	}
 
 	/**

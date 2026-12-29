@@ -868,7 +868,9 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 					"GET /datum/meta/{nodeId}/{sourceId}",
 					"GET /location/meta",
 					"GET /location/meta/{locationId}",
-					"GET /location/meta/{locationId}/{sourceId}")
+					"GET /location/meta/{locationId}/{sourceId}",
+					"GET /user/billing/costs",
+					"GET /user/billing/systemInfo")
 			;
 		// @formatter:on
 	}
@@ -1658,6 +1660,102 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 		then(schema("AccountLinkInput").path("properties").propertyNames())
 			.as("Credential properties, without the verified account of the web form")
 			.containsExactly("username", "password")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void billing_operations() {
+		// GIVEN
+		final String base = "GET /user/billing/";
+		final List<String> kinds = List.of("invoices", "consolidated-invoices");
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All the billing methods documented")
+			.filteredOn(k -> k.matches("[A-Z]+ /user/billing(/.*)?"))
+			.containsExactlyInAnyOrderElementsOf(Stream.concat(
+				Stream.of("systemInfo", "costs"),
+				kinds.stream().flatMap(kind -> Stream.of("list", "{invoiceId}", "{invoiceId}/render",
+							"{invoiceId}/render/pdf", "preview", "preview/status", "preview/render",
+							"preview/render/pdf")
+						.map(path -> kind + "/" + path)))
+				.map(path -> base + path).toList())
+			.allSatisfy(op -> then(ops.get(op).path("tags").valueStream().map(JsonNode::asString))
+					.as("%s has the tag of both controllers", op)
+					.containsExactly("billing"))
+			;
+		for ( String op : List.of(base + "systemInfo", base + "costs") ) {
+			then(ops.get(op).path("servers").valueStream().map(s -> s.path("url").asString()))
+				.as("%s has the public path first", op)
+				.containsExactly("/solaruser/api/v1/pub", "/solaruser/api/v1/sec")
+				;
+			then(parameterNames(op))
+				.as("%s has the parameter of the public form", op)
+				.containsExactly("key")
+				;
+		}
+		then(responseSchema(base + "systemInfo"))
+			.as("Gives a billing system")
+			.isEqualTo("BillingSystemInfoResult")
+			;
+		then(responseSchema(base + "costs"))
+			.as("Gives a list of prices")
+			.isEqualTo("CostTiersListResult")
+			;
+		for ( String kind : kinds ) {
+			final String path = base + kind + "/";
+			then(responseSchema(path + "list"))
+				.as("List of %s gives a page with totals", kind)
+				.isEqualTo("InvoicePagedListResult")
+				;
+			for ( String op : List.of(path + "{invoiceId}", path + "preview") ) {
+				then(responseSchema(op))
+					.as("%s gives an invoice", op)
+					.isEqualTo("InvoiceResult")
+					;
+			}
+			for ( String op : List.of(path + "preview", path + "preview/status",
+					path + "preview/render", path + "preview/render/pdf") ) {
+				then(parameterNames(op))
+					.as("%s has a month, but no user ID", op)
+					.containsExactly("month")
+					;
+			}
+			for ( String op : List.of(path + "{invoiceId}/render", path + "preview/render") ) {
+				then(successResponse(ops.get(op)).path("content").propertyNames())
+					.as("%s gives the types that can be rendered", op)
+					.containsExactly(MediaType.TEXT_HTML_VALUE, MediaType.APPLICATION_PDF_VALUE)
+					;
+				then(successResponse(ops.get(op + "/pdf")).path("content").propertyNames())
+					.as("%s/pdf gives a PDF", op)
+					.containsExactly(MediaType.APPLICATION_PDF_VALUE)
+					;
+			}
+		}
+		then(parameterNames(base + "invoices/list"))
+			.as("Invoice criteria, without the sort properties that are ignored")
+			.containsExactly("unpaid", "includeConsolidated", "max", "offset")
+			;
+		then(parameterNames(base + "consolidated-invoices/list"))
+			.as("Consolidated invoice criteria")
+			.containsExactly("unpaid", "max", "offset")
+			;
+		then(responseSchema(base + "invoices/preview/status"))
+			.as("Gives the state of a preview")
+			.isEqualTo("InvoicePreviewStatusResult")
+			;
+		then(responseSchema(base + "consolidated-invoices/preview/status"))
+			.as("Gives the state of the preview of each account")
+			.isEqualTo("ConsolidatedInvoicePreviewStatusResult")
+			;
+		then(schema("Invoice").path("properties").propertyNames())
+			.as("Invoice properties, without the lists that are repeated for the web UI")
+			.contains("invoiceItems", "nodeUsageRecords", "localizedAccountInvoices",
+					"localizedTaxInvoiceItemsGroupedByDescription")
+			.doesNotContain("localizedInvoiceItems", "localizedNonTaxInvoiceItems",
+					"localizedInvoiceUsageRecords")
 			;
 		// @formatter:on
 	}

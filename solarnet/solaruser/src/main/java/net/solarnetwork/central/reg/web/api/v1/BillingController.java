@@ -47,6 +47,23 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.billing.BillingApiDocs;
+import net.solarnetwork.central.reg.web.domain.billing.BillingApiExamples;
+import net.solarnetwork.central.reg.web.domain.billing.ConsolidatedInvoiceFindParameters;
+import net.solarnetwork.central.reg.web.domain.billing.InvoiceFindParameters;
+import net.solarnetwork.central.reg.web.domain.billing.InvoicePagedListResultResponse;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.billing.biz.BillingBiz;
 import net.solarnetwork.central.user.billing.biz.BillingSystem;
@@ -68,11 +85,12 @@ import net.solarnetwork.domain.Result;
  * Web service API for billing management.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @RestController("v1BillingController")
 @RequestMapping(value = { "/u/sec/billing", "/api/v1/sec/user/billing" })
 @GlobalExceptionRestController
+@Tag(name = BillingApiDocs.BILLING_TAG)
 public class BillingController {
 
 	private final BillingBiz billingBiz;
@@ -102,6 +120,8 @@ public class BillingController {
 	 *        the Locale of the request
 	 * @return the billing system info
 	 */
+	// documented with the key form, in BillingSystemController
+	@Operation(hidden = true)
 	@RequestMapping(method = RequestMethod.GET, value = "/systemInfo", params = "!key")
 	public Result<BillingSystemInfo> billingSystemInfoForUser(Locale locale) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
@@ -167,16 +187,34 @@ public class BillingController {
 	 *        the request locale
 	 * @return the invoice
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoiceView",
+			summary = "View an invoice",
+			description = """
+					View an invoice of the account, with its items and the usage of each node.
+
+					""" + BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The invoice.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = @ExampleObject(name = "invoice", summary = "Invoice",
+					value = BillingApiExamples.INVOICE)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/{invoiceId}", method = RequestMethod.GET)
-	public Result<Invoice> getInvoice(@PathVariable String invoiceId,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public Result<Invoice> getInvoice(
+			@Parameter(description = BillingApiDocs.INVOICE_ID,
+					example = BillingApiDocs.INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
 		}
 		Invoice result = biz.getInvoice(userId, invoiceId, locale);
-		return success(result != null ? localized(result, locale) : null);
+		return success(localized(result, locale));
 	}
 
 	/**
@@ -193,11 +231,37 @@ public class BillingController {
 	 *        the request locale
 	 * @return the rendered invoice entity
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoiceRender",
+			summary = "Render an invoice",
+			description = """
+					Get an invoice of the account as a document.
+
+					""" + BillingApiDocs.RENDER_FORMAT_NOTE + "\n\n"
+					+ BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The document.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name, only for a PDF.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork invoice INV-1JL - 2026-11.pdf\"")),
+			content = {
+					@Content(mediaType = MediaType.TEXT_HTML_VALUE,
+							schema = @Schema(type = "string", format = "binary")),
+					@Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+							schema = @Schema(type = "string", format = "binary")) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/{invoiceId}/render", method = RequestMethod.GET)
-	public ResponseEntity<Resource> renderInvoice(@PathVariable String invoiceId,
-			@RequestHeader(value = HttpHeaders.ACCEPT, defaultValue = "text/html") String accept,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public ResponseEntity<Resource> renderInvoice(
+			@Parameter(description = BillingApiDocs.INVOICE_ID,
+					example = BillingApiDocs.INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.ACCEPT,
+					defaultValue = "text/html") String accept,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -219,10 +283,31 @@ public class BillingController {
 	 * @return the rendered invoice entity
 	 * @since 1.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoiceRenderPdf",
+			summary = "Render an invoice as PDF",
+			description = """
+					Get an invoice of the account as a PDF, whatever the `Accept` header is.
+
+					""" + BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The PDF.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork invoice INV-1JL - 2026-11.pdf\"")),
+			content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+					schema = @Schema(type = "string", format = "binary")))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/{invoiceId}/render/pdf", method = RequestMethod.GET)
-	public ResponseEntity<Resource> renderPdfInvoice(@PathVariable String invoiceId,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public ResponseEntity<Resource> renderPdfInvoice(
+			@Parameter(description = BillingApiDocs.INVOICE_ID,
+					example = BillingApiDocs.INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		return renderInvoice(invoiceId, "application/pdf", userId, locale);
 	}
 
@@ -241,10 +326,30 @@ public class BillingController {
 	 *        the locale
 	 * @return the search results
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoiceList",
+			summary = "List invoices",
+			description = """
+					List the invoices of the account, the most recent one first.
+
+					""" + BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL),
+			parameters = @Parameter(name = "filter", description = "The search criteria.",
+					schema = @Schema(implementation = InvoiceFindParameters.class),
+					style = ParameterStyle.FORM, explode = Explode.TRUE))
+	@ApiResponse(responseCode = "200", description = "The invoices.",
+			content = @Content(schema = @Schema(implementation = InvoicePagedListResultResponse.class),
+					examples = {
+							@ExampleObject(name = "list", summary = "Invoices",
+									value = BillingApiExamples.INVOICE_LIST),
+							@ExampleObject(name = "none", summary = "No invoices",
+									value = BillingApiExamples.EMPTY_INVOICE_LIST) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/list", method = RequestMethod.GET)
-	public Result<FilterResults<InvoiceMatch, String>> findFilteredInvoices(InvoiceFilterCommand filter,
-			Locale locale) {
+	public Result<FilterResults<InvoiceMatch, String>> findFilteredInvoices(
+			@Parameter(hidden = true) InvoiceFilterCommand filter, Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( filter.getUserId() == null ) {
 			filter.setUserId(SecurityUtils.getCurrentActorUserId());
@@ -285,11 +390,35 @@ public class BillingController {
 	 * @return the rendered invoice entity
 	 * @since 1.4
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoicePreview",
+			summary = "Preview an invoice",
+			description = """
+					Preview the invoice of a month, for the usage so far. The response has no `data` if there is
+					nothing to charge.
+
+					""" + BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The preview.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = {
+					@ExampleObject(name = "preview", summary = "Preview",
+							value = BillingApiExamples.INVOICE_PREVIEW),
+					@ExampleObject(name = "none", summary = "Nothing to charge",
+							value = BillingApiExamples.NO_DATA) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/preview", method = RequestMethod.GET)
-	public Result<Invoice> previewInvoice(@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+	public Result<Invoice> previewInvoice(
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -321,12 +450,36 @@ public class BillingController {
 	 * @return the preview status, with the invoice when done
 	 * @since 2.4
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoicePreviewStatus",
+			summary = "Preview an invoice in the background",
+			description = """
+					Get the state of the preview of the invoice of a month, without waiting for it. If there is no
+					preview yet, it is started. Repeat the request every few seconds until the `state` is `Done`
+					or `Failed`. The response has the preview when it is `Done`.
+
+					""" + BillingApiDocs.PREVIEW_KEPT_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The state, with the preview when it is done.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = {
+					@ExampleObject(name = "running", summary = "Preview is being made",
+							value = BillingApiExamples.PREVIEW_STATUS_RUNNING),
+					@ExampleObject(name = "done", summary = "Preview is done",
+							value = BillingApiExamples.PREVIEW_STATUS_DONE) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/preview/status", method = RequestMethod.GET)
 	public Result<InvoicePreviewStatus> previewInvoiceStatus(
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -357,13 +510,41 @@ public class BillingController {
 	 * @return the rendered invoice entity
 	 * @since 1.4
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoicePreviewRender",
+			summary = "Render a preview of an invoice",
+			description = """
+					Get a preview of the invoice of a month as a document. The response is a `404` without a body if
+					there is nothing to charge.
+
+					""" + BillingApiDocs.RENDER_FORMAT_NOTE + "\n\n"
+					+ BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The document.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name, only for a PDF.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork invoice DRAFT - 2026-11.pdf\"")),
+			content = {
+					@Content(mediaType = MediaType.TEXT_HTML_VALUE,
+							schema = @Schema(type = "string", format = "binary")),
+					@Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+							schema = @Schema(type = "string", format = "binary")) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/preview/render", method = RequestMethod.GET)
 	public ResponseEntity<Resource> renderPreviewInvoice(
-			@RequestHeader(value = HttpHeaders.ACCEPT, defaultValue = "text/html") String accept,
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.ACCEPT,
+					defaultValue = "text/html") String accept,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -390,12 +571,35 @@ public class BillingController {
 	 * @return the rendered invoice entity
 	 * @since 1.4
 	 */
+	// @formatter:off
+	@Operation(operationId = "invoicePreviewRenderPdf",
+			summary = "Render a preview of an invoice as PDF",
+			description = """
+					Get a preview of the invoice of a month as a PDF, whatever the `Accept` header is. The response
+					is a `404` without a body if there is nothing to charge.
+
+					""" + BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The PDF.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork invoice DRAFT - 2026-11.pdf\"")),
+			content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+					schema = @Schema(type = "string", format = "binary")))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/invoices/preview/render/pdf", method = RequestMethod.GET)
 	public ResponseEntity<Resource> renderPreviewInvoicePdf(
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		return renderPreviewInvoice("application/pdf", userId, month, useCredit, locale);
 	}
 
@@ -409,10 +613,31 @@ public class BillingController {
 	 * @return the search results
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoiceList",
+			summary = "List consolidated invoices",
+			description = """
+					List the consolidated invoices that the account receives, the most recent one first. An account
+					that is linked to a parent account does not receive any.
+
+					""" + BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL),
+			parameters = @Parameter(name = "filter", description = "The search criteria.",
+					schema = @Schema(implementation = ConsolidatedInvoiceFindParameters.class),
+					style = ParameterStyle.FORM, explode = Explode.TRUE))
+	@ApiResponse(responseCode = "200", description = "The consolidated invoices.",
+			content = @Content(schema = @Schema(implementation = InvoicePagedListResultResponse.class),
+					examples = {
+							@ExampleObject(name = "list", summary = "Consolidated invoices",
+									value = BillingApiExamples.CONSOLIDATED_INVOICE_LIST),
+							@ExampleObject(name = "none", summary = "No invoices",
+									value = BillingApiExamples.EMPTY_INVOICE_LIST) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/list", method = RequestMethod.GET)
 	public Result<FilterResults<InvoiceMatch, String>> findFilteredConsolidatedInvoices(
-			InvoiceFilterCommand filter, Locale locale) {
+			@Parameter(hidden = true) InvoiceFilterCommand filter, Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( filter.getUserId() == null ) {
 			filter.setUserId(SecurityUtils.getCurrentActorUserId());
@@ -436,16 +661,34 @@ public class BillingController {
 	 * @return the consolidated invoice
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoiceView",
+			summary = "View a consolidated invoice",
+			description = """
+					View a consolidated invoice that the account receives, with the items of all its accounts, and the
+					amount of each account.
+
+					""" + BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The consolidated invoice.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = @ExampleObject(name = "invoice", summary = "Consolidated invoice",
+					value = BillingApiExamples.CONSOLIDATED_INVOICE)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/{invoiceId}", method = RequestMethod.GET)
-	public Result<Invoice> getConsolidatedInvoice(@PathVariable String invoiceId,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public Result<Invoice> getConsolidatedInvoice(@Parameter(description = BillingApiDocs.INVOICE_ID,
+			example = BillingApiDocs.CONSOLIDATED_INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
 		}
 		Invoice result = biz.getConsolidatedInvoice(userId, invoiceId, locale);
-		return success(result != null ? localized(result, locale) : null);
+		return success(localized(result, locale));
 	}
 
 	/**
@@ -463,11 +706,37 @@ public class BillingController {
 	 * @return the rendered consolidated invoice entity
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoiceRender",
+			summary = "Render a consolidated invoice",
+			description = """
+					Get a consolidated invoice that the account receives as a document.
+
+					""" + BillingApiDocs.RENDER_FORMAT_NOTE + "\n\n"
+					+ BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The document.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name, only for a PDF.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork consolidated invoice INV-1JN - 2026-11.pdf\"")),
+			content = {
+					@Content(mediaType = MediaType.TEXT_HTML_VALUE,
+							schema = @Schema(type = "string", format = "binary")),
+					@Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+							schema = @Schema(type = "string", format = "binary")) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/{invoiceId}/render", method = RequestMethod.GET)
-	public ResponseEntity<Resource> renderConsolidatedInvoice(@PathVariable String invoiceId,
-			@RequestHeader(value = HttpHeaders.ACCEPT, defaultValue = "text/html") String accept,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public ResponseEntity<Resource> renderConsolidatedInvoice(@Parameter(
+			description = BillingApiDocs.INVOICE_ID,
+			example = BillingApiDocs.CONSOLIDATED_INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.ACCEPT,
+					defaultValue = "text/html") String accept,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -490,10 +759,31 @@ public class BillingController {
 	 * @return the rendered consolidated invoice entity
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoiceRenderPdf",
+			summary = "Render a consolidated invoice as PDF",
+			description = """
+					Get a consolidated invoice that the account receives as a PDF, whatever the `Accept` header is.
+
+					""" + BillingApiDocs.UNKNOWN_INVOICE_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The PDF.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork consolidated invoice INV-1JN - 2026-11.pdf\"")),
+			content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+					schema = @Schema(type = "string", format = "binary")))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/{invoiceId}/render/pdf", method = RequestMethod.GET)
-	public ResponseEntity<Resource> renderPdfConsolidatedInvoice(@PathVariable String invoiceId,
-			@RequestParam(value = "userId", required = false) Long userId, Locale locale) {
+	public ResponseEntity<Resource> renderPdfConsolidatedInvoice(@Parameter(
+			description = BillingApiDocs.INVOICE_ID,
+			example = BillingApiDocs.CONSOLIDATED_INVOICE_ID_EXAMPLE) @PathVariable String invoiceId,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			Locale locale) {
 		return renderConsolidatedInvoice(invoiceId, "application/pdf", userId, locale);
 	}
 
@@ -515,12 +805,36 @@ public class BillingController {
 	 *         user is not the primary account of a valid group
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoicePreview",
+			summary = "Preview a consolidated invoice",
+			description = """
+					Preview the consolidated invoice of a month, for the usage of the linked accounts so far.
+					The response has no `data` if there is nothing to charge, or if the account is not the
+					parent of linked accounts.
+
+					""" + BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The preview.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = {
+					@ExampleObject(name = "preview", summary = "Preview",
+							value = BillingApiExamples.CONSOLIDATED_INVOICE_PREVIEW),
+					@ExampleObject(name = "none", summary = "Nothing to charge, or no linked accounts",
+							value = BillingApiExamples.NO_DATA) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/preview", method = RequestMethod.GET)
 	public Result<Invoice> previewConsolidatedInvoice(
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -555,12 +869,38 @@ public class BillingController {
 	 *         is not the primary account of a valid group
 	 * @since 2.4
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoicePreviewStatus",
+			summary = "Preview a consolidated invoice in the background",
+			description = """
+					Get the state of the preview of the consolidated invoice of a month, without waiting for it. The
+					previews of the accounts are made one after the other. Repeat the request every few seconds
+					until the `state` is `Done` or `Failed`: without requests, the next one is not started. The
+					response has the preview when it is `Done`. It has no `data` if the account is not the parent
+					of linked accounts.
+
+					""" + BillingApiDocs.PREVIEW_KEPT_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The state, with the preview when it is done.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = {
+					@ExampleObject(name = "running", summary = "Preview of the second account is being made",
+							value = BillingApiExamples.CONSOLIDATED_PREVIEW_STATUS_RUNNING),
+					@ExampleObject(name = "done", summary = "Preview is done",
+							value = BillingApiExamples.CONSOLIDATED_PREVIEW_STATUS_DONE) }))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/preview/status", method = RequestMethod.GET)
 	public Result<ConsolidatedInvoicePreviewStatus> previewConsolidatedInvoiceStatus(
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -593,13 +933,42 @@ public class BillingController {
 	 * @return the rendered consolidated invoice entity
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoicePreviewRender",
+			summary = "Render a preview of a consolidated invoice",
+			description = """
+					Get a preview of the consolidated invoice of a month as a document. The response is a `404`
+					without a body if there is nothing to charge, or if the account is not the parent of linked
+					accounts.
+
+					""" + BillingApiDocs.RENDER_FORMAT_NOTE + "\n\n"
+					+ BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The document.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name, only for a PDF.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork consolidated invoice DRAFT - 2026-11.pdf\"")),
+			content = {
+					@Content(mediaType = MediaType.TEXT_HTML_VALUE,
+							schema = @Schema(type = "string", format = "binary")),
+					@Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+							schema = @Schema(type = "string", format = "binary")) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/preview/render", method = RequestMethod.GET)
 	public ResponseEntity<Resource> renderPreviewConsolidatedInvoice(
-			@RequestHeader(value = HttpHeaders.ACCEPT, defaultValue = "text/html") String accept,
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestHeader(value = HttpHeaders.ACCEPT,
+					defaultValue = "text/html") String accept,
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( userId == null ) {
 			userId = SecurityUtils.getCurrentActorUserId();
@@ -628,12 +997,36 @@ public class BillingController {
 	 * @return the rendered consolidated invoice entity
 	 * @since 2.3
 	 */
+	// @formatter:off
+	@Operation(operationId = "consolidatedInvoicePreviewRenderPdf",
+			summary = "Render a preview of a consolidated invoice as PDF",
+			description = """
+					Get a preview of the consolidated invoice of a month as a PDF, whatever the `Accept` header is. The
+					response is a `404` without a body if there is nothing to charge, or if the account is not the
+					parent of linked accounts.
+
+					""" + BillingApiDocs.PREVIEW_NOTE + "\n\n"
+					+ BillingApiDocs.LANGUAGE_NOTE,
+			externalDocs = @ExternalDocumentation(description = BillingApiDocs.EXTERNAL_DOCS,
+					url = UserApiDocs.USER_API_URL))
+	@ApiResponse(responseCode = "200", description = "The PDF.",
+			headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION,
+					description = "A suggested file name.",
+					schema = @Schema(type = "string",
+							example = "attachment; filename=\"SolarNetwork consolidated invoice DRAFT - 2026-11.pdf\"")),
+			content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE,
+					schema = @Schema(type = "string", format = "binary")))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/preview/render/pdf", method = RequestMethod.GET)
 	public ResponseEntity<Resource> renderPreviewConsolidatedInvoicePdf(
-			@RequestParam(value = "userId", required = false) Long userId,
-			@RequestParam(value = "month", required = false) String month,
-			@RequestParam(value = "useCredit", required = false) boolean useCredit, Locale locale) {
+			@Parameter(hidden = true) @RequestParam(value = "userId", required = false) Long userId,
+			@Parameter(description = BillingApiDocs.MONTH,
+					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
+							required = false) String month,
+			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+					required = false) boolean useCredit,
+			Locale locale) {
 		return renderPreviewConsolidatedInvoice("application/pdf", userId, month, useCredit, locale);
 	}
 

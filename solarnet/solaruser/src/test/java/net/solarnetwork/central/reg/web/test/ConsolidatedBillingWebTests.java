@@ -82,7 +82,7 @@ import net.solarnetwork.central.user.dao.UserDao;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -203,8 +203,12 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 	}
 
 	private ResultActions getAs(Long userId, String username, String url) throws Exception {
+		return requestAs(userId, username, url).andExpect(status().isOk());
+	}
+
+	private ResultActions requestAs(Long userId, String username, String url) throws Exception {
 		return mvc.perform(get(url).with(authentication(authenticationFor(userId, username))).locale(NZ)
-				.accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
+				.accept(MediaType.APPLICATION_JSON));
 	}
 
 	private static String num(Long invoiceId) {
@@ -254,8 +258,10 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 	@Test
 	public void consolidatedInvoice_member() throws Exception {
 		// @formatter:off
-		getAs(MEMBER_USER_ID, MEMBER_USERNAME,
+		requestAs(MEMBER_USER_ID, MEMBER_USERNAME,
 				CONSOLIDATED_URL + "/" + consolidated.getInvoiceId())
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.message").value("UNKNOWN_OBJECT"))
 			.andExpect(jsonPath("$.data").doesNotExist())
 			;
 		// @formatter:on

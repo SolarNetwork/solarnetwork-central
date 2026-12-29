@@ -52,6 +52,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -59,6 +61,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.context.support.StaticMessageSource;
+import org.springframework.core.io.Resource;
+import org.springframework.util.MimeTypeUtils;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
@@ -111,7 +115,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link SnfBillingSystem}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -783,6 +787,29 @@ public class SnfBillingSystemTests {
 		and.then(result).as("No consolidated invoice").isNull();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "INV-4", "abc", "4.5", "", " ", "99999999999999999999" })
+	public void invoiceById_notANumber(String invoiceId) {
+		// GIVEN
+		final Long userId = randomLong();
+
+		// WHEN
+		Invoice invoice = system.getInvoice(userId, invoiceId, Locale.ENGLISH);
+		Resource rendered = system.renderInvoice(userId, invoiceId, MimeTypeUtils.TEXT_HTML,
+				Locale.ENGLISH);
+		Invoice consolidated = system.getConsolidatedInvoice(userId, invoiceId, Locale.ENGLISH);
+		Resource renderedConsolidated = system.renderConsolidatedInvoice(userId, invoiceId,
+				MimeTypeUtils.TEXT_HTML, Locale.ENGLISH);
+
+		// THEN
+		and.then(invoice).as("No invoice has an ID that is not a number").isNull();
+		and.then(rendered).as("No invoice to render").isNull();
+		and.then(consolidated).as("No consolidated invoice has an ID that is not a number").isNull();
+		and.then(renderedConsolidated).as("No consolidated invoice to render").isNull();
+		then(invoiceDao).shouldHaveNoInteractions();
+		then(invoicingSystem).shouldHaveNoInteractions();
+	}
+
 	@Test
 	public void getPreviewConsolidatedInvoice() {
 		// GIVEN
@@ -886,6 +913,26 @@ public class SnfBillingSystemTests {
 		and.then(result).as("Running status without invoice")
 				.isEqualTo(new InvoicePreviewStatus(InvoicePreviewState.Running, null));
 		then(invoicingSystem).should(never()).generateInvoice(any(), any(), any(), any());
+	}
+
+	@Test
+	public void getPreviewInvoiceStatus_currentMonth() {
+		// GIVEN
+		system.setPreviewService(previewService);
+		final Long userId = randomLong();
+		givenAccount(userId);
+		// the last day of February in UTC, but already March in the account time zone
+		clock.setInstant(Instant.parse("2020-02-29T12:00:00Z"));
+		final var key = new SnfInvoicePreviewKey(userId, YearMonth.of(2020, 3), false);
+		given(previewService.accountPreview(key)).willReturn(SnfInvoicePreview.running(clock.instant()));
+
+		// WHEN
+		InvoicePreviewStatus result = system.getPreviewInvoiceStatus(userId,
+				new BasicInvoiceGenerationOptions(false), Locale.ENGLISH);
+
+		// THEN
+		and.then(result).as("Preview of the clock's month in the account time zone")
+				.isEqualTo(new InvoicePreviewStatus(InvoicePreviewState.Running, null));
 	}
 
 	@Test

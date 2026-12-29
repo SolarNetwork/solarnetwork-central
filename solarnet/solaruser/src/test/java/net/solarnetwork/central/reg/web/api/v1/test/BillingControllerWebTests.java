@@ -31,11 +31,14 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.security.AuthorizationUtils.AUTHORIZATION_DATE_HEADER_FORMATTER;
 import static net.solarnetwork.security.AuthorizationUtils.SN_DATE_HEADER;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -46,19 +49,23 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import net.solarnetwork.central.reg.config.WebSecurityConfig;
 import net.solarnetwork.central.reg.web.api.v1.BillingController;
+import net.solarnetwork.central.reg.web.api.v1.BillingSystemController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
 
 /**
- * Web API level integration tests for the {@link BillingController} class.
+ * Web API level integration tests for the {@link BillingController} and
+ * {@link BillingSystemController} classes.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 public class BillingControllerWebTests extends AbstractJUnit5CentralTransactionalTest {
 
+	private static final String BASE_PATH = "/api/v1/sec/user/billing/";
+	private static final String PUBLIC_BASE_PATH = "/api/v1/pub/user/billing/";
 	private static final String PREVIEW_PATH = "/api/v1/sec/user/billing/invoices/preview";
 	private static final String CONSOLIDATED_PREVIEW_PATH = "/api/v1/sec/user/billing/consolidated-invoices/preview";
 	private static final String CONSOLIDATED_LIST_PATH = "/api/v1/sec/user/billing/consolidated-invoices/list";
@@ -169,6 +176,62 @@ public class BillingControllerWebTests extends AbstractJUnit5CentralTransactiona
 	public void previewConsolidatedInvoiceStatus_otherUser() throws Exception {
 		// WHEN
 		getForUser(CONSOLIDATED_PREVIEW_STATUS_PATH, otherUserId).andExpect(status().isForbidden());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "invoices/1", "invoices/abc", "invoices/1/render", "invoices/1/render/pdf",
+			"consolidated-invoices/1", "consolidated-invoices/1/render",
+			"consolidated-invoices/1/render/pdf" })
+	public void invoiceById_unknown(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		getForUser(BASE_PATH + path, userId)
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("UNKNOWN_OBJECT"))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "systemInfo", "costs" })
+	public void billingSystemByKey_unknown(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(PUBLIC_BASE_PATH + path)
+				.queryParam("key", randomString())
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("UNKNOWN_OBJECT"))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "systemInfo", "costs" })
+	public void billingSystemByKey_missingKey(String path) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(get(PUBLIC_BASE_PATH + path)
+				.accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VAL.00008"))
+			.andExpect(jsonPath("$.message").value("Missing required parameter [key]."))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void billingSystem_forUser() throws Exception {
+		// WHEN
+		// @formatter:off
+		getForUser(BASE_PATH + "systemInfo", userId)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success").value(true))
+			.andExpect(jsonPath("$.data").doesNotExist())
+			;
+		// @formatter:on
 	}
 
 }

@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.billing.biz.dao;
 
+import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.List;
 import java.util.Locale;
@@ -50,7 +51,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * to the {@link BillingSystem} configured for each user.
  * 
  * @author matt
- * @version 2.5
+ * @version 2.6
  */
 public class DaoBillingBiz implements BillingBiz {
 
@@ -129,23 +130,19 @@ public class DaoBillingBiz implements BillingBiz {
 
 	@Override
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable Invoice getInvoice(Long userId, String invoiceId, Locale locale) {
+	public Invoice getInvoice(Long userId, String invoiceId, Locale locale) {
 		BillingSystem system = billingSystemForUser(userId);
-		if ( system == null ) {
-			return null;
-		}
-		return system.getInvoice(userId, invoiceId, locale);
+		return requireNonNullObject(system != null ? system.getInvoice(userId, invoiceId, locale) : null,
+				invoiceId);
 	}
 
 	@Override
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable Resource renderInvoice(Long userId, String invoiceId, MimeType outputType,
-			Locale locale) {
+	public Resource renderInvoice(Long userId, String invoiceId, MimeType outputType, Locale locale) {
 		BillingSystem system = billingSystemForUser(userId);
-		if ( system == null ) {
-			return null;
-		}
-		return system.renderInvoice(userId, invoiceId, outputType, locale);
+		return requireNonNullObject(
+				system != null ? system.renderInvoice(userId, invoiceId, outputType, locale) : null,
+				invoiceId);
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -184,23 +181,22 @@ public class DaoBillingBiz implements BillingBiz {
 
 	@Override
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable Invoice getConsolidatedInvoice(Long userId, String invoiceId, Locale locale) {
+	public Invoice getConsolidatedInvoice(Long userId, String invoiceId, Locale locale) {
 		BillingSystem system = billingSystemForUser(userId);
-		if ( system == null ) {
-			return null;
-		}
-		return system.getConsolidatedInvoice(userId, invoiceId, locale);
+		return requireNonNullObject(
+				system != null ? system.getConsolidatedInvoice(userId, invoiceId, locale) : null,
+				invoiceId);
 	}
 
 	@Override
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
-	public @Nullable Resource renderConsolidatedInvoice(Long userId, String invoiceId,
-			MimeType outputType, Locale locale) {
+	public Resource renderConsolidatedInvoice(Long userId, String invoiceId, MimeType outputType,
+			Locale locale) {
 		BillingSystem system = billingSystemForUser(userId);
-		if ( system == null ) {
-			return null;
-		}
-		return system.renderConsolidatedInvoice(userId, invoiceId, outputType, locale);
+		return requireNonNullObject(
+				system != null ? system.renderConsolidatedInvoice(userId, invoiceId, outputType, locale)
+						: null,
+				invoiceId);
 	}
 
 	@Override
