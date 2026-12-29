@@ -78,7 +78,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * DAO based implementation of {@link UserDatumInputBiz}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 
@@ -163,6 +163,10 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 		requireNonNullArgument(id.getUserId(), "id.userId");
 		requireNonNullArgument(configurationClass, "configurationClass");
 
+		if ( id.allKeyComponentsAreAssigned() ) {
+			requireNonNullObject(genericDao(configurationClass).get(id), id);
+		}
+
 		BasicFilter filter = new BasicFilter();
 		filter.setUserId(id.getUserId());
 		if ( id instanceof UserLongCompositePK pk && pk.entityIdIsAssigned() ) {
@@ -202,6 +206,10 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 
 		@SuppressWarnings("unchecked")
 		GenericDao<C, K> dao = genericDao((Class<C>) config.getClass());
+		if ( config instanceof EndpointConfiguration && id.allKeyComponentsAreAssigned() ) {
+			// saving would create an endpoint with the given ID, if it does not exist
+			requireNonNullObject(dao.get(id), id);
+		}
 		K updatedId = requireNonNullObject(dao.save(config), id);
 		C result = requireNonNullObject(dao.get(updatedId), updatedId);
 		result.eraseCredentials();

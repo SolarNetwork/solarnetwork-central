@@ -110,6 +110,20 @@ public final class UserApiDocs {
 	/** The SolarUser SolarFlux API wiki page URL. */
 	public static final String FLUX_API_URL = ApiDocs.WIKI_URL + "SolarUser-SolarFlux-API";
 
+	/**
+	 * The SolarUser Datum Input Endpoint API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DATUM_INPUT_API_URL = ApiDocs.WIKI_URL + "SolarUser-DIN-API";
+
+	/**
+	 * The Datum Input Endpoint guide wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DATUM_INPUT_GUIDE_URL = ApiDocs.WIKI_URL + "Datum-Input-Endpoint";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 

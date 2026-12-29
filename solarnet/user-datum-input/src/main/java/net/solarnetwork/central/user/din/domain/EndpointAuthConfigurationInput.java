@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.din.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.din.domain.EndpointAuthConfiguration;
 import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 
@@ -31,8 +32,10 @@ import net.solarnetwork.central.domain.UserUuidLongCompositePK;
  * DTO for datum input endpoint authorization configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "DatumInputEndpointAuthorizationInput",
+		description = "The settings of an authorization of a credential to post data to an endpoint.")
 public class EndpointAuthConfigurationInput
 		extends BaseDatumInputConfigurationInput<EndpointAuthConfiguration, UserUuidLongCompositePK> {
 

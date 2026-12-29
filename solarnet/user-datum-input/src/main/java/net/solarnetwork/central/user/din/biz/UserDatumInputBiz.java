@@ -45,7 +45,7 @@ import net.solarnetwork.domain.LocalizedServiceInfo;
  * Service API for SolarUser datum input support.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserDatumInputBiz {
 
@@ -94,6 +94,11 @@ public interface UserDatumInputBiz {
 	/**
 	 * Save a datum input configuration for a user.
 	 *
+	 * <p>
+	 * A complete ID updates an existing configuration, except for an endpoint
+	 * authorization, which is created if it does not exist.
+	 * </p>
+	 *
 	 * @param <T>
 	 *        the configuration input type
 	 * @param <C>
@@ -106,6 +111,9 @@ public interface UserDatumInputBiz {
 	 * @param input
 	 *        the configuration input to save
 	 * @return the saved configuration
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         with the {@code UNKNOWN_OBJECT} reason if the configuration to
+	 *         update does not exist
 	 */
 	<T extends DatumInputConfigurationInput<C, K>, C extends DatumInputConfigurationEntity<C, K>, K extends CompositeKey & Comparable<K> & Serializable & UserIdRelated> C saveConfiguration(
 			K id, T input);
@@ -118,12 +126,15 @@ public interface UserDatumInputBiz {
 	 * @param <K>
 	 *        the primary key type
 	 * @param id
-	 *        the ID of the configuration to save; at a minimum the user ID
+	 *        the ID of the configuration to update; at a minimum the user ID
 	 *        component must be provided
 	 * @param enabled
 	 *        the enabled status to set
 	 * @param configurationClass
-	 *        the configuration type to get
+	 *        the configuration type to update
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         with the {@code UNKNOWN_OBJECT} reason if a complete ID is given
+	 *         and that configuration does not exist
 	 */
 	<C extends DatumInputConfigurationEntity<C, K>, K extends CompositeKey & Comparable<K> & Serializable & UserIdRelated> void enableConfiguration(
 			K id, boolean enabled, Class<C> configurationClass);

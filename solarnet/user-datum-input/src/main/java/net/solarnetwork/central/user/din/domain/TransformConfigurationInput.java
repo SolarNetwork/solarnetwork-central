@@ -26,6 +26,7 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,22 +37,35 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for datum input transform configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumInputTransformInput",
+		description = "A conversion of posted data to datum, by a transform service.")
 public class TransformConfigurationInput
 		extends BaseDatumInputConfigurationInput<TransformConfiguration, UserLongCompositePK> {
 
+	@Schema(description = "A name for the transform.", example = "Power meter JSON")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = """
+			The transform service, as the `id` of one of the services of the list transform services
+			method.""", example = "net.solarnetwork.central.din.XsltTransformService")
 	@NotNull
 	@NotBlank
 	@Size(max = 128)
 	private @Nullable String serviceIdentifier;
 
+	@Schema(description = """
+			The settings of the transform service, by their keys. The list transform services method
+			gives the settings of each service. The XSLT service has these:
+
+			- `xslt`: the stylesheet, up to XSLT version 3
+			- `cache-seconds`: how long to keep the compiled stylesheet, which rarely needs to be
+			  set""", example = "{\"xslt\":\"<xsl:stylesheet version=...\"}")
 	private @Nullable Map<String, Object> serviceProperties;
 
 	/**
@@ -77,6 +91,21 @@ public class TransformConfigurationInput
 		conf.setName(name);
 		conf.setServiceIdentifier(serviceIdentifier);
 		conf.setServiceProps(serviceProperties);
+	}
+
+	/**
+	 * Get the enabled flag.
+	 *
+	 * <p>
+	 * Transforms can not be disabled, so this flag has no effect.
+	 * </p>
+	 *
+	 * @return the enabled flag
+	 */
+	@Schema(hidden = true)
+	@Override
+	public boolean isEnabled() {
+		return super.isEnabled();
 	}
 
 	/**

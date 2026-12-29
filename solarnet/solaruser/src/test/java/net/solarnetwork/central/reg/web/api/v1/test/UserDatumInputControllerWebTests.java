@@ -1,0 +1,406 @@
+/* ==================================================================
+ * UserDatumInputControllerWebTests.java - 30/12/2026 1:10:00 pm
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.api.v1.test;
+
+import static net.solarnetwork.central.reg.config.WebSecurityConfig.DATUM_INPUT_AUTHORITY;
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import com.jayway.jsonpath.JsonPath;
+import net.solarnetwork.central.din.config.SolarNetDatumInputConfiguration;
+import net.solarnetwork.central.reg.web.api.v1.UserDatumInputController;
+import net.solarnetwork.central.security.AuthenticatedUser;
+import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+
+/**
+ * Web API level integration tests for the {@link UserDatumInputController}
+ * class.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles(SolarNetDatumInputConfiguration.DATUM_INPUT)
+public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTransactionalTest {
+
+	private static final String BASE_PATH = "/api/v1/sec/user/din";
+	private static final String CREDENTIALS_PATH = BASE_PATH + "/credentials";
+	private static final String TRANSFORMS_PATH = BASE_PATH + "/transforms";
+	private static final String ENDPOINTS_PATH = BASE_PATH + "/endpoints";
+
+	/** A stylesheet that gives one datum with a fixed node and source ID. */
+	private static final String XSLT = """
+			<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+				<xsl:output method="text"/>
+				<xsl:param name="input-json"/>
+				<xsl:param name="foo"/>
+				<xsl:template match="/">
+					<xsl:text>{"created":"2026-12-30T00:00:00Z","nodeId":123,"sourceId":"test","i":{</xsl:text>
+					<xsl:text>"length":</xsl:text><xsl:value-of select="string-length($input-json)"/>
+					<xsl:text>,"foo":</xsl:text><xsl:value-of select="string-length($foo)"/>
+					<xsl:text>}}</xsl:text>
+				</xsl:template>
+			</xsl:stylesheet>
+			""";
+
+	@Autowired
+	private MockMvc mvc;
+
+	private Long userId;
+	private Authentication user;
+
+	@BeforeEach
+	public void setup() {
+		userId = randomLong();
+		user = datumInputUser(userId);
+	}
+
+	private Authentication datumInputUser(Long userId) {
+		final String email = randomString() + "@localhost";
+		setupTestUser(userId, email);
+		var principal = new AuthenticatedUser(
+				new User(email, "password",
+						AuthorityUtils.createAuthorityList("ROLE_USER", DATUM_INPUT_AUTHORITY)),
+				userId, "Tester", false);
+		return new UsernamePasswordAuthenticationToken(principal, "password",
+				principal.getAuthorities());
+	}
+
+	private ResultActions perform(HttpMethod method, String path, @Nullable Object body)
+			throws Exception {
+		return perform(user, method, path, body);
+	}
+
+	private ResultActions perform(Authentication user, HttpMethod method, String path,
+			@Nullable Object body) throws Exception {
+		// @formatter:off
+		final MockHttpServletRequestBuilder req = request(method, path)
+				.accept(MediaType.APPLICATION_JSON)
+				.with(authentication(user))
+				.with(csrf())
+				;
+		// @formatter:on
+		if ( body != null ) {
+			req.contentType(MediaType.APPLICATION_JSON)
+					.content(body instanceof String s ? s : getJSONString(body, null));
+		}
+		return mvc.perform(req);
+	}
+
+	private <T> T create(String path, Map<String, ?> body, String idProperty) throws Exception {
+		return JsonPath.read(perform(POST, path, body).andExpect(status().isCreated()).andReturn()
+				.getResponse().getContentAsString(), "$.data." + idProperty);
+	}
+
+	private Number createTransform() throws Exception {
+		return create(TRANSFORMS_PATH,
+				Map.of("name", "Test", "serviceIdentifier",
+						"net.solarnetwork.central.din.XsltTransformService", "serviceProperties",
+						Map.of("xslt", XSLT)),
+				"transformId");
+	}
+
+	private Map<String, Object> endpointInput() throws Exception {
+		return new HashMap<>(Map.of("name", "Test", "transformId", createTransform()));
+	}
+
+	private static void thenUnknownObject(ResultActions result) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+		// @formatter:on
+	}
+
+	private int endpointCount() {
+		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM solardin.din_endpoint", Integer.class);
+	}
+
+	@Test
+	public void updateEndpoint() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		final String id = create(ENDPOINTS_PATH, input, "endpointId");
+		input.put("name", "Changed");
+
+		// WHEN
+		// @formatter:off
+		perform(PUT, ENDPOINTS_PATH + "/" + id, input)
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.endpointId", is(id)))
+			.andExpect(jsonPath("$.data.name", is("Changed")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateEndpoint_unknown() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		final int count = endpointCount();
+
+		// WHEN
+		final ResultActions result = perform(PUT, ENDPOINTS_PATH + "/" + UUID.randomUUID(), input);
+
+		// THEN
+		thenUnknownObject(result);
+		// @formatter:off
+		then(endpointCount())
+			.as("No endpoint created")
+			.isEqualTo(count)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateEndpoint_otherAccount() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		final String id = create(ENDPOINTS_PATH, input, "endpointId");
+
+		user = datumInputUser(randomLong());
+		final Map<String, Object> otherInput = endpointInput();
+		final int count = endpointCount();
+
+		// WHEN
+		final ResultActions result = perform(PUT, ENDPOINTS_PATH + "/" + id, otherInput);
+
+		// THEN
+		thenUnknownObject(result);
+		// @formatter:off
+		then(endpointCount())
+			.as("No endpoint with the same ID created in the other account")
+			.isEqualTo(count)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void enableCredential() throws Exception {
+		// GIVEN
+		final Number id = create(CREDENTIALS_PATH, Map.of("username", "a", "password", "b"),
+				"credentialId");
+		final String path = CREDENTIALS_PATH + "/" + id;
+
+		// WHEN
+		perform(POST, path + "/enabled/true", null).andExpect(status().isOk());
+
+		// THEN
+		perform(GET, path, null).andExpect(jsonPath("$.data.enabled", is(true)));
+	}
+
+	@Test
+	public void enableUnknown() throws Exception {
+		// GIVEN
+		final String endpointId = create(ENDPOINTS_PATH, endpointInput(), "endpointId");
+
+		// THEN
+		thenUnknownObject(perform(POST, CREDENTIALS_PATH + "/123/enabled/true", null));
+		thenUnknownObject(
+				perform(POST, ENDPOINTS_PATH + "/" + UUID.randomUUID() + "/enabled/true", null));
+		thenUnknownObject(
+				perform(POST, ENDPOINTS_PATH + "/" + endpointId + "/auths/123/enabled/true", null));
+	}
+
+	@Test
+	public void saveEndpoint_sourceId() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		final String sourceId = "s".repeat(64);
+		input.put("sourceId", sourceId);
+
+		// WHEN
+		// @formatter:off
+		perform(POST, ENDPOINTS_PATH, input)
+
+		// THEN
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.sourceId", is(sourceId)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveEndpoint_sourceId_blank() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		input.put("sourceId", "");
+
+		// WHEN
+		// @formatter:off
+		perform(POST, ENDPOINTS_PATH, input)
+
+		// THEN
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.sourceId").doesNotExist())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveEndpoint_sourceId_tooLong() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		input.put("sourceId", "s".repeat(65));
+
+		// WHEN
+		// @formatter:off
+		perform(POST, ENDPOINTS_PATH, input)
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].location", contains("sourceId")))
+			.andExpect(jsonPath("$.message",
+					is("The Endpoint source ID must be no more than 64 characters long.")))
+			;
+		// @formatter:on
+	}
+
+	private String previewPath(Map<String, Object> endpoint) throws Exception {
+		return TRANSFORMS_PATH + "/" + endpoint.get("transformId") + "/preview/"
+				+ create(ENDPOINTS_PATH, endpoint, "endpointId") + "/params";
+	}
+
+	@Test
+	public void previewWithParameters() throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput());
+
+		// WHEN
+		// @formatter:off
+		perform(POST, path, Map.of("contentType", "application/json", "data", "{}", "parameters",
+				Map.of("foo", "bar")))
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.datum", hasSize(1)))
+			.andExpect(jsonPath("$.data.datum[0].nodeId", is(123)))
+			.andExpect(jsonPath("$.data.datum[0].sourceId", is("test")))
+			.andExpect(jsonPath("$.data.datum[0].i.length", is(2)))
+			.andExpect(jsonPath("$.data.datum[0].i.foo", is(3)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewWithParameters_required() throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput());
+
+		// WHEN
+		// @formatter:off
+		perform(POST, path, Map.of())
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].location", containsInAnyOrder("contentType", "data")))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
+					"The content type of the data to preview is required.",
+					"The data to preview is required.")))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "nodeId", "sourceId", "foo", "previous-input" })
+	public void previewWithParameters_nullParameter(String name) throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput());
+
+		// WHEN
+		// @formatter:off
+		perform(POST, path, """
+				{"contentType":"application/json", "data":"{}", "parameters":{"%s":null}}
+				""".formatted(name))
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.datum[0].nodeId", is(123)))
+			.andExpect(jsonPath("$.data.datum[0].sourceId", is("test")))
+			.andExpect(jsonPath("$.data.datum[0].i.foo", is(0)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listEndpoints_otherAccount() throws Exception {
+		// GIVEN
+		create(ENDPOINTS_PATH, endpointInput(), "endpointId");
+		user = datumInputUser(randomLong());
+
+		// WHEN
+		// @formatter:off
+		perform(GET, ENDPOINTS_PATH, null)
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.results", empty()))
+			;
+		// @formatter:on
+	}
+
+}

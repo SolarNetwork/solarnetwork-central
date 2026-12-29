@@ -22,9 +22,11 @@
 
 package net.solarnetwork.central.user.din.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,28 +38,58 @@ import net.solarnetwork.central.domain.UserUuidPK;
  * DTO for datum input endpoint configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumInputEndpointInput", description = "A URL to post data to.")
 public class EndpointConfigurationInput
 		extends BaseDatumInputConfigurationInput<EndpointConfiguration, UserUuidPK> {
 
+	@Schema(description = "A name for the endpoint.", example = "Power meter")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = """
+			The ID of the node to save all datum to. If left out, it is the `nodeId` query parameter of
+			the posted request, or without that the node ID that the transform gives. The node must be
+			one of the account's: this is not checked here, but posts for any other node are
+			refused.""", example = "123")
 	private @Nullable Long nodeId;
+
+	@Schema(description = """
+			The source ID to save all datum with. If left out, it is the `sourceId` query parameter of
+			the posted request, or without that the source ID that the transform gives.""",
+			example = "/meter/1")
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
+	@Schema(description = "The ID of the transform that converts the posted data to datum.",
+			example = "1")
 	@NotNull
 	private @Nullable Long transformId;
 
+	@Schema(description = "`true` to also publish the datum to [SolarFlux]("
+			+ "https://github.com/SolarNetwork/solarnetwork/wiki/SolarFlux-API).", defaultValue = "true")
 	private boolean publishToSolarFlux = true;
+
+	@Schema(description = """
+			`true` to give the transform the data of the previous post as well, as a `previous-input`
+			parameter. This works for posted requests with both a `nodeId` and a `sourceId` query
+			parameter: SolarNetwork keeps the last data for each pair of them. The first post for a
+			pair saves no datum.""", defaultValue = "false")
 	private boolean previousInputTracking = false;
 
+	@Schema(description = """
+			`true` to list the saved datum in the response to a post. When `false`, the response has no
+			body.""", defaultValue = "false")
 	private boolean includeResponseBody = false;
 
+	@Schema(description = """
+			The content type to treat the posted data as, whatever the `Content-Type` of the posted
+			request is. If left out, or empty, that of the request is used.""",
+			example = "application/json")
 	@Size(max = 96)
 	private @Nullable String requestContentType;
 

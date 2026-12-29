@@ -26,6 +26,7 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -41,20 +42,30 @@ import net.solarnetwork.util.DateUtils;
  * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "DatumInputCredentialInput",
+		description = "A username and password to post data to endpoints with.")
 public class CredentialConfigurationInput
 		extends BaseDatumInputConfigurationInput<CredentialConfiguration, UserLongCompositePK> {
 
+	@Schema(description = "The username, which must be unique within the account.", example = "my-meter")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String username;
 
+	@Schema(description = """
+			The password. SolarNetwork stores only a digest of it, so an update always needs the
+			password as well.""", format = "password", example = "Secret.123")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	@Secret
 	private @Nullable String password;
 
+	@Schema(description = """
+			A date from which the credential is refused. Give a time zone or offset, such as `Z`, or
+			the date is in the UTC time zone. A date without a time is midnight. If left out, or
+			empty, the credential does not expire.""", example = "2027-12-31T00:00:00Z")
 	private @Nullable String expires;
 
 	/**
