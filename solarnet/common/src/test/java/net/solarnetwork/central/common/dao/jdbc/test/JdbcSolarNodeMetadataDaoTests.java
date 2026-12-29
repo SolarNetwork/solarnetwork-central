@@ -54,7 +54,7 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * Test cases for the {@link JdbcSolarNodeMetadataDao} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcSolarNodeMetadataDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -309,6 +309,27 @@ public class JdbcSolarNodeMetadataDaoTests extends AbstractJUnit5JdbcDaoTestSupp
 		// @formatter:off
 		then(nodeIds(results))
 			.as("Only the node whose metadata matches the search filter returned")
+			.containsExactly(nodeIds.get(1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_searchFilter_notGroup() {
+		// GIVEN
+		final List<Long> nodeIds = setupNodeMetadata("a", "b", "c");
+
+		BasicCoreCriteria filter = new BasicCoreCriteria();
+		filter.setNodeIds(nodeIds.toArray(Long[]::new));
+		filter.setSearchFilter("(!(|(/m/foo=a)(/m/foo=c)))");
+
+		// WHEN
+		FilterResults<SolarNodeMetadata, Long> results = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(nodeIds(results))
+			.as("Only the node whose metadata does not match the negated group returned")
 			.containsExactly(nodeIds.get(1))
 			;
 		// @formatter:on

@@ -24,6 +24,7 @@ package net.solarnetwork.central.common.dao.jdbc.test;
 
 import static java.util.stream.Collectors.toSet;
 import static net.solarnetwork.codec.jackson.JsonUtils.getStringMap;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -45,9 +46,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DuplicateKeyException;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.common.dao.BasicUserEventFilter;
@@ -65,7 +69,7 @@ import net.solarnetwork.util.UuidGenerator;
  * Test cases for the {@link JdbcUserEventDao} class.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcUserEventDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -307,6 +311,68 @@ public class JdbcUserEventDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 		assertThat("Results with count 1..5 returned", result.getReturnedResultCount(), is(equalTo(5)));
 		assertThat("Results as expected", StreamSupport.stream(result.spliterator(), false).toList(),
 				contains(expected.toArray(UserEvent[]::new)));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			# filter                                          ; indexes of the matching events
+			(!(&(cp=A)(status=1)))                            ; 1,2,3
+			(!(|(cp=B)(status=1)))                            ; 1,3
+			(!(!(cp=A)))                                      ; 0,1
+			(&(|(status=1)(status=2))(action=Reset))          ; 1
+			(|(&(cp=A)(status=1))(&(cp=B)(status=1)))         ; 0,2
+			(&(cp=A)(!(|(status=1)(action=Stop))))            ; 1
+			(action=*)                                        ; 0,1
+			(!(action=*))                                     ; 2,3
+			(my-key=x)                                        ; 1
+			(1st=y)                                           ; 1
+			(hours/M-F=08:00)                                 ; 1
+			(path=C:\\new)                                    ; 2
+			(path~=^C:\\\\\\w+$)                               ; 2
+			(cost=*1.5*)                                      ; 2
+			(cost=1*)                                         ; 2,3
+			(said=he said "hi")                               ; 3
+			""")
+	public void find_searchFilter_matches(String searchFilter, String expected) {
+		// GIVEN
+		final String[] data = new String[] {
+		// @formatter:off
+				"""
+				{"cp":"A","status":1,"action":"Start"}
+				""",
+				"""
+				{"cp":"A","status":2,"action":"Reset","my-key":"x","1st":"y","hours":{"M-F":"08:00"}}
+				""",
+				"""
+				{"cp":"B","status":1,"path":"C:\\\\new","cost":"1.5 dollars"}
+				""",
+				"""
+				{"cost":"1x5","said":"he said \\"hi\\""}
+				"""
+				// @formatter:on
+		};
+		final List<UserEvent> events = new ArrayList<>(data.length);
+		for ( String d : data ) {
+			UserEvent event = new UserEvent(userId, uuidGenerator.generate(), new String[] { "a" }, null,
+					d);
+			dao.persist(event);
+			events.add(event);
+			clock.add(1, ChronoUnit.SECONDS);
+		}
+
+		// WHEN
+		BasicUserEventFilter f = new BasicUserEventFilter();
+		f.setUserId(userId);
+		f.setSearchFilter(searchFilter);
+		FilterResults<UserEvent, UserUuidPK> result = dao.findFiltered(f);
+
+		// THEN
+		// @formatter:off
+		then(StreamSupport.stream(result.spliterator(), false).map(events::indexOf).toList())
+			.as("Events that match %s", searchFilter)
+			.isEqualTo(Stream.of(expected.split(",")).map(Integer::valueOf).toList())
+			;
+		// @formatter:on
 	}
 
 }

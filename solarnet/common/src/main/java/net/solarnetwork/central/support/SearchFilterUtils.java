@@ -22,49 +22,41 @@
 
 package net.solarnetwork.central.support;
 
-import static net.solarnetwork.util.ObjectUtils.nonnull;
-import java.util.Iterator;
-import java.util.LinkedList;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Queue;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.util.SearchFilter;
 import net.solarnetwork.util.SearchFilter.CompareOperator;
 import net.solarnetwork.util.SearchFilter.LogicOperator;
-import net.solarnetwork.util.SearchFilter.VisitorCallback;
 import net.solarnetwork.util.StringUtils;
 
 /**
  * Utilities for working with {@link SearchFilter} objects.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
-@SuppressWarnings("JdkObsolete")
 public final class SearchFilterUtils {
+
+	/**
+	 * The segments of a metadata filter path: a name in double quotes, which
+	 * can contain any delimiter, or anything between delimiters.
+	 */
+	private static final Pattern PATH_SEGMENT = Pattern.compile("\"([^\"]+)\"(?=[/.]|$)|[^/.]+");
+
+	/**
+	 * The path segments that can be used in a SQL JSON path as they are: a
+	 * wildcard, or a simple name that can have array subscripts.
+	 */
+	private static final Pattern SIMPLE_PATH_SEGMENT = Pattern
+			.compile("\\*\\*?|[A-Za-z_][A-Za-z0-9_]*(?:\\[(?:[0-9]{1,9}|\\*)\\])*");
 
 	private SearchFilterUtils() {
 		// not available
-	}
-
-	private static class StackObj {
-
-		private final LogicOperator op;
-		private final SearchFilter node;
-		private int count;
-
-		private StackObj(LogicOperator op, SearchFilter node) {
-			super();
-			this.op = op;
-			this.node = node;
-			this.count = 0;
-		}
-
-		@Override
-		public String toString() {
-			return "StackObj{" + node + "," + count + "}";
-		}
 	}
 
 	/**
@@ -72,182 +64,135 @@ public final class SearchFilterUtils {
 	 * 
 	 * @param filter
 	 *        the filter
-	 * @return the JSON Path expression
+	 * @return the JSON Path expression, or {@code null} if {@code filter} is
+	 *         {@code null} or does not have any conditions
 	 */
-	@SuppressWarnings({ "StatementSwitchToExpressionSwitch", "ReferenceEquality", "NullAway" })
 	public static @Nullable String toSqlJsonPath(@Nullable SearchFilter filter) {
-		if ( filter == null ) {
+		final String predicate = (filter != null ? sqlJsonPathPredicate(filter, false) : null);
+		return (predicate != null ? "$ ? (" + predicate + ")" : null);
+	}
+
+	/**
+	 * Convert a search filter into a SQL JSON Path predicate.
+	 * 
+	 * @param filter
+	 *        the filter
+	 * @param nested
+	 *        {@code true} if the predicate is combined with others, so must be
+	 *        in parentheses if it has more than one condition
+	 * @return the predicate, or {@code null} if {@code filter} does not have
+	 *         any conditions
+	 */
+	private static @Nullable String sqlJsonPathPredicate(SearchFilter filter, boolean nested) {
+		final Map<String, ?> conditions = filter.getFilter();
+		if ( conditions == null ) {
 			return null;
 		}
-		Queue<StackObj> ancestors = new LinkedList<>();
-		StringBuilder buf = new StringBuilder();
-		filter.walk(new VisitorCallback() {
-
-			@Override
-			public boolean visit(SearchFilter node, @Nullable SearchFilter parentNode) {
-				StackObj ref = null;
-				if ( parentNode == null ) {
-					buf.append("$ ? (");
-				}
-				boolean found = false;
-				for ( Iterator<StackObj> itr = ancestors.iterator(); itr.hasNext(); ) {
-					StackObj so = itr.next();
-					SearchFilter f = so.node;
-					if ( f == parentNode ) {
-						found = true;
-						ref = so;
-					} else if ( found ) {
-						itr.remove();
-						if ( so.op != LogicOperator.NOT ) {
-							buf.append(")");
-						}
-					}
-				}
-				if ( !found ) {
-					ref = new StackObj(
-							parentNode != null ? parentNode.getLogicOperator() : node.getLogicOperator(),
-							parentNode != null ? parentNode : node);
-					ancestors.add(ref);
-				}
-				if ( node.hasNestedFilter() ) {
-					if ( ref != null && ref.count > 0 ) {
-						switch (ref.op) {
-							case AND:
-								buf.append(" && ");
-								break;
-							case OR:
-								buf.append(" || ");
-								break;
-							default:
-								// nothing
-						}
-					}
-					if ( node.getLogicOperator() == LogicOperator.NOT && ref != null ) {
-						ref.count++;
-					}
-					if ( node.getLogicOperator() != LogicOperator.NOT && parentNode != null ) {
-						buf.append("(");
-					}
-				}
-				if ( !node.hasNestedFilter() ) {
-					final LogicOperator op = (ref != null ? ref.op : LogicOperator.AND);
-					final Map<String, ?> filter = nonnull(node.getFilter(), "filter");
-					for ( Entry<String, ?> e : filter.entrySet() ) {
-						switch (op) {
-							case AND:
-								if ( ref != null && ref.count > 0 ) {
-									buf.append(" && ");
-								}
-								break;
-							case OR:
-								if ( ref != null && ref.count > 0 ) {
-									buf.append(" || ");
-								}
-								break;
-							case NOT:
-								buf.append("!(");
-								break;
-						}
-						final String k = metadataFilterPathToSqlJsonPath(e.getKey());
-						final Object v = e.getValue();
-						if ( k != null && v != null ) {
-							final String s = v.toString();
-							final Number n = StringUtils.numberValue(s);
-							if ( node.getCompareOperator() == CompareOperator.PRESENT ) {
-								buf.append("exists (@.").append(k).append(")");
-							} else {
-								buf.append("@.").append(k).append(" ");
-								switch (node.getCompareOperator()) {
-									case APPROX:
-									case OVERLAP:
-									case SUBSTRING:
-										buf.append("like_regex");
-										break;
-
-									case EQUAL:
-										buf.append("==");
-										break;
-
-									case GREATER_THAN:
-										buf.append(">");
-										break;
-
-									case GREATER_THAN_EQUAL:
-										buf.append(">=");
-										break;
-
-									case LESS_THAN:
-										buf.append("<");
-										break;
-
-									case LESS_THAN_EQUAL:
-										buf.append("<=");
-										break;
-
-									case NOT_EQUAL:
-										buf.append("!=");
-										break;
-
-									case SUBSTRING_AT_START:
-										buf.append("starts with");
-										break;
-
-									default:
-										// ignore
-								}
-								buf.append(" ");
-								switch (node.getCompareOperator()) {
-									case APPROX:
-									case OVERLAP:
-									case SUBSTRING:
-										appendJsonString(s);
-										break;
-
-									default:
-										if ( n == null ) {
-											appendJsonString(s);
-										} else {
-											buf.append(n);
-										}
-								}
-							}
-						}
-						if ( op != LogicOperator.NOT && ref != null ) {
-							ref.count++;
-						}
-					}
-					if ( op == LogicOperator.NOT ) {
-						buf.append(")");
-					}
-				}
-				return true;
-			}
-
-			private void appendJsonString(String s) {
-				// handle s when enclosed in " already
-				if ( !s.isEmpty() && s.charAt(0) == '"' ) {
-					s = s.substring(1);
-				}
-				if ( !s.isEmpty() && s.charAt(s.length() - 1) == '"' ) {
-					s = s.substring(0, s.length() - 1);
-				}
-				buf.append("\"");
-				buf.append(s.replace("\"", "\\\""));
-				buf.append("\"");
-			}
-
-		});
-		while ( !ancestors.isEmpty() ) {
-			StackObj ref = ancestors.remove();
-			if ( ref.count > 0 ) {
-				buf.append(")");
+		final LogicOperator op = filter.getLogicOperator();
+		final int size = conditions.size();
+		// a NOT adds parentheses itself, so its only condition does not need any
+		final boolean childNested = (op == LogicOperator.NOT ? size > 1 : nested || size > 1);
+		final List<String> predicates = new ArrayList<>(size);
+		for ( Entry<String, ?> e : conditions.entrySet() ) {
+			final String predicate = (e.getValue() instanceof SearchFilter child
+					? sqlJsonPathPredicate(child, childNested)
+					: sqlJsonPathComparison(e.getKey(), filter.getCompareOperator(), e.getValue()));
+			if ( predicate != null ) {
+				predicates.add(predicate);
 			}
 		}
-		return (!buf.isEmpty() ? buf.toString() : null);
+		if ( predicates.isEmpty() ) {
+			return null;
+		}
+		final String result = String.join(op == LogicOperator.OR ? " || " : " && ", predicates);
+		if ( op == LogicOperator.NOT ) {
+			return "!(" + result + ")";
+		}
+		return (nested && predicates.size() > 1 ? "(" + result + ")" : result);
+	}
+
+	/**
+	 * Convert a single comparison into a SQL JSON Path predicate.
+	 * 
+	 * @param key
+	 *        the metadata filter path of the property to compare
+	 * @param op
+	 *        the comparison operator
+	 * @param value
+	 *        the value to compare with
+	 * @return the predicate, or {@code null} if {@code op} needs a value and
+	 *         {@code value} is {@code null}
+	 */
+	private static @Nullable String sqlJsonPathComparison(String key, CompareOperator op,
+			@Nullable Object value) {
+		final String path = metadataFilterPathToSqlJsonPath(key);
+		final String property = (path.isEmpty() ? "@" : "@." + path);
+		if ( op == CompareOperator.PRESENT ) {
+			return "exists (" + property + ")";
+		} else if ( value == null ) {
+			return null;
+		}
+		final String text = value.toString();
+		return property + switch (op) {
+			case APPROX, OVERLAP -> " like_regex " + jsonString(unquoted(text));
+			// the q flag matches the text as it is, not as a regular expression
+			case SUBSTRING -> " like_regex " + jsonString(unquoted(text)) + " flag \"q\"";
+			case SUBSTRING_AT_START -> " starts with " + jsonString(unquoted(text));
+			case EQUAL -> " == " + jsonValue(text);
+			case NOT_EQUAL -> " != " + jsonValue(text);
+			case GREATER_THAN -> " > " + jsonValue(text);
+			case GREATER_THAN_EQUAL -> " >= " + jsonValue(text);
+			case LESS_THAN -> " < " + jsonValue(text);
+			case LESS_THAN_EQUAL -> " <= " + jsonValue(text);
+			case PRESENT -> throw new IllegalStateException("Handled above.");
+		};
+	}
+
+	/**
+	 * Convert text into a JSON number if it looks like one, or a JSON string
+	 * otherwise.
+	 */
+	private static String jsonValue(String text) {
+		final Number n = StringUtils.numberValue(text);
+		return (n != null ? n.toString() : jsonString(unquoted(text)));
+	}
+
+	/**
+	 * Remove the double quotes around text, if there are any.
+	 */
+	private static String unquoted(String text) {
+		final int end = text.length() - 1;
+		return (end > 0 && text.charAt(0) == '"' && text.charAt(end) == '"' ? text.substring(1, end)
+				: text);
+	}
+
+	/**
+	 * Convert text into a JSON string, in double quotes.
+	 */
+	private static String jsonString(String text) {
+		final StringBuilder buf = new StringBuilder(text.length() + 8);
+		buf.append('"');
+		for ( int i = 0, len = text.length(); i < len; i++ ) {
+			final char c = text.charAt(i);
+			if ( c == '"' || c == '\\' ) {
+				buf.append('\\').append(c);
+			} else if ( c < ' ' ) {
+				buf.append(String.format("\\u%04x", (int) c));
+			} else {
+				buf.append(c);
+			}
+		}
+		return buf.append('"').toString();
 	}
 
 	/**
 	 * Convert a metadata filter path to a SQL JSON path.
+	 * 
+	 * <p>
+	 * The path segments can be delimited by {@code /} or {@code .} characters.
+	 * A segment that has such a character in its name must be enclosed in
+	 * double quotes, for example {@code m/"a.b"}.
+	 * </p>
 	 * 
 	 * @param filterPath
 	 *        the metadata filter path, for example {@code m/room}
@@ -255,8 +200,24 @@ public final class SearchFilterUtils {
 	 * @since 1.2
 	 */
 	public static String metadataFilterPathToSqlJsonPath(String filterPath) {
-		String result = filterPath.replace('/', '.');
-		return (result.startsWith(".") ? result.substring(1) : result);
+		final StringBuilder buf = new StringBuilder(filterPath.length() + 8);
+		final Matcher m = PATH_SEGMENT.matcher(filterPath);
+		while ( m.find() ) {
+			final String quotedName = m.group(1);
+			final String name = (quotedName != null ? quotedName : m.group().strip());
+			if ( name.isEmpty() ) {
+				continue;
+			}
+			if ( !buf.isEmpty() ) {
+				buf.append('.');
+			}
+			if ( quotedName == null && SIMPLE_PATH_SEGMENT.matcher(name).matches() ) {
+				buf.append(name);
+			} else {
+				buf.append(jsonString(name));
+			}
+		}
+		return buf.toString();
 	}
 
 }

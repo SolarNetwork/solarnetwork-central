@@ -26,7 +26,10 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import net.solarnetwork.central.support.SearchFilterUtils;
 import net.solarnetwork.util.SearchFilter;
 
@@ -34,7 +37,7 @@ import net.solarnetwork.util.SearchFilter;
  * Test cases for the {@link SearchFilterUtils} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class SearchFilterUtilsTests {
 
@@ -213,6 +216,88 @@ public class SearchFilterUtilsTests {
 		// THEN
 		assertThat("Metadata path convereted to SQL JSON path", result,
 				is(equalTo("$ ? (@.m.foo == \"bar\")")));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			# logic groups
+			(!(&(a=1)(b=2)))               ; $ ? (!(@.a == 1 && @.b == 2))
+			(!(|(a=1)(b=2)))               ; $ ? (!(@.a == 1 || @.b == 2))
+			(!(!(a=1)))                    ; $ ? (!(!(@.a == 1)))
+			(!(a=1)(b=2))                  ; $ ? (!(@.a == 1 && @.b == 2))
+			(&(|(a=1)(b=2))(c=3))          ; $ ? ((@.a == 1 || @.b == 2) && @.c == 3)
+			(|(&(a=1)(b=2))(&(c=3)(d=4)))  ; $ ? ((@.a == 1 && @.b == 2) || (@.c == 3 && @.d == 4))
+			(&(a=1)(!(|(b=2)(c=3)))(d=4))  ; $ ? (@.a == 1 && !(@.b == 2 || @.c == 3) && @.d == 4)
+			(&(a=1)(|(b=2)(&(c=3)(d=4))))  ; $ ? (@.a == 1 && (@.b == 2 || (@.c == 3 && @.d == 4)))
+			(&(a=1)(&(|(b=2)(c=3))))       ; $ ? (@.a == 1 && (@.b == 2 || @.c == 3))
+			(&(|(a=1)(b=2)))               ; $ ? (@.a == 1 || @.b == 2)
+			(!(&(|(a=1)(b=2))))            ; $ ? (!(@.a == 1 || @.b == 2))
+			(&(a=1))                       ; $ ? (@.a == 1)
+			# comparison operators
+			(a=*)                          ; $ ? (exists (@.a))
+			(!(a=*))                       ; $ ? (!(exists (@.a)))
+			(&(a=*)(b=1))                  ; $ ? (exists (@.a) && @.b == 1)
+			(a=foo*)                       ; $ ? (@.a starts with "foo")
+			(a=1*)                         ; $ ? (@.a starts with "1")
+			(a=*o.o*)                      ; $ ? (@.a like_regex "o.o" flag "q")
+			(a<>1)                         ; $ ? (@.a != 1)
+			# names
+			(my-key=1)                     ; $ ? (@."my-key" == 1)
+			(/pm/hours/M-F=x)              ; $ ? (@.pm.hours."M-F" == "x")
+			(a.my-key.b=1)                 ; $ ? (@.a."my-key".b == 1)
+			(my key=1)                     ; $ ? (@."my key" == 1)
+			(1st=1)                        ; $ ? (@."1st" == 1)
+			("my-key"=1)                   ; $ ? (@."my-key" == 1)
+			(m/"a.b"=1)                    ; $ ? (@.m."a.b" == 1)
+			(a"b=1)                        ; $ ? (@."a\\"b" == 1)
+			(a\\b=1)                       ; $ ? (@."a\\\\b" == 1)
+			(@=1)                          ; $ ? (@."@" == 1)
+			(foo =1)                       ; $ ? (@.foo == 1)
+			(/a//b/=1)                     ; $ ? (@.a.b == 1)
+			(/=1)                          ; $ ? (@ == 1)
+			(/**/foo=1)                    ; $ ? (@.**.foo == 1)
+			(/pm/*/foo=1)                  ; $ ? (@.pm.*.foo == 1)
+			(a[0].b[*]=1)                  ; $ ? (@.a[0].b[*] == 1)
+			# values
+			(a~=\\d+)                      ; $ ? (@.a like_regex "\\\\d+")
+			(a=C:\\)                       ; $ ? (@.a == "C:\\\\")
+			(a=\\")                        ; $ ? (@.a == "\\\\\\"")
+			(a=say "hi")                   ; $ ? (@.a == "say \\"hi\\"")
+			(a="hi)                        ; $ ? (@.a == "\\"hi")
+			(a="\\d")                      ; $ ? (@.a == "\\\\d")
+			(a=-5)                         ; $ ? (@.a == -5)
+			(a="-5")                       ; $ ? (@.a == "-5")
+			""")
+	public void sqlJsonPath_filters(String filter, String expected) {
+		// WHEN
+		String result = SearchFilterUtils.toSqlJsonPath(SearchFilter.forLDAPSearchFilterString(filter));
+
+		// THEN
+		then(result).as("Filter %s converted", filter).isEqualTo(expected);
+	}
+
+	@Test
+	public void sqlJsonPath_controlCharacters() {
+		// GIVEN
+		SearchFilter f = new SearchFilter("a\tb", "c\nd", SearchFilter.CompareOperator.EQUAL);
+
+		// WHEN
+		String result = SearchFilterUtils.toSqlJsonPath(f);
+
+		// THEN
+		then(result).as("Control characters escaped")
+				.isEqualTo("$ ? (@.\"a\\u0009b\" == \"c\\u000ad\")");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "(&)", "(!(&))", "(&(|)(!))" })
+	public void sqlJsonPath_noConditions(String filter) {
+		// WHEN
+		@Nullable
+		String result = SearchFilterUtils.toSqlJsonPath(SearchFilter.forLDAPSearchFilterString(filter));
+
+		// THEN
+		then(result).as("No path for a filter without any condition").isNull();
 	}
 
 }
