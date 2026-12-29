@@ -38679,7 +38679,7 @@
           },
           "locale" : {
             "type" : "string",
-            "description" : "The language and region of invoices, as a BCP 47 language tag of at most 5 characters,\nsuch as `en-NZ` or `en`.",
+            "description" : "The language and region of invoices, as a BCP 47 language tag, such as `en-NZ`, `en`,\nor `zh-Hant-TW`.",
             "example" : "en-NZ"
           }
         },

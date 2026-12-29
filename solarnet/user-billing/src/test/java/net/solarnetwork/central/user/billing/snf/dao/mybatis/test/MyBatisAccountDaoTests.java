@@ -33,8 +33,14 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAccountDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAddressDao;
@@ -46,7 +52,7 @@ import net.solarnetwork.central.user.billing.snf.domain.Address;
  * Test cases for the {@link MyBatisAccountDao} class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -91,6 +97,44 @@ public class MyBatisAccountDaoTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("PK created", pk, notNullValue());
 		assertThat("PK userId preserved", pk.getUserId(), equalTo(entity.getUserId()));
 		last = entity.copyWithId(pk);
+	}
+
+	/**
+	 * Get language tags with more than a language and a country, including the
+	 * longest one that {@code ValidLanguageTag} accepts.
+	 *
+	 * @return the language tags
+	 */
+	private static Stream<String> longLanguageTags() {
+		final String longest = Arrays.stream(Locale.getAvailableLocales()).map(Locale::toLanguageTag)
+				.max(Comparator.comparing(String::length)).orElseThrow();
+		return Stream.of("fil", "es-419", "fil-PH", "zh-Hant-TW", longest).distinct();
+	}
+
+	@ParameterizedTest
+	@MethodSource("longLanguageTags")
+	public void insert_longLanguageTag(String languageTag) {
+		// GIVEN
+		final Account entity = createTestAccount(address);
+		entity.setLocale(languageTag);
+
+		// WHEN
+		final var pk = dao.save(entity);
+		getSqlSessionTemplate().flushStatements();
+		getSqlSessionTemplate().clearCache();
+		final Account result = dao.get(pk);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Account saved")
+			.isNotNull()
+			.as("Complete language tag saved")
+			.returns(languageTag, from(Account::getLocale))
+			.as("Locale of language tag provided, to make invoices with")
+			.returns(Locale.forLanguageTag(languageTag), from(Account::locale))
+			;
+		// @formatter:on
 	}
 
 	@Test

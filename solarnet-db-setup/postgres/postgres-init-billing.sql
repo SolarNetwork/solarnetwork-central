@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS solarbill.bill_account (
 	user_id			BIGINT NOT NULL,
 	addr_id			BIGINT NOT NULL,
 	currency		CHARACTER VARYING(3) NOT NULL,
-	locale			CHARACTER VARYING(5) NOT NULL,
+	locale			CHARACTER VARYING(35) NOT NULL,
 	CONSTRAINT bill_account_pkey PRIMARY KEY (id),
 	CONSTRAINT bill_account_address_fk FOREIGN KEY (addr_id)
 		REFERENCES solarbill.bill_address (id) MATCH SIMPLE

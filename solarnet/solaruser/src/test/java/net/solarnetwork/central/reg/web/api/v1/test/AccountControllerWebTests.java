@@ -393,6 +393,47 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "es-419", "fil-PH", "zh-Hant-TW" })
+	@WithMockSecurityUser
+	public void registerAccount_longLanguageTag(String languageTag) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(jsonPost(REGISTER_URL, accountJson().replace("en-NZ", languageTag)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.locale").value(languageTag))
+			;
+
+		// THEN
+		mvc.perform(get(VIEW_URL).accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.locale").value(languageTag))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "es-419", "fil-PH", "zh-Hant-TW" })
+	@WithMockSecurityUser
+	public void updateAccount_longLanguageTag(String languageTag) throws Exception {
+		// GIVEN
+		givenRegisteredAccount();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(jsonPost(UPDATE_URL, accountJson().replace("en-NZ", languageTag)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.locale").value(languageTag))
+			;
+
+		// THEN
+		mvc.perform(get(VIEW_URL).accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.locale").value(languageTag))
+			;
+		// @formatter:on
+	}
+
 	@Test
 	@WithMockSecurityUser
 	public void updateAccount_notRegistered() throws Exception {
