@@ -86,10 +86,7 @@ public interface UserEventFindParameters extends DateRangeParameters, PagingPara
 			+ UserApiDocs.USER_API_URL + """
 					#user-app-event-list-search-filter) for examples. Events without `data` never match.
 
-					A value that looks like a number matches numbers only. To match text put it in double
-					quotes, such as `(code="5")`.
-
-					""" + ApiDocs.METADATA_FILTER_NOTE)
+					""" + ApiDocs.METADATA_FILTER_VALUE_NOTE + "\n\n" + ApiDocs.METADATA_FILTER_NOTE)
 	String getSearchFilter();
 
 	@Override

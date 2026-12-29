@@ -537,7 +537,7 @@
         }, {
           "name" : "metadataFilter",
           "in" : "query",
-          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
+          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A value that looks like a number matches numbers only. The values `true` and `false` match both booleans and the same text. To match text only put the value in double quotes, such as `(code=\"5\")`. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }
@@ -16640,7 +16640,7 @@
         }, {
           "name" : "metadataFilter",
           "in" : "query",
-          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
+          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A value that looks like a number matches numbers only. The values `true` and `false` match both booleans and the same text. To match text only put the value in double quotes, such as `(code=\"5\")`. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }
@@ -20189,7 +20189,7 @@
         }, {
           "name" : "searchFilter",
           "in" : "query",
-          "description" : "A filter to match the `data` of events, such as `(&(cp=1234ZY)(status>1))`. It has the\nform of a [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter), with `.` between the names of a key path. See [search filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-app-event-list-search-filter) for examples. Events without `data` never match.\n\nA value that looks like a number matches numbers only. To match text put it in double\nquotes, such as `(code=\"5\")`.\n\nA name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
+          "description" : "A filter to match the `data` of events, such as `(&(cp=1234ZY)(status>1))`. It has the\nform of a [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter), with `.` between the names of a key path. See [search filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-app-event-list-search-filter) for examples. Events without `data` never match.\n\nA value that looks like a number matches numbers only. The values `true` and `false` match both booleans and the same text. To match text only put the value in double quotes, such as `(code=\"5\")`.\n\nA name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }

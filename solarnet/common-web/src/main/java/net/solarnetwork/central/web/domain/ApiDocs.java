@@ -70,6 +70,16 @@ public final class ApiDocs {
 	public static final String METADATA_FILTER_NOTE = "A name or value in the filter can not contain "
 			+ "parentheses. A filter that is not valid gets a `422` response.";
 
+	/**
+	 * A Markdown note about the types of values that metadata filters match in
+	 * the database.
+	 *
+	 * @since 1.2
+	 */
+	public static final String METADATA_FILTER_VALUE_NOTE = "A value that looks like a number matches "
+			+ "numbers only. The values `true` and `false` match both booleans and the same text. To "
+			+ "match text only put the value in double quotes, such as `(code=\"5\")`.";
+
 	/** A Markdown link to the datum stream alias documentation. */
 	public static final String STREAM_ALIAS_LINK = "[datum stream alias](" + SOLARNET_GLOBAL_OBJECTS_URL
 			+ "#datum-stream-alias)";

@@ -42,6 +42,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -351,6 +352,63 @@ public class JdbcUserEventDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 				"""
 				// @formatter:on
 		};
+
+		// WHEN
+		final List<Integer> result = findIndexes(data, searchFilter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Events that match %s", searchFilter)
+			.isEqualTo(Stream.of(expected.split(",")).map(Integer::valueOf).toList())
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			# filter                   ; matching events
+			(ok=true)                  ; true,"true",[false,true]
+			(ok=false)                 ; false,"false",[false,true]
+			(ok="true")                ; "true"
+			(!(ok=true))               ; false,"false","x",1,null,{},[],
+			(!(ok="true"))             ; "false","x",null,[],
+			(ok<>true)                 ; false,"false","x",1,null,{},[false,true]
+			(!(ok<>true))              ; true,"true",[],
+			(&(ok=true)(!(ok=false)))  ; true,"true"
+			(|(ok=true)(ok=1))         ; true,"true",1,[false,true]
+			(ok=*)                     ; true,false,"true","false","x",1,null,{},[],[false,true]
+			""")
+	public void find_searchFilter_boolean(String searchFilter, String expected) {
+		// GIVEN
+		// the last event does not have the property
+		final String[] values = new String[] { "true", "false", "\"true\"", "\"false\"", "\"x\"", "1",
+				"null", "{}", "[]", "[false,true]", "" };
+		final String[] data = Arrays.stream(values)
+				.map(v -> v.isEmpty() ? "{\"a\":1}" : "{\"ok\":%s}".formatted(v)).toArray(String[]::new);
+
+		// WHEN
+		final List<Integer> result = findIndexes(data, searchFilter);
+
+		// THEN
+		// @formatter:off
+		then(result.stream().map(i -> values[i]).collect(Collectors.joining(",")))
+			.as("Values that match %s", searchFilter)
+			.isEqualTo(expected)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Save events and find those that match a search filter.
+	 * 
+	 * @param data
+	 *        the data of each event to save
+	 * @param searchFilter
+	 *        the search filter
+	 * @return the {@code data} indexes of the events found
+	 */
+	private List<Integer> findIndexes(String[] data, String searchFilter) {
 		final List<UserEvent> events = new ArrayList<>(data.length);
 		for ( String d : data ) {
 			UserEvent event = new UserEvent(userId, uuidGenerator.generate(), new String[] { "a" }, null,
@@ -360,19 +418,11 @@ public class JdbcUserEventDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 			clock.add(1, ChronoUnit.SECONDS);
 		}
 
-		// WHEN
 		BasicUserEventFilter f = new BasicUserEventFilter();
 		f.setUserId(userId);
 		f.setSearchFilter(searchFilter);
 		FilterResults<UserEvent, UserUuidPK> result = dao.findFiltered(f);
-
-		// THEN
-		// @formatter:off
-		then(StreamSupport.stream(result.spliterator(), false).map(events::indexOf).toList())
-			.as("Events that match %s", searchFilter)
-			.isEqualTo(Stream.of(expected.split(",")).map(Integer::valueOf).toList())
-			;
-		// @formatter:on
+		return StreamSupport.stream(result.spliterator(), false).map(events::indexOf).toList();
 	}
 
 }

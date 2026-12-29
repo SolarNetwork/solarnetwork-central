@@ -193,6 +193,12 @@ public final class SearchFilterUtils {
 	/**
 	 * Convert a search filter into a SQL JSON Path expression.
 	 * 
+	 * <p>
+	 * An equal or not equal comparison with {@literal true} or {@literal false}
+	 * applies to both a JSON boolean and the same text. A value in double
+	 * quotes applies to text only, also if it looks like a boolean or number.
+	 * </p>
+	 * 
 	 * @param filter
 	 *        the filter
 	 * @return the JSON Path expression, or {@code null} if {@code filter} is
@@ -264,6 +270,13 @@ public final class SearchFilterUtils {
 			return null;
 		}
 		final String text = value.toString();
+		if ( text.equals("true") || text.equals("false") ) {
+			if ( op == CompareOperator.EQUAL ) {
+				return sqlJsonPathEqualsBoolean(property, text);
+			} else if ( op == CompareOperator.NOT_EQUAL ) {
+				return "exists (" + property + " ? (!" + sqlJsonPathEqualsBoolean("@", text) + "))";
+			}
+		}
 		return property + switch (op) {
 			case APPROX, OVERLAP -> " like_regex " + jsonString(unquoted(text));
 			// the q flag matches the text as it is, not as a regular expression
@@ -277,6 +290,26 @@ public final class SearchFilterUtils {
 			case LESS_THAN_EQUAL -> " <= " + jsonValue(text);
 			case PRESENT -> throw new IllegalStateException("Handled above.");
 		};
+	}
+
+	/**
+	 * Create a SQL JSON Path predicate for a property that is equal to a
+	 * boolean, either as a JSON boolean or as text.
+	 * 
+	 * <p>
+	 * Comparing values of different types is neither true nor false in SQL JSON
+	 * Path, and stays so when negated. The {@code exists} makes that false, so
+	 * the predicate can be negated.
+	 * </p>
+	 * 
+	 * @param property
+	 *        the path of the property
+	 * @param value
+	 *        {@literal true} or {@literal false}
+	 * @return the predicate
+	 */
+	private static String sqlJsonPathEqualsBoolean(String property, String value) {
+		return "exists (" + property + " ? (@ == " + value + " || @ == " + jsonString(value) + "))";
 	}
 
 	/**

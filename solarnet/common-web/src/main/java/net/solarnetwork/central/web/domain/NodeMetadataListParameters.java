@@ -65,7 +65,7 @@ public interface NodeMetadataListParameters extends NodeIdsParameters, PagingPar
 	 * @return the value
 	 */
 	@Schema(description = "An optional " + ApiDocs.METADATA_FILTER_LINK + " to limit the results to. "
-			+ ApiDocs.METADATA_FILTER_NOTE)
+			+ ApiDocs.METADATA_FILTER_VALUE_NOTE + " " + ApiDocs.METADATA_FILTER_NOTE)
 	String getMetadataFilter();
 
 	/**
