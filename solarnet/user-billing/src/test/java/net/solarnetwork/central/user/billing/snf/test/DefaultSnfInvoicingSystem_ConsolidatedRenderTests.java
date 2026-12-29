@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.billing.snf.test;
 
+import static net.solarnetwork.central.user.billing.support.MoneyUtils.formattedMoneyAmountFormatWithSymbolCurrencyStyle;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.BDDMockito.given;
@@ -48,6 +49,8 @@ import org.jsoup.select.Elements;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ClassPathResource;
@@ -84,7 +87,7 @@ import net.solarnetwork.central.user.billing.snf.st4.VersionedMessageSourceSnfIn
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -386,7 +389,12 @@ public class DefaultSnfInvoicingSystem_ConsolidatedRenderTests {
 	}
 
 	private Document renderAccountInvoiceHtml(SnfInvoice accountInvoice) throws IOException {
-		Resource r = system.renderInvoice(accountInvoice, MimeTypeUtils.TEXT_HTML, LOCALE);
+		return renderAccountInvoiceHtml(accountInvoice, LOCALE);
+	}
+
+	private Document renderAccountInvoiceHtml(SnfInvoice accountInvoice, Locale locale)
+			throws IOException {
+		Resource r = system.renderInvoice(accountInvoice, MimeTypeUtils.TEXT_HTML, locale);
 		return Jsoup.parse(r.getContentAsString(StandardCharsets.UTF_8));
 	}
 
@@ -425,6 +433,81 @@ public class DefaultSnfInvoicingSystem_ConsolidatedRenderTests {
 		and.then(doc.select("footer kbd").text())
 			.as("Payment footer with the invoice number as the payment reference")
 			.isEqualTo("INV-1JL")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "de-DE", "es", "es-419", "zh-Hant-TW" })
+	public void html_accountInvoice_languageWithoutMessages(String languageTag) throws IOException {
+		// GIVEN
+		final Locale locale = Locale.forLanguageTag(languageTag);
+
+		// WHEN
+		Document doc = renderAccountInvoiceHtml(primaryInvoice, locale);
+
+		// THEN
+		// @formatter:off
+		and.then(doc.select(".from").text())
+			.as("Company name included, from the English messages")
+			.isEqualTo("SolarNetwork Foundation")
+			;
+		and.then(texts(doc.select(".cost .item")))
+			.as("English item description, with the amount in the format of the language")
+			.containsExactly("Posted Properties " + formattedMoneyAmountFormatWithSymbolCurrencyStyle(
+					locale, "NZD", new BigDecimal("12.00")).replace('\u00a0', ' '))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void html_accountInvoice_languageWithoutMessages_templateOfInvoiceDate() throws IOException {
+		// GIVEN
+		// the templates have changed at the start of October
+		final SnfInvoice septInvoice = new SnfInvoice(2000L, 1L, 10L, Instant.now(),
+				START_DATE.minusMonths(1), START_DATE, "NZD");
+		septInvoice.setAddress(primaryInvoice.getAddress());
+		septInvoice.setItems(primaryInvoice.getItems());
+		septInvoice.setConsolidatedInvoiceId(invoice.getInvoiceId());
+		primaryInvoice.setConsolidatedInvoiceId(invoice.getInvoiceId());
+
+		// WHEN
+		Document septDoc = renderAccountInvoiceHtml(septInvoice, Locale.GERMANY);
+		Document octDoc = renderAccountInvoiceHtml(primaryInvoice, Locale.GERMANY);
+
+		// THEN
+		// @formatter:off
+		and.then(septDoc.select(".consolidated"))
+			.as("September invoice uses the first template, without a consolidated invoice note")
+			.isEmpty()
+			;
+		and.then(texts(octDoc.select(".consolidated")))
+			.as("October invoice uses the second template, with a consolidated invoice note")
+			.containsExactly("Included in consolidated invoice INV-1JU")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void html_languageWithoutMessages() throws IOException {
+		// WHEN
+		Resource r = system.renderConsolidatedInvoice(invoice, MimeTypeUtils.TEXT_HTML, Locale.GERMANY,
+				true);
+		Document doc = Jsoup.parse(r.getContentAsString(StandardCharsets.UTF_8));
+
+		// THEN
+		// @formatter:off
+		and.then(r.getFilename())
+			.as("File name from English messages")
+			.isEqualTo("SolarNetwork consolidated invoice INV-1JU - 2026-10.html")
+			;
+		and.then(doc.select(".from").text())
+			.as("Company name included, from the English messages")
+			.isEqualTo("SolarNetwork Foundation")
+			;
+		and.then(doc.select(".accounts thead").text())
+			.as("Column titles from English messages")
+			.contains("Account", "Invoice", "Amount")
 			;
 		// @formatter:on
 	}

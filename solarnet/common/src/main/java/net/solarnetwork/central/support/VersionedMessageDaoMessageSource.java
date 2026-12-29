@@ -25,8 +25,10 @@ package net.solarnetwork.central.support;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.text.MessageFormat;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
 import javax.cache.Cache;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
@@ -38,11 +40,26 @@ import net.solarnetwork.central.dao.VersionedMessageDao.VersionedMessages;
  * {@link MessageSource} implementation that uses a {@link VersionedMessageDao}
  * to load messages.
  *
+ * <p>
+ * The messages of a locale are the ones of its language, its country, and the
+ * complete locale, where the more specific ones are used first. If none of them
+ * has a message then the {@link #FALLBACK_LOCALE} one is used. The arguments of
+ * a message are always formatted for the requested locale.
+ * </p>
+ *
  * @author matt
- * @version 1.1
+ * @version 1.2
  * @since 2.6
  */
 public class VersionedMessageDaoMessageSource extends AbstractMessageSource {
+
+	/**
+	 * The locale of the messages to use when a requested locale does not have a
+	 * message.
+	 *
+	 * @since 1.2
+	 */
+	public static final Locale FALLBACK_LOCALE = Locale.ENGLISH;
 
 	private final VersionedMessageDao dao;
 	private final String[] bundleNames;
@@ -100,43 +117,63 @@ public class VersionedMessageDaoMessageSource extends AbstractMessageSource {
 	 * Get a {@link Properties} object of all available messages for a given
 	 * locale.
 	 *
+	 * <p>
+	 * The {@link #FALLBACK_LOCALE} messages are included, for all messages that
+	 * are not available for the given locale. The
+	 * {@link VersionedMessageDao#VERSION_KEY} value is the latest version of
+	 * all the included messages.
+	 * </p>
+	 *
 	 * @param locale
 	 *        the locale of the messages to get
 	 * @return the properties or {@code null} if none available
 	 */
 	public @Nullable Properties propertiesForLocale(Locale locale) {
-		final String origLocaleCode = locale.toString();
-
-		Properties props = null;
-
-		// try lang
-		String localeCode = locale.getLanguage();
-		if ( !localeCode.equals(origLocaleCode) ) {
-			props = getPropsForLocale(localeCode);
-		}
-
-		// try lang/country
+		// from least to most specific
+		final Set<String> localeCodes = new LinkedHashSet<>(4);
+		localeCodes.add(FALLBACK_LOCALE.toString());
+		localeCodes.add(locale.getLanguage());
 		if ( !locale.getCountry().isEmpty() ) {
-			localeCode = locale.getLanguage() + "_" + locale.getCountry();
-			if ( !localeCode.equals(origLocaleCode) ) {
-				Properties countryLangProps = getPropsForLocale(localeCode);
-				if ( props == null ) {
-					props = countryLangProps;
-				} else if ( countryLangProps != null ) {
-					props.putAll(countryLangProps);
-				}
+			localeCodes.add(locale.getLanguage() + "_" + locale.getCountry());
+		}
+		localeCodes.add(locale.toString());
+
+		Properties result = null;
+		for ( String localeCode : localeCodes ) {
+			final Properties props = (!localeCode.isEmpty() ? getPropsForLocale(localeCode) : null);
+			if ( props != null ) {
+				result = (result != null ? merge(result, props) : props);
 			}
 		}
+		return result;
+	}
 
-		// try full version last
-		Properties fullProps = getPropsForLocale(origLocaleCode);
-		if ( props == null ) {
-			props = fullProps;
-		} else if ( fullProps != null ) {
-			props.putAll(fullProps);
+	/**
+	 * Merge messages into a new object.
+	 *
+	 * <p>
+	 * The given objects are not changed, because they can be shared with other
+	 * locales through the cache.
+	 * </p>
+	 *
+	 * @param base
+	 *        the messages to start with
+	 * @param overrides
+	 *        the messages to use instead of the ones in {@code base}
+	 * @return the merged messages
+	 */
+	private static Properties merge(Properties base, Properties overrides) {
+		final Properties result = new Properties();
+		result.putAll(base);
+		result.putAll(overrides);
+
+		// versions are ISO 8601 timestamps in UTC, so their text order is their time order
+		final String baseVersion = base.getProperty(VersionedMessageDao.VERSION_KEY);
+		final String version = overrides.getProperty(VersionedMessageDao.VERSION_KEY);
+		if ( baseVersion != null && version != null && baseVersion.compareTo(version) > 0 ) {
+			result.setProperty(VersionedMessageDao.VERSION_KEY, baseVersion);
 		}
-
-		return props;
+		return result;
 	}
 
 	private @Nullable Properties getPropsForLocale(String locale) {

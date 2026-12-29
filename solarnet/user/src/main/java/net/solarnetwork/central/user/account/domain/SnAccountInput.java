@@ -55,7 +55,8 @@ public class SnAccountInput implements Serializable {
 
 	@Schema(description = """
 			The language and region of invoices, as a BCP 47 language tag, such as `en-NZ`, `en`,
-			or `zh-Hant-TW`.""", example = "en-NZ")
+			or `zh-Hant-TW`. Dates and amounts are in the format of the language. Texts are in English
+			if they have no translation.""", example = "en-NZ")
 	@NotNull
 	@ValidLanguageTag
 	private @Nullable String locale;
