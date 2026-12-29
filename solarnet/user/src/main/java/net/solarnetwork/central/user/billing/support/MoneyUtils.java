@@ -23,42 +23,38 @@
 package net.solarnetwork.central.user.billing.support;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
+import java.util.Currency;
 import java.util.Locale;
-import javax.money.Monetary;
-import javax.money.MonetaryAmount;
-import javax.money.MonetaryAmountFactory;
-import javax.money.format.AmountFormatQuery;
-import javax.money.format.AmountFormatQueryBuilder;
-import javax.money.format.MonetaryAmountFormat;
-import javax.money.format.MonetaryFormats;
-import org.javamoney.moneta.format.CurrencyStyle;
 
 /**
- * Utilities for helping with {@code javax.money}.
+ * Utilities for helping with monetary amounts.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class MoneyUtils {
+
+	/**
+	 * The number of decimals to use for a currency that does not define any.
+	 */
+	private static final int DEFAULT_FRACTION_DIGITS = 2;
 
 	private MoneyUtils() {
 		// don't construct me
 	}
 
 	/**
-	 * Get a monetary amount format that uses currency symbols.
-	 *
-	 * @param locale
-	 *        the desired locale of the format
-	 * @return the format
-	 */
-	public static MonetaryAmountFormat moneyAmountFormatWithSymbolCurrencyStyle(Locale locale) {
-		AmountFormatQuery afq = ofSymbolCurrencyStyle(locale).build();
-		return MonetaryFormats.getAmountFormat(afq);
-	}
-
-	/**
 	 * Format a value as a monetary amount, using a currency symbol style.
+	 *
+	 * <p>
+	 * The amount has the decimals of its currency, regardless of the locale. It
+	 * has the separators of the locale, but always the digits {@code 0} to
+	 * {@code 9} and an ASCII minus sign, because the standard PDF fonts that
+	 * invoices are rendered with do not have any others.
+	 * </p>
 	 *
 	 * @param locale
 	 *        the desired locale of the format
@@ -67,31 +63,29 @@ public final class MoneyUtils {
 	 * @param value
 	 *        the value to format
 	 * @return the formatted value
+	 * @throws IllegalArgumentException
+	 *         if {@code currencyCode} is not a supported ISO 4217 code
 	 */
 	public static String formattedMoneyAmountFormatWithSymbolCurrencyStyle(Locale locale,
 			String currencyCode, BigDecimal value) {
-		MonetaryAmountFormat format = moneyAmountFormatWithSymbolCurrencyStyle(locale);
-		MonetaryAmountFactory<?> f = Monetary.getDefaultAmountFactory();
-		MonetaryAmount amount = f.setCurrency(currencyCode).setNumber(value).create();
-		return format.format(amount);
-	}
+		final Currency currency = Currency.getInstance(currencyCode);
+		final int fractionDigits = (currency.getDefaultFractionDigits() < 0 ? DEFAULT_FRACTION_DIGITS
+				: currency.getDefaultFractionDigits());
 
-	/**
-	 * Get an amount format query builder that uses currency symbols.
-	 *
-	 * <p>
-	 * This method exists because Moneta requires an implementation-specific
-	 * {@code CurrencySymbol} class to get the desired format.
-	 * </p>
-	 *
-	 * @param locale
-	 *        the desired locale of the builder
-	 * @return the builder
-	 * @see <a href=
-	 *      "https://github.com/JavaMoney/javamoney-examples/issues/25">issue-25</a>
-	 */
-	public static AmountFormatQueryBuilder ofSymbolCurrencyStyle(Locale locale) {
-		return AmountFormatQueryBuilder.of(locale).set(CurrencyStyle.SYMBOL);
+		final NumberFormat format = NumberFormat.getCurrencyInstance(new Locale.Builder()
+				.setLanguageTag(locale.toLanguageTag()).setUnicodeLocaleKeyword("nu", "latn").build());
+
+		// the currency of the locale's country is the default, which can have other decimals
+		format.setCurrency(currency);
+		format.setMinimumFractionDigits(fractionDigits);
+		format.setMaximumFractionDigits(fractionDigits);
+
+		if ( format instanceof DecimalFormat f ) {
+			final DecimalFormatSymbols symbols = f.getDecimalFormatSymbols();
+			symbols.setMinusSign('-');
+			f.setDecimalFormatSymbols(symbols);
+		}
+		return format.format(value);
 	}
 
 }
