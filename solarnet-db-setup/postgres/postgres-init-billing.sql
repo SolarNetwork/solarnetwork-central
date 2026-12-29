@@ -1382,7 +1382,8 @@ CREATE OR REPLACE VIEW solarbill.bill_invoice_info AS
 	LEFT JOIN LATERAL (
 		SELECT SUM(pay.amount) AS paid_amount
 		FROM solarbill.bill_invoice_payment pay
-		WHERE pay.inv_id = inv.id
+		WHERE pay.acct_id = inv.acct_id
+			AND pay.inv_id = inv.id
 		) pay ON TRUE;
 
 /**

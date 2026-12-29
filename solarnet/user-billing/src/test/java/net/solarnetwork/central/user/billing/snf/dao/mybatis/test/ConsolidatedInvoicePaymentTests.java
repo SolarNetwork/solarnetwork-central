@@ -51,10 +51,10 @@ import net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils;
 
 /**
  * Test cases for the {@code solarbill.add_consol_invoice_payments()} database
- * function.
+ * function, and the views with the paid amounts it uses.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class ConsolidatedInvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 
@@ -149,6 +149,20 @@ public class ConsolidatedInvoicePaymentTests extends AbstractMyBatisDaoTestSuppo
 		return jdbcTemplate.queryForObject(
 				"SELECT COALESCE(SUM(amount), 0) FROM solarbill.bill_invoice_payment WHERE inv_id = ?",
 				BigDecimal.class, invoice.getInvoiceId());
+	}
+
+	private Map<String, Object> invoiceInfo(SnfInvoice invoice) {
+		return jdbcTemplate.queryForMap(
+				"SELECT acct_id, total_amount, paid_amount FROM solarbill.bill_invoice_info WHERE id = ?",
+				invoice.getInvoiceId());
+	}
+
+	private Map<String, Object> consolidatedInvoiceInfo() {
+		return jdbcTemplate.queryForMap("""
+				SELECT acct_id, inv_count, total_amount, paid_amount
+				FROM solarbill.bill_consol_invoice_info
+				WHERE id = ?
+				""", consolidated.getInvoiceId());
 	}
 
 	private static Map<String, Object> payment(Account account, String amount) {
@@ -284,6 +298,94 @@ public class ConsolidatedInvoicePaymentTests extends AbstractMyBatisDaoTestSuppo
 		thenExceptionOfType(DataIntegrityViolationException.class)
 			.as("Unknown consolidated invoice rejected")
 			.isThrownBy(() -> pay(-1L, new BigDecimal("8.13"), null, null))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void invoiceInfo() {
+		// GIVEN
+		pay(new BigDecimal("2.00"), randomString());
+		pay(new BigDecimal("3.00"), randomString());
+
+		// WHEN
+		final Map<String, Object> primaryInfo = invoiceInfo(primaryInvoice);
+		final Map<String, Object> memberInfo = invoiceInfo(memberInvoice);
+		final Map<String, Object> consolidatedInfo = consolidatedInvoiceInfo();
+
+		// THEN
+		// @formatter:off
+		then(primaryInfo)
+			.as("All payments of the invoice added")
+			.containsEntry("acct_id", primary.getAccountId())
+			.containsEntry("total_amount", new BigDecimal("3.57"))
+			.containsEntry("paid_amount", new BigDecimal("3.57"))
+			;
+		then(memberInfo)
+			.as("Only the payments of the invoice added")
+			.containsEntry("acct_id", member.getAccountId())
+			.containsEntry("total_amount", new BigDecimal("4.56"))
+			.containsEntry("paid_amount", new BigDecimal("1.43"))
+			;
+		then(consolidatedInfo)
+			.as("Amounts of all account invoices added")
+			.containsEntry("acct_id", primary.getAccountId())
+			.containsEntry("inv_count", 2L)
+			.containsEntry("total_amount", new BigDecimal("8.13"))
+			.containsEntry("paid_amount", new BigDecimal("5.00"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void invoiceInfo_notPaid() {
+		// THEN
+		// @formatter:off
+		then(invoiceInfo(primaryInvoice))
+			.as("Total amount provided")
+			.containsEntry("total_amount", new BigDecimal("3.57"))
+			.as("No paid amount without a payment")
+			.containsEntry("paid_amount", null)
+			;
+		then(consolidatedInvoiceInfo())
+			.as("Total amount provided")
+			.containsEntry("total_amount", new BigDecimal("8.13"))
+			.as("No paid amount without a payment")
+			.containsEntry("paid_amount", null)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void invoiceInfo_paymentOfOtherAccount() {
+		// GIVEN
+		// nothing prevents a payment of one account from naming an invoice of another
+		jdbcTemplate.queryForList("""
+				WITH pay AS (
+					INSERT INTO solarbill.bill_payment (acct_id, pay_type, amount, currency)
+					VALUES (?, 1, 1, 'NZD')
+					RETURNING id, acct_id, amount
+				)
+				INSERT INTO solarbill.bill_invoice_payment (acct_id, pay_id, inv_id, amount)
+				SELECT acct_id, id, ?, amount
+				FROM pay
+				RETURNING id
+				""", member.getAccountId(), primaryInvoice.getInvoiceId());
+
+		// WHEN
+		final Map<String, Object> info = invoiceInfo(primaryInvoice);
+		final List<Map<String, Object>> payments = pay(new BigDecimal("8.13"), randomString());
+
+		// THEN
+		// @formatter:off
+		then(info)
+			.as("Payment of another account not included, the same as in the invoice DAO")
+			.containsEntry("paid_amount", null)
+			;
+		then(payments)
+			.as("All of the invoice still to be paid by its own account")
+			.map(ConsolidatedInvoicePaymentTests::amounts)
+			.containsExactly(payment(primary, "3.57"), payment(member, "4.56"))
 			;
 		// @formatter:on
 	}
