@@ -55,9 +55,7 @@ public interface InvoiceResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = """
-			The total amount, including tax and credit. The amounts of a preview are not rounded.""",
-			example = "6.22")
+	@Schema(description = "The total amount, including tax and credit.", example = "6.22")
 	BigDecimal getAmount();
 
 	/**

@@ -310,8 +310,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 			final Map<String, List<NamedCost>> tiersBreakdown = usage.getTiersCostBreakdown();
 			final Map<String, UsageInfo> usageInfo = usage.getUsageInfo();
 			if ( usage.getDatumPropertiesIn().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, datumPropertiesInKey,
-						new BigDecimal(usage.getDatumPropertiesIn()), usage.getDatumPropertiesInCost());
+				SnfInvoiceItem item = usageItem(invoiceId, datumPropertiesInKey,
+						usage.getDatumPropertiesIn(), usage.getDatumPropertiesInCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, DATUM_PROPS_IN_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -319,8 +319,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getDatumOut().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, datumOutKey,
-						new BigDecimal(usage.getDatumOut()), usage.getDatumOutCost());
+				SnfInvoiceItem item = usageItem(invoiceId, datumOutKey, usage.getDatumOut(),
+						usage.getDatumOutCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, DATUM_OUT_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -328,8 +328,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getDatumDaysStored().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, datumDaysStoredKey,
-						new BigDecimal(usage.getDatumDaysStored()), usage.getDatumDaysStoredCost());
+				SnfInvoiceItem item = usageItem(invoiceId, datumDaysStoredKey,
+						usage.getDatumDaysStored(), usage.getDatumDaysStoredCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, DATUM_DAYS_STORED_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -337,9 +337,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getInstructionsIssued().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, instructionsIssuedKey,
-						new BigDecimal(usage.getInstructionsIssued()),
-						usage.getInstructionsIssuedCost());
+				SnfInvoiceItem item = usageItem(invoiceId, instructionsIssuedKey,
+						usage.getInstructionsIssued(), usage.getInstructionsIssuedCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, INSTRUCTIONS_ISSUED_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -347,8 +346,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getFluxDataIn().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, fluxDataInKey,
-						new BigDecimal(usage.getFluxDataIn()), usage.getFluxDataInCost());
+				SnfInvoiceItem item = usageItem(invoiceId, fluxDataInKey, usage.getFluxDataIn(),
+						usage.getFluxDataInCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, FLUX_DATA_IN_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -356,8 +355,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getFluxDataOut().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, fluxDataOutKey,
-						new BigDecimal(usage.getFluxDataOut()), usage.getFluxDataOutCost());
+				SnfInvoiceItem item = usageItem(invoiceId, fluxDataOutKey, usage.getFluxDataOut(),
+						usage.getFluxDataOutCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, FLUX_DATA_OUT_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -365,8 +364,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getOcppChargers().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, ocppChargersKey,
-						new BigDecimal(usage.getOcppChargers()), usage.getOcppChargersCost());
+				SnfInvoiceItem item = usageItem(invoiceId, ocppChargersKey, usage.getOcppChargers(),
+						usage.getOcppChargersCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, OCPP_CHARGERS_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -374,9 +373,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getOscpCapacityGroups().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, oscpCapacityGroupsKey,
-						new BigDecimal(usage.getOscpCapacityGroups()),
-						usage.getOscpCapacityGroupsCost());
+				SnfInvoiceItem item = usageItem(invoiceId, oscpCapacityGroupsKey,
+						usage.getOscpCapacityGroups(), usage.getOscpCapacityGroupsCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, OSCP_CAPACITY_GROUPS_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -384,8 +382,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getOscpCapacity().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, oscpCapacityKey,
-						new BigDecimal(usage.getOscpCapacity()), usage.getOscpCapacityCost());
+				SnfInvoiceItem item = usageItem(invoiceId, oscpCapacityKey, usage.getOscpCapacity(),
+						usage.getOscpCapacityCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, OSCP_CAPACITY_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -393,8 +391,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getDnp3DataPoints().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, dnp3DataPointsKey,
-						new BigDecimal(usage.getDnp3DataPoints()), usage.getDnp3DataPointsCost());
+				SnfInvoiceItem item = usageItem(invoiceId, dnp3DataPointsKey, usage.getDnp3DataPoints(),
+						usage.getDnp3DataPointsCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, DNP3_DATA_POINTS_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -402,9 +400,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getOauthClientCredentials().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, oauthClientCredentialsKey,
-						new BigDecimal(usage.getOauthClientCredentials()),
-						usage.getOauthClientCredentialsCost());
+				SnfInvoiceItem item = usageItem(invoiceId, oauthClientCredentialsKey,
+						usage.getOauthClientCredentials(), usage.getOauthClientCredentialsCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, OAUTH_CLIENT_CREDENTIALS_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -412,9 +409,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				items.add(item);
 			}
 			if ( usage.getCloudIntegrationsData().compareTo(BigInteger.ZERO) > 0 ) {
-				SnfInvoiceItem item = newItem(invoiceId, Usage, cloudIntegrationsDataKey,
-						new BigDecimal(usage.getCloudIntegrationsData()),
-						usage.getCloudIntegrationsDataCost());
+				SnfInvoiceItem item = usageItem(invoiceId, cloudIntegrationsDataKey,
+						usage.getCloudIntegrationsData(), usage.getCloudIntegrationsDataCost());
 				item.setMetadata(usageMetadata(usageInfo, tiersBreakdown, CLOUD_INTEGRATIONS_DATA_KEY));
 				if ( !dryRun ) {
 					invoiceItemDao.save(item);
@@ -475,6 +471,28 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 	}
 
 	/**
+	 * Round an amount to the decimals an invoice item is saved with.
+	 *
+	 * <p>
+	 * The database rounds the amounts of invoice items in the same way. By
+	 * rounding them first, the total of an invoice is the same before and after
+	 * it is saved, as are the credit it uses and the total of its preview.
+	 * </p>
+	 *
+	 * @param amount
+	 *        the amount
+	 * @return the rounded amount
+	 */
+	private static BigDecimal roundedAmount(BigDecimal amount) {
+		return amount.setScale(2, RoundingMode.HALF_UP);
+	}
+
+	private static SnfInvoiceItem usageItem(Long invoiceId, String key, BigInteger quantity,
+			BigDecimal cost) {
+		return newItem(invoiceId, Usage, key, new BigDecimal(quantity), roundedAmount(cost));
+	}
+
+	/**
 	 * Take available credit from the balance of an account, to use for an
 	 * invoice.
 	 *
@@ -518,8 +536,7 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 		if ( credit.compareTo(BigDecimal.ZERO) <= 0 ) {
 			return null;
 		}
-		// round the remaining credit like the balance it would be saved to
-		return creditItem(invoice, credit, available.subtract(credit).setScale(2, RoundingMode.HALF_UP));
+		return creditItem(invoice, credit, available.subtract(credit));
 	}
 
 	private SnfInvoiceItem creditItem(SnfInvoice invoice, BigDecimal credit,
@@ -1039,7 +1056,7 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 						if ( itemKey == null || itemAmount == null ) {
 							continue;
 						}
-						final BigDecimal savedAmount = itemAmount.setScale(2, RoundingMode.HALF_UP);
+						final BigDecimal savedAmount = roundedAmount(itemAmount);
 						for ( TaxCode tax : taxes ) {
 							final String taxCode = tax.getCode();
 							final BigDecimal taxRate = tax.getRate();
@@ -1055,7 +1072,7 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 				}
 				for ( Map.Entry<String, BigDecimal> me : taxAmounts.entrySet() ) {
 					SnfInvoiceItem taxItem = newItem(invoice, InvoiceItemType.Tax, me.getKey(),
-							BigDecimal.ONE, me.getValue().setScale(2, RoundingMode.HALF_UP));
+							BigDecimal.ONE, roundedAmount(me.getValue()));
 					taxItems.add(taxItem);
 				}
 			}

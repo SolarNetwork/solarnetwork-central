@@ -84,8 +84,11 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 	private static final LocalDate START_DATE = MONTH.atDay(1);
 	private static final LocalDate END_DATE = MONTH.plusMonths(1).atDay(1);
 
-	/** A cost with more decimals than a saved invoice item has. */
+	/** A cost with more decimals than an invoice item has. */
 	private static final BigDecimal COST = new BigDecimal("74.264501055");
+
+	/** The invoice item amount of {@link #COST}. */
+	private static final BigDecimal AMOUNT = new BigDecimal("74.26");
 
 	@Mock
 	private AccountDao accountDao;
@@ -179,7 +182,7 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 
 		// THEN
 		thenCreditNotTaken();
-		thenCreditItem(result.getItemsByKey().get(ACCOUNT_CREDIT_KEY), COST, "25.74");
+		thenCreditItem(result.getItemsByKey().get(ACCOUNT_CREDIT_KEY), AMOUNT, "25.74");
 		and.then(result.getTotalAmount()).as("Credit pays all of it").isZero();
 	}
 
@@ -195,14 +198,14 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 		thenCreditNotTaken();
 		thenCreditItem(result.getItemsByKey().get(ACCOUNT_CREDIT_KEY), new BigDecimal("5.67"), "0.00");
 		and.then(result.getTotalAmount()).as("Total is reduced by the credit")
-				.isEqualByComparingTo(COST.subtract(new BigDecimal("5.67")));
+				.isEqualByComparingTo(AMOUNT.subtract(new BigDecimal("5.67")));
 	}
 
 	private void thenNoCredit(SnfInvoice result) {
 		thenCreditNotTaken();
 		and.then(result.getItemsByKey()).as("No credit item without credit")
 				.containsOnlyKeys(NodeUsage.DATUM_PROPS_IN_KEY);
-		and.then(result.getTotalAmount()).as("Total without credit").isEqualByComparingTo(COST);
+		and.then(result.getTotalAmount()).as("Total without credit").isEqualByComparingTo(AMOUNT);
 	}
 
 	@ParameterizedTest
@@ -242,7 +245,7 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 		// GIVEN
 		given(invoiceDao.save(any()))
 				.willReturn(new UserLongCompositePK(account.getUserId(), randomLong()));
-		given(accountDao.claimAccountBalanceCredit(account.getAccountId(), COST)).willReturn(COST);
+		given(accountDao.claimAccountBalanceCredit(account.getAccountId(), AMOUNT)).willReturn(AMOUNT);
 
 		// the balance after the credit was taken
 		given(accountDao.getBalanceForUser(account.getUserId())).willReturn(balance("25.74"));
@@ -252,7 +255,7 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 
 		// THEN
 		then(invoiceItemDao).should(atLeastOnce()).save(itemCaptor.capture());
-		thenCreditItem(itemCaptor.getValue(), COST, "25.74");
+		thenCreditItem(itemCaptor.getValue(), AMOUNT, "25.74");
 		and.then(result.getItems()).as("Saved credit item is part of the invoice")
 				.contains(itemCaptor.getValue());
 	}
@@ -262,7 +265,7 @@ public class DefaultSnfInvoicingSystem_CreditTests {
 		// GIVEN
 		given(invoiceDao.save(any()))
 				.willReturn(new UserLongCompositePK(account.getUserId(), randomLong()));
-		given(accountDao.claimAccountBalanceCredit(account.getAccountId(), COST))
+		given(accountDao.claimAccountBalanceCredit(account.getAccountId(), AMOUNT))
 				.willReturn(BigDecimal.ZERO);
 
 		// WHEN

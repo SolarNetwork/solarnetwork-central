@@ -486,15 +486,15 @@ public final class BillingApiExamples {
 	/** A preview of an invoice. */
 	private static final String INVOICE_PREVIEW_DATA = """
 			{
-			  "amount": 1.54876025,
-			  "balance": 1.54876025,
+			  "amount": 1.55,
+			  "balance": 1.55,
 			  "consolidated": false,
 			  "created": "2026-12-29 18:58:15.985002509Z",
 			  "currencyCode": "NZD",
 			  "draft": true,
 			  "id": "-23108249",
 			  "invoiceItems": [{
-			    "amount": 1.34876025,
+			    "amount": 1.35,
 			    "created": "2026-12-29 18:58:15.986239667Z",
 			    "currencyCode": "NZD",
 			    "description": "datum-props-in",
@@ -542,7 +542,7 @@ public final class BillingApiExamples {
 			    "timeZoneId": "Pacific/Auckland",
 			    "totalUsageAmount": 234567
 			  }, {
-			    "amount": 0.2,
+			    "amount": 0.20,
 			    "created": "2026-12-29 18:58:15.987359158Z",
 			    "currencyCode": "NZD",
 			    "description": "GST",
@@ -618,15 +618,15 @@ public final class BillingApiExamples {
 	/** A preview of a consolidated invoice. */
 	private static final String CONSOLIDATED_INVOICE_PREVIEW_DATA = """
 			{
-			  "amount": 2.36863225,
-			  "balance": 2.36863225,
+			  "amount": 2.37,
+			  "balance": 2.37,
 			  "consolidated": true,
 			  "created": "2026-12-29 18:58:17.424486767Z",
 			  "currencyCode": "NZD",
 			  "draft": true,
 			  "id": "-23108249",
 			  "invoiceItems": [{
-			    "amount": 1.34876025,
+			    "amount": 1.35,
 			    "created": "2026-12-29 18:58:15.986239667Z",
 			    "currencyCode": "NZD",
 			    "description": "datum-props-in",
@@ -674,7 +674,7 @@ public final class BillingApiExamples {
 			    "timeZoneId": "Pacific/Auckland",
 			    "totalUsageAmount": 234567
 			  }, {
-			    "amount": 0.2,
+			    "amount": 0.20,
 			    "created": "2026-12-29 18:58:15.987359158Z",
 			    "currencyCode": "NZD",
 			    "description": "GST",
@@ -693,7 +693,7 @@ public final class BillingApiExamples {
 			    "timeZoneId": "Pacific/Auckland",
 			    "totalUsageAmount": 0
 			  }, {
-			    "amount": 0.709872,
+			    "amount": 0.71,
 			    "created": "2026-12-29 18:58:16.609507677Z",
 			    "currencyCode": "NZD",
 			    "description": "datum-props-in",

@@ -21944,15 +21944,15 @@
                     "value" : {
                       "success" : true,
                       "data" : {
-                        "amount" : 2.36863225,
-                        "balance" : 2.36863225,
+                        "amount" : 2.37,
+                        "balance" : 2.37,
                         "consolidated" : true,
                         "created" : "2026-12-29 18:58:17.424486767Z",
                         "currencyCode" : "NZD",
                         "draft" : true,
                         "id" : "-23108249",
                         "invoiceItems" : [ {
-                          "amount" : 1.34876025,
+                          "amount" : 1.35,
                           "created" : "2026-12-29 18:58:15.986239667Z",
                           "currencyCode" : "NZD",
                           "description" : "datum-props-in",
@@ -22019,7 +22019,7 @@
                           "timeZoneId" : "Pacific/Auckland",
                           "totalUsageAmount" : 0
                         }, {
-                          "amount" : 0.709872,
+                          "amount" : 0.71,
                           "created" : "2026-12-29 18:58:16.609507677Z",
                           "currencyCode" : "NZD",
                           "description" : "datum-props-in",
@@ -22856,15 +22856,15 @@
                           "localizedAmount" : "$0.82"
                         } ],
                         "invoice" : {
-                          "amount" : 2.36863225,
-                          "balance" : 2.36863225,
+                          "amount" : 2.37,
+                          "balance" : 2.37,
                           "consolidated" : true,
                           "created" : "2026-12-29 18:58:17.424486767Z",
                           "currencyCode" : "NZD",
                           "draft" : true,
                           "id" : "-23108249",
                           "invoiceItems" : [ {
-                            "amount" : 1.34876025,
+                            "amount" : 1.35,
                             "created" : "2026-12-29 18:58:15.986239667Z",
                             "currencyCode" : "NZD",
                             "description" : "datum-props-in",
@@ -22931,7 +22931,7 @@
                             "timeZoneId" : "Pacific/Auckland",
                             "totalUsageAmount" : 0
                           }, {
-                            "amount" : 0.709872,
+                            "amount" : 0.71,
                             "created" : "2026-12-29 18:58:16.609507677Z",
                             "currencyCode" : "NZD",
                             "description" : "datum-props-in",
@@ -24676,15 +24676,15 @@
                     "value" : {
                       "success" : true,
                       "data" : {
-                        "amount" : 1.54876025,
-                        "balance" : 1.54876025,
+                        "amount" : 1.55,
+                        "balance" : 1.55,
                         "consolidated" : false,
                         "created" : "2026-12-29 18:58:15.985002509Z",
                         "currencyCode" : "NZD",
                         "draft" : true,
                         "id" : "-23108249",
                         "invoiceItems" : [ {
-                          "amount" : 1.34876025,
+                          "amount" : 1.35,
                           "created" : "2026-12-29 18:58:15.986239667Z",
                           "currencyCode" : "NZD",
                           "description" : "datum-props-in",
@@ -25496,15 +25496,15 @@
                       "data" : {
                         "state" : "Done",
                         "invoice" : {
-                          "amount" : 1.54876025,
-                          "balance" : 1.54876025,
+                          "amount" : 1.55,
+                          "balance" : 1.55,
                           "consolidated" : false,
                           "created" : "2026-12-29 18:58:15.985002509Z",
                           "currencyCode" : "NZD",
                           "draft" : true,
                           "id" : "-23108249",
                           "invoiceItems" : [ {
-                            "amount" : 1.34876025,
+                            "amount" : 1.35,
                             "created" : "2026-12-29 18:58:15.986239667Z",
                             "currencyCode" : "NZD",
                             "description" : "datum-props-in",
@@ -48641,7 +48641,7 @@
         "properties" : {
           "amount" : {
             "type" : "number",
-            "description" : "The total amount, including tax and credit. The amounts of a preview are not rounded.",
+            "description" : "The total amount, including tax and credit.",
             "example" : 6.22
           },
           "balance" : {
