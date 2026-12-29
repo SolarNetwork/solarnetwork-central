@@ -23,6 +23,8 @@
 package net.solarnetwork.central.reg.web;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
+import java.util.Collection;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.BindingResult;
@@ -41,12 +43,13 @@ import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountInput;
 import net.solarnetwork.central.user.account.domain.SnAddressInput;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 
 /**
  * Controller for the account registration pages.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SessionAttributes({ AccountEditController.ACCOUNT_INPUT })
 @RequestMapping(value = "/u/sec/account/edit")
@@ -118,6 +121,17 @@ public class AccountEditController {
 		} catch ( Exception e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Provide the currencies to choose from.
+	 *
+	 * @return the currencies, empty if the account service is not available
+	 * @since 1.2
+	 */
+	@ModelAttribute(binding = false, name = "supportedCurrencies")
+	public Collection<SupportedCurrency> supportedCurrencies() {
+		return (userAccountBiz != null ? userAccountBiz.supportedCurrencies() : List.of());
 	}
 
 	@RequestMapping(value = "", method = RequestMethod.GET)

@@ -35,6 +35,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,7 +67,7 @@ import net.solarnetwork.central.user.billing.snf.config.SolarNetUserBillingConfi
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @SpringBootTest
@@ -260,6 +263,51 @@ public class AccountEditControllerWebTests extends AbstractJUnit5CentralTransact
 		and.then(input.getRequestedEntitlements())
 			.as("Granted entitlements pre-selected")
 			.containsExactly(OCPP)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Get the options of the currency drop-down menu of a page.
+	 *
+	 * @param html
+	 *        the page
+	 * @return the options, as HTML
+	 */
+	private static List<String> currencyOptions(String html) {
+		final String menu = html.split("name=\"account.currency\"")[1].split("</select>")[0];
+		return Pattern.compile("<option.*?</option>", Pattern.DOTALL).matcher(menu).results()
+				.map(MatchResult::group).toList();
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void editForm_currencies() throws Exception {
+		// GIVEN
+		givenRegisteredAccount();
+
+		// save the last of the currencies, so that the first is not the selected one
+		final MultiValueMap<String, String> params = accountFormParams();
+		params.set("account.currency", "USD");
+		final Cookie[] session = review(post(EDIT_URL).params(params).with(csrf()));
+		mvc.perform(post(EDIT_CONFIRM_URL).cookie(session).with(csrf()))
+				.andExpect(redirectedUrl("/u/sec/account"));
+
+		// WHEN
+		// @formatter:off
+		final String html = mvc.perform(get(EDIT_URL))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+
+		// THEN
+		and.then(currencyOptions(html))
+			.as("All supported currencies offered, with that of the account selected")
+			.containsExactly(
+					"<option value=\"NZD\">NZD</option>",
+					"<option value=\"USD\" selected=\"selected\">USD</option>")
 			;
 		// @formatter:on
 	}

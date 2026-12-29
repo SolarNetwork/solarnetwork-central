@@ -61,6 +61,7 @@ import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
 import net.solarnetwork.central.user.account.domain.SnFeatureEntitlement;
 import net.solarnetwork.central.user.account.domain.SnLinkedAccountInfo;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.billing.biz.BillingSystemRegistrar;
 import net.solarnetwork.central.user.billing.biz.InvoiceConsolidationResolver;
 import net.solarnetwork.central.user.billing.domain.InvoiceConsolidationGroup;
@@ -138,6 +139,11 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 		super();
 		this.registrars = requireNonNullArgument(registrars, "registrars");
 		this.userDao = requireNonNullArgument(userDao, "userDao");
+	}
+
+	@Override
+	public Collection<SupportedCurrency> supportedCurrencies() {
+		return List.of(SupportedCurrency.values());
 	}
 
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRED)

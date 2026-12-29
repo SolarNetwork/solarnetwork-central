@@ -38,6 +38,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Set;
 import javax.money.Monetary;
 import org.junit.jupiter.api.AfterEach;
@@ -59,6 +60,7 @@ import net.solarnetwork.central.user.account.biz.UserAccountBiz;
 import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.billing.snf.domain.Account;
 import net.solarnetwork.central.user.billing.snf.domain.Address;
 
@@ -66,7 +68,7 @@ import net.solarnetwork.central.user.billing.snf.domain.Address;
  * Test cases for the {@link AccountEditController} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -174,6 +176,40 @@ public class AccountEditControllerTests {
 		and.then(result.getRequestedEntitlements())
 			.as("Requested entitlements pre-selected from the granted entitlements")
 			.containsExactlyInAnyOrder(OCPP, DATUM_EXPORT)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void supportedCurrencies() {
+		// GIVEN
+		given(userAccountBiz.supportedCurrencies()).willReturn(List.of(SupportedCurrency.USD));
+
+		// WHEN
+		final var result = controller.supportedCurrencies();
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Currencies come from the account service")
+			.containsExactly(SupportedCurrency.USD)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void supportedCurrencies_notAvailable() {
+		// GIVEN
+		controller = new AccountEditController(null);
+
+		// WHEN
+		final var result = controller.supportedCurrencies();
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("No currencies without an account service")
+			.isEmpty()
 			;
 		// @formatter:on
 	}

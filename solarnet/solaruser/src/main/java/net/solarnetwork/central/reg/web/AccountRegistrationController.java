@@ -24,6 +24,8 @@ package net.solarnetwork.central.reg.web;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,7 @@ import net.solarnetwork.central.user.account.biz.UserAccountBiz;
 import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInput;
 import net.solarnetwork.central.user.account.domain.SnAddressInput;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.biz.UserBiz;
 import net.solarnetwork.central.user.domain.User;
 
@@ -49,7 +52,7 @@ import net.solarnetwork.central.user.domain.User;
  * Controller for the account registration pages.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SessionAttributes({ AccountRegistrationController.ACCOUNT_INPUT })
 @RequestMapping(value = "/u/sec/account/register")
@@ -117,6 +120,17 @@ public class AccountRegistrationController {
 		acct.setLocale(locale.toLanguageTag());
 
 		return form;
+	}
+
+	/**
+	 * Provide the currencies to choose from.
+	 *
+	 * @return the currencies, empty if the account service is not available
+	 * @since 1.2
+	 */
+	@ModelAttribute(binding = false, name = "supportedCurrencies")
+	public Collection<SupportedCurrency> supportedCurrencies() {
+		return (userAccountBiz != null ? userAccountBiz.supportedCurrencies() : List.of());
 	}
 
 	/**

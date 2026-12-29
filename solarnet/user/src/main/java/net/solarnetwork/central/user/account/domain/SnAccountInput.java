@@ -50,6 +50,7 @@ public class SnAccountInput implements Serializable {
 	@Schema(implementation = SupportedCurrency.class,
 			description = "The currency of invoices, as an ISO 4217 currency code.", example = "NZD")
 	@NotNull
+	@ValidCurrency
 	private @Nullable CurrencyUnit currency;
 
 	@Schema(description = """

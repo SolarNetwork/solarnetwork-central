@@ -353,6 +353,45 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "JPY", "AUD", "XXX" })
+	@WithMockSecurityUser
+	public void updateAccount_unsupportedCurrency(String currency) throws Exception {
+		// GIVEN
+		givenRegisteredAccount();
+
+		// WHEN
+		// a real currency, but not one that invoices can be made in
+		// @formatter:off
+		mvc.perform(jsonPost(UPDATE_URL, accountJson().replace("NZD", currency)))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[*].location").value("account.currency"))
+			;
+
+		// THEN
+		mvc.perform(get(VIEW_URL).accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.currencyCode").value("NZD"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void updateAccount_supportedCurrency() throws Exception {
+		// GIVEN
+		givenRegisteredAccount();
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(jsonPost(UPDATE_URL, accountJson().replace("NZD", "USD")))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.account.currencyCode").value("USD"))
+			;
+		// @formatter:on
+	}
+
 	@Test
 	@WithMockSecurityUser
 	public void updateAccount_notRegistered() throws Exception {

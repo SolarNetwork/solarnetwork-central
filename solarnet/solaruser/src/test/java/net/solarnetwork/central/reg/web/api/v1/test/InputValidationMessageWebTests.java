@@ -111,6 +111,17 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 	}
 
 	/**
+	 * Get an account request body that is valid, apart from the currency.
+	 */
+	private static String accountJson(String currency) {
+		return """
+				{"account":{"currency":"%s", "locale":"en-NZ"},
+				"address":{"name":"Tester", "email":"a@example.com", "street":["1 A St"],
+					"country":"NZ", "timeZoneId":"Pacific/Auckland"}}
+				""".formatted(currency);
+	}
+
+	/**
 	 * Perform an invalid request.
 	 *
 	 * @param method
@@ -272,6 +283,10 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 						"The state or province must be no more than 128 characters long.",
 						"The region must be no more than 128 characters long.",
 						"The postal code must be no more than 32 characters long.")),
+				arguments(user + "/account", accountJson("JPY"), List.of(
+						"The currency is not a supported currency code, such as NZD or USD.")),
+				arguments(user + "/account/register", accountJson("XXX"), List.of(
+						"The currency is not a supported currency code, such as NZD or USD.")),
 				arguments(user + "/flux/agg/pub/settings", """
 						{"nodeIds":[1,null], "sourceIds":["","%s"], "publish":true}
 						""".formatted(chars(65)), List.of(

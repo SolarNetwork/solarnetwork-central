@@ -96,7 +96,7 @@
 			<label class="col-sm-2 col-form-label" for="account-currency" data-th-text="#{account.currency.label}">Currency</label>
 			<div class="col-sm-6">
 				<select data-th-field="*{account.currency}" data-th-errorclass="is-invalid" class="form-select" id="account-currency">
-					<option data-th-each="currency : ${T(net.solarnetwork.central.user.account.domain.SupportedCurrency).values()}"
+					<option data-th-each="currency : ${supportedCurrencies}"
 						data-th-value="${currency.currencyCode}" data-th-text="${currency}">USD</option>
 				</select>
 				<div class="invalid-feedback" data-th-if="${#fields.hasErrors('account.currency')}" data-th-errors="*{account.currency}"></div>

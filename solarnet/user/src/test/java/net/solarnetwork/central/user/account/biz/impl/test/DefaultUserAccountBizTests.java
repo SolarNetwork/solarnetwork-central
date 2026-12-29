@@ -60,6 +60,7 @@ import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountInput;
 import net.solarnetwork.central.user.account.domain.SnAddressInput;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.billing.biz.BillingSystemRegistrar;
 import net.solarnetwork.central.user.dao.UserDao;
 import net.solarnetwork.central.user.domain.User;
@@ -68,7 +69,7 @@ import net.solarnetwork.central.user.domain.User;
  * Test cases for the {@link DefaultUserAccountBiz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -129,6 +130,20 @@ public class DefaultUserAccountBizTests {
 		user.setCreated(Instant.now());
 		given(userDao.get(userId)).willReturn(user);
 		return user;
+	}
+
+	@Test
+	public void supportedCurrencies() {
+		// WHEN
+		final var result = service.supportedCurrencies();
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("All supported currencies offered, in order")
+			.containsExactly(SupportedCurrency.values())
+			;
+		// @formatter:on
 	}
 
 	@Test

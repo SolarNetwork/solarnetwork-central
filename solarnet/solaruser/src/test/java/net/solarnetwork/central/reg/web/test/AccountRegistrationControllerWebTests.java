@@ -29,12 +29,18 @@ import static net.solarnetwork.central.user.account.domain.SnFeatureEntitlement.
 import static net.solarnetwork.central.user.account.domain.SnFeatureEntitlement.OCPP;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +59,7 @@ import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountInput;
 import net.solarnetwork.central.user.account.domain.SnAddressInput;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.billing.snf.config.SolarNetUserBillingConfiguration;
 
 /**
@@ -64,7 +71,7 @@ import net.solarnetwork.central.user.billing.snf.config.SolarNetUserBillingConfi
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @SpringBootTest
@@ -204,6 +211,43 @@ public class AccountRegistrationControllerWebTests extends AbstractJUnit5Central
 		// @formatter:on
 	}
 
+	/**
+	 * Get the options of the currency drop-down menu of a page.
+	 *
+	 * @param html
+	 *        the page
+	 * @return the options, as HTML
+	 */
+	private static List<String> currencyOptions(String html) {
+		final String menu = html.split("name=\"account.currency\"")[1].split("</select>")[0];
+		return Pattern.compile("<option.*?</option>", Pattern.DOTALL).matcher(menu).results()
+				.map(MatchResult::group).toList();
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void registerForm_currencies() throws Exception {
+		// WHEN
+		// @formatter:off
+		final String html = mvc.perform(get(REGISTER_URL))
+			.andExpect(status().isOk())
+			.andExpect(model().attribute("supportedCurrencies",
+					contains(SupportedCurrency.values())))
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+
+		// THEN
+		and.then(currencyOptions(html))
+			.as("All supported currencies offered")
+			.containsExactly(
+					"<option value=\"NZD\">NZD</option>",
+					"<option value=\"USD\">USD</option>")
+			;
+		// @formatter:on
+	}
+
 	@Test
 	@WithMockSecurityUser
 	public void submit_review() throws Exception {
@@ -246,6 +290,26 @@ public class AccountRegistrationControllerWebTests extends AbstractJUnit5Central
 		and.then(account())
 			.as("No account created when the form is invalid")
 			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void submit_unsupportedCurrency() throws Exception {
+		// WHEN
+		// the form offers only supported currencies, so this is a request made by hand
+		// @formatter:off
+		mvc.perform(validForm(post(REGISTER_URL)).with(req -> {
+					req.setParameter("account.currency", "JPY");
+					return req;
+				}))
+			.andExpect(status().isOk())
+			.andExpect(view().name(REGISTER_VIEW))
+			.andExpect(model().attributeErrorCount(ACCOUNT_INPUT, 1))
+			.andExpect(model().attributeHasFieldErrors(ACCOUNT_INPUT, "account.currency"))
+			.andExpect(content().string(containsString(
+					"The currency is not a supported currency code, such as NZD or USD.")))
 			;
 		// @formatter:on
 	}

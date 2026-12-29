@@ -35,6 +35,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,7 @@ import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
 import net.solarnetwork.central.user.account.domain.SnLinkedAccountInfo;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 import net.solarnetwork.central.user.biz.UserBiz;
 import net.solarnetwork.central.user.domain.User;
 
@@ -64,7 +66,7 @@ import net.solarnetwork.central.user.domain.User;
  * Test cases for the {@link AccountRegistrationController} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -159,6 +161,40 @@ public class AccountRegistrationControllerTests {
 			.isNotNull()
 			.as("Locale defaults to the user language and country, with the country upper-cased")
 			.returns("en-NZ", from(a -> a.getLocale()))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void supportedCurrencies() {
+		// GIVEN
+		given(userAccountBiz.supportedCurrencies()).willReturn(List.of(SupportedCurrency.USD));
+
+		// WHEN
+		final var result = controller.supportedCurrencies();
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Currencies come from the account service")
+			.containsExactly(SupportedCurrency.USD)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void supportedCurrencies_notAvailable() {
+		// GIVEN
+		controller = new AccountRegistrationController(userBiz, null);
+
+		// WHEN
+		final var result = controller.supportedCurrencies();
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("No currencies without an account service")
+			.isEmpty()
 			;
 		// @formatter:on
 	}

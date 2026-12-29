@@ -37,7 +37,7 @@ import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
  * </p>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class UserAccountBizSecurityContract {
 
@@ -65,6 +65,7 @@ public class UserAccountBizSecurityContract {
 				.userWrite(biz -> biz.verifyParentAccount(a.userId(), linkInput))
 				.userWrite(biz -> biz.linkAccount(a.userId(), linkInput))
 				.userWrite(biz -> biz.unlinkAccount(a.userId(), tenants.b().userId()))
+				.exempt("supportedCurrencies", "the same list for everyone")
 				.build();
 		// @formatter:on
 	}

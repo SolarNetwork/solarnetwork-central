@@ -29,14 +29,23 @@ import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
 import net.solarnetwork.central.user.account.domain.SnLinkedAccountInfo;
+import net.solarnetwork.central.user.account.domain.SupportedCurrency;
 
 /**
  * Service API for SolarUser account management.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface UserAccountBiz {
+
+	/**
+	 * Get the currencies an account can have.
+	 *
+	 * @return the currencies, in the order to offer them in, never {@code null}
+	 * @since 1.2
+	 */
+	Collection<SupportedCurrency> supportedCurrencies();
 
 	/**
 	 * Create a new account.
