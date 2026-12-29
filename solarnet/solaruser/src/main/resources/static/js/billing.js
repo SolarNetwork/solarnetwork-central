@@ -329,6 +329,18 @@ $(document).ready(function() {
 		}
 	}
 
+	/**
+	 * Show the credit rows of a preview, if the invoice will use credit.
+	 *
+	 * @param {jQuery} rows the total rows of the preview table
+	 * @param {Object} invoice the preview invoice
+	 */
+	function showPreviewCredit(rows, invoice) {
+		rows.filter('.preview-credit').toggleClass('hidden', !(invoice && invoice.localizedCreditAmount));
+		rows.filter('.preview-remaining-credit').toggleClass('hidden',
+			!(invoice && invoice.localizedRemainingCreditAmount));
+	}
+
 	function renderPreviewInvoiceTotals(table, invoice) {
 		var taxItems = (invoice ? invoice.localizedTaxInvoiceItemsGroupedByDescription : null),
 			haveTaxItems = (Array.isArray(taxItems) && taxItems.length > 0),
@@ -337,6 +349,7 @@ $(document).ready(function() {
 			renderPreviewInvoiceTaxItems(table.children('tbody'), table.find('tr.template'), taxItems);
 		}
 		replaceTemplateProperties(totalRows, invoice);
+		showPreviewCredit(totalRows, invoice);
 	}
 
 	function renderPreviewInvoiceTable(table, json) {
@@ -451,6 +464,7 @@ $(document).ready(function() {
 		if ( status.invoice ) {
 			replaceTemplateProperties(tfoot, status.invoice);
 		}
+		showPreviewCredit(tfoot.children('tr'), status.invoice);
 		showPreviewState(tfoot, state, !!status.invoice);
 
 		percent = Math.round(finished * 100 / accounts.length);
@@ -500,7 +514,7 @@ $(document).ready(function() {
 		});
 
 		// get current consolidated usage, for the primary account of linked accounts
-		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/preview/status'), function(status) {
+		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/preview/status?useCredit=true'), function(status) {
 			console.log('Got preview consolidated invoice status: %o', status);
 			var section = $('#upcoming-consolidated-invoice'),
 				show = !!(status && Array.isArray(status.accounts) && status.accounts.length > 0
@@ -509,7 +523,7 @@ $(document).ready(function() {
 		});
 
 		// get current usage
-		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/invoices/preview/status'), function(status) {
+		pollPreviewStatus(SolarReg.solarUserURL('/sec/billing/invoices/preview/status?useCredit=true'), function(status) {
 			console.log('Got preview invoice status: %o', status);
 			var section = $('#upcoming-invoice'),
 				show = !!(status && renderPreviewInvoiceStatus(section, status));

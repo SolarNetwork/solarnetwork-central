@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.test;
 
 import static net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType.Usage;
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem.newItem;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -324,6 +325,29 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 		// @formatter:off
 		getAs(MEMBER_USER_ID, MEMBER_USERNAME, CONSOLIDATED_URL + "/preview/status?month=2026-04")
 			.andExpect(jsonPath("$.data").doesNotExist())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void billingPage_previewsUseCredit() throws Exception {
+		// WHEN
+		// @formatter:off
+		final String html = mvc.perform(get("/u/sec/billing")
+				.with(authentication(authenticationFor(PRIMARY_USER_ID, PRIMARY_USERNAME)))
+				.accept(MediaType.TEXT_HTML))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+
+		// THEN
+		then(html)
+			.as("Printed previews use credit, as the previews on the page do")
+			.contains("/u/sec/billing/invoices/preview/render/pdf?useCredit=true")
+			.contains("/u/sec/billing/consolidated-invoices/preview/render/pdf?useCredit=true")
+			.as("Has a place for the credit, and for the credit that remains")
+			.contains("localizedCreditAmount", "localizedRemainingCreditAmount")
+			.as("All messages are found")
+			.doesNotContain("??billing.")
 			;
 		// @formatter:on
 	}

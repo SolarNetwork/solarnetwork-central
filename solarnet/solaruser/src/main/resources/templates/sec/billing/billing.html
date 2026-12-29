@@ -19,7 +19,7 @@
 	<h2>
 		<span data-th-text="#{billing.upcomingInvoice.header}">Upcoming invoices</span>
 		<a class="btn btn-info float-end preview-print disabled" aria-disabled="true"
-			data-th-href="@{/u/sec/billing/invoices/preview/render/pdf}"
+			data-th-href="@{/u/sec/billing/invoices/preview/render/pdf(useCredit=true)}"
 			data-th-text="#{print.label}">Print</a>
 	</h2>
 	<p class="intro" data-th-utext="#{billing.upcomingInvoice.intro}">
@@ -82,10 +82,20 @@
 						<tbody class="borderless">
 						</tbody>
 						<tfoot class="borderless">
+							<tr class="preview-credit hidden">
+								<th></th>
+								<th data-th-text="#{billing.invoice.credit.label}">Credit</th>
+								<th data-tprop="localizedCreditAmount"></th>
+							</tr>
 							<tr>
 								<th></th>
 								<th data-th-text="#{billing.invoice.totalWithTax.label}">Total</th>
 								<th data-tprop="localizedAmount"></th>
+							</tr>
+							<tr class="preview-remaining-credit hidden">
+								<th></th>
+								<th class="text-nowrap" data-th-text="#{billing.invoice.remainingCredit.label}">Remaining credit</th>
+								<th data-tprop="localizedRemainingCreditAmount"></th>
 							</tr>
 						</tfoot>
 					</table>
@@ -99,7 +109,7 @@
 	<h2>
 		<span data-th-text="#{billing.upcomingConsolidatedInvoice.header}">Current Consolidated Usage</span>
 		<a class="btn btn-info float-end preview-print disabled" aria-disabled="true"
-			data-th-href="@{/u/sec/billing/consolidated-invoices/preview/render/pdf}"
+			data-th-href="@{/u/sec/billing/consolidated-invoices/preview/render/pdf(useCredit=true)}"
 			data-th-text="#{print.label}">Print</a>
 	</h2>
 	<p class="intro" data-th-utext="#{billing.upcomingConsolidatedInvoice.intro}">
@@ -139,6 +149,10 @@
 					<span class="preview-none hidden text-body-secondary" data-th-text="#{billing.preview.noCharges}">No charges</span>
 					<span class="preview-failed hidden text-danger" data-th-text="#{billing.preview.incomplete}">Incomplete</span>
 				</th>
+			</tr>
+			<tr class="preview-credit hidden">
+				<td class="text-body-secondary" data-th-text="#{billing.consolidatedInvoice.credit.label}">Credit included</td>
+				<td class="text-body-secondary" data-tprop="localizedCreditAmount"></td>
 			</tr>
 		</tfoot>
 	</table>
