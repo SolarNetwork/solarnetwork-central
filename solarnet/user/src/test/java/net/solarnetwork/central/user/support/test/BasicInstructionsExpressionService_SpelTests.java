@@ -409,7 +409,7 @@ public class BasicInstructionsExpressionService_SpelTests {
 				"Pacific/Kiritimati");
 		final Clock now = Clock.fixed(Instant.parse("2026-03-01T10:30:00Z"), UTC);
 		return new NodeInstructionExpressionRoot(owner, instruction(owner.getNodeId(), randomString()),
-				null, datumStreamsAccessor, httpOperations, null, id -> nodeMetadata, null, null) {
+				null, datumStreamsAccessor, httpOperations, null, _ -> nodeMetadata, null, null) {
 
 			@Override
 			public InstantSource clock() {

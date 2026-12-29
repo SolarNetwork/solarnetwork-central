@@ -24,7 +24,6 @@ package net.solarnetwork.central.datum.export.dest.s3.test;
 
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.thenIOException;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import java.io.IOException;

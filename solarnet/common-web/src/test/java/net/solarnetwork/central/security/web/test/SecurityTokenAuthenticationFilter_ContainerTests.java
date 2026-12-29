@@ -117,7 +117,7 @@ public class SecurityTokenAuthenticationFilter_ContainerTests {
 
 		final var user = new User(TEST_AUTH_TOKEN, TEST_PASSWORD,
 				List.of(new SimpleGrantedAuthority("ROLE_TEST")));
-		final var filter = new SecurityTokenAuthenticationFilter(username -> user,
+		final var filter = new SecurityTokenAuthenticationFilter(_ -> user,
 				new HttpSignatureAuthenticationEntryPoint(settings.getHttpSignatures()), null,
 				new AntPathMatcher(), "/mock", settings);
 
