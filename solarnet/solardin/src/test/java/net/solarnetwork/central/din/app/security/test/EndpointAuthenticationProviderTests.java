@@ -35,8 +35,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
@@ -49,7 +52,7 @@ import net.solarnetwork.central.din.security.CredentialAuthorizationDao;
  * Test cases for the {@link DatumEndpointAuthenticationProvider} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class EndpointAuthenticationProviderTests {
@@ -190,6 +193,77 @@ public class EndpointAuthenticationProviderTests {
 		then(result)
 			.as("User not found results in exception")
 			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Authenticate with a credential that has a given status.
+	 *
+	 * @param enabled
+	 *        {@code true} if the credential is enabled for the endpoint
+	 * @param expired
+	 *        {@code true} if the credential has expired
+	 * @param validPassword
+	 *        {@code true} to provide the right password
+	 * @return the exception thrown, or {@code null}
+	 */
+	private AuthenticationException authenticateWithStatus(boolean enabled, boolean expired,
+			boolean validPassword) {
+		final Long userId = randomLong();
+		final UUID endpointId = UUID.randomUUID();
+		final String username = randomString();
+		final String password = randomString();
+
+		var auth = UsernamePasswordAuthenticationToken.unauthenticated(username,
+				validPassword ? password : "bad.password");
+		auth.setDetails(new EndpointAuthenticationDetails("127.0.0.1", null, userId, endpointId));
+
+		given(authDao.credentialsForEndpoint(endpointId, username))
+				.willReturn(new AuthenticatedEndpointCredentials(userId, endpointId, username,
+						passwordEncoder.encode(password), enabled, expired));
+
+		return catchThrowableOfType(AuthenticationException.class, () -> provider.authenticate(auth));
+	}
+
+	@Test
+	public void auth_disabled() {
+		// WHEN
+		AuthenticationException result = authenticateWithStatus(false, false, true);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Disabled endpoint, credential, or authorization results in exception")
+			.isInstanceOf(DisabledException.class)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void auth_expired() {
+		// WHEN
+		AuthenticationException result = authenticateWithStatus(true, true, true);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Expired credential results in exception")
+			.isInstanceOf(CredentialsExpiredException.class)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void auth_disabled_badPassword() {
+		// WHEN
+		AuthenticationException result = authenticateWithStatus(false, true, false);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Status not revealed without the right password")
+			.isInstanceOf(BadCredentialsException.class)
 			;
 		// @formatter:on
 	}

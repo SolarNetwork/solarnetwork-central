@@ -33,10 +33,11 @@ import org.springframework.jdbc.core.SqlProvider;
 import net.solarnetwork.central.din.domain.CredentialConfiguration;
 
 /**
- * Select {@link CredentialConfiguration} entities.
+ * Select {@link CredentialConfiguration} entities that have an authorization
+ * for an endpoint.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SelectAuthenticatedEndpointCredentials implements PreparedStatementCreator, SqlProvider {
 
@@ -78,6 +79,7 @@ public class SelectAuthenticatedEndpointCredentials implements PreparedStatement
 				INNER JOIN solardin.din_endpoint de ON de.user_id = deac.user_id
 					AND de.id = deac.endpoint_id
 				INNER JOIN solardin.din_credential dc ON dc.user_id = deac.user_id
+					AND dc.id = deac.cred_id
 				WHERE deac.endpoint_id = ? AND dc.username = ?
 				""";
 	}

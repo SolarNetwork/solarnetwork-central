@@ -26,10 +26,13 @@ import static net.solarnetwork.central.din.dao.jdbc.test.DinJdbcTestUtils.newEnd
 import static net.solarnetwork.central.din.dao.jdbc.test.DinJdbcTestUtils.newEndpointConfiguration;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.din.dao.jdbc.JdbcCredentialConfigurationDao;
 import net.solarnetwork.central.din.dao.jdbc.JdbcEndpointAuthConfigurationDao;
 import net.solarnetwork.central.din.dao.jdbc.JdbcEndpointConfigurationDao;
@@ -46,7 +49,7 @@ import net.solarnetwork.central.test.CommonDbTestUtils;
  * Test cases for the {@link JdbcCredentialAuthorizationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcCredentialAuthorizationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -206,6 +209,75 @@ public class JdbcCredentialAuthorizationDaoTests extends AbstractJUnit5JdbcDaoTe
 			.returns(cred.getUsername(), EndpointUserDetails::getUsername)
 			.as("User not enabled because endpoint auth disabled")
 			.returns(false, EndpointUserDetails::isEnabled)
+			;
+		// @formatter:on
+	}
+
+	private CredentialConfiguration createCredential() {
+		return credentialDao.get(credentialDao.save(
+				DinJdbcTestUtils.newCredentialConfiguration(userId, randomString(), randomString())));
+	}
+
+	private EndpointConfiguration createEndpoint() {
+		return endpointDao.get(endpointDao.save(newEndpointConfiguration(userId, UUID.randomUUID(),
+				randomString(), randomLong(), randomString(), null)));
+	}
+
+	private void createAuth(EndpointConfiguration endpoint, CredentialConfiguration cred,
+			boolean enabled) {
+		EndpointAuthConfiguration auth = newEndpointAuthConfiguration(userId, endpoint.getEndpointId(),
+				cred.getCredentialId());
+		auth.setEnabled(enabled);
+		endpointAuthDao.create(userId, endpoint.getEndpointId(), auth);
+	}
+
+	@Test
+	public void notAuthorized_otherCredentialAuthorized() {
+		// GIVEN
+		final EndpointConfiguration endpoint = createEndpoint();
+		createAuth(endpoint, createCredential(), true);
+
+		final CredentialConfiguration cred = createCredential();
+		createAuth(createEndpoint(), cred, true);
+
+		// WHEN
+		EndpointUserDetails result = dao.credentialsForEndpoint(endpoint.getEndpointId(),
+				cred.getUsername());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Credential that is only authorized for another endpoint not found")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void otherCredentialAuthorizedOppositely(boolean enabled) {
+		// GIVEN
+		final EndpointConfiguration endpoint = createEndpoint();
+		createAuth(endpoint, createCredential(), !enabled);
+
+		final CredentialConfiguration cred = createCredential();
+		createAuth(endpoint, cred, enabled);
+
+		createAuth(endpoint, createCredential(), !enabled);
+
+		// WHEN
+		EndpointUserDetails result = dao.credentialsForEndpoint(endpoint.getEndpointId(),
+				cred.getUsername());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Credential found")
+			.isNotNull()
+			.as("Username provided")
+			.returns(cred.getUsername(), from(EndpointUserDetails::getUsername))
+			.as("Enabled status is that of the credential's own authorization")
+			.returns(enabled, from(EndpointUserDetails::isEnabled))
 			;
 		// @formatter:on
 	}

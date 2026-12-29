@@ -23,11 +23,13 @@
 package net.solarnetwork.central.din.app.security;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UserDetailsChecker;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import net.solarnetwork.central.din.security.CredentialAuthorizationDao;
 import net.solarnetwork.central.din.security.EndpointUserDetails;
@@ -37,12 +39,13 @@ import net.solarnetwork.util.ObjectUtils;
  * Authentication provider for endpoint credentials.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DatumEndpointAuthenticationProvider implements AuthenticationProvider {
 
 	private final CredentialAuthorizationDao authDao;
 	private final PasswordEncoder passwordEncoder;
+	private final UserDetailsChecker userDetailsChecker = new AccountStatusUserDetailsChecker();
 
 	/**
 	 * Constructor.
@@ -78,6 +81,11 @@ public class DatumEndpointAuthenticationProvider implements AuthenticationProvid
 			if ( (user == null) || !passwordEncoder.matches(password, user.getPassword()) ) {
 				throw new BadCredentialsException("Bad credentials");
 			}
+
+			// refuse if the endpoint, credential, or authorization is disabled, or the
+			// credential has expired; only after the password has been verified, so the
+			// status is not revealed otherwise
+			userDetailsChecker.check(user);
 
 			UsernamePasswordAuthenticationToken result = UsernamePasswordAuthenticationToken
 					.authenticated(username, password, user.getAuthorities());
