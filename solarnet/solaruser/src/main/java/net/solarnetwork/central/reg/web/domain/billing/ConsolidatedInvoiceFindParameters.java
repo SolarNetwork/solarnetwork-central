@@ -53,8 +53,8 @@ public interface ConsolidatedInvoiceFindParameters extends PagingParameters {
 	 * @return the value
 	 */
 	@Schema(description = """
-			`true` for only the invoices that are not fully paid. All invoices are returned
-			otherwise.""")
+			`true` for only the invoices that are not fully paid, or `false` for only those that are.
+			All invoices are returned without it.""")
 	Boolean getUnpaid();
 
 }

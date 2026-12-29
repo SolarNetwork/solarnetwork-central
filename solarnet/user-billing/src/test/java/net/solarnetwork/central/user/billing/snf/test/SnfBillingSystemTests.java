@@ -49,10 +49,12 @@ import java.util.Locale;
 import java.util.Set;
 import javax.money.Monetary;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -605,6 +607,63 @@ public class SnfBillingSystemTests {
 		invoice.setAddress(primary.getAddress());
 		invoice.setInvoices(List.of(invoices));
 		return invoice;
+	}
+
+	private void thenPaymentFilters(@Nullable Boolean unpaid, SnfInvoiceFilter filter) {
+		// @formatter:off
+		and.then(filter)
+			.as("Account invoices filtered on being unpaid")
+			.returns(Boolean.TRUE.equals(unpaid), from(SnfInvoiceFilter::getUnpaidOnly))
+			.as("Account invoices filtered on being paid")
+			.returns(Boolean.FALSE.equals(unpaid), from(SnfInvoiceFilter::isPaidOnly))
+			;
+		// @formatter:on
+	}
+
+	private void thenPaymentFilters(@Nullable Boolean unpaid, SnfConsolidatedInvoiceFilter filter) {
+		// @formatter:off
+		and.then(filter)
+			.as("Consolidated invoices filtered on being unpaid")
+			.returns(Boolean.TRUE.equals(unpaid), from(SnfConsolidatedInvoiceFilter::isUnpaidOnly))
+			.as("Consolidated invoices filtered on being paid")
+			.returns(Boolean.FALSE.equals(unpaid), from(SnfConsolidatedInvoiceFilter::isPaidOnly))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(booleans = { false, true })
+	public void findFilteredInvoices_unpaid(@Nullable Boolean unpaid) {
+		// GIVEN
+		final Long userId = randomLong();
+		givenAccount(userId);
+		given(invoiceDao.findFiltered(invoiceFilterCaptor.capture(), any(), isNull(), isNull()))
+				.willReturn(new BasicFilterResults<>(List.of()));
+		given(invoicingSystem.findFilteredConsolidatedInvoices(consolidatedFilterCaptor.capture(),
+				isNull(), isNull(), isNull())).willReturn(new BasicFilterResults<>(List.of()));
+
+		final var filter = new InvoiceFilterCommand();
+		filter.setUserId(userId);
+		filter.setUnpaid(unpaid);
+
+		final var allFilter = new InvoiceFilterCommand();
+		allFilter.setUserId(userId);
+		allFilter.setUnpaid(unpaid);
+		allFilter.setIncludeConsolidated(true);
+
+		// WHEN
+		system.findFilteredInvoices(filter, null, null, null);
+		system.findFilteredInvoices(allFilter, null, null, null);
+		system.findFilteredConsolidatedInvoices(filter, null, null, null);
+
+		// THEN
+		and.then(invoiceFilterCaptor.getAllValues())
+				.as("Account invoices, without and with consolidated").hasSize(2)
+				.allSatisfy(f -> thenPaymentFilters(unpaid, f));
+		and.then(consolidatedFilterCaptor.getAllValues())
+				.as("Consolidated invoices, with account invoices and on their own").hasSize(2)
+				.allSatisfy(f -> thenPaymentFilters(unpaid, f));
 	}
 
 	@Test

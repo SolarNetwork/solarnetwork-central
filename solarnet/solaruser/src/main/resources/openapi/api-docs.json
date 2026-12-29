@@ -21465,7 +21465,7 @@
         "parameters" : [ {
           "name" : "unpaid",
           "in" : "query",
-          "description" : "`true` for only the invoices that are not fully paid. All invoices are returned\notherwise.",
+          "description" : "`true` for only the invoices that are not fully paid, or `false` for only those that are.\nAll invoices are returned without it.",
           "schema" : {
             "type" : "boolean"
           }
@@ -24189,7 +24189,7 @@
         "parameters" : [ {
           "name" : "unpaid",
           "in" : "query",
-          "description" : "`true` for only the invoices that are not fully paid. All invoices are returned\notherwise.",
+          "description" : "`true` for only the invoices that are not fully paid, or `false` for only those that are.\nAll invoices are returned without it.",
           "schema" : {
             "type" : "boolean"
           }

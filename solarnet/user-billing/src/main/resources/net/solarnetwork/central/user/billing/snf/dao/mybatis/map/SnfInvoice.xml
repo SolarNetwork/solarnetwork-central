@@ -96,7 +96,7 @@
 			solaruser.user_node un ON un.node_id = invu.node_id AND un.user_id = acct.user_id
 		LEFT OUTER JOIN
 			solarbill.bill_consol_invoice_member cmem ON cmem.inv_id = inv.id
-		<if test="unpaidOnly and (offset == null or max == null)">
+		<if test="(unpaidOnly or paidOnly) and (offset == null or max == null)">
 			INNER JOIN LATERAL (
 				WITH paid AS (
 					SELECT SUM(ipay1.amount) AS paid
@@ -110,7 +110,14 @@
 				)
 				SELECT inv.id AS inv_id
 				FROM paid, bill
-				WHERE COALESCE(paid, 0::NUMERIC) &lt; COALESCE(bill, 0::NUMERIC) 
+				<where>
+					<if test="unpaidOnly">
+						AND COALESCE(paid, 0::NUMERIC) &lt; COALESCE(bill, 0::NUMERIC)
+					</if>
+					<if test="paidOnly">
+						AND COALESCE(paid, 0::NUMERIC) &gt;= COALESCE(bill, 0::NUMERIC)
+					</if>
+				</where>
 			) pay ON pay.inv_id = inv.id
 		</if>
 		<if test="ignoreCreditOnly and (offset == null or max == null)">
@@ -136,7 +143,7 @@
 						<if test="userId != null">
 							INNER JOIN solarbill.bill_account acct1 ON acct1.id = inv1.acct_id
 						</if>
-						<if test="unpaidOnly">
+						<if test="unpaidOnly or paidOnly">
 							INNER JOIN LATERAL (
 								WITH paid AS (
 									SELECT SUM(ipay1.amount) AS paid
@@ -150,7 +157,14 @@
 								)
 								SELECT inv1.id AS inv_id
 								FROM paid, bill
-								WHERE COALESCE(paid, 0::NUMERIC) &lt; COALESCE(bill, 0::NUMERIC) 
+								<where>
+									<if test="unpaidOnly">
+										AND COALESCE(paid, 0::NUMERIC) &lt; COALESCE(bill, 0::NUMERIC)
+									</if>
+									<if test="paidOnly">
+										AND COALESCE(paid, 0::NUMERIC) &gt;= COALESCE(bill, 0::NUMERIC)
+									</if>
+								</where>
 							) pay1 ON pay1.inv_id = inv1.id
 						</if>
 						<where>

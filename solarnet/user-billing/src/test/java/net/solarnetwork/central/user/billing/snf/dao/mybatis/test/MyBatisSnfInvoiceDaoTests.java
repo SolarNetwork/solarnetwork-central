@@ -55,6 +55,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.SnfInvoiceDao;
 import net.solarnetwork.central.user.billing.snf.dao.mybatis.MyBatisAccountDao;
@@ -74,7 +76,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link MyBatisSnfInvoiceDao} class.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -969,6 +971,97 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 				;
 			then(result.getTotalResults())
 				.as("Total results counts the unpaid invoices")
+				.isEqualTo(2L)
+				;
+			// @formatter:on
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	public void findPaid(boolean paged) {
+		// GIVEN
+		final SnfInvoice paid = insertWithItems();
+		final Account account = accountDao
+				.get(new UserLongCompositePK(last.getUserId(), last.getAccountId()));
+		final LocalDate start = last.getStartDate();
+		final List<SnfInvoice> others = createMonthlyInvoices(account, last.getAddress(), "NZD",
+				start.plusMonths(1), 3);
+		payInFull(paid);
+
+		// only the last cent is not paid
+		pay(others.get(0), others.get(0).getTotalAmount().subtract(new BigDecimal("0.01")));
+
+		payInFull(others.get(2));
+
+		// credit pays all of an invoice, or a part of it
+		final SnfInvoice paidWithCredit = createInvoiceWithCreditUse(account, last.getAddress(), "NZD",
+				start.plusMonths(4), new BigDecimal("5.00"), new BigDecimal("-5.00"));
+		final SnfInvoice partlyPaidWithCredit = createInvoiceWithCreditUse(account, last.getAddress(),
+				"NZD", start.plusMonths(5), new BigDecimal("5.00"), new BigDecimal("-4.99"));
+
+		final Long offset = (paged ? 0L : null);
+		final Integer max = (paged ? 10 : null);
+
+		// WHEN
+		final SnfInvoiceFilter paidFilter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		paidFilter.setPaidOnly(true);
+		final FilterResults<SnfInvoice, UserLongCompositePK> paidResult = dao.findFiltered(paidFilter,
+				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, offset, max);
+
+		final SnfInvoiceFilter unpaidFilter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		unpaidFilter.setUnpaidOnly(true);
+		final FilterResults<SnfInvoice, UserLongCompositePK> unpaidResult = dao
+				.findFiltered(unpaidFilter, SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, offset, max);
+
+		// THEN
+		// @formatter:off
+		then(paidResult)
+			.as("Only fully paid invoices returned, newest first")
+			.containsExactly(paidWithCredit, others.get(2), paid)
+			;
+		then(paidResult.getTotalResults())
+			.as("Total counts only fully paid invoices")
+			.isEqualTo(3L)
+			;
+		then(unpaidResult)
+			.as("All other invoices are unpaid")
+			.containsExactly(partlyPaidWithCredit, others.get(1), others.get(0))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findPaid_paged() {
+		// GIVEN
+		final SnfInvoice oldest = insertWithItems();
+		final List<SnfInvoice> others = createMonthlyInvoices(
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
+
+		// the paid invoices are not on the first page of all invoices
+		payInFull(oldest);
+		payInFull(others.get(0));
+
+		final List<SnfInvoice> expectedInvoices = List.of(others.get(0), oldest);
+
+		// WHEN
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forUser(last.getUserId());
+		filter.setPaidOnly(true);
+
+		for ( int offset = 0; offset < 3; offset++ ) {
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+					SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, (long) offset, 1);
+
+			// THEN
+			// @formatter:off
+			then(result)
+				.as("Page %d has the paid invoice at that offset", offset)
+				.containsExactlyElementsOf(expectedInvoices.subList(Math.min(offset, 2),
+						Math.min(offset + 1, 2)))
+				;
+			then(result.getTotalResults())
+				.as("Total results counts the paid invoices")
 				.isEqualTo(2L)
 				;
 			// @formatter:on

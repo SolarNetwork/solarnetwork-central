@@ -304,6 +304,39 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 		// @formatter:on
 	}
 
+	private void payInvoice(SnfInvoice invoice) {
+		jdbcTemplate.queryForList("""
+				SELECT * FROM solarbill.add_invoice_payments(
+					accountid => ?, pay_amount => ?, inv_ids => ARRAY[?]::BIGINT[])
+				""", invoice.getAccountId(), invoice.getTotalAmount(), invoice.getInvoiceId());
+	}
+
+	@Test
+	public void invoices_paidOrUnpaid() throws Exception {
+		// GIVEN
+		payInvoice(primaryJul);
+
+		// THEN
+		// @formatter:off
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME,
+				INVOICES_URL + "?unpaid=true&includeConsolidated=true")
+			.andExpect(jsonPath("$.data.totalResults").value(1))
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(consolidated.getInvoiceId().toString())))
+			;
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME, INVOICES_URL + "?unpaid=false&offset=0&max=10")
+			.andExpect(jsonPath("$.data.totalResults").value(1))
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(primaryJul.getInvoiceId().toString())))
+			.andExpect(jsonPath("$.data.localizedTotalBalance").value("$0.00"))
+			;
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME, INVOICES_URL)
+			.andExpect(jsonPath("$.data.results[*].id", contains(
+					primaryAug.getInvoiceId().toString(), primaryJul.getInvoiceId().toString())))
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void previewConsolidatedInvoiceStatus_primary() throws Exception {
 		// month unique to this test, as previews are cached across tests

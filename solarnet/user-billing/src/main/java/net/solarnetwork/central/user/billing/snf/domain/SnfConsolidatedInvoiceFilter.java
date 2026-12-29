@@ -30,7 +30,7 @@ import net.solarnetwork.domain.SimplePagination;
  * Query filter for {@link SnfConsolidatedInvoice} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SnfConsolidatedInvoiceFilter extends SimplePagination {
 
@@ -40,6 +40,7 @@ public class SnfConsolidatedInvoiceFilter extends SimplePagination {
 	private @Nullable LocalDate startDate;
 	private @Nullable LocalDate endDate;
 	private boolean unpaidOnly;
+	private boolean paidOnly;
 
 	/**
 	 * Create a new filter for a primary account user.
@@ -199,6 +200,30 @@ public class SnfConsolidatedInvoiceFilter extends SimplePagination {
 	 */
 	public final void setUnpaidOnly(boolean unpaidOnly) {
 		this.unpaidOnly = unpaidOnly;
+	}
+
+	/**
+	 * Get the "paid only" flag.
+	 *
+	 * @return {@literal true} to only include consolidated invoices whose
+	 *         account invoices are all fully paid, which are all consolidated
+	 *         invoices that are not included by {@link #isUnpaidOnly()}
+	 * @since 1.1
+	 */
+	public final boolean isPaidOnly() {
+		return paidOnly;
+	}
+
+	/**
+	 * Set the "paid only" flag.
+	 *
+	 * @param paidOnly
+	 *        {@literal true} to only include consolidated invoices whose
+	 *        account invoices are all fully paid
+	 * @since 1.1
+	 */
+	public final void setPaidOnly(boolean paidOnly) {
+		this.paidOnly = paidOnly;
 	}
 
 }

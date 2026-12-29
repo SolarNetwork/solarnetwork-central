@@ -538,7 +538,7 @@ $(document).ready(function() {
 			$('#outstanding-invoices').toggleClass('hidden', !haveUnpaid);
 		});
 		
-		// get all invoices
+		// get paid invoices
 		loadInvoicePage(0);
 
 		// get consolidated invoices

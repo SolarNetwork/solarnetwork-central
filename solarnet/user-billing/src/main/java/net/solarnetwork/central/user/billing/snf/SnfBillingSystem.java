@@ -338,9 +338,8 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, filter.getUserId());
 		}
 		SnfInvoiceFilter invoiceFilter = SnfInvoiceFilter.forAccount(account);
-		if ( filter.getUnpaid() != null ) {
-			invoiceFilter.setUnpaidOnly(filter.getUnpaid());
-		}
+		invoiceFilter.setUnpaidOnly(Boolean.TRUE.equals(filter.getUnpaid()));
+		invoiceFilter.setPaidOnly(Boolean.FALSE.equals(filter.getUnpaid()));
 		if ( Boolean.TRUE.equals(filter.getIncludeConsolidated()) ) {
 			return findFilteredInvoicesWithConsolidated(account, invoiceFilter, offset, max);
 		}
@@ -511,6 +510,7 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		final SnfConsolidatedInvoiceFilter consolidatedFilter = SnfConsolidatedInvoiceFilter
 				.forAccount(account.getAccountId());
 		consolidatedFilter.setUnpaidOnly(invoiceFilter.getUnpaidOnly());
+		consolidatedFilter.setPaidOnly(invoiceFilter.isPaidOnly());
 		final net.solarnetwork.dao.FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> consolidated = invoicingSystem
 				.findFilteredConsolidatedInvoices(consolidatedFilter, null, null, null);
 
@@ -574,6 +574,7 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		final SnfConsolidatedInvoiceFilter consolidatedFilter = SnfConsolidatedInvoiceFilter
 				.forAccount(account.getAccountId());
 		consolidatedFilter.setUnpaidOnly(Boolean.TRUE.equals(filter.getUnpaid()));
+		consolidatedFilter.setPaidOnly(Boolean.FALSE.equals(filter.getUnpaid()));
 		final net.solarnetwork.dao.FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> results = invoicingSystem
 				.findFilteredConsolidatedInvoices(consolidatedFilter, null, offset, max);
 		final List<InvoiceMatch> matches = StreamSupport.stream(results.spliterator(), false)

@@ -91,6 +91,31 @@
 			mem.inv_id
 	</select>
 
+	<!--
+		Compare what is paid of the account invoices of a consolidated invoice with their total.
+
+		This does not use the bill_consol_invoice_info view, as that finds the payments of an invoice by the invoice ID
+		alone. No index supports that, so it reads the payments of all accounts for each account invoice.
+	-->
+	<sql id="fragment-SnfConsolidatedInvoice-paid-condition">
+		AND (
+			SELECT COALESCE(SUM(pay1.paid), 0::NUMERIC) ${op} COALESCE(SUM(bill1.bill), 0::NUMERIC)
+			FROM solarbill.bill_consol_invoice_member mem1
+			INNER JOIN solarbill.bill_invoice inv1 ON inv1.id = mem1.inv_id
+			LEFT OUTER JOIN LATERAL (
+				SELECT SUM(invi1.amount) AS bill
+				FROM solarbill.bill_invoice_item invi1
+				WHERE invi1.inv_id = inv1.id
+			) bill1 ON TRUE
+			LEFT OUTER JOIN LATERAL (
+				SELECT SUM(ipay1.amount) AS paid
+				FROM solarbill.bill_invoice_payment ipay1
+				WHERE ipay1.acct_id = inv1.acct_id AND ipay1.inv_id = inv1.id
+			) pay1 ON TRUE
+			WHERE mem1.consol_id = cinv1.id
+		)
+	</sql>
+
 	<sql id="find-SnfConsolidatedInvoice-for-filter-where">
 		<where>
 			<if test="userId != null">
@@ -114,12 +139,14 @@
 				AND cinv1.date_start &lt; #{endDate,javaType=java.time.LocalDate,jdbcType=DATE}
 			</if>
 			<if test="unpaidOnly">
-				AND EXISTS (
-					SELECT ci1.id
-					FROM solarbill.bill_consol_invoice_info ci1
-					WHERE ci1.id = cinv1.id
-					AND COALESCE(ci1.paid_amount, 0::NUMERIC) &lt; COALESCE(ci1.total_amount, 0::NUMERIC)
-				)
+				<include refid="fragment-SnfConsolidatedInvoice-paid-condition">
+					<property name="op" value="&lt;"/>
+				</include>
+			</if>
+			<if test="paidOnly">
+				<include refid="fragment-SnfConsolidatedInvoice-paid-condition">
+					<property name="op" value="&gt;="/>
+				</include>
 			</if>
 		</where>
 	</sql>

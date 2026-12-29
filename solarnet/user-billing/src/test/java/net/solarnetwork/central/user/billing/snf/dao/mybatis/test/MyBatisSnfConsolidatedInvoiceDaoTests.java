@@ -54,7 +54,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link MyBatisSnfConsolidatedInvoiceDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class MyBatisSnfConsolidatedInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -403,6 +403,48 @@ public class MyBatisSnfConsolidatedInvoiceDaoTests extends AbstractMyBatisDaoTes
 		then(results.getTotalResults())
 			.as("Total counts unpaid consolidated invoices only")
 			.isEqualTo(2L)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_paidOnly() {
+		// GIVEN
+		final SnfConsolidatedInvoice paid = createConsolidatedInvoice(MONTH,
+				createInvoice(primary, MONTH, new BigDecimal("1.23")),
+				createInvoice(member, MONTH, new BigDecimal("2.34")));
+		final LocalDate month2 = MONTH.plusMonths(1);
+		final SnfConsolidatedInvoice partlyPaid = createConsolidatedInvoice(month2,
+				createInvoice(primary, month2, new BigDecimal("3.45")),
+				createInvoice(member, month2, new BigDecimal("4.56")));
+		final LocalDate month3 = MONTH.plusMonths(2);
+		createConsolidatedInvoice(month3, createInvoice(primary, month3, new BigDecimal("5.67")));
+
+		jdbcTemplate.queryForList(
+				"SELECT * FROM solarbill.add_consol_invoice_payments(consolid => ?, pay_amount => ?)",
+				paid.getInvoiceId(), new BigDecimal("3.57"));
+		jdbcTemplate.queryForList(
+				"SELECT * FROM solarbill.add_consol_invoice_payments(consolid => ?, pay_amount => ?)",
+				partlyPaid.getInvoiceId(), new BigDecimal("4.00"));
+
+		final SnfConsolidatedInvoiceFilter filter = SnfConsolidatedInvoiceFilter
+				.forAccount(primary.getAccountId());
+		filter.setPaidOnly(true);
+
+		// WHEN
+		FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> results = dao.findFiltered(filter,
+				null, null, null);
+
+		// THEN
+		// @formatter:off
+		then(results.getResults())
+			.as("Only the consolidated invoice whose account invoices are all paid returned")
+			.extracting(SnfConsolidatedInvoice::getId)
+			.containsExactly(paid.getId())
+			;
+		then(results.getTotalResults())
+			.as("Total counts paid consolidated invoices only")
+			.isEqualTo(1L)
 			;
 		// @formatter:on
 	}
