@@ -25,8 +25,11 @@ package net.solarnetwork.central.support.test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ import net.solarnetwork.central.support.CsvFilteredResultsProcessor;
  * Test cases for the {@link CsvFilteredResultsProcessor} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class CsvFilteredResultsProcessorTests {
 
@@ -112,6 +115,33 @@ public class CsvFilteredResultsProcessorTests {
 						""".formatted(req1.getId(), req1.getCreated(), req1.getUserId(),
 						req1.getStatus(), req1.getLocationId(), req2.getId(), req2.getCreated(),
 						req2.getUserId(), req2.getStatus(), req2.getLocationId()))));
+	}
+
+	@Test
+	public void close_notStarted() throws IOException {
+		// GIVEN
+		final Writer out = mock(Writer.class);
+
+		// WHEN
+		new CsvFilteredResultsProcessor<SolarNode>(out).close();
+
+		// THEN
+		// left alone, so something else can still be written
+		then(out).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void close_noResults() throws IOException {
+		// GIVEN
+		final Writer out = mock(Writer.class);
+
+		// WHEN
+		try (CsvFilteredResultsProcessor<SolarNode> processor = new CsvFilteredResultsProcessor<>(out)) {
+			processor.start(null, null, null, null);
+		}
+
+		// THEN
+		then(out).should().close();
 	}
 
 }

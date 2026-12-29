@@ -48,7 +48,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link ChargePointActionStatusDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcChargePointActionStatusDao implements ChargePointActionStatusDao {
 
@@ -99,10 +99,11 @@ public class JdbcChargePointActionStatusDao implements ChargePointActionStatusDa
 		requireNonNullArgument(processor, "processor");
 		final PreparedStatementCreator sql = new SelectChargePointActionStatus(filter);
 		final RowMapper<ChargePointActionStatus> mapper = ChargePointActionStatusRowMapper.INSTANCE;
-		processor.start(null, null, null, Map.of());
 		try {
 			jdbcOps.execute(sql, (PreparedStatementCallback<@Nullable Void>) ps -> {
 				try (ResultSet rs = ps.executeQuery()) {
+					// start only now, so an error in the query can still be returned as an error
+					processor.start(null, null, null, Map.of());
 					int row = 0;
 					while ( rs.next() ) {
 						ChargePointActionStatus d = mapper.mapRow(rs, ++row);

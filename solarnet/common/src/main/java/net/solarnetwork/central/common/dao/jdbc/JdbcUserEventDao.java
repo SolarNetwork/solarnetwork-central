@@ -49,7 +49,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link UserEventDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcUserEventDao implements UserEventDao, UserEventMaintenanceDao {
 
@@ -95,10 +95,11 @@ public class JdbcUserEventDao implements UserEventDao, UserEventMaintenanceDao {
 		requireNonNullArgument(processor, "processor");
 		final PreparedStatementCreator sql = new SelectUserEvent(filter);
 		final RowMapper<UserEvent> mapper = UserEventRowMapper.INSTANCE;
-		processor.start(null, null, null, Map.of()); // TODO: support count total results/offset/max
 		try {
 			jdbcOps.execute(sql, (PreparedStatement ps) -> {
 				try (ResultSet rs = ps.executeQuery()) {
+					// start only now, so an error in the query can still be returned as an error
+					processor.start(null, null, null, Map.of()); // TODO: support count total results/offset/max
 					int row = 0;
 					while ( rs.next() ) {
 						UserEvent event = mapper.mapRow(rs, ++row);

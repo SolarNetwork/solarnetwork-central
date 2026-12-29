@@ -51,7 +51,7 @@ import net.solarnetwork.domain.SerializeIgnore;
  * Basic {@link FilteredResultsProcessor} that serializes to CSV.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class CsvFilteredResultsProcessor<R> extends AbstractFilteredResultsProcessor<R> {
 
@@ -99,6 +99,7 @@ public class CsvFilteredResultsProcessor<R> extends AbstractFilteredResultsProce
 
 	/** The current rowNum index. */
 	private long rowNum = -1;
+	private boolean started = false;
 
 	/** A cache of properties that should be ignored. */
 	private final Map<Class<?>, Map<String, Boolean>> ignoredProperties = new HashMap<>(8);
@@ -192,12 +193,31 @@ public class CsvFilteredResultsProcessor<R> extends AbstractFilteredResultsProce
 	}
 
 	@Override
+	public void start(@Nullable Long totalResultCount, @Nullable Integer startingOffset,
+			@Nullable Integer expectedResultCount, @Nullable Map<String, ?> attributes)
+			throws IOException {
+		started = true;
+	}
+
+	@Override
 	public void flush() throws IOException {
 		writer.flush();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Nothing is written, and the output is left open, if this processor was
+	 * never started. That way an error that happens before then can still be
+	 * written to an HTTP response.
+	 * </p>
+	 */
 	@Override
 	public void close() throws IOException {
+		if ( !started ) {
+			return;
+		}
 		writer.flush();
 		writer.close();
 	}

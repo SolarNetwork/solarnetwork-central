@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.ibatis.session.ResultHandler;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.dao.EntityMatch;
@@ -46,7 +47,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * MyBatis implementation of {@link NodeInstructionDao}.
  *
  * @author matt
- * @version 1.11
+ * @version 1.12
  */
 public class MyBatisNodeInstructionDao
 		extends BaseMyBatisFilterableDao<NodeInstruction, EntityMatch, InstructionFilter, Long>
@@ -187,13 +188,18 @@ public class MyBatisNodeInstructionDao
 			FilteredResultsProcessor<NodeInstruction> processor) throws IOException {
 		requireNonNullArgument(filter, "filter");
 		requireNonNullArgument(processor, "processor");
-		processor.start(null, null, null, Map.of()); // TODO: support count total results/offset/max
+		// start with the first result, so an error in the query can still be returned as an error
+		final AtomicBoolean started = new AtomicBoolean();
 		try {
 			getSqlSession().select("findall-NodeInstruction-EntityMatch",
 					singletonMap(FILTER_PROPERTY, filter),
 					(ResultHandler<NodeInstruction>) resultContext -> {
 						NodeInstruction instr = resultContext.getResultObject();
 						try {
+							if ( started.compareAndSet(false, true) ) {
+								// TODO: support count total results/offset/max
+								processor.start(null, null, null, Map.of());
+							}
 							processor.handleResultItem(instr);
 						} catch ( IOException e ) {
 							resultContext.stop();
@@ -205,6 +211,9 @@ public class MyBatisNodeInstructionDao
 				throw (IOException) e.getCause();
 			}
 			throw e;
+		}
+		if ( !started.get() ) {
+			processor.start(null, null, null, Map.of());
 		}
 	}
 

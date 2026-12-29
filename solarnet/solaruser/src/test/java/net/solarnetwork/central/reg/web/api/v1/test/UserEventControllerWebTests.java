@@ -325,6 +325,24 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 	}
 
 	@ParameterizedTest
+	@ValueSource(
+			strings = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE, "text/csv" })
+	public void listEvents_queryFails(String accept) throws Exception {
+		// GIVEN
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		insertEvents(new Object[] { tags("a"), null, "{\"s\":\"foo\"}" });
+
+		// a regular expression the database does not accept
+		final Map<String, String> params = Map.of("startDate", START_DATE, "endDate", END_DATE,
+				"searchFilter", "(s~=[)");
+
+		// THEN
+		performSigned(tokenId, tokenSecret, accept, params).andExpect(status().isUnprocessableContent());
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = { "startDate", "endDate" })
 	public void listEvents_dateRangeRequired(String param) throws Exception {
 		// GIVEN
@@ -348,8 +366,10 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 		// @formatter:on
 	}
 
-	@Test
-	public void listEvents_asRestrictedToken_denied() throws Exception {
+	@ParameterizedTest
+	@ValueSource(
+			strings = { MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE, "text/csv" })
+	public void listEvents_asRestrictedToken_denied(String accept) throws Exception {
 		// GIVEN
 		final String tokenId = randomString(20);
 		final String tokenSecret = randomString();
@@ -357,7 +377,7 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 				BasicSecurityPolicy.builder().withNodeIds(Set.of(randomLong())).build(), null));
 
 		// THEN
-		performSigned(tokenId, tokenSecret).andExpect(status().isForbidden());
+		performSigned(tokenId, tokenSecret, accept).andExpect(status().isForbidden());
 	}
 
 }
