@@ -39,6 +39,9 @@ dependencies {
 	// classpath of modules that use those classes, to avoid javac's missing annotation warnings
 	compileOnlyApi "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
 	testCompileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+
+	// validation annotations on those classes, for the same reason
+	compileOnlyApi 'jakarta.validation:jakarta.validation-api'
 	
 	// JCache
 	implementation 'javax.cache:cache-api'

@@ -33,15 +33,23 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.datum.biz.AuditDatumBiz;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.domain.AuditDatumRollup;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.reg.web.domain.DatumInsightOverallStatistics;
+import net.solarnetwork.central.reg.web.domain.datum.DatumApiExamples;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.biz.UserBiz;
 import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.SimpleSortDescriptor;
@@ -51,12 +59,16 @@ import net.solarnetwork.domain.SortDescriptor;
  * Web service API for datum insight.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.30
  */
 @GlobalExceptionRestController
 @RestController("v1DatumInsightController")
 @RequestMapping(value = { "/u/sec/data-insight", "/api/v1/sec/user/data-insight" })
+// @formatter:off
+@Tag(name = "datum-insight", description = """
+		Methods to see how much datum an account has, and how much it posts and queries.""")
+// @formatter:on
 public class DatumInsightController {
 
 	private final AuditDatumBiz auditDatumBiz;
@@ -77,6 +89,28 @@ public class DatumInsightController {
 		this.userBiz = userBiz;
 	}
 
+	/**
+	 * Get the overall statistics of the active user's datum.
+	 *
+	 * @return the statistics
+	 */
+	// @formatter:off
+	@Operation(operationId = "datumInsightOverall",
+			summary = "View datum statistics",
+			description = """
+					View the number of datum stored for each node and source of the account, and their activity
+					in the last 30 days: today and the 29 days before it, in the time zone of the account. The
+					numbers are approximate, as SolarNetwork counts datum some time after they are stored or
+					deleted.
+
+					The nodes and sources are limited to those that the security policy of the token allows.""",
+			externalDocs = @ExternalDocumentation(description = "SolarNet aggregation",
+					url = ApiDocs.AGGREGATION_GUIDE_URL))
+	@ApiResponse(responseCode = "200", description = "The statistics.",
+			useReturnTypeSchema = true,
+			content = @Content(examples = @ExampleObject(name = "statistics", summary = "Statistics",
+					value = DatumApiExamples.INSIGHT_STATISTICS)))
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "/overall", method = RequestMethod.GET)
 	public Result<DatumInsightOverallStatistics> overallStatistics() {

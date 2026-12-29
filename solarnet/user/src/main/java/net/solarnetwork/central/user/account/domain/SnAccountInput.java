@@ -28,6 +28,8 @@ import java.io.Serializable;
 import javax.money.CurrencyUnit;
 import javax.money.Monetary;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.domain.validation.ValidLanguageTag;
 
@@ -35,17 +37,24 @@ import net.solarnetwork.central.domain.validation.ValidLanguageTag;
  * DTO for account configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "AccountDetailsInput", description = "The currency and language of invoices to save.")
+@JsonPropertyOrder({ "currency", "locale" })
 public class SnAccountInput implements Serializable {
 
 	@Serial
 	private static final long serialVersionUID = -6337069674618723091L;
 
+	@Schema(implementation = SupportedCurrency.class,
+			description = "The currency of invoices, as an ISO 4217 currency code.", example = "NZD")
 	@NotNull
 	private @Nullable CurrencyUnit currency;
 
+	@Schema(description = """
+			The language and region of invoices, as a BCP 47 language tag of at most 5 characters,
+			such as `en-NZ` or `en`.""", example = "en-NZ")
 	@NotNull
 	@ValidLanguageTag
 	private @Nullable String locale;

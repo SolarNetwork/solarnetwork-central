@@ -70,7 +70,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * Test cases for linking accounts with the {@link DefaultUserAccountBiz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -541,6 +541,64 @@ public class DefaultUserAccountBiz_LinkTests {
 			.as("Exception message from the default messages")
 			.returns("The accounts can not be linked: User 2 is billed in USD, not NZD.",
 					from(Throwable::getMessage))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAccount_parent() {
+		// GIVEN
+		final User parent = givenUser(PARENT_ID);
+		parent.putInternalDataValue(ACCOUNTING_DATA_PROP, SYSTEM_KEY);
+		final User child = givenUser(CHILD_ID);
+		final SnAccountCreationInput input = creationInput();
+		given(registrar.supportsAccountingSystemKey(SYSTEM_KEY)).willReturn(true);
+		given(registrar.getAccountingSystemKey()).willReturn(SYSTEM_KEY);
+		given(registrar.updateAccount(eq(PARENT_ID), same(input))).willAnswer(_ -> account);
+		given(userDao.getUserRoles(parent)).willReturn(Set.of("ROLE_BILLING"));
+		given(resolver.groupForUser(PARENT_ID)).willReturn(
+				new InvoiceConsolidationGroup(PARENT_ID, List.of(PARENT_ID, CHILD_ID), false));
+
+		// WHEN
+		SnAccountInfo result = service.updateAccount(PARENT_ID, input);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Account from the registrar returned")
+			.returns(account, from(SnAccountInfo::account))
+			.as("No parent account for the primary account of a group")
+			.returns(null, from(SnAccountInfo::parentAccount))
+			.as("Child accounts returned, as when getting the account")
+			.returns(List.of(SnLinkedAccountInfo.forUser(child)), from(SnAccountInfo::childAccounts))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAccount_child() {
+		// GIVEN
+		final User parent = givenUser(PARENT_ID);
+		final User child = givenUser(CHILD_ID);
+		child.putInternalDataValue(ACCOUNTING_DATA_PROP, SYSTEM_KEY);
+		final SnAccountCreationInput input = creationInput();
+		given(registrar.supportsAccountingSystemKey(SYSTEM_KEY)).willReturn(true);
+		given(registrar.getAccountingSystemKey()).willReturn(SYSTEM_KEY);
+		given(registrar.updateAccount(eq(CHILD_ID), same(input))).willAnswer(_ -> account);
+		given(userDao.getUserRoles(child)).willReturn(Set.of("ROLE_BILLING"));
+		given(resolver.groupForUser(CHILD_ID)).willReturn(
+				new InvoiceConsolidationGroup(PARENT_ID, List.of(PARENT_ID, CHILD_ID, OTHER_ID), false));
+
+		// WHEN
+		SnAccountInfo result = service.updateAccount(CHILD_ID, input);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Parent account returned, as when getting the account")
+			.returns(SnLinkedAccountInfo.forUser(parent), from(SnAccountInfo::parentAccount))
+			.as("The other child accounts of the parent are not returned")
+			.returns(null, from(SnAccountInfo::childAccounts))
 			;
 		// @formatter:on
 	}

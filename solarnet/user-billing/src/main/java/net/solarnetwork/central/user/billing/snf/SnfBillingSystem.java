@@ -102,7 +102,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * {@link BillingSystem} implementation for SolarNetwork Foundation.
  *
  * @author matt
- * @version 2.6
+ * @version 2.7
  */
 public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 
@@ -207,8 +207,8 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		final Account updateAcct = createAccount(userId,
 				requireNonNullArgument(input.getAccount(), "input.account"), addr);
 		if ( updateAcct.differsFrom(acct) ) {
-			acct = updateAcct.copyWithId(acct.getId());
-			accountDao.save(acct);
+			accountDao.save(updateAcct.copyWithId(acct.getId()));
+			acct = nonnull(accountDao.get(acct.id()), "Entity");
 		}
 
 		return acct;

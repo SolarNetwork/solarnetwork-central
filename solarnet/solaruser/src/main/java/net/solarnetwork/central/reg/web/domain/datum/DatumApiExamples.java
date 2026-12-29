@@ -216,4 +216,49 @@ public final class DatumApiExamples {
 			  }
 			}""";
 
+	/** Datum insight statistics. */
+	public static final String INSIGHT_STATISTICS = """
+			{
+			  "success": true,
+			  "data": {
+			    "counts": [
+			      {
+			        "ts": "2026-12-28 11:00:00Z",
+			        "nodeId": 123,
+			        "sourceId": "/meter/1",
+			        "datumTotalCount": 1561,
+			        "datumCount": 1440,
+			        "datumFifteenMinuteCount": 96,
+			        "datumHourlyCount": 24,
+			        "datumDailyCount": 1,
+			        "datumPropertyPostedCount": 4320,
+			        "datumQueryCount": 288
+			      }
+			    ],
+			    "accumulative": [
+			      {
+			        "ts": "2026-12-28 11:00:00Z",
+			        "nodeId": 123,
+			        "sourceId": "/meter/1",
+			        "datumTotalCount": 112104,
+			        "datumCount": 100000,
+			        "datumFifteenMinuteCount": 9600,
+			        "datumHourlyCount": 2400,
+			        "datumDailyCount": 100,
+			        "datumMonthlyCount": 4
+			      }
+			    ],
+			    "accumulativeTotalDatumCount": 100000,
+			    "accumulativeTotalDatumDailyCount": 100,
+			    "accumulativeTotalDatumFifteenMinuteCount": 9600,
+			    "accumulativeTotalDatumHourlyCount": 2400,
+			    "accumulativeTotalDatumMonthlyCount": 4,
+			    "accumulativeTotalDatumTotalCount": 112104,
+			    "activeNodeCount": 1,
+			    "activeSourceCount": 1,
+			    "nodeCount": 1,
+			    "sourceCount": 1
+			  }
+			}""";
+
 }

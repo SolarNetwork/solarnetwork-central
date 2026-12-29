@@ -1600,6 +1600,93 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
+	public void account_operations() {
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("All the account methods documented")
+			.filteredOn(k -> k.matches("[A-Z]+ /user/account(/.*)?"))
+			.containsExactlyInAnyOrder("POST /user/account", "GET /user/account/view",
+					"POST /user/account/link", "POST /user/account/unlink",
+					"POST /user/account/register")
+			.allSatisfy(op -> then(ops.get(op).path("tags").valueStream().map(JsonNode::asString))
+					.as("%s has the tag of both controllers", op)
+					.containsExactly("account"))
+			;
+		for ( String op : List.of("POST /user/account", "POST /user/account/register") ) {
+			then(ops.get(op).path("requestBody").path("content")
+					.path(MediaType.APPLICATION_JSON_VALUE).path("schema").path("$ref").asString())
+				.as("%s takes the details of an account", op)
+				.isEqualTo("#/components/schemas/AccountInput")
+				;
+		}
+		for ( String op : List.of("POST /user/account", "POST /user/account/register",
+				"GET /user/account/view") ) {
+			then(responseSchema(op))
+				.as("%s gives an account", op)
+				.isEqualTo("AccountInfoResult")
+				;
+		}
+		then(schema("AccountInfo").path("properties").propertyNames())
+			.as("Account properties, without the invoicing problem the web UI shows")
+			.containsExactly("systemKey", "account", "entitlements", "parentAccount", "childAccounts")
+			;
+		then(schema("AccountDetailsInput").path("properties").path("currency").path("enum")
+				.valueStream().map(JsonNode::asString))
+			.as("Currency is the code of a supported currency, not an object")
+			.containsExactly("NZD", "USD")
+			;
+		then(schema("AccountAddressInput").path("properties").propertyNames())
+			.as("Address properties, without the street line properties of the web form")
+			.containsExactly("name", "email", "street", "locality", "stateOrProvince", "region",
+					"postalCode", "country", "timeZoneId")
+			;
+		then(schema("AccountAddressInput").path("required").valueStream().map(JsonNode::asString))
+			.as("Required address properties")
+			.containsExactlyInAnyOrder("name", "email", "street", "country", "timeZoneId")
+			;
+
+		final String link = "POST /user/account/link";
+		then(parameterNames(link))
+			.as("Credentials are not query parameters")
+			.isEmpty()
+			;
+		then(ops.get(link).path("requestBody").path("content").propertyNames())
+			.as("Credentials are posted as a form")
+			.containsExactly(MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+			;
+		then(schema("AccountLinkInput").path("properties").propertyNames())
+			.as("Credential properties, without the verified account of the web form")
+			.containsExactly("username", "password")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void datumInsight_operations() {
+		// GIVEN
+		final String op = "GET /user/data-insight/overall";
+
+		// THEN
+		// @formatter:off
+		then(responseSchema(op))
+			.as("Gives statistics")
+			.isEqualTo("DatumInsightStatisticsResult")
+			;
+		then(schema("DatumInsightDay").path("properties").propertyNames())
+			.as("Daily count properties, without those that are never given")
+			.doesNotContain("processed", "datumPostedCount", "datumMonthlyCount")
+			.contains("ts", "nodeId", "sourceId", "datumPropertyPostedCount", "datumQueryCount")
+			;
+		then(schema("DatumInsightTotal").path("properties").propertyNames())
+			.as("Stored count properties, without those of the activity of a day")
+			.doesNotContain("processed", "datumPropertyPostedCount", "datumQueryCount")
+			.contains("ts", "nodeId", "sourceId", "datumMonthlyCount")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void userEvent_operations() {
 		// GIVEN
 		final String op = "GET /user/events";

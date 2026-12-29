@@ -163,6 +163,10 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 				arguments(POST, tokens + "/status?status=Active&tokenId=" + chars(21), List.of(
 						"The token ID must be no more than 20 characters long.")),
 
+				arguments(POST, "/api/v1/sec/user/account/link", List.of(
+						"The account email is required.",
+						"The account password is required.")),
+
 				arguments(POST, nodes + "/create-cert", List.of(
 						"The time zone is required.",
 						"The country code is required.",
@@ -244,6 +248,30 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 		final String instructions = "/api/v1/sec/instr";
 		// @formatter:off
 		return Stream.of(
+				arguments(user + "/account", "{}", List.of(
+						"The account details are required.",
+						"The address details are required.")),
+				arguments(user + "/account/register", """
+						{"account":{}, "address":{}}
+						""", List.of(
+						"The currency is required.",
+						"The language is required.",
+						"The name is required.",
+						"The email address is required.",
+						"The street address is required.",
+						"The country code is required.",
+						"The time zone is required.")),
+				arguments(user + "/account", """
+						{"account":{"currency":"NZD", "locale":"en-NZ"},
+						"address":{"name":"%1$s", "email":"a@example.com", "street":["1 A St"],
+							"locality":"%1$s", "stateOrProvince":"%1$s", "region":"%1$s",
+							"postalCode":"%2$s", "country":"NZ", "timeZoneId":"Pacific/Auckland"}}
+						""".formatted(chars(129), chars(33)), List.of(
+						"The name must be no more than 128 characters long.",
+						"The city must be no more than 128 characters long.",
+						"The state or province must be no more than 128 characters long.",
+						"The region must be no more than 128 characters long.",
+						"The postal code must be no more than 32 characters long.")),
 				arguments(user + "/flux/agg/pub/settings", """
 						{"nodeIds":[1,null], "sourceIds":["","%s"], "publish":true}
 						""".formatted(chars(65)), List.of(

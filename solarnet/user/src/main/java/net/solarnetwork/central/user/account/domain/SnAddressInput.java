@@ -29,9 +29,12 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.domain.validation.AnyNotBlank;
 import net.solarnetwork.central.domain.validation.ValidCountryCode;
 import net.solarnetwork.central.domain.validation.ValidTimeZoneId;
@@ -40,34 +43,58 @@ import net.solarnetwork.central.domain.validation.ValidTimeZoneId;
  * DTO for address configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "AccountAddressInput", description = "A billing address to save.")
+@JsonPropertyOrder({ "name", "email", "street", "locality", "stateOrProvince", "region", "postalCode",
+		"country", "timeZoneId" })
 public class SnAddressInput implements Serializable {
 
 	@Serial
 	private static final long serialVersionUID = -3131191080869369863L;
 
+	@Schema(description = "The name to address invoices to.", example = "Tester Dude")
 	@NotBlank
+	@Size(max = 128)
 	private @Nullable String name;
 
+	@Schema(description = "The email address to send invoices to.", example = "billing@example.com")
 	@NotNull
 	@Email
 	private @Nullable String email;
 
+	@Schema(description = "The country, as an ISO 3166-1 alpha-2 country code.", example = "NZ")
 	@NotNull
 	@ValidCountryCode
 	private @Nullable String country;
 
+	@Schema(description = "The time zone that the months of invoices are in.",
+			example = "Pacific/Auckland")
 	@NotNull
 	@ValidTimeZoneId
 	private @Nullable String timeZoneId;
 
+	@Schema(description = "The region.", example = "Wellington")
+	@Size(max = 128)
 	private @Nullable String region;
+
+	@Schema(description = "The state or province.", example = "Wellington")
+	@Size(max = 128)
 	private @Nullable String stateOrProvince;
+
+	@Schema(description = "The city or town.", example = "Wellington")
+	@Size(max = 128)
 	private @Nullable String locality;
+
+	@Schema(description = "The postal code.", example = "6011")
+	@Size(max = 32)
 	private @Nullable String postalCode;
 
+	@Schema(description = """
+			The lines of the street address, of at most 256 characters each. At least one must not be
+			blank, and blank lines are left out.""", requiredMode = Schema.RequiredMode.REQUIRED,
+			example = "[\"Level 1\", \"123 Main Street\"]")
 	@AnyNotBlank
 	private @Nullable String @Nullable [] street;
 
@@ -297,6 +324,7 @@ public class SnAddressInput implements Serializable {
 	 * 
 	 * @return the street
 	 */
+	@Schema(hidden = true)
 	public final @Nullable String getStreet1() {
 		return (street != null && street.length > 0 ? street[0] : null);
 	}
@@ -319,6 +347,7 @@ public class SnAddressInput implements Serializable {
 	 * 
 	 * @return the street
 	 */
+	@Schema(hidden = true)
 	public final @Nullable String getStreet2() {
 		return (street != null && street.length > 1 ? street[1] : null);
 	}

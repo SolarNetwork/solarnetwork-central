@@ -424,6 +424,9 @@ public class SnfBillingSystemTests {
 		final UserLongCompositePK newAddrId = new UserLongCompositePK(userId, randomLong());
 		given(addressDao.save(any())).willReturn(newAddrId);
 
+		final var daoAccount = new Account(acctId, existingAcct.getCreated(), "NZD", "en-NZ");
+		given(accountDao.get(acctId)).willReturn(daoAccount);
+
 		// WHEN
 		SnAccount<?, ?, ?> result = system.updateAccount(userId, input);
 
@@ -453,8 +456,8 @@ public class SnfBillingSystemTests {
 			;
 
 		and.then(result)
-			.as("Updated account returned")
-			.isSameAs(accountCaptor.getValue())
+			.as("Account re-read from DAO returned")
+			.isSameAs(daoAccount)
 			;
 		// @formatter:on
 	}
@@ -472,6 +475,9 @@ public class SnfBillingSystemTests {
 		final var existingAcct = new Account(acctId, clock.instant().minusSeconds(60), "NZD", "en-NZ");
 		existingAcct.setAddress(existingAddr);
 		given(accountDao.getForUser(userId)).willReturn(existingAcct);
+
+		final var daoAccount = new Account(acctId, existingAcct.getCreated(), "USD", "en-US");
+		given(accountDao.get(acctId)).willReturn(daoAccount);
 
 		// WHEN
 		SnAccount<?, ?, ?> result = system.updateAccount(userId, input);
@@ -498,8 +504,8 @@ public class SnfBillingSystemTests {
 			;
 
 		and.then(result)
-			.as("Updated account returned")
-			.isSameAs(accountCaptor.getValue())
+			.as("Account re-read from DAO returned")
+			.isSameAs(daoAccount)
 			;
 		// @formatter:on
 	}

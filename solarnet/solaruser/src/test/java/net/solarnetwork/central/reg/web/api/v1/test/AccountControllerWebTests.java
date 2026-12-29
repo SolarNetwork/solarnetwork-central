@@ -33,6 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -57,7 +59,7 @@ import net.solarnetwork.central.user.billing.snf.config.SolarNetUserBillingConfi
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @SpringBootTest
@@ -260,6 +262,33 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 			.as("Addresses are append-only, so a changed address is a new address the account now"
 					+ " refers to, leaving old invoices rendering with the address they were issued to")
 			.isNotEqualTo(originalAddressId)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "6011", "6012" })
+	@WithMockSecurityUser
+	public void updateAccount_sameAsView(String postalCode) throws Exception {
+		// GIVEN
+		givenRegisteredAccount();
+
+		// WHEN
+		// @formatter:off
+		final String json = mvc
+			.perform(jsonPost(UPDATE_URL, accountJson("[\"123 Main Street\"]", postalCode)
+					.replace("en-NZ", "en-AU")))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString()
+			;
+
+		// THEN
+		// the account is returned as it is stored, including the creation dates
+		mvc.perform(get(VIEW_URL).accept(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk())
+			.andExpect(content().json(json, JsonCompareMode.STRICT))
 			;
 		// @formatter:on
 	}

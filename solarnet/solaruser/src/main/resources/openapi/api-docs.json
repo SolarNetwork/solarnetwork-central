@@ -21,6 +21,13 @@
     }
   } ],
   "tags" : [ {
+    "name" : "account",
+    "description" : "Methods to manage the billing account of a user, which subscribes the user to SolarNetwork\ninvoicing. It holds the billing address, the currency and language of invoices, and the\noptional features that the user can use. Accounts can be linked, so that one of them receives\nand pays the invoices of the others.",
+    "externalDocs" : {
+      "description" : "SolarUser Account API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API"
+    }
+  }, {
     "name" : "authentication",
     "description" : "Methods to check the authentication of a request."
   }, {
@@ -45,6 +52,9 @@
   }, {
     "name" : "datum-import",
     "description" : "Methods to import datum in bulk, from a file or from a Cloud Integrations datum stream. An\nimport is a **job**: submit it, then use the view an import job method to find out when it\nis done and what the result is. Submit a job **staged** to check it first: preview the\ndatum it would import, correct its configuration if needed, and then confirm it.\n\nThe account needs the `ROLE_IMPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response."
+  }, {
+    "name" : "datum-insight",
+    "description" : "Methods to see how much datum an account has, and how much it posts and queries."
   }, {
     "name" : "datum-maintenance",
     "description" : "Methods to list the datum aggregates that are waiting to be re-computed, and to have more of\nthem re-computed.",
@@ -18133,6 +18143,1302 @@
         } ]
       }
     },
+    "/user/account" : {
+      "post" : {
+        "tags" : [ "account" ],
+        "summary" : "Update the account",
+        "description" : "Update the billing account. The request **replaces** all the details of the account and\nits entitlements, so send a complete object. A user without an account gets a `403`\nresponse.\n\nThe accounts linked to this one stay linked. Linked accounts must have the same currency: if\nthey differ then no invoices are made for them, until that is corrected.",
+        "externalDocs" : {
+          "description" : "Account update",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-update"
+        },
+        "operationId" : "accountUpdate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountInput"
+              },
+              "examples" : {
+                "account" : {
+                  "summary" : "Account",
+                  "description" : "account",
+                  "value" : {
+                    "account" : {
+                      "currency" : "NZD",
+                      "locale" : "en-NZ"
+                    },
+                    "address" : {
+                      "name" : "Tester Dude",
+                      "email" : "billing@example.com",
+                      "street" : [ "Level 1", "123 Main Street" ],
+                      "locality" : "Wellington",
+                      "stateOrProvince" : "Wellington",
+                      "region" : "Wellington",
+                      "postalCode" : "6011",
+                      "country" : "NZ",
+                      "timeZoneId" : "Pacific/Auckland"
+                    },
+                    "requestedEntitlements" : [ "OCPP" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The updated account.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                },
+                "examples" : {
+                  "account" : {
+                    "summary" : "Account",
+                    "description" : "account",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "systemKey" : "snf",
+                        "account" : {
+                          "userId" : 123,
+                          "accountId" : 456,
+                          "created" : "2026-12-29 02:17:42.221539Z",
+                          "currencyCode" : "NZD",
+                          "locale" : "en-NZ",
+                          "address" : {
+                            "userId" : 123,
+                            "addressId" : 789,
+                            "created" : "2026-12-29 02:17:42.198043Z",
+                            "name" : "Tester Dude",
+                            "email" : "billing@example.com",
+                            "street" : [ "Level 1", "123 Main Street" ],
+                            "locality" : "Wellington",
+                            "stateOrProvince" : "Wellington",
+                            "region" : "Wellington",
+                            "country" : "NZ",
+                            "postalCode" : "6011",
+                            "timeZoneId" : "Pacific/Auckland"
+                          }
+                        },
+                        "entitlements" : [ "OCPP" ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/account/link" : {
+      "post" : {
+        "tags" : [ "account" ],
+        "summary" : "Link a child account",
+        "description" : "Link another account to this one as its child, to consolidate their invoices. This account\nthen receives and pays the invoices of the other one. The email and password of the other\naccount are required.\n\nThe response is a `422`, with the reason in its `message`, if the email or password is not\nvalid, or the accounts can not be linked:\n\n * Both must have a billing account, with the same currency.\n * This account must not be the child of another account.\n * The other account must not have child accounts, nor be the child of a different account.\n\nLinking an account that is already a child of this one changes nothing.",
+        "externalDocs" : {
+          "description" : "SolarUser Account API",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API"
+        },
+        "operationId" : "accountLink",
+        "requestBody" : {
+          "content" : {
+            "application/x-www-form-urlencoded" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountLinkInput"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The child account.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountResult"
+                },
+                "examples" : {
+                  "linked" : {
+                    "summary" : "Linked account",
+                    "description" : "linked",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "userId" : 124,
+                        "name" : "Branch Office",
+                        "email" : "branch@example.com"
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/account/register" : {
+      "post" : {
+        "tags" : [ "account" ],
+        "summary" : "Register an account",
+        "description" : "Register a billing account for the user, and grant the requested entitlements. A user can\nhave one account: registering again changes nothing, and gets a `403` response with a\n`REGISTRATION_ALREADY_CONFIRMED` message.",
+        "externalDocs" : {
+          "description" : "Account register",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-register"
+        },
+        "operationId" : "accountRegister",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountInput"
+              },
+              "examples" : {
+                "account" : {
+                  "summary" : "Account",
+                  "description" : "account",
+                  "value" : {
+                    "account" : {
+                      "currency" : "NZD",
+                      "locale" : "en-NZ"
+                    },
+                    "address" : {
+                      "name" : "Tester Dude",
+                      "email" : "billing@example.com",
+                      "street" : [ "Level 1", "123 Main Street" ],
+                      "locality" : "Wellington",
+                      "stateOrProvince" : "Wellington",
+                      "region" : "Wellington",
+                      "postalCode" : "6011",
+                      "country" : "NZ",
+                      "timeZoneId" : "Pacific/Auckland"
+                    },
+                    "requestedEntitlements" : [ "OCPP" ]
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The new account.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                },
+                "examples" : {
+                  "account" : {
+                    "summary" : "Account",
+                    "description" : "account",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "systemKey" : "snf",
+                        "account" : {
+                          "userId" : 123,
+                          "accountId" : 456,
+                          "created" : "2026-12-29 02:17:42.221539Z",
+                          "currencyCode" : "NZD",
+                          "locale" : "en-NZ",
+                          "address" : {
+                            "userId" : 123,
+                            "addressId" : 789,
+                            "created" : "2026-12-29 02:17:42.198043Z",
+                            "name" : "Tester Dude",
+                            "email" : "billing@example.com",
+                            "street" : [ "Level 1", "123 Main Street" ],
+                            "locality" : "Wellington",
+                            "stateOrProvince" : "Wellington",
+                            "region" : "Wellington",
+                            "country" : "NZ",
+                            "postalCode" : "6011",
+                            "timeZoneId" : "Pacific/Auckland"
+                          }
+                        },
+                        "entitlements" : [ "OCPP" ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/account/unlink" : {
+      "post" : {
+        "tags" : [ "account" ],
+        "summary" : "Unlink a child account",
+        "description" : "Unlink a child account from this one, so that it receives its own invoices again. A user ID\nthat is not linked is ignored. Only the parent account can unlink its child accounts.",
+        "externalDocs" : {
+          "description" : "SolarUser Account API",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API"
+        },
+        "operationId" : "accountUnlink",
+        "parameters" : [ {
+          "name" : "userId",
+          "in" : "query",
+          "description" : "The user ID of the child account.",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "example" : 124
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The child accounts that are still linked.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountListResult"
+                },
+                "examples" : {
+                  "linked" : {
+                    "summary" : "Linked accounts",
+                    "description" : "linked",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "userId" : 125,
+                        "name" : "Second Branch",
+                        "email" : "second@example.com"
+                      } ]
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountListResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkedAccountListResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/account/view" : {
+      "get" : {
+        "tags" : [ "account" ],
+        "summary" : "View the account",
+        "description" : "View the billing account. A user without an account gets a `403` response with a\n`REGISTRATION_NOT_CONFIRMED` message.",
+        "externalDocs" : {
+          "description" : "Account view",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-view"
+        },
+        "operationId" : "accountView",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The account.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                },
+                "examples" : {
+                  "account" : {
+                    "summary" : "Account",
+                    "description" : "account",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "systemKey" : "snf",
+                        "account" : {
+                          "userId" : 123,
+                          "accountId" : 456,
+                          "created" : "2026-12-29 02:17:42.221539Z",
+                          "currencyCode" : "NZD",
+                          "locale" : "en-NZ",
+                          "address" : {
+                            "userId" : 123,
+                            "addressId" : 789,
+                            "created" : "2026-12-29 02:17:42.198043Z",
+                            "name" : "Tester Dude",
+                            "email" : "billing@example.com",
+                            "street" : [ "Level 1", "123 Main Street" ],
+                            "locality" : "Wellington",
+                            "stateOrProvince" : "Wellington",
+                            "region" : "Wellington",
+                            "country" : "NZ",
+                            "postalCode" : "6011",
+                            "timeZoneId" : "Pacific/Auckland"
+                          }
+                        },
+                        "entitlements" : [ "OCPP" ]
+                      }
+                    }
+                  },
+                  "parent" : {
+                    "summary" : "Account with a child account",
+                    "description" : "parent",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "systemKey" : "snf",
+                        "account" : {
+                          "userId" : 123,
+                          "accountId" : 456,
+                          "created" : "2026-12-29 02:17:42.221539Z",
+                          "currencyCode" : "NZD",
+                          "locale" : "en-NZ",
+                          "address" : {
+                            "userId" : 123,
+                            "addressId" : 789,
+                            "created" : "2026-12-29 02:17:42.198043Z",
+                            "name" : "Tester Dude",
+                            "email" : "billing@example.com",
+                            "street" : [ "Level 1", "123 Main Street" ],
+                            "locality" : "Wellington",
+                            "stateOrProvince" : "Wellington",
+                            "region" : "Wellington",
+                            "country" : "NZ",
+                            "postalCode" : "6011",
+                            "timeZoneId" : "Pacific/Auckland"
+                          }
+                        },
+                        "entitlements" : [ "OCPP" ],
+                        "childAccounts" : [ {
+                          "userId" : 124,
+                          "name" : "Branch Office",
+                          "email" : "branch@example.com"
+                        } ]
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountInfoResult"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
     "/user/auth-tokens" : {
       "get" : {
         "tags" : [ "security-token" ],
@@ -20125,6 +21431,258 @@
               "text/xml" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/data-insight/overall" : {
+      "get" : {
+        "tags" : [ "datum-insight" ],
+        "summary" : "View datum statistics",
+        "description" : "View the number of datum stored for each node and source of the account, and their activity\nin the last 30 days: today and the 29 days before it, in the time zone of the account. The\nnumbers are approximate, as SolarNetwork counts datum some time after they are stored or\ndeleted.\n\nThe nodes and sources are limited to those that the security policy of the token allows.",
+        "externalDocs" : {
+          "description" : "SolarNet aggregation",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-aggregation"
+        },
+        "operationId" : "datumInsightOverall",
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The statistics.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumInsightStatisticsResult"
+                },
+                "examples" : {
+                  "statistics" : {
+                    "summary" : "Statistics",
+                    "description" : "statistics",
+                    "value" : {
+                      "success" : true,
+                      "data" : {
+                        "counts" : [ {
+                          "ts" : "2026-12-28 11:00:00Z",
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "datumTotalCount" : 1561,
+                          "datumCount" : 1440,
+                          "datumFifteenMinuteCount" : 96,
+                          "datumHourlyCount" : 24,
+                          "datumDailyCount" : 1,
+                          "datumPropertyPostedCount" : 4320,
+                          "datumQueryCount" : 288
+                        } ],
+                        "accumulative" : [ {
+                          "ts" : "2026-12-28 11:00:00Z",
+                          "nodeId" : 123,
+                          "sourceId" : "/meter/1",
+                          "datumTotalCount" : 112104,
+                          "datumCount" : 100000,
+                          "datumFifteenMinuteCount" : 9600,
+                          "datumHourlyCount" : 2400,
+                          "datumDailyCount" : 100,
+                          "datumMonthlyCount" : 4
+                        } ],
+                        "accumulativeTotalDatumCount" : 100000,
+                        "accumulativeTotalDatumDailyCount" : 100,
+                        "accumulativeTotalDatumFifteenMinuteCount" : 9600,
+                        "accumulativeTotalDatumHourlyCount" : 2400,
+                        "accumulativeTotalDatumMonthlyCount" : 4,
+                        "accumulativeTotalDatumTotalCount" : 112104,
+                        "activeNodeCount" : 1,
+                        "activeSourceCount" : 1,
+                        "nodeCount" : 1,
+                        "sourceCount" : 1
+                      }
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumInsightStatisticsResult"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DatumInsightStatisticsResult"
                 }
               }
             }
@@ -37043,6 +38601,201 @@
   },
   "components" : {
     "schemas" : {
+      "AccountAddressInput" : {
+        "type" : "object",
+        "description" : "A billing address to save.",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "The name to address invoices to.",
+            "example" : "Tester Dude",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "description" : "The email address to send invoices to.",
+            "example" : "billing@example.com"
+          },
+          "street" : {
+            "type" : "array",
+            "description" : "The lines of the street address, of at most 256 characters each. At least one must not be\nblank, and blank lines are left out.",
+            "example" : [ "Level 1", "123 Main Street" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "locality" : {
+            "type" : "string",
+            "description" : "The city or town.",
+            "example" : "Wellington",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "stateOrProvince" : {
+            "type" : "string",
+            "description" : "The state or province.",
+            "example" : "Wellington",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "region" : {
+            "type" : "string",
+            "description" : "The region.",
+            "example" : "Wellington",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "The postal code.",
+            "example" : "6011",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "The country, as an ISO 3166-1 alpha-2 country code.",
+            "example" : "NZ"
+          },
+          "timeZoneId" : {
+            "type" : "string",
+            "description" : "The time zone that the months of invoices are in.",
+            "example" : "Pacific/Auckland"
+          }
+        },
+        "required" : [ "country", "email", "name", "street", "timeZoneId" ]
+      },
+      "AccountDetailsInput" : {
+        "type" : "object",
+        "description" : "The currency and language of invoices to save.",
+        "properties" : {
+          "currency" : {
+            "type" : "string",
+            "description" : "The currency of invoices, as an ISO 4217 currency code.",
+            "enum" : [ "NZD", "USD" ],
+            "example" : "NZD"
+          },
+          "locale" : {
+            "type" : "string",
+            "description" : "The language and region of invoices, as a BCP 47 language tag of at most 5 characters,\nsuch as `en-NZ` or `en`.",
+            "example" : "en-NZ"
+          }
+        },
+        "required" : [ "currency", "locale" ]
+      },
+      "AccountInfo" : {
+        "type" : "object",
+        "description" : "A billing account.",
+        "properties" : {
+          "systemKey" : {
+            "type" : "string",
+            "description" : "The key of the billing system that holds the account, which defines the properties of\nthe `account` object. All accounts are in `snf`, the billing system of the SolarNetwork\nFoundation.",
+            "example" : "snf"
+          },
+          "account" : {
+            "$ref" : "#/components/schemas/SnfAccount",
+            "description" : "The account details."
+          },
+          "entitlements" : {
+            "type" : "array",
+            "description" : "The features the account can use.",
+            "example" : [ "OCPP" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CLOUD_INTEGRATIONS", "DATUM_INPUT_ENDPOINTS", "DNP3", "DATUM_EXPORT", "DATUM_IMPORT", "INSTRUCTION_INPUT_ENDPOINTS", "OCPP", "OSCP" ]
+            },
+            "uniqueItems" : true
+          },
+          "parentAccount" : {
+            "$ref" : "#/components/schemas/LinkedAccount",
+            "description" : "The account that receives and pays the invoices of this one. Left out if there is none."
+          },
+          "childAccounts" : {
+            "type" : "array",
+            "description" : "The accounts whose invoices this one receives and pays. Left out if there are none.",
+            "items" : {
+              "$ref" : "#/components/schemas/LinkedAccount"
+            }
+          }
+        }
+      },
+      "AccountInfoResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `AccountInfo`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/AccountInfo"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "AccountInput" : {
+        "type" : "object",
+        "description" : "The details of a billing account to save.",
+        "properties" : {
+          "systemKey" : {
+            "type" : "string",
+            "description" : "The key of the billing system to create the account in. The default system is used without\nit. It is ignored when updating an account.",
+            "example" : "snf"
+          },
+          "account" : {
+            "$ref" : "#/components/schemas/AccountDetailsInput",
+            "description" : "The currency and language of invoices."
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/AccountAddressInput",
+            "description" : "The billing address."
+          },
+          "requestedEntitlements" : {
+            "type" : "array",
+            "description" : "The [features](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#feature-entitlement) the account can use. This **replaces** all the\nfeatures granted before, so any that is not listed is revoked, and without a list all of\nthem are.",
+            "example" : [ "OCPP" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CLOUD_INTEGRATIONS", "DATUM_INPUT_ENDPOINTS", "DNP3", "DATUM_EXPORT", "DATUM_IMPORT", "INSTRUCTION_INPUT_ENDPOINTS", "OCPP", "OSCP" ]
+            },
+            "uniqueItems" : true
+          },
+          "parentAccount" : {
+            "$ref" : "#/components/schemas/AccountLinkInput",
+            "description" : "The email and password of another account, to link this account to as its child. The other\naccount then receives and pays the invoices of this one. It is ignored without a\n`username`."
+          }
+        },
+        "required" : [ "account", "address" ]
+      },
+      "AccountLinkInput" : {
+        "type" : "object",
+        "description" : "The credentials of another account to link to.",
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "description" : "The email address of the other account.",
+            "example" : "b@example.com",
+            "minLength" : 1
+          },
+          "password" : {
+            "type" : "string",
+            "format" : "password",
+            "description" : "The password of the other account.",
+            "example" : "Secret.123"
+          }
+        },
+        "required" : [ "password", "username" ]
+      },
       "AppConfiguration" : {
         "type" : "object",
         "description" : "The application configuration.",
@@ -39730,6 +41483,230 @@
         },
         "required" : [ "config", "data" ]
       },
+      "DatumInsightDay" : {
+        "type" : "object",
+        "description" : "The activity of one source of a node on one day.",
+        "properties" : {
+          "ts" : {
+            "type" : "string",
+            "description" : "The start of the day in the time zone of the node, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-28 11:00:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "datumTotalCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The sum of `datumCount` and the counts of aggregates.",
+            "example" : 1561
+          },
+          "datumCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum of that day in SolarNetwork, not including aggregates.",
+            "example" : 1440
+          },
+          "datumFifteenMinuteCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of 15 minute aggregate datum.",
+            "example" : 96
+          },
+          "datumHourlyCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of hourly aggregate datum.",
+            "example" : 24
+          },
+          "datumDailyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of daily aggregate datum: `1`, or `0` if the day has none.",
+            "example" : 1
+          },
+          "datumPropertyPostedCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum properties posted to SolarNetwork that day.",
+            "example" : 4320
+          },
+          "datumQueryCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum returned by queries that day.",
+            "example" : 288
+          }
+        }
+      },
+      "DatumInsightStatistics" : {
+        "type" : "object",
+        "description" : "Statistics of the datum of an account.",
+        "properties" : {
+          "counts" : {
+            "type" : "array",
+            "description" : "The activity of each node and source on each of the last 30 days, the most recent day\nfirst, then in order of node and source.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumInsightDay"
+            }
+          },
+          "accumulative" : {
+            "type" : "array",
+            "description" : "The number of datum stored for each node and source, in order of node and source.",
+            "items" : {
+              "$ref" : "#/components/schemas/DatumInsightTotal"
+            }
+          },
+          "accumulativeTotalDatumCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum stored, not including aggregates.",
+            "example" : 100000
+          },
+          "accumulativeTotalDatumDailyCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of daily aggregate datum stored.",
+            "example" : 100
+          },
+          "accumulativeTotalDatumFifteenMinuteCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of 15 minute aggregate datum stored.",
+            "example" : 9600
+          },
+          "accumulativeTotalDatumHourlyCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of hourly aggregate datum stored.",
+            "example" : 2400
+          },
+          "accumulativeTotalDatumMonthlyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of monthly aggregate datum stored.",
+            "example" : 4
+          },
+          "accumulativeTotalDatumTotalCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The sum of the other `accumulativeTotal` counts.",
+            "example" : 112104
+          },
+          "activeNodeCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of nodes with activity in the last 30 days.",
+            "example" : 1
+          },
+          "activeSourceCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of sources with activity in the last 30 days. The same source ID on two nodes\ncounts as two.",
+            "example" : 1
+          },
+          "nodeCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of nodes that have posted datum.",
+            "example" : 1
+          },
+          "sourceCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of sources that have posted datum. The same source ID on two nodes counts as\ntwo.",
+            "example" : 1
+          }
+        }
+      },
+      "DatumInsightStatisticsResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `DatumInsightStatistics`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DatumInsightStatistics"
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "DatumInsightTotal" : {
+        "type" : "object",
+        "description" : "The number of datum stored for one source of a node.",
+        "properties" : {
+          "ts" : {
+            "type" : "string",
+            "description" : "The start of the day the counts were made, in the time zone of the node, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-28 11:00:00Z"
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The node ID.",
+            "example" : 123
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "The source ID.",
+            "example" : "/meter/1"
+          },
+          "datumTotalCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The sum of all the other counts.",
+            "example" : 112104
+          },
+          "datumCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of datum, not including aggregates.",
+            "example" : 100000
+          },
+          "datumFifteenMinuteCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of 15 minute aggregate datum.",
+            "example" : 9600
+          },
+          "datumHourlyCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The number of hourly aggregate datum.",
+            "example" : 2400
+          },
+          "datumDailyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of daily aggregate datum.",
+            "example" : 100
+          },
+          "datumMonthlyCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The number of monthly aggregate datum.",
+            "example" : 4
+          }
+        }
+      },
       "DatumRecordCounts" : {
         "type" : "object",
         "description" : "The numbers of datum that would be deleted.",
@@ -41271,6 +43248,75 @@
         },
         "required" : [ "executeAt", "name", "nodeId", "schedule", "state", "topic" ]
       },
+      "LinkedAccount" : {
+        "type" : "object",
+        "description" : "An account linked to another account, so that their invoices are consolidated.",
+        "properties" : {
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the user the account belongs to.",
+            "example" : 124
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The name of the user.",
+            "example" : "Branch Office"
+          },
+          "email" : {
+            "type" : "string",
+            "description" : "The email address the user logs in with.",
+            "example" : "branch@example.com"
+          }
+        }
+      },
+      "LinkedAccountListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of `LinkedAccount`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LinkedAccount"
+            }
+          }
+        },
+        "required" : [ "success" ]
+      },
+      "LinkedAccountResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a `LinkedAccount`.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/LinkedAccount"
+          }
+        },
+        "required" : [ "success" ]
+      },
       "LocalizedServiceInfo" : {
         "type" : "object",
         "description" : "A choice to use in a configuration, with a name to show for it.",
@@ -42659,6 +44705,114 @@
             "type" : "string",
             "description" : "The instruction topic.",
             "example" : "SetControlParameter"
+          }
+        }
+      },
+      "SnfAccount" : {
+        "type" : "object",
+        "description" : "The details of an account in the `snf` billing system.",
+        "properties" : {
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the user the account belongs to.",
+            "example" : 123
+          },
+          "accountId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the account.",
+            "example" : 456
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the account was registered, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-29 02:17:42.221539Z"
+          },
+          "currencyCode" : {
+            "type" : "string",
+            "description" : "The currency of invoices, as an ISO 4217 currency code.",
+            "example" : "NZD"
+          },
+          "locale" : {
+            "type" : "string",
+            "description" : "The language and region of invoices, as a BCP 47 language tag.",
+            "example" : "en-NZ"
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/SnfAddress",
+            "description" : "The billing address."
+          }
+        }
+      },
+      "SnfAddress" : {
+        "type" : "object",
+        "description" : "A billing address in the `snf` billing system. An address never changes: when an account is\nupdated with a different address, that is saved as a new one with its own `addressId`.",
+        "properties" : {
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the user the address belongs to.",
+            "example" : 123
+          },
+          "addressId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The ID of the address.",
+            "example" : 789
+          },
+          "created" : {
+            "type" : "string",
+            "description" : "The date the address was saved, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-29 02:17:42.198043Z"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "The name that invoices are addressed to.",
+            "example" : "Tester Dude"
+          },
+          "email" : {
+            "type" : "string",
+            "description" : "The email address that invoices are sent to.",
+            "example" : "billing@example.com"
+          },
+          "street" : {
+            "type" : "array",
+            "description" : "The lines of the street address.",
+            "example" : [ "Level 1", "123 Main Street" ],
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "locality" : {
+            "type" : "string",
+            "description" : "The city or town. Left out if there is none.",
+            "example" : "Wellington"
+          },
+          "stateOrProvince" : {
+            "type" : "string",
+            "description" : "The state or province. Left out if there is none.",
+            "example" : "Wellington"
+          },
+          "region" : {
+            "type" : "string",
+            "description" : "The region. Left out if there is none.",
+            "example" : "Wellington"
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "The country, as an ISO 3166-1 alpha-2 country code.",
+            "example" : "NZ"
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "The postal code. Left out if there is none.",
+            "example" : "6011"
+          },
+          "timeZoneId" : {
+            "type" : "string",
+            "description" : "The time zone that the months of invoices are in.",
+            "example" : "Pacific/Auckland"
           }
         }
       },

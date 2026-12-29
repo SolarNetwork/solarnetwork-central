@@ -26,33 +26,52 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import net.solarnetwork.central.web.domain.ApiDocs;
 
 /**
  * DTO for account and address configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "AccountInput", description = "The details of a billing account to save.")
+@JsonPropertyOrder({ "systemKey", "account", "address", "requestedEntitlements", "parentAccount" })
 public class SnAccountCreationInput implements Serializable {
 
 	@Serial
 	private static final long serialVersionUID = -8617384371765834188L;
 
+	@Schema(description = """
+			The key of the billing system to create the account in. The default system is used without
+			it. It is ignored when updating an account.""", example = "snf")
 	private @Nullable String systemKey;
 
+	@Schema(description = "The currency and language of invoices.")
 	@Valid
 	@NotNull
 	private @Nullable SnAccountInput account;
 
+	@Schema(description = "The billing address.")
 	@Valid
 	@NotNull
 	private @Nullable SnAddressInput address;
 
+	@Schema(description = """
+			The [features](""" + ApiDocs.WIKI_URL + """
+			SolarUser-Account-API#feature-entitlement) the account can use. This **replaces** all the
+			features granted before, so any that is not listed is revoked, and without a list all of
+			them are.""", example = "[\"OCPP\"]")
 	private @Nullable Set<SnFeatureEntitlement> requestedEntitlements;
 
+	@Schema(description = """
+			The email and password of another account, to link this account to as its child. The other
+			account then receives and pays the invoices of this one. It is ignored without a
+			`username`.""")
 	private @Nullable SnAccountLinkInput parentAccount;
 
 	/**

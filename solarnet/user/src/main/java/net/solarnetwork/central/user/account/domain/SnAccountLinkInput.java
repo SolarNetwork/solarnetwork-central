@@ -27,6 +27,10 @@ import java.io.Serial;
 import java.io.Serializable;
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 
 /**
  * Account linking configuration input.
@@ -41,15 +45,23 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "AccountLinkInput", description = "The credentials of another account to link to.")
+@JsonPropertyOrder({ "username", "password" })
 public class SnAccountLinkInput implements Serializable {
 
 	@Serial
 	private static final long serialVersionUID = -4417077429800131886L;
 
+	@Schema(description = "The email address of the other account.", example = "b@example.com")
+	@NotBlank
 	private @Nullable String username;
+
+	@NotEmpty
 	private transient @Nullable String password;
+
 	private @Nullable SnLinkedAccountInfo verifiedAccount;
 
 	/**
@@ -113,6 +125,8 @@ public class SnAccountLinkInput implements Serializable {
 	 *
 	 * @return the password
 	 */
+	@Schema(description = "The password of the other account.",
+			requiredMode = Schema.RequiredMode.REQUIRED, format = "password", example = "Secret.123")
 	public final @Nullable String getPassword() {
 		return password;
 	}

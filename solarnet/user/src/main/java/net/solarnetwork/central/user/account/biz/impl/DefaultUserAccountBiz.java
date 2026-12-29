@@ -55,6 +55,7 @@ import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.support.ExceptionUtils;
 import net.solarnetwork.central.user.account.biz.UserAccountBiz;
+import net.solarnetwork.central.user.account.domain.SnAccount;
 import net.solarnetwork.central.user.account.domain.SnAccountCreationInput;
 import net.solarnetwork.central.user.account.domain.SnAccountInfo;
 import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
@@ -81,7 +82,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DefaultUserAccountBiz implements UserAccountBiz {
 
@@ -214,8 +215,7 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 			link(parentUser, user);
 		}
 
-		return new SnAccountInfo(registrar.getAccountingSystemKey(), account, userEntitlements(user),
-				(parentUser != null ? SnLinkedAccountInfo.forUser(parentUser) : null), null);
+		return accountInfo(user, registrar.getAccountingSystemKey(), account);
 	}
 
 	@Override
@@ -230,28 +230,41 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 
 		for ( BillingSystemRegistrar r : registrars ) {
 			if ( r.supportsAccountingSystemKey(systemKey.toString()) ) {
-				var acct = r.getAccountForUser(user);
-
-				SnLinkedAccountInfo parent = null;
-				List<SnLinkedAccountInfo> children = null;
-				final InvoiceConsolidationResolver resolver = this.consolidationResolver;
-				final InvoiceConsolidationGroup group = (resolver != null ? resolver.groupForUser(userId)
-						: null);
-				if ( group != null && group.isPrimary(userId) ) {
-					children = linkedAccounts(group.memberUserIds());
-					if ( children.isEmpty() ) {
-						children = null;
-					}
-				} else if ( group != null ) {
-					final User parentUser = userDao.get(group.primaryUserId());
-					parent = (parentUser != null ? SnLinkedAccountInfo.forUser(parentUser) : null);
-				}
-
-				return new SnAccountInfo(systemKey.toString(), acct, userEntitlements(user), parent,
-						children, group != null ? group.problem() : null);
+				return accountInfo(user, systemKey.toString(), r.getAccountForUser(user));
 			}
 		}
 		throw new AuthorizationException(Reason.UNKNOWN_OBJECT, userId);
+	}
+
+	/**
+	 * Get the information of an account, including the accounts linked to it.
+	 *
+	 * @param user
+	 *        the account user
+	 * @param systemKey
+	 *        the key of the billing system the account is associated with
+	 * @param account
+	 *        the account
+	 * @return the information
+	 */
+	private SnAccountInfo accountInfo(User user, String systemKey, SnAccount<?, ?, ?> account) {
+		final Long userId = user.id();
+		SnLinkedAccountInfo parent = null;
+		List<SnLinkedAccountInfo> children = null;
+		final InvoiceConsolidationResolver resolver = this.consolidationResolver;
+		final InvoiceConsolidationGroup group = (resolver != null ? resolver.groupForUser(userId)
+				: null);
+		if ( group != null && group.isPrimary(userId) ) {
+			children = linkedAccounts(group.memberUserIds());
+			if ( children.isEmpty() ) {
+				children = null;
+			}
+		} else if ( group != null ) {
+			final User parentUser = userDao.get(group.primaryUserId());
+			parent = (parentUser != null ? SnLinkedAccountInfo.forUser(parentUser) : null);
+		}
+		return new SnAccountInfo(systemKey, account, userEntitlements(user), parent, children,
+				group != null ? group.problem() : null);
 	}
 
 	@Override
