@@ -76,7 +76,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * DAO-based implementation of {@link UserOcppBiz}.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 public class DaoUserOcppBiz implements UserOcppBiz {
 
@@ -411,7 +411,9 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 		return chargeSessionDao.getIncompleteChargeSessionsForUserForChargePoint(userId, chargePointId);
 	}
 
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	@Override
 	public void findFilteredChargePointStatus(ChargePointStatusFilter filter,
 			FilteredResultsProcessor<ChargePointStatus> processor,
@@ -421,7 +423,9 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 		chargePointStatusDao.findFilteredStream(filter, processor, sortDescriptors, offset, max);
 	}
 
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	@Override
 	public void findFilteredChargePointActionStatus(ChargePointActionStatusFilter filter,
 			FilteredResultsProcessor<ChargePointActionStatus> processor,

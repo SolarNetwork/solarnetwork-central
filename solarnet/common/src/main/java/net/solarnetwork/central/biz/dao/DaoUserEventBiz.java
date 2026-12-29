@@ -24,6 +24,8 @@ package net.solarnetwork.central.biz.dao;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import net.solarnetwork.central.biz.UserEventBiz;
 import net.solarnetwork.central.common.dao.UserEventDao;
 import net.solarnetwork.central.common.dao.UserEventFilter;
@@ -34,7 +36,7 @@ import net.solarnetwork.dao.FilteredResultsProcessor;
  * DAO implementation of {@link UserEventBiz}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class DaoUserEventBiz implements UserEventBiz {
 
@@ -53,7 +55,10 @@ public class DaoUserEventBiz implements UserEventBiz {
 		this.userEventDao = requireNonNullArgument(userEventDao, "userEventDao");
 	}
 
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
 	@Override
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	public void findFilteredUserEvents(UserEventFilter filter,
 			FilteredResultsProcessor<UserEvent> processor) throws IOException {
 		userEventDao.findFilteredStream(filter, processor);

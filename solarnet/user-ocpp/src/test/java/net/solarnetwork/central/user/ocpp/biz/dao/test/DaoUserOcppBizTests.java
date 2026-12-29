@@ -25,11 +25,17 @@ package net.solarnetwork.central.user.ocpp.biz.dao.test;
 import static java.util.Collections.singleton;
 import static net.solarnetwork.central.test.CommonTestUtils.randomInt;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.aop.TransactionalProxies.transactionalProxy;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive;
+import static org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,6 +48,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
 import net.solarnetwork.central.ocpp.dao.CentralAuthorizationDao;
 import net.solarnetwork.central.ocpp.dao.CentralChargePointConnectorDao;
 import net.solarnetwork.central.ocpp.dao.CentralChargePointDao;
@@ -58,11 +65,14 @@ import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
 import net.solarnetwork.central.ocpp.domain.CentralChargePointFilter;
 import net.solarnetwork.central.ocpp.domain.CentralChargeSession;
 import net.solarnetwork.central.ocpp.domain.CentralSystemUser;
+import net.solarnetwork.central.ocpp.domain.ChargePointActionStatus;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
+import net.solarnetwork.central.ocpp.domain.ChargePointStatus;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
 import net.solarnetwork.central.user.ocpp.biz.dao.DaoUserOcppBiz;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.ocpp.domain.ChargePointConnectorKey;
 import net.solarnetwork.ocpp.domain.ChargeSession;
 import net.solarnetwork.service.PasswordEncoder;
@@ -71,7 +81,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * Test cases for the {@link DaoUserOcppBiz} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings("static-access")
@@ -107,6 +117,12 @@ public class DaoUserOcppBizTests {
 	@Mock
 	private PasswordEncoder passwordEncoder;
 
+	@Mock
+	private FilteredResultsProcessor<ChargePointStatus> statusProcessor;
+
+	@Mock
+	private FilteredResultsProcessor<ChargePointActionStatus> actionStatusProcessor;
+
 	@Captor
 	private ArgumentCaptor<String> passwordCaptor;
 
@@ -120,6 +136,70 @@ public class DaoUserOcppBizTests {
 		biz = new DaoUserOcppBiz(systemUserDao, chargePointDao, connectorDao, authorizationDao,
 				chargeSessionDao, userSettingsDao, chargePointSettingsDao, chargePointStatusDao,
 				chargePointActionStatusDao, passwordEncoder);
+	}
+
+	private static String transactionDescription() {
+		return "active=%s, readOnly=%s".formatted(isActualTransactionActive(),
+				isCurrentTransactionReadOnly());
+	}
+
+	/**
+	 * Outside a transaction the database driver reads all results into memory,
+	 * before the first one is processed.
+	 */
+	@Test
+	public void findFilteredChargePointStatus_inTransaction() throws Exception {
+		// GIVEN
+		final var filter = new BasicOcppCriteria();
+		final List<String> transactions = new ArrayList<>(1);
+		willAnswer(_ -> {
+			transactions.add(transactionDescription());
+			return null;
+		}).given(chargePointStatusDao).findFilteredStream(same(filter), same(statusProcessor), isNull(),
+				isNull(), isNull());
+
+		// WHEN
+		transactionalProxy(biz).findFilteredChargePointStatus(filter, statusProcessor, null, null, null);
+
+		// THEN
+		then(chargePointStatusDao).should().findFilteredStream(same(filter), same(statusProcessor),
+				isNull(), isNull(), isNull());
+		// @formatter:off
+		and.then(transactions)
+			.as("Results streamed in a read-only transaction")
+			.containsExactly("active=true, readOnly=true")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Outside a transaction the database driver reads all results into memory,
+	 * before the first one is processed.
+	 */
+	@Test
+	public void findFilteredChargePointActionStatus_inTransaction() throws Exception {
+		// GIVEN
+		final var filter = new BasicOcppCriteria();
+		final List<String> transactions = new ArrayList<>(1);
+		willAnswer(_ -> {
+			transactions.add(transactionDescription());
+			return null;
+		}).given(chargePointActionStatusDao).findFilteredStream(same(filter),
+				same(actionStatusProcessor), isNull(), isNull(), isNull());
+
+		// WHEN
+		transactionalProxy(biz).findFilteredChargePointActionStatus(filter, actionStatusProcessor, null,
+				null, null);
+
+		// THEN
+		then(chargePointActionStatusDao).should().findFilteredStream(same(filter),
+				same(actionStatusProcessor), isNull(), isNull(), isNull());
+		// @formatter:off
+		and.then(transactions)
+			.as("Results streamed in a read-only transaction")
+			.containsExactly("active=true, readOnly=true")
+			;
+		// @formatter:on
 	}
 
 	@Test

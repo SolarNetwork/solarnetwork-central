@@ -23,6 +23,7 @@
 package net.solarnetwork.central.instructor.biz.dao.test;
 
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.aop.TransactionalProxies.transactionalProxy;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -31,7 +32,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.never;
+import static org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive;
+import static org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
@@ -58,6 +62,7 @@ import net.solarnetwork.central.instructor.dao.NodeInstructionQueueHook;
 import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.instructor.support.SimpleInstructionFilter;
+import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
 
 /**
@@ -76,6 +81,9 @@ public class DaoInstructorBizTests {
 	@Mock
 	private NodeServiceAuditor auditor;
 
+	@Mock
+	private FilteredResultsProcessor<NodeInstruction> processor;
+
 	@Captor
 	private ArgumentCaptor<NodeInstruction> nodeInstructionCaptor;
 
@@ -88,6 +96,34 @@ public class DaoInstructorBizTests {
 		clock = InstantSource.fixed(Instant.now().truncatedTo(ChronoUnit.HOURS));
 		hooks = new ArrayList<>();
 		biz = new DaoInstructorBiz(clock, nodeInstructionDao, hooks, auditor);
+	}
+
+	/**
+	 * Outside a transaction the database driver reads all results into memory,
+	 * before the first one is processed.
+	 */
+	@Test
+	public void findFilteredNodeInstructions_inTransaction() throws Exception {
+		// GIVEN
+		final var filter = new SimpleInstructionFilter();
+		final List<String> transactions = new ArrayList<>(1);
+		willAnswer(_ -> {
+			transactions.add("active=%s, readOnly=%s".formatted(isActualTransactionActive(),
+					isCurrentTransactionReadOnly()));
+			return null;
+		}).given(nodeInstructionDao).findFilteredStream(same(filter), same(processor));
+
+		// WHEN
+		transactionalProxy(biz).findFilteredNodeInstructions(filter, processor);
+
+		// THEN
+		then(nodeInstructionDao).should().findFilteredStream(same(filter), same(processor));
+		// @formatter:off
+		and.then(transactions)
+			.as("Results streamed in a read-only transaction")
+			.containsExactly("active=true, readOnly=true")
+			;
+		// @formatter:on
 	}
 
 	@Test

@@ -148,8 +148,10 @@ public class DaoInstructorBiz implements InstructorBiz {
 		return nodeInstructionDao.get(instructionId);
 	}
 
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
 	@Override
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	public void findFilteredNodeInstructions(InstructionFilter filter,
 			FilteredResultsProcessor<NodeInstruction> processor) throws IOException {
 		nodeInstructionDao.findFilteredStream(filter, processor);
