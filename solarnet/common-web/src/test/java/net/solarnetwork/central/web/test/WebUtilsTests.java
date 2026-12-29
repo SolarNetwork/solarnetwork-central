@@ -26,29 +26,39 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.thenThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.apache.catalina.connector.ClientAbortException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import net.solarnetwork.central.support.OutputSerializationSupportContext;
+import net.solarnetwork.central.web.IncompleteResponseException;
 import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.codec.PropertySerializerRegistrar;
 import net.solarnetwork.codec.jackson.CborUtils;
@@ -71,6 +81,9 @@ public class WebUtilsTests {
 
 	@Mock
 	private ValueSerializer<Object> serializer;
+
+	@Mock
+	private FilteredResultsProcessor<Object> processor;
 
 	@Captor
 	private ArgumentCaptor<String> msgCaptor;
@@ -260,6 +273,119 @@ public class WebUtilsTests {
 			.isInstanceOf(IllegalArgumentException.class)
 			;
 		// @formatter:on
+	}
+
+	private static WebRequest request() {
+		return new ServletWebRequest(MockMvcRequestBuilders.get("/foo").buildRequest(null));
+	}
+
+	/**
+	 * Throw any exception, without declaring it.
+	 */
+	@SuppressWarnings({ "unchecked", "TypeParameterUnusedInFormals" })
+	private static <E extends Throwable> void sneakyThrow(Throwable t) throws E {
+		throw (E) t;
+	}
+
+	@Test
+	public void streamResults() throws IOException {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+
+		// WHEN
+		WebUtils.streamResults(processor, request(), response, p -> p.handleResultItem("a"));
+
+		// THEN
+		final InOrder order = inOrder(processor);
+		then(processor).should(order).handleResultItem("a");
+		then(processor).should(order).close();
+	}
+
+	private static Stream<Throwable> serverExceptions() {
+		return Stream.of(new DataAccessResourceFailureException("Test"),
+				new TransientDataAccessResourceException("Test"), new IOException("Test"),
+				new OutOfMemoryError("Test"));
+	}
+
+	private static Stream<Exception> clientAbortExceptions() {
+		return Stream.of(new ClientAbortException(), new UncheckedIOException(
+				new AsyncRequestNotUsableException("Test", new ClientAbortException())));
+	}
+
+	@ParameterizedTest
+	@MethodSource("serverExceptions")
+	public void streamResults_fails_notCommitted(Throwable e) throws IOException {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+		response.setHeader(HttpHeaders.VARY, "Origin");
+
+		// WHEN
+		// @formatter:off
+		thenThrownBy(() -> WebUtils.streamResults(processor, request(), response, _ -> {
+			response.setHeader(HttpHeaders.CONTENT_ENCODING, "gzip");
+			response.getOutputStream().write(1);
+			sneakyThrow(e);
+		}))
+			.as("Exception thrown for an exception handler")
+			.isSameAs(e)
+			;
+
+		// THEN
+		then(processor).should(never()).close();
+		and.then(response.isCommitted())
+			.as("Response can still be written")
+			.isFalse()
+			;
+		and.then(response.getContentAsByteArray())
+			.as("Content written before the error discarded")
+			.isEmpty()
+			;
+		and.then(response.getHeaderNames())
+			.as("Content encoding discarded, but other headers kept")
+			.containsExactly(HttpHeaders.VARY)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("serverExceptions")
+	public void streamResults_fails_committed(Throwable e) throws IOException {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+
+		// WHEN
+		// @formatter:off
+		thenThrownBy(() -> WebUtils.streamResults(processor, request(), response, _ -> {
+			response.getOutputStream().write(1);
+			response.flushBuffer();
+			sneakyThrow(e);
+		}))
+			.as("Exception thrown for the servlet container")
+			.isInstanceOf(IncompleteResponseException.class)
+			.hasCause(e)
+			;
+		// @formatter:on
+
+		// THEN
+		// closing would make the response look complete
+		then(processor).should(never()).close();
+	}
+
+	@ParameterizedTest
+	@MethodSource("clientAbortExceptions")
+	public void streamResults_clientAbort(Exception e) throws IOException {
+		// GIVEN
+		final var response = new MockHttpServletResponse();
+
+		// WHEN
+		WebUtils.streamResults(processor, request(), response, _ -> {
+			response.getOutputStream().write(1);
+			response.flushBuffer();
+			sneakyThrow(e);
+		});
+
+		// THEN
+		then(processor).should(never()).close();
 	}
 
 }

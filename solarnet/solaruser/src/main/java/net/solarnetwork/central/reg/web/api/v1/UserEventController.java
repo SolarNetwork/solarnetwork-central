@@ -22,7 +22,8 @@
 
 package net.solarnetwork.central.reg.web.api.v1;
 
-import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
+import static net.solarnetwork.central.web.WebUtils.filteredResultsProcessorForType;
+import static net.solarnetwork.central.web.WebUtils.streamResults;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.util.List;
@@ -55,7 +56,6 @@ import net.solarnetwork.central.biz.UserEventBiz;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.common.dao.BasicUserEventFilter;
 import net.solarnetwork.central.common.dao.UserEventFilter;
-import net.solarnetwork.central.domain.UserEvent;
 import net.solarnetwork.central.reg.config.JsonConfig;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.event.UserEventApiExamples;
@@ -65,10 +65,8 @@ import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.OutputSerializationSupportContext;
 import net.solarnetwork.central.support.UserEventSerializer;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
-import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.codec.PropertySerializerRegistrar;
-import net.solarnetwork.dao.FilteredResultsProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -179,13 +177,11 @@ public class UserEventController {
 		}
 		cmd.setUserId(SecurityUtils.getCurrentActorUserId()); // force to actor
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<UserEvent> processor = WebUtils.filteredResultsProcessorForType(
-				acceptTypes, response, new OutputSerializationSupportContext<>(objectMapper,
-						cborObjectMapper, UserEventSerializer.INSTANCE, propertySerializerRegistrar))) {
-			userEventBiz.findFilteredUserEvents(cmd, processor);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamResults(
+				filteredResultsProcessorForType(acceptTypes, response,
+						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
+								UserEventSerializer.INSTANCE, propertySerializerRegistrar)),
+				request, response, processor -> userEventBiz.findFilteredUserEvents(cmd, processor));
 	}
 
 	/**

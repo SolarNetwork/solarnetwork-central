@@ -151,7 +151,7 @@ import net.solarnetwork.util.StringLongMapping;
  * {@link JdbcOperations} based implementation of {@link DatumEntityDao}.
  *
  * @author matt
- * @version 3.7
+ * @version 3.8
  * @since 3.8
  */
 public class JdbcDatumEntityDao
@@ -467,10 +467,12 @@ public class JdbcDatumEntityDao
 			throw new DataRetrievalFailureException(
 					"No streams available that match the given criteria.");
 		}
-		processor.start(null, null, null, singletonMap(METADATA_PROVIDER_ATTR, metadataProvider)); // TODO: support count total results/offset/max
+		final Map<String, ?> attributes = singletonMap(METADATA_PROVIDER_ATTR, metadataProvider);
 		try {
 			jdbcTemplate.execute(sql, (PreparedStatement ps) -> {
 				try (ResultSet rs = ps.executeQuery()) {
+					// start only now, so an error in the query can still be returned as an error
+					processor.start(null, null, null, attributes); // TODO: support count total results/offset/max
 					int row = 0;
 					while ( rs.next() ) {
 						Datum d = mapper.mapRow(rs, ++row);

@@ -24,7 +24,7 @@ package net.solarnetwork.central.query.web.api;
 
 import static java.lang.String.format;
 import static net.solarnetwork.central.query.config.DatumQueryBizConfig.STREAM_DATUM_FILTER;
-import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
+import static net.solarnetwork.central.web.WebUtils.streamResults;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -282,13 +282,10 @@ public class DatumStreamController {
 		}
 		populateMostRecentImplicitStartDate(criteria);
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (StreamDatumFilteredResultsProcessor processor = processorForType(acceptTypes,
-				acceptEncoding, criteria.allowedPropertyNames(), response)) {
-			queryBiz.findFilteredStreamDatum(criteria, processor, criteria.getSortDescriptors(),
-					criteria.getOffset(), criteria.getMax());
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamResults(
+				processorForType(acceptTypes, acceptEncoding, criteria.allowedPropertyNames(), response),
+				request, response, processor -> queryBiz.findFilteredStreamDatum(criteria, processor,
+						criteria.getSortDescriptors(), criteria.getOffset(), criteria.getMax()));
 	}
 
 	/**
@@ -383,13 +380,12 @@ public class DatumStreamController {
 			}
 		}
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (StreamDatumFilteredResultsProcessor processor = processorForType(acceptTypes,
-				acceptEncoding, criteria.allowedPropertyNames(), response)) {
-			queryBiz.findFilteredStreamReadings(criteria, readingType, tolerance, processor,
-					criteria.getSortDescriptors(), criteria.getOffset(), criteria.getMax());
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamResults(
+				processorForType(acceptTypes, acceptEncoding, criteria.allowedPropertyNames(), response),
+				request, response,
+				processor -> queryBiz.findFilteredStreamReadings(criteria, readingType, tolerance,
+						processor, criteria.getSortDescriptors(), criteria.getOffset(),
+						criteria.getMax()));
 	}
 
 	/**

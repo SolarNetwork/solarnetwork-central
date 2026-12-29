@@ -25,7 +25,8 @@ package net.solarnetwork.central.reg.web.api.v1;
 import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V16;
 import static net.solarnetwork.central.user.ocpp.config.UserOcppBizConfig.CHARGE_POINT_ACTION_STATUS_FILTER;
 import static net.solarnetwork.central.user.ocpp.config.UserOcppBizConfig.CHARGE_POINT_STATUS_FILTER;
-import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
+import static net.solarnetwork.central.web.WebUtils.filteredResultsProcessorForType;
+import static net.solarnetwork.central.web.WebUtils.streamResults;
 import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
@@ -61,9 +62,7 @@ import net.solarnetwork.central.ocpp.domain.CentralAuthorization;
 import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
 import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
 import net.solarnetwork.central.ocpp.domain.CentralSystemUser;
-import net.solarnetwork.central.ocpp.domain.ChargePointActionStatus;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
-import net.solarnetwork.central.ocpp.domain.ChargePointStatus;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
 import net.solarnetwork.central.ocpp.util.ChargePointActionStatusSerializer;
 import net.solarnetwork.central.ocpp.util.ChargePointStatusSerializer;
@@ -72,11 +71,9 @@ import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.OutputSerializationSupportContext;
 import net.solarnetwork.central.user.ocpp.biz.UserOcppBiz;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
-import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.codec.PropertySerializerRegistrar;
 import net.solarnetwork.dao.Entity;
 import net.solarnetwork.dao.FilterResults;
-import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.ocpp.domain.ChargePointConnectorKey;
 import net.solarnetwork.ocpp.domain.ChargeSession;
@@ -364,14 +361,12 @@ public class UserOcppController {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
 		filter.setUserId(userId);
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<ChargePointStatus> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
+		streamResults(
+				filteredResultsProcessorForType(acceptTypes, response,
 						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								ChargePointStatusSerializer.INSTANCE, propertySerializerRegistrar))) {
-			userOcppBiz().findFilteredChargePointStatus(filter, processor, null, null, null);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+								ChargePointStatusSerializer.INSTANCE, propertySerializerRegistrar)),
+				request, response, processor -> userOcppBiz().findFilteredChargePointStatus(filter,
+						processor, null, null, null));
 	}
 
 	/**
@@ -411,15 +406,11 @@ public class UserOcppController {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
 		filter.setUserId(userId);
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<ChargePointActionStatus> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
-						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								ChargePointActionStatusSerializer.INSTANCE,
-								propertySerializerRegistrar))) {
-			userOcppBiz().findFilteredChargePointActionStatus(filter, processor, null, null, null);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamResults(filteredResultsProcessorForType(acceptTypes, response,
+				new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
+						ChargePointActionStatusSerializer.INSTANCE, propertySerializerRegistrar)),
+				request, response, processor -> userOcppBiz().findFilteredChargePointActionStatus(filter,
+						processor, null, null, null));
 	}
 
 	/**

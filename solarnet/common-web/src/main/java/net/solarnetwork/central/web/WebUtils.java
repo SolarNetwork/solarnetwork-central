@@ -462,6 +462,85 @@ public final class WebUtils {
 	}
 
 	/**
+	 * An action that streams results to a processor.
+	 *
+	 * @param <P>
+	 *        the processor type
+	 * @since 2.2
+	 */
+	@FunctionalInterface
+	public interface ResultsStreamer<P extends FilteredResultsProcessor<?>> {
+
+		/**
+		 * Stream results to a processor.
+		 *
+		 * @param processor
+		 *        the processor
+		 * @throws IOException
+		 *         if an IO error occurs
+		 */
+		void streamTo(P processor) throws IOException;
+
+	}
+
+	/**
+	 * Stream results to an HTTP response, so that a client can tell if they are
+	 * complete.
+	 *
+	 * <p>
+	 * The processor is closed only when all results have been streamed to it.
+	 * Closing it after an error would end the response normally, so incomplete
+	 * results would look complete. An error is handled like this instead:
+	 * </p>
+	 *
+	 * <ul>
+	 * <li>If the response has not been committed yet then the results written
+	 * so far are discarded and the exception is thrown, so an error response
+	 * can be returned.</li>
+	 * <li>Otherwise the exception is logged and an
+	 * {@link IncompleteResponseException} is thrown, for which the servlet
+	 * container breaks off the connection.</li>
+	 * <li>If the client has disconnected then the exception is only logged, at
+	 * {@code DEBUG} level.</li>
+	 * </ul>
+	 *
+	 * @param <P>
+	 *        the processor type
+	 * @param processor
+	 *        the processor, that writes to {@code response}
+	 * @param request
+	 *        the request
+	 * @param response
+	 *        the response
+	 * @param streamer
+	 *        the action that streams the results to the processor
+	 * @throws IOException
+	 *         if an IO error occurs, or the response could not be completed
+	 * @since 2.2
+	 */
+	public static <P extends FilteredResultsProcessor<?>> void streamResults(final P processor,
+			final WebRequest request, final HttpServletResponse response,
+			final ResultsStreamer<? super P> streamer) throws IOException {
+		try {
+			streamer.streamTo(processor);
+			processor.close();
+		} catch ( IOException | RuntimeException | Error e ) {
+			if ( !response.isCommitted() ) {
+				response.resetBuffer();
+				if ( response.containsHeader(HttpHeaders.CONTENT_ENCODING) ) {
+					// the error response will not be encoded like the results were
+					response.setHeader(HttpHeaders.CONTENT_ENCODING, null);
+				}
+				throw e;
+			}
+			logCommittedException(e, request);
+			if ( !isClientAbortException(e) ) {
+				throw new IncompleteResponseException("Results incomplete: " + e, e);
+			}
+		}
+	}
+
+	/**
 	 * Throw an exception unless the HTTP response has already been committed.
 	 *
 	 * @param e
@@ -477,6 +556,10 @@ public final class WebUtils {
 		if ( !response.isCommitted() ) {
 			throw e;
 		}
+		logCommittedException(e, request);
+	}
+
+	private static void logCommittedException(final Throwable e, final WebRequest request) {
 		final var level = isClientAbortException(e) || e instanceof TransientDataAccessException
 				? Level.DEBUG
 				: Level.ERROR;

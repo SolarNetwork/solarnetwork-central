@@ -36,6 +36,7 @@ import org.slf4j.event.Level;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.context.MessageSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.Order;
@@ -78,6 +79,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.BasicSecurityException;
+import net.solarnetwork.central.web.IncompleteResponseException;
 import net.solarnetwork.central.web.RateLimitExceededException;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.service.RemoteServiceException;
@@ -772,6 +774,28 @@ public class WebServiceGlobalControllerSupport implements ResponseBodyAdvice<Obj
 	}
 
 	/**
+	 * Pass an {@link IncompleteResponseException} on to the servlet container.
+	 *
+	 * <p>
+	 * The container breaks off the connection for this exception, so the client
+	 * can tell that the response is not complete. Without this it would be
+	 * handled like any other {@link IOException}, and the response would end
+	 * normally.
+	 * </p>
+	 *
+	 * @param e
+	 *        the exception
+	 * @throws IncompleteResponseException
+	 *         always
+	 * @since 1.17
+	 */
+	@ExceptionHandler(IncompleteResponseException.class)
+	public void handleIncompleteResponseException(IncompleteResponseException e)
+			throws IncompleteResponseException {
+		throw e;
+	}
+
+	/**
 	 * Log an exception caused by the client disconnecting, at {@code DEBUG}
 	 * level.
 	 *
@@ -851,26 +875,30 @@ public class WebServiceGlobalControllerSupport implements ResponseBodyAdvice<Obj
 	}
 
 	/**
-	 * Apply to {@link ExceptionHandler} methods only.
+	 * Apply to {@link ExceptionHandler} methods and the {@link ErrorController}
+	 * only.
 	 *
 	 * @since 1.15
 	 */
 	@Override
 	public boolean supports(MethodParameter returnType,
 			Class<? extends HttpMessageConverter<?>> converterType) {
-		return returnType.hasMethodAnnotation(ExceptionHandler.class);
+		return returnType.hasMethodAnnotation(ExceptionHandler.class)
+				|| ErrorController.class.isAssignableFrom(returnType.getContainingClass());
 	}
 
 	/**
-	 * Skip writing an {@link ExceptionHandler} response body if the response
-	 * has already been committed.
+	 * Skip writing an error response body if the response has already been
+	 * committed.
 	 *
 	 * <p>
 	 * The response is committed when an exception is thrown after a handler has
 	 * started writing its response, for example when a query fails while
 	 * streaming results. The error can not be passed to the client by then, and
 	 * writing the body fails if the handler closed the response, which passes
-	 * the original exception on to the servlet container.
+	 * the original exception on to the servlet container. If an exception does
+	 * reach the servlet container then it includes the {@link ErrorController}
+	 * response, which would end up in the middle of the results.
 	 * </p>
 	 *
 	 * @since 1.15

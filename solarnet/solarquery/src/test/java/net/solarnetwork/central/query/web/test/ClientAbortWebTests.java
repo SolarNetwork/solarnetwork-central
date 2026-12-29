@@ -26,6 +26,7 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static net.solarnetwork.central.query.config.ContentCachingServiceConfig.QUERY_CACHE;
+import static net.solarnetwork.central.web.WebUtils.streamResults;
 import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
 import static net.solarnetwork.domain.Result.success;
 import static org.assertj.core.api.BDDAssertions.then;
@@ -96,6 +97,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.query.config.JsonConfig;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.BasicSecurityException;
+import net.solarnetwork.central.support.ObjectMapperFilteredResultsProcessor;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.RateLimitExceededException;
 import net.solarnetwork.central.web.WebUtils;
@@ -103,6 +105,7 @@ import net.solarnetwork.central.web.support.ContentCachingFilter;
 import net.solarnetwork.central.web.support.ContentCachingService;
 import net.solarnetwork.central.web.support.WebServiceControllerSupport;
 import net.solarnetwork.central.web.support.WebServiceGlobalControllerSupport;
+import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.service.RemoteServiceException;
 import tools.jackson.core.JsonGenerator;
@@ -134,7 +137,7 @@ import tools.jackson.databind.json.JsonMapper;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 // use a separate persistent cache directory, as other test contexts lock the default one;
 // enable the query cache, as in production
@@ -295,7 +298,7 @@ public class ClientAbortWebTests {
 	/** The paths of the handlers that stream their response. */
 	private static final List<String> STREAMING_PATHS = List.of("/stream", "/stream/json",
 			"/stream/json/throw-unless-committed", "/stream/json/query-timeout",
-			"/stream/json/query-timeout/throw-unless-committed");
+			"/stream/json/query-timeout/throw-unless-committed", "/stream/results");
 
 	private static ExceptionCase exceptionCase(String name) {
 		return EXCEPTION_CASES.stream().filter(c -> c.name().equals(name)).findFirst().orElseThrow();
@@ -502,7 +505,7 @@ public class ClientAbortWebTests {
 		 * Stream JSON to the response output stream with a generator, passing
 		 * exceptions to
 		 * {@link WebUtils#throwUnlessCommitted(RuntimeException, WebRequest, HttpServletResponse)}
-		 * like {@code DatumStreamController} does.
+		 * like {@code UserDnp3Controller} does.
 		 */
 		@GetMapping("/stream/json/throw-unless-committed")
 		public void jsonGeneratorThrowUnlessCommitted(@RequestParam(REQUEST_ID_PARAM) String requestId,
@@ -543,6 +546,38 @@ public class ClientAbortWebTests {
 			} catch ( RuntimeException e ) {
 				throwUnlessCommitted(e, request, response);
 			}
+		}
+
+		/**
+		 * Stream results to the response with
+		 * {@link WebUtils#streamResults(FilteredResultsProcessor, WebRequest, HttpServletResponse, WebUtils.ResultsStreamer)}
+		 * like {@code DatumStreamController} does.
+		 *
+		 * @param queryTimeoutItemCount
+		 *        if not negative, the number of items to write before failing
+		 *        like a query timing out while streaming results
+		 */
+		@GetMapping("/stream/results")
+		public void results(@RequestParam(REQUEST_ID_PARAM) String requestId,
+				@RequestParam(name = "queryTimeoutItemCount",
+						defaultValue = "-1") int queryTimeoutItemCount,
+				WebRequest request, HttpServletResponse response) throws IOException {
+			tracker.awaitClient(requestId);
+			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+			streamResults(
+					new ObjectMapperFilteredResultsProcessor<Map<String, Object>>(
+							jsonMapper.createGenerator(response.getOutputStream()),
+							jsonMapper._serializationContext(), MediaType.APPLICATION_JSON, null),
+					request, response, processor -> {
+						processor.start(null, null, null, null);
+						int count = 0;
+						for ( Map<String, Object> item : items() ) {
+							if ( count++ == queryTimeoutItemCount ) {
+								throw new QueryTimeoutException("Test");
+							}
+							processor.handleResultItem(item);
+						}
+					});
 		}
 
 		/**
@@ -710,7 +745,8 @@ public class ClientAbortWebTests {
 			// @formatter:off
 			final String httpRequest =
 					"GET " + contextPath + TEST_PATH + kind.path + path
-							+ "?" + REQUEST_ID_PARAM + "=" + requestId + " HTTP/1.1\r\n"
+							+ (path.indexOf('?') < 0 ? "?" : "&")
+							+ REQUEST_ID_PARAM + "=" + requestId + " HTTP/1.1\r\n"
 					+ "Host: localhost:" + port + "\r\n"
 					+ "Accept: " + accept + "\r\n"
 					+ "Connection: close\r\n"
@@ -863,6 +899,30 @@ public class ClientAbortWebTests {
 
 		// THEN
 		then(completed.status()).as("Response streamed").isEqualTo(200);
+		thenClientAbortNotLogged(completed, aborted);
+	}
+
+	private static Stream<Arguments> streamingResultsTimeoutCases() {
+		// the first times out before any results have been sent, and the second after that
+		return Stream.of(ControllerKind.App, ControllerKind.Rest)
+				.flatMap(kind -> Stream.of(Arguments.of(kind, QUERY_TIMEOUT_ITEM_COUNT, 429),
+						Arguments.of(kind, ITEM_COUNT - 1, 200)));
+	}
+
+	@ParameterizedTest
+	@MethodSource("streamingResultsTimeoutCases")
+	public void streamingResults_queryTimeout_clientAbort(ControllerKind kind, int queryTimeoutItemCount,
+			int expectedStatus) throws Exception {
+		// GIVEN
+		final String path = "/stream/results?queryTimeoutItemCount=" + queryTimeoutItemCount;
+
+		// WHEN
+		final Exchange completed = exchange(kind, path, MediaType.APPLICATION_JSON_VALUE, false);
+		final Exchange aborted = exchange(kind, path, MediaType.APPLICATION_JSON_VALUE, true);
+
+		// THEN
+		then(completed.status()).as("Error returned, unless results have been sent already")
+				.isEqualTo(expectedStatus);
 		thenClientAbortNotLogged(completed, aborted);
 	}
 

@@ -23,15 +23,19 @@
 package net.solarnetwork.central.web.support.test;
 
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import java.io.IOException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,6 +47,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.servlet.http.HttpServletResponse;
+import net.solarnetwork.central.web.IncompleteResponseException;
 import net.solarnetwork.central.web.support.WebServiceGlobalControllerSupport;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.Aggregation;
@@ -125,13 +131,54 @@ public class WebServiceGlobalControllerSupportTests {
 			return Result.success(aggregation);
 		}
 
+		/**
+		 * Fail to complete a response.
+		 *
+		 * @throws IOException
+		 *         always
+		 */
+		@GetMapping("/incomplete")
+		public void incomplete() throws IOException {
+			throw new IncompleteResponseException("Test", new IllegalStateException("Test cause"));
+		}
+
+	}
+
+	/**
+	 * An error controller, like the servlet container uses for errors that are
+	 * passed on to it.
+	 */
+	@RestController
+	public static class TestErrorController implements ErrorController {
+
+		/**
+		 * Return an error, possibly after some results have been sent already.
+		 *
+		 * @param sent
+		 *        the results sent already
+		 * @param response
+		 *        the response
+		 * @return the error
+		 * @throws IOException
+		 *         if an IO error occurs
+		 */
+		@GetMapping("/error")
+		public ResponseEntity<String> error(@RequestParam("sent") String sent,
+				HttpServletResponse response) throws IOException {
+			if ( !sent.isEmpty() ) {
+				response.getOutputStream().print(sent);
+				response.flushBuffer();
+			}
+			return ResponseEntity.internalServerError().body("Error!");
+		}
+
 	}
 
 	private MockMvc mvc;
 
 	@BeforeEach
 	public void setup() {
-		mvc = MockMvcBuilders.standaloneSetup(new TestController())
+		mvc = MockMvcBuilders.standaloneSetup(new TestController(), new TestErrorController())
 				.setControllerAdvice(new WebServiceGlobalControllerSupport()).build();
 	}
 
@@ -272,6 +319,37 @@ public class WebServiceGlobalControllerSupportTests {
 		then(body.path("data").asString(""))
 			.as("Handler ran")
 			.isEqualTo("foo")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void incompleteResponse_passedOn() {
+		// @formatter:off
+		thenExceptionOfType(IncompleteResponseException.class)
+			.as("Exception passed on to the servlet container")
+			.isThrownBy(() -> {
+				mvc.perform(get("/incomplete"));
+			})
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			'',        Error!
+			[1.2.3,    [1.2.3
+			""")
+	public void errorController_notMixedWithResults(String sent, String expected) throws Exception {
+		// WHEN
+		MockHttpServletResponse response = mvc.perform(get("/error").param("sent", sent)).andReturn()
+				.getResponse();
+
+		// THEN
+		// @formatter:off
+		then(response.getContentAsString())
+			.as("Error only written if no results have been sent")
+			.isEqualTo(expected)
 			;
 		// @formatter:on
 	}

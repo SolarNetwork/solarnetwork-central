@@ -24,7 +24,8 @@ package net.solarnetwork.central.reg.web.api.v1;
 
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.central.security.SecurityUtils.getCurrentActorUserId;
-import static net.solarnetwork.central.web.WebUtils.throwUnlessCommitted;
+import static net.solarnetwork.central.web.WebUtils.filteredResultsProcessorForType;
+import static net.solarnetwork.central.web.WebUtils.streamResults;
 import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
@@ -94,11 +95,9 @@ import net.solarnetwork.central.reg.web.domain.instruction.TopicInstructionFormP
 import net.solarnetwork.central.reg.web.domain.instruction.TopicInstructionJsonParameters;
 import net.solarnetwork.central.support.OutputSerializationSupportContext;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
-import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.ApiExamples;
 import net.solarnetwork.codec.PropertySerializerRegistrar;
-import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.InstructionStatus;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
 import net.solarnetwork.domain.Result;
@@ -258,15 +257,18 @@ public class NodeInstructionController {
 	) throws IOException {
 		final var filter = new SimpleInstructionFilter();
 		filter.setInstructionIds(instructionIds.toArray(Long[]::new));
+		streamInstructions(filter, accept, request, response);
+	}
+
+	private void streamInstructions(final SimpleInstructionFilter filter, final String accept,
+			final WebRequest request, final HttpServletResponse response) throws IOException {
 		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<NodeInstruction> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
+		streamResults(
+				filteredResultsProcessorForType(acceptTypes, response,
 						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								NodeInstructionSerializer.INSTANCE, propertySerializerRegistrar))) {
-			instructorBiz.findFilteredNodeInstructions(filter, processor);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+								NodeInstructionSerializer.INSTANCE, propertySerializerRegistrar)),
+				request, response,
+				processor -> instructorBiz.findFilteredNodeInstructions(filter, processor));
 	}
 
 	/**
@@ -350,15 +352,7 @@ public class NodeInstructionController {
 		final var filter = new SimpleInstructionFilter();
 		filter.setNodeIds(nodeIds.toArray(Long[]::new));
 		filter.setState(InstructionState.Queued);
-		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<NodeInstruction> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
-						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								NodeInstructionSerializer.INSTANCE, propertySerializerRegistrar))) {
-			instructorBiz.findFilteredNodeInstructions(filter, processor);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamInstructions(filter, accept, request, response);
 	}
 
 	/**
@@ -444,15 +438,7 @@ public class NodeInstructionController {
 		filter.setNodeIds(nodeIds.toArray(Long[]::new));
 		filter.setStateSet(EnumSet.of(InstructionState.Queued, InstructionState.Received,
 				InstructionState.Executing));
-		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<NodeInstruction> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
-						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								NodeInstructionSerializer.INSTANCE, propertySerializerRegistrar))) {
-			instructorBiz.findFilteredNodeInstructions(filter, processor);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamInstructions(filter, accept, request, response);
 	}
 
 	/**
@@ -861,15 +847,7 @@ public class NodeInstructionController {
 			final HttpServletResponse response
 			// @formatter:on
 	) throws IOException {
-		final List<MediaType> acceptTypes = MediaType.parseMediaTypes(accept);
-		try (FilteredResultsProcessor<NodeInstruction> processor = WebUtils
-				.filteredResultsProcessorForType(acceptTypes, response,
-						new OutputSerializationSupportContext<>(objectMapper, cborObjectMapper,
-								NodeInstructionSerializer.INSTANCE, propertySerializerRegistrar))) {
-			instructorBiz.findFilteredNodeInstructions(filter, processor);
-		} catch ( RuntimeException e ) {
-			throwUnlessCommitted(e, request, response);
-		}
+		streamInstructions(filter, accept, request, response);
 	}
 
 	/**
