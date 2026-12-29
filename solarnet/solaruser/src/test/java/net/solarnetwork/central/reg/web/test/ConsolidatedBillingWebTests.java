@@ -362,17 +362,95 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 		// @formatter:on
 	}
 
-	@Test
-	public void billingPage_previewsUseCredit() throws Exception {
-		// WHEN
+	private String billingPage() throws Exception {
 		// @formatter:off
-		final String html = mvc.perform(get("/u/sec/billing")
+		return mvc.perform(get("/u/sec/billing")
 				.with(authentication(authenticationFor(PRIMARY_USER_ID, PRIMARY_USERNAME)))
 				.accept(MediaType.TEXT_HTML))
 			.andExpect(status().isOk())
 			.andReturn().getResponse().getContentAsString();
+		// @formatter:on
+	}
+
+	@Test
+	public void billingPage_invoiceLists() throws Exception {
+		// WHEN
+		final String html = billingPage();
 
 		// THEN
+		final int outstanding = html.indexOf("id=\"outstanding-invoices\"");
+		final int consolidated = html.indexOf("id=\"consolidated-invoices\"");
+		final int paid = html.indexOf("id=\"invoices\"");
+		// @formatter:off
+		then(outstanding)
+			.as("Sections in order")
+			.isPositive()
+			.isLessThan(consolidated)
+			;
+		then(consolidated).isLessThan(paid);
+		then(html.substring(outstanding, consolidated))
+			.as("Outstanding invoices can be marked as part of a consolidated invoice")
+			.contains("consolidated-in", "data-tprop=\"consolidatedInvoiceNumber\"")
+			.as("With a note on who pays them")
+			.contains("paid-by-other")
+			;
+		then(html.substring(consolidated, paid))
+			.as("Consolidated invoices are only the paid ones")
+			.contains("Paid Consolidated Invoices")
+			.as("In pages")
+			.contains("id=\"consolidated-invoice-list-pagination\"")
+			;
+		then(html)
+			.as("All messages are found")
+			.doesNotContain("??billing.")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void consolidatedInvoices_paidPages() throws Exception {
+		// GIVEN
+		jdbcTemplate.queryForList("""
+				SELECT * FROM solarbill.add_consol_invoice_payments(
+					consolid => ?, pay_amount => ?)
+				""", consolidated.getInvoiceId(), new BigDecimal("5.00"));
+
+		// THEN
+		// @formatter:off
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME,
+				CONSOLIDATED_URL + "/list?unpaid=false&offset=0&max=10")
+			.andExpect(jsonPath("$.data.totalResults").value(1))
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(consolidated.getInvoiceId().toString())))
+			;
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME,
+				CONSOLIDATED_URL + "/list?unpaid=false&offset=10&max=10")
+			.andExpect(jsonPath("$.data.totalResults").value(1))
+			.andExpect(jsonPath("$.data.results", hasSize(0)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void unpaidInvoices_member() throws Exception {
+		// the page adds these to the outstanding invoices, as the member does not receive the consolidated invoice
+		// @formatter:off
+		getAs(MEMBER_USER_ID, MEMBER_USERNAME, INVOICES_URL + "?unpaid=true")
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(memberAug.getInvoiceId().toString())))
+			.andExpect(jsonPath("$.data.results[0].consolidatedInvoiceNumber")
+					.value(num(consolidated.getInvoiceId())))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void billingPage_previewsUseCredit() throws Exception {
+		// WHEN
+		final String html = billingPage();
+
+		// THEN
+		// @formatter:off
 		then(html)
 			.as("Printed previews use credit, as the previews on the page do")
 			.contains("/u/sec/billing/invoices/preview/render/pdf?useCredit=true")

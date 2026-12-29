@@ -165,6 +165,9 @@
 	<p class="intro" data-th-utext="#{billing.outstandingInvoiceList.intro(0)}">
 		You have <b>1</b> outstanding invoice.
 	</p>
+	<p class="paid-by-other hidden" data-th-text="#{billing.outstandingInvoiceList.paidByOther}">
+		Invoices marked as part of a consolidated invoice are paid by the account that receives the consolidated invoice.
+	</p>
 	<table class="table unpaid" id="outstanding-invoice-list-table">
 		<thead>
 			<tr>
@@ -176,6 +179,8 @@
 				<td>
 					<a href="#" data-tprop="invoiceNumber"></a>
 					<span class="badge ms-3 text-bg-info consolidated-mark hidden" data-th-text="#{billing.invoice.consolidated.label}">Consolidated</span>
+					<span class="badge ms-3 text-bg-secondary consolidated-in hidden"><span data-th-text="#{billing.invoice.consolidatedIn.label}">In</span>
+						<span data-tprop="consolidatedInvoiceNumber"></span></span>
 				</td>
 				<td data-tprop="localizedDate"></td>
 				<td><span class="badge text-bg-danger" data-tprop="localizedBalance"></span></td>
@@ -194,11 +199,18 @@
 
 <section id="consolidated-invoices" class="hidden">
 	<h2 data-th-text="#{billing.consolidatedInvoiceList.header}">
-		Consolidated Invoices
+		Paid Consolidated Invoices
 	</h2>
 	<p class="intro" data-th-utext="#{billing.consolidatedInvoiceList.intro(0)}">
-		You have <b>1</b> consolidated invoice.
+		You have <b>1</b> paid consolidated invoice.
 	</p>
+	<nav data-th-aria-label="#{billing.consolidatedInvoice.pagination.label}" id="consolidated-invoice-list-pagination" class="hidden">
+		<ul class="pagination">
+			<li class="page-item"><a class="page-link" href="#" data-th-aria-label="#{billing.invoice.pagination.prev.label}"><span aria-hidden="true">&laquo;</span></a></li>
+			<li class="page-item template"><a class="page-link" href="#"><span data-tprop="pageNumber">1</span> <span class="visually-hidden hidden" data-th-text="#{billing.invoice.pagination.current.label}">1</span></a></li>
+			<li class="page-item"><a class="page-link" href="#" data-th-aria-label="#{billing.invoice.pagination.next.label}"><span aria-hidden="true">&raquo;</span></a></li>
+		</ul>
+	</nav>
 	<table class="table" id="consolidated-invoice-list-table">
 		<thead>
 			<tr>

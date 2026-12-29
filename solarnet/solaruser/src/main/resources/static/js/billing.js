@@ -1,10 +1,26 @@
 $(document).ready(function() {
 	'use strict';
 	
-	var invoicePagination = {
-		page: 0,
-		total: 0,
-		pageSize: 10,
+	/** The invoice lists that are shown in pages. */
+	var invoicePages = {
+		paid: {
+			url: '/sec/billing/invoices/list?unpaid=false',
+			section: '#invoices',
+			table: '#invoice-list-table',
+			nav: '#invoice-list-pagination',
+			count: '.invoiceListCount',
+			page: 0,
+			pageSize: 10,
+		},
+		paidConsolidated: {
+			url: '/sec/billing/consolidated-invoices/list?unpaid=false',
+			section: '#consolidated-invoices',
+			table: '#consolidated-invoice-list-table',
+			nav: '#consolidated-invoice-list-pagination',
+			count: '.consolidatedInvoiceListCount',
+			page: 0,
+			pageSize: 10,
+		},
 	};
 
 	function resetInvoiceDetails(modal) {
@@ -197,12 +213,15 @@ $(document).ready(function() {
 					}
 				}
 				showConsolidatedMarks(tr, invoice);
+				if ( invoice.paidByOther ) {
+					tr.find("[data-tprop='localizedBalance']").removeClass('text-bg-danger').addClass('text-bg-secondary');
+				}
 				tbody.append(tr);
 			}
 		}
 	}
 	
-	function renderInvoiceTable(tableEl, pagination, displayCount, json) {
+	function renderInvoiceTable(tableEl, pages, displayCount, json) {
 		const haveRows = !!(json && json.data && json.data.results && json.data.results.length > 0);
 		const total = (json.data ? json.data.totalResults : returned);
 		const table = $(tableEl);
@@ -220,14 +239,14 @@ $(document).ready(function() {
 				}
 			}
 		}
-		if ( pagination ) {
+		if ( pages ) {
 			var offset = (json.data ? json.data.startingOffset : 0);
 			var returned = (haveRows ? json.data.results.length : 0);
-			var pageCount = Math.ceil(total / invoicePagination.pageSize);
-			var page = (offset / invoicePagination.pageSize);
+			var pageCount = Math.ceil(total / pages.pageSize);
+			var page = (offset / pages.pageSize);
 			var haveMore = (offset + returned < total);
 			
-			var pageNav = $(pagination);
+			var pageNav = $(pages.nav);
 			var paginationListItems = pageNav.find('li');
 			paginationListItems.not(':first').not(':last').not('.template').remove();
 			
@@ -250,8 +269,7 @@ $(document).ready(function() {
 				pageItem.insertBefore(nextItem);
 			}
 			
-			invoicePagination.total = total;
-			invoicePagination.page = page;
+			pages.page = page;
 			
 			pageNav.toggleClass('hidden', pageCount < 2);
 		}
@@ -478,35 +496,98 @@ $(document).ready(function() {
 		return (state !== 'Done' || !!status.invoice);
 	}
 
-	function loadInvoicePage(pageNum) {
-		console.log('Want page %d', pageNum);
-		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=false&offset=' 
-				+(pageNum * invoicePagination.pageSize)
-				+'&max=' +invoicePagination.pageSize), function(json) {
-			console.log('Got invoices: %o', json);
-			var havePaid = renderInvoiceTable('#invoice-list-table', '#invoice-list-pagination', 
-					'.invoiceListCount', json);
-			$('#invoices').toggleClass('hidden', !havePaid);
+	/**
+	 * Load and show a page of an invoice list.
+	 *
+	 * @param {Object} pages one of the invoicePages
+	 * @param {Number} pageNum the page to show, starting from 0
+	 */
+	function loadInvoicePage(pages, pageNum) {
+		console.log('Want %s page %d', pages.section, pageNum);
+		$.getJSON(SolarReg.solarUserURL(pages.url
+				+'&offset=' +(pageNum * pages.pageSize)
+				+'&max=' +pages.pageSize), function(json) {
+			console.log('Got %s invoices: %o', pages.section, json);
+			var haveInvoices = renderInvoiceTable(pages.table, pages, pages.count, json);
+			$(pages.section).toggleClass('hidden', !haveInvoices);
 		});
 	}
-	
-	$('#outstanding-invoices').each(function() {
-		
-		// setup pagination links
-		var paginationListItems = $('#invoice-list-pagination li');
+
+	function setupInvoicePageLinks(pages) {
+		var paginationListItems = $(pages.nav).find('li');
 		paginationListItems.first().find('a').on('click', function(event) {
 			event.preventDefault();
-			loadInvoicePage(invoicePagination.page - 1);
+			loadInvoicePage(pages, pages.page - 1);
 		});
 		paginationListItems.filter('.template').find('a').on('click', function(event) {
 			event.preventDefault();
 			var page = +this.hash.substring(1);
-			loadInvoicePage(page);
+			loadInvoicePage(pages, page);
 		});
 		paginationListItems.last().find('a').on('click', function(event) {
 			event.preventDefault();
-			loadInvoicePage(invoicePagination.page + 1);
+			loadInvoicePage(pages, pages.page + 1);
 		});
+	}
+
+	/**
+	 * Add the unpaid invoices that another account pays to the outstanding invoices.
+	 *
+	 * An invoice that is part of a consolidated invoice is paid by the account that receives the
+	 * consolidated invoice. The outstanding invoices include the consolidated invoice in place of
+	 * the invoice, but only for the account that receives it. For the other accounts, this adds
+	 * the invoice itself, without changing the total balance.
+	 *
+	 * @param {Object} json the outstanding invoices, with consolidated invoices
+	 * @param {Object} unpaidJson all unpaid invoices of the account, without consolidated invoices
+	 * @returns {Object} the outstanding invoices to show
+	 */
+	function withInvoicesPaidByOther(json, unpaidJson) {
+		var data = (json && json.data ? json.data : {}),
+			results = data.results || [],
+			unpaid = (unpaidJson && unpaidJson.data && unpaidJson.data.results) || [],
+			received = results.filter(function(invoice) {
+				return invoice.consolidated;
+			}).map(function(invoice) {
+				return invoice.invoiceNumber;
+			}),
+			paidByOther = unpaid.filter(function(invoice) {
+				return invoice.consolidatedInvoiceNumber
+					&& received.indexOf(invoice.consolidatedInvoiceNumber) < 0;
+			});
+		if ( paidByOther.length < 1 ) {
+			return json;
+		}
+		paidByOther.forEach(function(invoice) {
+			invoice.paidByOther = true;
+		});
+		return {data: $.extend({}, data, {
+			// newest first
+			results: results.concat(paidByOther).sort(function(a, b) {
+				return (a.created < b.created ? 1 : a.created > b.created ? -1 : 0);
+			}),
+			totalResults: (data.totalResults || 0) + paidByOther.length,
+		})};
+	}
+
+	function renderOutstandingInvoices(json) {
+		var section = $('#outstanding-invoices'),
+			table = section.find('#outstanding-invoice-list-table'),
+			haveUnpaid = renderInvoiceTable(table, null, '.outstandingInvoiceListCount', json),
+			data = (json && json.data ? json.data : {});
+		// there is no total if other accounts pay all of the invoices
+		table.children('tfoot').toggleClass('hidden', !data.localizedTotalBalance);
+		section.children('.paid-by-other').toggleClass('hidden', !(data.results || []).some(function(invoice) {
+			return invoice.paidByOther;
+		}));
+		section.toggleClass('hidden', !haveUnpaid);
+	}
+
+	$('#outstanding-invoices').each(function() {
+		
+		// setup pagination links
+		setupInvoicePageLinks(invoicePages.paid);
+		setupInvoicePageLinks(invoicePages.paidConsolidated);
 		
 		// reset invoice details modals on close
 		$('#invoice-details-modal, #consolidated-invoice-details-modal').on('hidden.bs.modal', function(_event) {
@@ -530,24 +611,20 @@ $(document).ready(function() {
 			section.toggleClass('hidden', !show);
 		});
 		
-		// get unpaid invoices
+		// get unpaid invoices, and then those that another account pays
 		$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=true&includeConsolidated=true'), function(json) {
 			console.log('Got unpaid invoices: %o', json);
-			var haveUnpaid = renderInvoiceTable('#outstanding-invoice-list-table', null, 
-					'.outstandingInvoiceListCount', json);
-			$('#outstanding-invoices').toggleClass('hidden', !haveUnpaid);
+			renderOutstandingInvoices(json);
+			$.getJSON(SolarReg.solarUserURL('/sec/billing/invoices/list?unpaid=true'), function(unpaidJson) {
+				renderOutstandingInvoices(withInvoicesPaidByOther(json, unpaidJson));
+			});
 		});
 		
 		// get paid invoices
-		loadInvoicePage(0);
+		loadInvoicePage(invoicePages.paid, 0);
 
-		// get consolidated invoices
-		$.getJSON(SolarReg.solarUserURL('/sec/billing/consolidated-invoices/list'), function(json) {
-			console.log('Got consolidated invoices: %o', json);
-			var haveConsolidated = renderInvoiceTable('#consolidated-invoice-list-table', null,
-					'.consolidatedInvoiceListCount', json);
-			$('#consolidated-invoices').toggleClass('hidden', !haveConsolidated);
-		});
+		// get paid consolidated invoices
+		loadInvoicePage(invoicePages.paidConsolidated, 0);
 
 		return false; // break on each()
 	});
