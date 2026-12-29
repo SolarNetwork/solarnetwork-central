@@ -139,7 +139,7 @@ public class AuthenticationUserEventPublisher {
 			data.putAll(p.eventDetails());
 		}
 
-		data.put("prinicpal", auth.getPrincipal());
+		data.put("principal", auth.getPrincipal());
 		if ( auth.getDetails() instanceof WebAuthenticationDetails w ) {
 			data.put("remoteAddress", w.getRemoteAddress());
 		}
