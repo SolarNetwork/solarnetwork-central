@@ -63,7 +63,7 @@ import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem;
  * Test cases for invoice payment DB procedures.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 
@@ -272,35 +272,6 @@ public class InvoicePaymentTests extends AbstractMyBatisDaoTestSupport {
 				"Should throw DataIntegrigtyViolationException from paying more than invoice amount.")
 				.isThrownBy(() -> addInvoicePayment(invoice.getAccountId(), payment.getId().getUuid(),
 						invoice.getInvoiceId(), BigDecimal.ONE));
-	}
-
-	private List<Map<String, Object>> addPaymentViaProcedure(Long accountId, Long invoiceId,
-			BigDecimal amount, Instant date) {
-		return jdbcTemplate.queryForList(
-				"select * from solarbill.add_payment(accountid => ?, pay_amount => ?, pay_ref => ?, pay_date => ?)",
-				accountId, amount, invoiceId.toString(), Timestamp.from(date));
-	}
-
-	@Test
-	public void addInvoicePayment_procedure() {
-		// create invoice
-		final SnfInvoice invoice = createTestInvoiceWithDefaultItems(account, address,
-				LocalDate.of(2020, 2, 1));
-
-		List<Map<String, Object>> payRows = addPaymentViaProcedure(invoice.getAccountId(),
-				invoice.getInvoiceId(), invoice.getTotalAmount(), now());
-		assertThat("Payment row added", payRows, hasSize(1));
-		BigDecimal val = (BigDecimal) payRows.get(0).get("amount");
-		assertThat("Payment for full payment amount", val.compareTo(invoice.getTotalAmount()),
-				equalTo(0));
-
-		// now verify invoice payment is present
-		List<Map<String, Object>> invPayRows = jdbcTemplate.queryForList(
-				"select * from solarbill.bill_invoice_payment where inv_id = ?", invoice.getInvoiceId());
-		assertThat("Invoice payment row added", invPayRows, hasSize(1));
-		val = (BigDecimal) invPayRows.get(0).get("amount");
-		assertThat("Invoice payment for full payment amount", val.compareTo(invoice.getTotalAmount()),
-				equalTo(0));
 	}
 
 	private List<Map<String, Object>> addInvoicePaymentsViaProcedure(Long accountId, Long[] invoiceIds,

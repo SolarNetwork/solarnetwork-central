@@ -1292,64 +1292,6 @@ $$
 $$;
 
 /**
- * Make a payment, optionally adding an invoice payment.
- *
- * For example, to pay an invoice:
- *
- *     SELECT * FROM solarbill.add_payment(
- *           accountid => 123
- *         , pay_amount => '2.34'::NUMERIC
- *         , pay_ref => 345::TEXT
- *         , pay_date => CURRENT_TIMESTAMP
- *     );
- *
- * @param accountid 	the account ID to add the payment to
- * @param pay_amount 	the payment amount
- * @param pay_ext_key	the optional payment external key
- * @param pay_ref		the optional invoice payment reference; if an invoice ID then apply
- * 						the payment to the given invoice
- * @param pay_type		the payment type; the payment type
- * @param pay_date		the payment date; defaults to current time
- */
-CREATE OR REPLACE FUNCTION solarbill.add_payment(
-		  accountid 	BIGINT
-		, pay_amount 	NUMERIC(11,2)
-		, pay_ext_key 	CHARACTER VARYING(64) DEFAULT NULL
-		, pay_ref 		CHARACTER VARYING(64) DEFAULT NULL
-		, pay_type 		SMALLINT DEFAULT 1
-		, pay_date 		TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-	)
-	RETURNS solarbill.bill_payment
-	LANGUAGE plpgsql VOLATILE AS
-$$
-DECLARE
-	invid	BIGINT := solarcommon.to_bigint(pay_ref);
-	pay_rec solarbill.bill_payment;
-BEGIN
-
-	INSERT INTO solarbill.bill_payment (created,acct_id,pay_type,amount,currency,ext_key,ref)
-	SELECT pay_date, a.id, pay_type, pay_amount, a.currency, pay_ext_key,
-		CASE invid WHEN NULL THEN pay_ref ELSE NULL END AS ref
-	FROM solarbill.bill_account a
-	WHERE a.id = accountid
-	RETURNING *
-	INTO pay_rec;
-
-	IF invid IS NOT NULL THEN
-		WITH tot AS (
-			SELECT SUM(ip.amount) AS total
-			FROM solarbill.bill_invoice_payment ip WHERE ip.inv_id = invid
-		)
-		INSERT INTO solarbill.bill_invoice_payment (created,acct_id, pay_id, inv_id, amount)
-		SELECT pay_date, pay_rec.acct_id, pay_rec.id, invid, LEAST(pay_amount, tot.total)
-		FROM tot;
-	END IF;
-
-	RETURN pay_rec;
-END
-$$;
-
-/**
  * View to show invoice details including account information, total amount, and paid amount.
  */
 CREATE OR REPLACE VIEW solarbill.bill_invoice_info AS
