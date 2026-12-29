@@ -28,6 +28,7 @@ import static net.solarnetwork.dao.jdbc.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.util.ClassUtils.getResourceAsString;
 import static net.solarnetwork.util.SearchFilter.forLDAPSearchFilterString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
@@ -51,6 +52,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.SelectDatumAuxiliary;
 import net.solarnetwork.domain.datum.DatumAuxiliaryType;
@@ -242,6 +244,24 @@ public class SelectDatumAuxiliaryTests {
 		then(sourceIdsArray).should().free();
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void searchFilter_invalid() {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setNodeId(1L);
+		filter.setSearchFilter("m.foo=bar");
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter refused, instead of ignored")
+			.isThrownBy(() -> {
+				new SelectDatumAuxiliary(filter);
+			})
+			;
+		// @formatter:on
 	}
 
 }

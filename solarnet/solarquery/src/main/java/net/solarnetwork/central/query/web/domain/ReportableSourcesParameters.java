@@ -37,7 +37,7 @@ import net.solarnetwork.central.web.domain.StreamAliasParameters;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonPropertyOrder({ "nodeId", "nodeIds", "sourceId", "withNodeIds", "startDate", "endDate",
 		"metadataFilter", "includeStreamAliases" })
@@ -111,7 +111,8 @@ public interface ReportableSourcesParameters
 	 * @return the value
 	 */
 	@Schema(description = "An optional " + ApiDocs.METADATA_FILTER_LINK
-			+ " to limit the results to. If provided, the `startDate` and `endDate` dates are ignored.")
+			+ " to limit the results to. If provided, the `startDate` and `endDate` dates are ignored. "
+			+ ApiDocs.METADATA_FILTER_NOTE)
 	String getMetadataFilter();
 
 }

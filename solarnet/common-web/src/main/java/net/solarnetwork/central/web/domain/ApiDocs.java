@@ -31,7 +31,7 @@ package net.solarnetwork.central.web.domain;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class ApiDocs {
 
@@ -61,6 +61,14 @@ public final class ApiDocs {
 	/** A Markdown link to the metadata filter documentation. */
 	public static final String METADATA_FILTER_LINK = "[metadata filter](" + SOLARNET_GLOBAL_OBJECTS_URL
 			+ "#metadata-filter)";
+
+	/**
+	 * A Markdown note about metadata filters that are not valid.
+	 *
+	 * @since 1.2
+	 */
+	public static final String METADATA_FILTER_NOTE = "A name or value in the filter can not contain "
+			+ "parentheses. A filter that is not valid gets a `422` response.";
 
 	/** A Markdown link to the datum stream alias documentation. */
 	public static final String STREAM_ALIAS_LINK = "[datum stream alias](" + SOLARNET_GLOBAL_OBJECTS_URL

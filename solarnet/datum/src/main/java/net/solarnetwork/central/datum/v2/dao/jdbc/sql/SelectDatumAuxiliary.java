@@ -64,7 +64,7 @@ public final class SelectDatumAuxiliary
 	public SelectDatumAuxiliary(DatumAuxiliaryCriteria filter) {
 		super();
 		this.filter = requireNonNullArgument(filter, "filter");
-		this.searchFilter = SearchFilter.forLDAPSearchFilterString(filter.getSearchFilter());
+		this.searchFilter = filter.toSearchFilter();
 	}
 
 	private void sqlCte(StringBuilder buf) {

@@ -23,6 +23,7 @@
 package net.solarnetwork.central.datum.biz.dao.test;
 
 import static java.util.Collections.singleton;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -45,6 +46,7 @@ import org.easymock.EasyMock;
 import org.easymock.IAnswer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.common.dao.BasicLocationRequestCriteria;
 import net.solarnetwork.central.common.dao.LocationRequestCriteria;
 import net.solarnetwork.central.common.dao.LocationRequestDao;
@@ -73,7 +75,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
  * Test cases for the {@link DaoDatumMetadataBiz} class.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class DaoDatumMetadataBizTests {
 
@@ -488,6 +490,31 @@ public class DaoDatumMetadataBizTests {
 				is(equalTo("{\"features\":[\"weather\",\"forecast\"],\"location\":"
 						+ "{\"name\":\"Foo\",\"country\":\"NZ\",\"stateOrProvince\":\"Welly\",\"locality\":\"Welly City\",\"zone\":\"Pacific/Auckland\"}"
 						+ "}")));
+	}
+
+	@Test
+	public void getMetadataFilteredSources_invalidFilter() {
+		// GIVEN
+		replayAll();
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter for node sources refused")
+			.isThrownBy(() -> {
+				biz.getGeneralNodeDatumMetadataFilteredSources(new Long[] { TEST_NODE_ID },
+						"(&(m/a=1)(m/b=2)");
+			})
+			;
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter for location sources refused")
+			.isThrownBy(() -> {
+				biz.getGeneralLocationDatumMetadataFilteredSources(new Long[] { TEST_LOCATION_ID },
+						"(&(m/a=1)(m/b=2)");
+			})
+			;
+		// @formatter:on
+		verifyAll();
 	}
 
 }

@@ -339,8 +339,8 @@ public final class DatumUtils {
 	 *
 	 * @param tags
 	 *        the tags to turn into a metadata search filter ({@code null}
-	 *        allowed)
-	 * @return the metadata search filter, or {@code null}
+	 *        allowed); blank tags are ignored
+	 * @return the metadata search filter, or {@code null} if there are no tags
 	 * @since 2.11
 	 */
 	public static @Nullable String generateTagsSearchFilter(String @Nullable... tags) {
@@ -350,7 +350,12 @@ public final class DatumUtils {
 		// turn tags into metadata query
 		Map<String, Object> map = new LinkedHashMap<>(tags.length);
 		for ( int i = 0; i < tags.length; i++ ) {
-			map.put(String.valueOf(i), new SearchFilter("/t", tags[i], CompareOperator.EQUAL));
+			if ( StringUtils.hasText(tags[i]) ) {
+				map.put(String.valueOf(i), new SearchFilter("/t", tags[i], CompareOperator.EQUAL));
+			}
+		}
+		if ( map.isEmpty() ) {
+			return null;
 		}
 		SearchFilter sf = new SearchFilter(map, LogicOperator.OR);
 		// support merging into existing metadata query? for now assume tags take over

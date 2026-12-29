@@ -43,7 +43,7 @@ import net.solarnetwork.util.UuidTimestampDecoder;
  * Select for user events.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class SelectUserEvent
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -82,7 +82,7 @@ public final class SelectUserEvent
 		this.uuidTimestampDecoder = requireNonNullArgument(uuidTimestampDecoder, "uuidTimestampDecoder");
 		this.filter = requireNonNullArgument(filter, "filter");
 		this.fetchSize = fetchSize;
-		this.searchFilter = SearchFilter.forLDAPSearchFilterString(filter.getSearchFilter());
+		this.searchFilter = filter.toSearchFilter();
 	}
 
 	@Override

@@ -8363,7 +8363,7 @@
         }, {
           "name" : "metadataFilter",
           "in" : "query",
-          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to.",
+          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }
@@ -8956,7 +8956,7 @@
         }, {
           "name" : "metadataFilter",
           "in" : "query",
-          "description" : "A datum stream [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to.",
+          "description" : "A datum stream [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }
@@ -9687,7 +9687,7 @@
         }, {
           "name" : "metadataFilter",
           "in" : "query",
-          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. If provided, the `startDate` and `endDate` dates are ignored.",
+          "description" : "An optional [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter) to limit the results to. If provided, the `startDate` and `endDate` dates are ignored. A name or value in the filter can not contain parentheses. A filter that is not valid gets a `422` response.",
           "schema" : {
             "type" : "string"
           }

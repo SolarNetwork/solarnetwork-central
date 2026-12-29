@@ -27,6 +27,7 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.StreamSupport.stream;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItems;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.common.dao.SolarNodeMetadataDao;
 import net.solarnetwork.central.common.dao.jdbc.JdbcSolarNodeMetadataDao;
 import net.solarnetwork.central.dao.mybatis.MyBatisSolarNodeDao;
@@ -55,7 +57,7 @@ import net.solarnetwork.domain.datum.GeneralDatumMetadata;
  * Test cases for the {@link MyBatisSolarNodeDao} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class MyBatisSolarNodeDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -170,6 +172,24 @@ public class MyBatisSolarNodeDaoTests extends AbstractMyBatisDaoTestSupport {
 		assertThat("Result node IDs",
 				stream(results.getResults().spliterator(), false).map(m -> m.getId()).collect(toList()),
 				hasItems(101L));
+	}
+
+	@Test
+	public void findFiltered_metadataFilter_invalid() {
+		// GIVEN
+		final var criteria = new FilterSupport();
+		criteria.setNodeId(TEST_NODE_ID);
+		criteria.setMetadataFilter("/m/foo>100");
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter refused, instead of ignored")
+			.isThrownBy(() -> {
+				dao.findFiltered(criteria, null, null, null);
+			})
+			;
+		// @formatter:on
 	}
 
 }

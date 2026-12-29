@@ -23,6 +23,8 @@
 package net.solarnetwork.central.support.test;
 
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -30,6 +32,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.validation.Errors;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.support.SearchFilterUtils;
 import net.solarnetwork.util.SearchFilter;
 
@@ -298,6 +305,93 @@ public class SearchFilterUtilsTests {
 
 		// THEN
 		then(result).as("No path for a filter without any condition").isNull();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " ", "\t\n" })
+	public void parseSearchFilter_blank(@Nullable String filter) {
+		then(SearchFilterUtils.parseSearchFilter(filter)).as("Blank is the same as no filter").isNull();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "(a=1)", " ( a = 1 ) ", "(&(a=1)(b=2))", " (& (a=1)\n\t(b=2) ) ",
+			"(!(a=1))", "(!(a=1)(b=2))", "(|(&(a=1)(!(b=2)))(c<>3)(d=*))", "(a~=^x|y&z!$)", "(a&&b)",
+			"(/m/**/a=b c)", "(a==1)", "(a=\"b\")", "(a>=1)", "(a!=1)", "(a=C:\\)" })
+	public void parseSearchFilter(String filter) {
+		// WHEN
+		SearchFilter result = SearchFilterUtils.parseSearchFilter(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Filter parsed")
+			.isNotNull()
+			.asString()
+			.as("Same filter as from the parser")
+			.isEqualTo(String.valueOf(SearchFilter.forLDAPSearchFilterString(filter)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			# not a condition
+			a=1                 ; condition    ; 1
+			x(a=1)              ; condition    ; 1
+			)                   ; condition    ; 1
+			()                  ; condition    ; 2
+			( )                 ; condition    ; 3
+			(a)                 ; condition    ; 2
+			(a=)                ; condition    ; 2
+			(=1)                ; condition    ; 2
+			(a>=)               ; condition    ; 2
+			(a<>)               ; condition    ; 2
+			(a~=)               ; condition    ; 2
+			((a=1))             ; condition    ; 2
+			(!a=1)              ; condition    ; 3
+			(&a=1)              ; condition    ; 3
+			(&(a=1)b=2)         ; condition    ; 8
+			(&(a=1)(b))         ; condition    ; 9
+			# a condition with parentheses
+			(a~=\\(x\\))        ; parentheses  ; 6
+			(a~=(x|y))          ; parentheses  ; 5
+			(&(a=1)(b=c (d)))   ; parentheses  ; 13
+			(f(x)=1)            ; parentheses  ; 3
+			( &(a=1))           ; parentheses  ; 4
+			# a group without conditions
+			(&)                 ; emptyGroup   ; 3
+			(!( & ))            ; condition    ; 5
+			(!(&))              ; emptyGroup   ; 5
+			(&(a=1)(|))         ; emptyGroup   ; 10
+			# more than one filter
+			(a=1)(b=2)          ; trailing     ; 6
+			(&(a=1))(b=2))      ; trailing     ; 9
+			(a=1))              ; trailing     ; 6
+			(a=1) x             ; trailing     ; 7
+			# not closed
+			(                   ; notClosed    ; 2
+			(&                  ; notClosed    ; 3
+			(a=1                ; notClosed    ; 5
+			(&(a=1)             ; notClosed    ; 8
+			(&(a=1)(            ; notClosed    ; 9
+			(&(a=1)(b=2         ; notClosed    ; 12
+			""")
+	public void parseSearchFilter_invalid(String filter, String error, int position) {
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter %s refused", filter)
+			.isThrownBy(() -> {
+				SearchFilterUtils.parseSearchFilter(filter);
+			})
+			.extracting(ValidationException::getErrors, type(Errors.class))
+			.extracting(Errors::getGlobalError, type(ObjectError.class))
+			.as("Error says what is wrong")
+			.returns("error.searchFilter." + error, ObjectError::getCode)
+			.as("Error says where it is wrong")
+			.returns(new Object[] { position }, ObjectError::getArguments)
+			;
+		// @formatter:on
 	}
 
 }

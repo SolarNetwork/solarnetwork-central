@@ -29,6 +29,9 @@ import java.util.Map.Entry;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.util.SearchFilter;
 import net.solarnetwork.util.SearchFilter.CompareOperator;
 import net.solarnetwork.util.SearchFilter.LogicOperator;
@@ -55,8 +58,136 @@ public final class SearchFilterUtils {
 	private static final Pattern SIMPLE_PATH_SEGMENT = Pattern
 			.compile("\\*\\*?|[A-Za-z_][A-Za-z0-9_]*(?:\\[(?:[0-9]{1,9}|\\*)\\])*");
 
+	/**
+	 * A comparison: a name, an operator, and a value. The operators are those
+	 * of {@link SearchFilter}, and are matched as a whole so {@code a>=} is not
+	 * taken for {@code >} with the value {@code =}.
+	 */
+	private static final Pattern COMPARISON = Pattern.compile(".+?(?>=|<>|!=|~=?|<=?|>=?|\\?|&&).+");
+
 	private SearchFilterUtils() {
 		// not available
+	}
+
+	/**
+	 * Parse a search filter, refusing one that is not valid.
+	 * 
+	 * <p>
+	 * The {@link SearchFilter#forLDAPSearchFilterString(String)} method ignores
+	 * whatever it can not read, up to the complete filter, and ends a value at
+	 * the first parenthesis in it. The results are then more than was asked
+	 * for, so use this method for any filter that is not a constant.
+	 * </p>
+	 * 
+	 * @param filter
+	 *        the filter to parse
+	 * @return the filter, or {@code null} if {@code filter} is {@code null} or
+	 *         blank
+	 * @throws ValidationException
+	 *         if {@code filter} is not valid
+	 * @since 1.3
+	 */
+	public static @Nullable SearchFilter parseSearchFilter(@Nullable String filter) {
+		if ( filter == null || filter.isBlank() ) {
+			return null;
+		}
+		validateSearchFilter(filter);
+		return SearchFilter.forLDAPSearchFilterString(filter);
+	}
+
+	private static void validateSearchFilter(String filter) {
+		final int len = filter.length();
+		int depth = 0;
+		boolean groupEmpty = false;
+		boolean complete = false;
+		int i = skipWhitespace(filter, 0);
+		while ( i < len ) {
+			final char c = filter.charAt(i);
+			if ( complete ) {
+				throw invalidSearchFilter(filter, i, "trailing", """
+						The filter is not valid at character {0}: there is more after its end. \
+						Combine conditions in a group, such as (&(a=1)(b=2)).""");
+			} else if ( c == ')' && depth > 0 ) {
+				if ( groupEmpty ) {
+					throw invalidSearchFilter(filter, i, "emptyGroup", """
+							The filter is not valid at character {0}: a group must have at least \
+							one condition, such as (&(name=value)).""");
+				}
+				depth--;
+				i++;
+			} else if ( c == '(' && i + 1 < len && LogicOperator.forKey(filter.charAt(i + 1)) != null ) {
+				depth++;
+				groupEmpty = true;
+				i = skipWhitespace(filter, i + 2);
+				continue;
+			} else if ( c == '(' ) {
+				i = validateCondition(filter, i + 1);
+			} else {
+				throw invalidCondition(filter, i);
+			}
+			groupEmpty = false;
+			complete = (depth == 0);
+			i = skipWhitespace(filter, i);
+		}
+		if ( !complete ) {
+			throw notClosed(filter);
+		}
+	}
+
+	/**
+	 * Validate a single condition.
+	 * 
+	 * @param filter
+	 *        the filter
+	 * @param start
+	 *        the index after the opening parenthesis of the condition
+	 * @return the index after the closing parenthesis
+	 */
+	private static int validateCondition(String filter, int start) {
+		final int len = filter.length();
+		int end = start;
+		while ( end < len && filter.charAt(end) != '(' && filter.charAt(end) != ')' ) {
+			end++;
+		}
+		if ( end == len ) {
+			throw notClosed(filter);
+		}
+		final String condition = filter.substring(start, end).strip();
+		if ( filter.charAt(end) == '(' && !condition.isEmpty() ) {
+			throw invalidSearchFilter(filter, end, "parentheses", """
+					The filter is not valid at character {0}: a name or value can not contain \
+					parentheses.""");
+		} else if ( !COMPARISON.matcher(condition).matches() ) {
+			throw invalidCondition(filter, skipWhitespace(filter, start));
+		}
+		return end + 1;
+	}
+
+	private static int skipWhitespace(String s, int start) {
+		int i = start;
+		while ( i < s.length() && Character.isWhitespace(s.charAt(i)) ) {
+			i++;
+		}
+		return i;
+	}
+
+	private static ValidationException invalidCondition(String filter, int index) {
+		return invalidSearchFilter(filter, index, "condition", """
+				The filter is not valid at character {0}: a condition must be in parentheses, with a \
+				name, an operator, and a value, such as (name=value).""");
+	}
+
+	private static ValidationException notClosed(String filter) {
+		return invalidSearchFilter(filter, filter.length(), "notClosed", """
+				The filter is not valid: a closing parenthesis is missing at the end. An & in the \
+				filter must be encoded as %26 in a URL.""");
+	}
+
+	private static ValidationException invalidSearchFilter(String filter, int index, String error,
+			String message) {
+		final Errors errors = new BindException(filter, "filter");
+		errors.reject("error.searchFilter." + error, new Object[] { index + 1 }, message);
+		return new ValidationException(errors);
 	}
 
 	/**

@@ -33,6 +33,7 @@ import net.solarnetwork.central.domain.SolarNode;
 import net.solarnetwork.central.domain.SolarNodeFilter;
 import net.solarnetwork.central.domain.SolarNodeFilterMatch;
 import net.solarnetwork.central.domain.SolarNodeMatch;
+import net.solarnetwork.central.support.SearchFilterUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
@@ -44,7 +45,7 @@ import net.solarnetwork.util.SearchFilter;
  * MyBatis implementation of {@link SolarNodeDao}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class MyBatisSolarNodeDao
 		extends BaseMyBatisFilterableDao<SolarNode, SolarNodeFilterMatch, SolarNodeFilter, Long>
@@ -98,6 +99,7 @@ public class MyBatisSolarNodeDao
 			@Nullable List<SortDescriptor> sortDescriptors, @Nullable Long offset,
 			@Nullable Integer max) {
 		// manually implemented to support metadataFilter
+		final SearchFilter sf = SearchFilterUtils.parseSearchFilter(filter.getMetadataFilter());
 		final String filterDomain = getMemberDomainKey(SolarNodeMatch.class);
 		final String query = getFilteredQuery(filterDomain, filter);
 		Map<String, Object> sqlProps = new HashMap<>(1);
@@ -108,7 +110,6 @@ public class MyBatisSolarNodeDao
 
 		List<SolarNodeFilterMatch> rows = selectList(query, sqlProps, null, null);
 
-		SearchFilter sf = SearchFilter.forLDAPSearchFilterString(filter.getMetadataFilter());
 		if ( sf != null ) {
 			// filter out only those matching the SearchFilter
 			rows = rows.stream().filter(m -> {

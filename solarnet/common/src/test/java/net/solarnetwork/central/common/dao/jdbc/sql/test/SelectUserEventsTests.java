@@ -25,6 +25,7 @@ package net.solarnetwork.central.common.dao.jdbc.sql.test;
 import static net.solarnetwork.central.test.CommonTestUtils.equalToTextResource;
 import static net.solarnetwork.dao.jdbc.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.util.UuidUtils.createUuidV7Boundary;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.AdditionalMatchers.aryEq;
@@ -47,6 +48,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.common.dao.BasicUserEventFilter;
 import net.solarnetwork.central.common.dao.UserEventFilter;
 import net.solarnetwork.central.common.dao.jdbc.sql.SelectUserEvent;
@@ -57,7 +59,7 @@ import net.solarnetwork.util.SearchFilter;
  * Test cases for the {@link SelectUserEvent} class.
  * 
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @ExtendWith(MockitoExtension.class)
 public class SelectUserEventsTests {
@@ -300,6 +302,24 @@ public class SelectUserEventsTests {
 				"select-user-event-searchfilter.sql", TestSqlResources.class, SQL_COMMENT));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		verifyPrepStatement(result, filter);
+	}
+
+	@Test
+	public void searchFilter_invalid() {
+		// GIVEN
+		final var filter = new BasicUserEventFilter();
+		filter.setUserId(1L);
+		filter.setSearchFilter("foo=bar");
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter refused, instead of ignored")
+			.isThrownBy(() -> {
+				new SelectUserEvent(filter);
+			})
+			;
+		// @formatter:on
 	}
 
 }

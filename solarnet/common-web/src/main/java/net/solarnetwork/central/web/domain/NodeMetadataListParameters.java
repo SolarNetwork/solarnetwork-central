@@ -33,7 +33,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonPropertyOrder({ "nodeId", "nodeIds", "metadataFilter", "max", "offset", "sorts[0].sortKey",
 		"sorts[0].descending", "sorts[1].sortKey", "sorts[1].descending" })
@@ -64,7 +64,8 @@ public interface NodeMetadataListParameters extends NodeIdsParameters, PagingPar
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "An optional " + ApiDocs.METADATA_FILTER_LINK + " to limit the results to.")
+	@Schema(description = "An optional " + ApiDocs.METADATA_FILTER_LINK + " to limit the results to. "
+			+ ApiDocs.METADATA_FILTER_NOTE)
 	String getMetadataFilter();
 
 	/**

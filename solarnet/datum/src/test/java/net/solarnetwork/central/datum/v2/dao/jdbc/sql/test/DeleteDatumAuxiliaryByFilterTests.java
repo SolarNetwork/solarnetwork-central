@@ -27,6 +27,7 @@ import static net.solarnetwork.dao.jdbc.CommonSqlUtils.SQL_COMMENT;
 import static net.solarnetwork.util.ClassUtils.getResourceAsString;
 import static net.solarnetwork.util.SearchFilter.forLDAPSearchFilterString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -46,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.jdbc.sql.DeleteDatumAuxiliaryByFilter;
 import net.solarnetwork.domain.datum.DatumAuxiliaryType;
@@ -54,7 +56,7 @@ import net.solarnetwork.domain.datum.DatumAuxiliaryType;
  * Test cases for the {@link DeleteDatumAuxiliaryByFilter} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -162,6 +164,24 @@ public class DeleteDatumAuxiliaryByFilterTests {
 		then(sourceIdsArray).should().free();
 
 		and.then(result).as("Connection statement returned").isSameAs(stmt);
+	}
+
+	@Test
+	public void searchFilter_invalid() {
+		// GIVEN
+		final var filter = new BasicDatumCriteria();
+		filter.setNodeId(1L);
+		filter.setSearchFilter("m.foo=bar");
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Filter refused, instead of deleting without it")
+			.isThrownBy(() -> {
+				new DeleteDatumAuxiliaryByFilter(filter);
+			})
+			;
+		// @formatter:on
 	}
 
 }

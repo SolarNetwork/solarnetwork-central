@@ -53,7 +53,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.core.Authentication;
 import org.springframework.util.AntPathMatcher;
 import net.solarnetwork.central.datum.domain.AuditDatumRecordCounts;
@@ -105,7 +108,7 @@ import net.solarnetwork.util.DateUtils;
  * Test cases for the {@link DatumUtils} class.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public class DatumUtilsTests {
 
@@ -959,6 +962,24 @@ public class DatumUtilsTests {
 			.returns(1L + 2L + 3L + 8L, from(AuditDatumRecordCounts::getDatumTotalCount))
 			;
 		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', nullValues = "null", textBlock = """
+			a     ; (/t=a)
+			a,b   ; (|(/t=a)(/t=b))
+			a,,b  ; (|(/t=a)(/t=b))
+			a,    ; (/t=a)
+			,     ; null
+			' '   ; null
+			null  ; null
+			""")
+	public void generateTagsSearchFilter(@Nullable String tags, @Nullable String expected) {
+		// WHEN
+		String result = DatumUtils.generateTagsSearchFilter(tags != null ? tags.split(",", -1) : null);
+
+		// THEN
+		then(result).as("Filter for the tags that are not blank").isEqualTo(expected);
 	}
 
 }

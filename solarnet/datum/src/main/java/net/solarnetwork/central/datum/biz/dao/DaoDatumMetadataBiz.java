@@ -67,6 +67,7 @@ import net.solarnetwork.central.mail.support.BasicMailAddress;
 import net.solarnetwork.central.mail.support.ClasspathResourceMessageTemplateDataSource;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.support.SearchFilterUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
@@ -278,7 +279,7 @@ public class DaoDatumMetadataBiz implements DatumMetadataBiz {
 	private <T extends ObjectSourcePK> Set<T> findMetadataForMetadataFilter(
 			ObjectStreamCriteria criteria, String metadataFilter, BiFunction<Long, String, T> factory) {
 		// parse metadata filter into SearchFilter
-		SearchFilter filter = SearchFilter.forLDAPSearchFilterString(metadataFilter);
+		SearchFilter filter = SearchFilterUtils.parseSearchFilter(metadataFilter);
 		if ( filter == null ) {
 			throw new IllegalArgumentException("Invalid metadata filter.");
 		}

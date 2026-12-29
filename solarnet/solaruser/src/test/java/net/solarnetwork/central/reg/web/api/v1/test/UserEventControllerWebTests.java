@@ -380,4 +380,37 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 		performSigned(tokenId, tokenSecret, accept).andExpect(status().isForbidden());
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`',
+			textBlock = """
+					# filter             | message
+					cp=1234ZY            | The filter is not valid at character 1: a condition must be in parentheses, with a name, an operator, and a value, such as (name=value).
+					(                    | The filter is not valid: a closing parenthesis is missing at the end. An & in the filter must be encoded as %26 in a URL.
+					(name~=\\(x\\))       | The filter is not valid at character 9: a name or value can not contain parentheses.
+					(&)                  | The filter is not valid at character 3: a group must have at least one condition, such as (&(name=value)).
+					(a=1)(b=2)           | The filter is not valid at character 6: there is more after its end. Combine conditions in a group, such as (&(a=1)(b=2)).
+					""")
+	public void listEvents_invalidSearchFilter(String filter, String message) throws Exception {
+		// GIVEN
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		insertEvents(new Object[] { tags("a"), null, "{\"cp\":\"foo\"}" });
+
+		// WHEN
+		// @formatter:off
+		final byte[] result = performSigned(tokenId, tokenSecret, MediaType.APPLICATION_JSON_VALUE,
+					Map.of("startDate", START_DATE, "endDate", END_DATE, "searchFilter", filter))
+			.andExpect(status().isUnprocessableContent())
+			.andReturn().getResponse().getContentAsByteArray()
+			;
+
+		// THEN
+		then(JsonUtils.JSON_OBJECT_MAPPER.readTree(result).path("message").asString())
+			.as("Message says what is wrong")
+			.isEqualTo(message)
+			;
+		// @formatter:on
+	}
+
 }

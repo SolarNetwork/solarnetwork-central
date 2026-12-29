@@ -40,7 +40,7 @@ import net.solarnetwork.util.SearchFilter;
  * {@link DatumAuxiliaryCriteria} filter.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class DeleteDatumAuxiliaryByFilter implements PreparedStatementCreator, SqlProvider {
 
@@ -58,7 +58,7 @@ public final class DeleteDatumAuxiliaryByFilter implements PreparedStatementCrea
 	public DeleteDatumAuxiliaryByFilter(DatumAuxiliaryCriteria filter) {
 		super();
 		this.filter = requireNonNullArgument(filter, "filter");
-		this.searchFilter = SearchFilter.forLDAPSearchFilterString(filter.getSearchFilter());
+		this.searchFilter = filter.toSearchFilter();
 	}
 
 	private void sqlCte(StringBuilder buf) {
