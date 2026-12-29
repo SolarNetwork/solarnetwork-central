@@ -78,7 +78,8 @@ public final class ApiDocs {
 	 */
 	public static final String METADATA_FILTER_VALUE_NOTE = "A value that looks like a number matches "
 			+ "numbers only. The values `true` and `false` match both booleans and the same text. To "
-			+ "match text only put the value in double quotes, such as `(code=\"5\")`.";
+			+ "match text only put the value in double quotes, such as `(code=\"5\")`. A value of another "
+			+ "type counts as not equal. If there is no value then `<>` does not match, but `!` does.";
 
 	/** A Markdown link to the datum stream alias documentation. */
 	public static final String STREAM_ALIAS_LINK = "[datum stream alias](" + SOLARNET_GLOBAL_OBJECTS_URL

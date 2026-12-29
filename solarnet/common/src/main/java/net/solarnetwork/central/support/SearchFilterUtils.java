@@ -199,6 +199,13 @@ public final class SearchFilterUtils {
 	 * quotes applies to text only, also if it looks like a boolean or number.
 	 * </p>
 	 * 
+	 * <p>
+	 * A property whose value has another type than the one it is compared with
+	 * does not match, so it does match a not equal comparison, and when the
+	 * comparison is negated. A property that does not exist matches only when
+	 * the comparison is negated.
+	 * </p>
+	 * 
 	 * @param filter
 	 *        the filter
 	 * @return the JSON Path expression, or {@code null} if {@code filter} is
@@ -211,6 +218,12 @@ public final class SearchFilterUtils {
 
 	/**
 	 * Convert a search filter into a SQL JSON Path predicate.
+	 * 
+	 * <p>
+	 * Comparing values of different types is neither true nor false in SQL JSON
+	 * Path, and negating that does not change it. An {@code exists} is always
+	 * true or false, so anything that is negated is put in one.
+	 * </p>
 	 * 
 	 * @param filter
 	 *        the filter
@@ -243,7 +256,7 @@ public final class SearchFilterUtils {
 		}
 		final String result = String.join(op == LogicOperator.OR ? " || " : " && ", predicates);
 		if ( op == LogicOperator.NOT ) {
-			return "!(" + result + ")";
+			return "!exists (@ ? (" + result + "))";
 		}
 		return (nested && predicates.size() > 1 ? "(" + result + ")" : result);
 	}
@@ -270,12 +283,10 @@ public final class SearchFilterUtils {
 			return null;
 		}
 		final String text = value.toString();
-		if ( text.equals("true") || text.equals("false") ) {
-			if ( op == CompareOperator.EQUAL ) {
-				return sqlJsonPathEqualsBoolean(property, text);
-			} else if ( op == CompareOperator.NOT_EQUAL ) {
-				return "exists (" + property + " ? (!" + sqlJsonPathEqualsBoolean("@", text) + "))";
-			}
+		if ( op == CompareOperator.NOT_EQUAL ) {
+			return "exists (" + property + " ? (!exists (@ ? (" + sqlJsonPathItemEqual(text) + "))))";
+		} else if ( op == CompareOperator.EQUAL && isBoolean(text) ) {
+			return "exists (" + property + " ? (" + sqlJsonPathItemEqual(text) + "))";
 		}
 		return property + switch (op) {
 			case APPROX, OVERLAP -> " like_regex " + jsonString(unquoted(text));
@@ -283,33 +294,25 @@ public final class SearchFilterUtils {
 			case SUBSTRING -> " like_regex " + jsonString(unquoted(text)) + " flag \"q\"";
 			case SUBSTRING_AT_START -> " starts with " + jsonString(unquoted(text));
 			case EQUAL -> " == " + jsonValue(text);
-			case NOT_EQUAL -> " != " + jsonValue(text);
 			case GREATER_THAN -> " > " + jsonValue(text);
 			case GREATER_THAN_EQUAL -> " >= " + jsonValue(text);
 			case LESS_THAN -> " < " + jsonValue(text);
 			case LESS_THAN_EQUAL -> " <= " + jsonValue(text);
-			case PRESENT -> throw new IllegalStateException("Handled above.");
+			case NOT_EQUAL, PRESENT -> throw new IllegalStateException("Handled above.");
 		};
 	}
 
 	/**
-	 * Create a SQL JSON Path predicate for a property that is equal to a
-	 * boolean, either as a JSON boolean or as text.
-	 * 
-	 * <p>
-	 * Comparing values of different types is neither true nor false in SQL JSON
-	 * Path, and stays so when negated. The {@code exists} makes that false, so
-	 * the predicate can be negated.
-	 * </p>
-	 * 
-	 * @param property
-	 *        the path of the property
-	 * @param value
-	 *        {@literal true} or {@literal false}
-	 * @return the predicate
+	 * Create a SQL JSON Path predicate for the current item being equal to a
+	 * value, where a boolean is equal to both a JSON boolean and the same text.
 	 */
-	private static String sqlJsonPathEqualsBoolean(String property, String value) {
-		return "exists (" + property + " ? (@ == " + value + " || @ == " + jsonString(value) + "))";
+	private static String sqlJsonPathItemEqual(String text) {
+		final String predicate = "@ == " + jsonValue(text);
+		return (isBoolean(text) ? "@ == " + text + " || " + predicate : predicate);
+	}
+
+	private static boolean isBoolean(String text) {
+		return text.equals("true") || text.equals("false");
 	}
 
 	/**

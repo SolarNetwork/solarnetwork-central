@@ -94,8 +94,8 @@ public class SearchFilterUtilsTests {
 		String result = SearchFilterUtils.toSqlJsonPath(f);
 
 		// THEN
-		assertThat("Double nested path", result,
-				is(equalTo("$ ? (@.foo == \"bar\" && (@.bim > 5 || @.error != 1))")));
+		assertThat("Double nested path", result, is(equalTo(
+				"$ ? (@.foo == \"bar\" && (@.bim > 5 || exists (@.error ? (!exists (@ ? (@ == 1))))))")));
 	}
 
 	@Test
@@ -107,7 +107,7 @@ public class SearchFilterUtilsTests {
 		String result = SearchFilterUtils.toSqlJsonPath(f);
 
 		// THEN
-		assertThat("Not path", result, is(equalTo("$ ? (!(@.foo == \"bar\"))")));
+		assertThat("Not path", result, is(equalTo("$ ? (!exists (@ ? (@.foo == \"bar\")))")));
 	}
 
 	@Test
@@ -119,7 +119,8 @@ public class SearchFilterUtilsTests {
 		String result = SearchFilterUtils.toSqlJsonPath(f);
 
 		// THEN
-		assertThat("Not nested path", result, is(equalTo("$ ? (!(@.foo == \"bar\") && @.bim > 5)")));
+		assertThat("Not nested path", result,
+				is(equalTo("$ ? (!exists (@ ? (@.foo == \"bar\")) && @.bim > 5)")));
 	}
 
 	@Test
@@ -133,7 +134,7 @@ public class SearchFilterUtilsTests {
 
 		// THEN
 		assertThat("Complex path", result, is(equalTo(
-				"$ ? (@.foo == \"bar\" && (@.bam.pop like_regex \"whiz\" || @.boo.boo > 0 || !(@.bam.ding <= 9)))")));
+				"$ ? (@.foo == \"bar\" && (@.bam.pop like_regex \"whiz\" || @.boo.boo > 0 || !exists (@ ? (@.bam.ding <= 9))))")));
 	}
 
 	@Test
@@ -160,8 +161,8 @@ public class SearchFilterUtilsTests {
 		String result = SearchFilterUtils.toSqlJsonPath(f);
 
 		// THEN
-		assertThat("Invalid != path", result, is(
-				equalTo("$ ? (@.action == \"StartTransaction\" && @.message.idTag != \"nzbus0002\")")));
+		assertThat("Invalid != path", result, is(equalTo(
+				"$ ? (@.action == \"StartTransaction\" && exists (@.message.idTag ? (!exists (@ ? (@ == \"nzbus0002\")))))")));
 	}
 
 	@Test
@@ -229,26 +230,30 @@ public class SearchFilterUtilsTests {
 	@CsvSource(delimiter = ';', quoteCharacter = '`',
 			textBlock = """
 					# logic groups
-					(!(&(a=1)(b=2)))               ; $ ? (!(@.a == 1 && @.b == 2))
-					(!(|(a=1)(b=2)))               ; $ ? (!(@.a == 1 || @.b == 2))
-					(!(!(a=1)))                    ; $ ? (!(!(@.a == 1)))
-					(!(a=1)(b=2))                  ; $ ? (!(@.a == 1 && @.b == 2))
+					(!(&(a=1)(b=2)))               ; $ ? (!exists (@ ? (@.a == 1 && @.b == 2)))
+					(!(|(a=1)(b=2)))               ; $ ? (!exists (@ ? (@.a == 1 || @.b == 2)))
+					(!(!(a=1)))                    ; $ ? (!exists (@ ? (!exists (@ ? (@.a == 1)))))
+					(!(a=1)(b=2))                  ; $ ? (!exists (@ ? (@.a == 1 && @.b == 2)))
 					(&(|(a=1)(b=2))(c=3))          ; $ ? ((@.a == 1 || @.b == 2) && @.c == 3)
 					(|(&(a=1)(b=2))(&(c=3)(d=4)))  ; $ ? ((@.a == 1 && @.b == 2) || (@.c == 3 && @.d == 4))
-					(&(a=1)(!(|(b=2)(c=3)))(d=4))  ; $ ? (@.a == 1 && !(@.b == 2 || @.c == 3) && @.d == 4)
+					(&(a=1)(!(|(b=2)(c=3)))(d=4))  ; $ ? (@.a == 1 && !exists (@ ? (@.b == 2 || @.c == 3)) && @.d == 4)
 					(&(a=1)(|(b=2)(&(c=3)(d=4))))  ; $ ? (@.a == 1 && (@.b == 2 || (@.c == 3 && @.d == 4)))
 					(&(a=1)(&(|(b=2)(c=3))))       ; $ ? (@.a == 1 && (@.b == 2 || @.c == 3))
 					(&(|(a=1)(b=2)))               ; $ ? (@.a == 1 || @.b == 2)
-					(!(&(|(a=1)(b=2))))            ; $ ? (!(@.a == 1 || @.b == 2))
+					(!(&(|(a=1)(b=2))))            ; $ ? (!exists (@ ? (@.a == 1 || @.b == 2)))
 					(&(a=1))                       ; $ ? (@.a == 1)
 					# comparison operators
 					(a=*)                          ; $ ? (exists (@.a))
-					(!(a=*))                       ; $ ? (!(exists (@.a)))
+					(!(a=*))                       ; $ ? (!exists (@ ? (exists (@.a))))
 					(&(a=*)(b=1))                  ; $ ? (exists (@.a) && @.b == 1)
 					(a=foo*)                       ; $ ? (@.a starts with "foo")
 					(a=1*)                         ; $ ? (@.a starts with "1")
 					(a=*o.o*)                      ; $ ? (@.a like_regex "o.o" flag "q")
-					(a<>1)                         ; $ ? (@.a != 1)
+					(a<>1)                         ; $ ? (exists (@.a ? (!exists (@ ? (@ == 1)))))
+					(a!=x)                         ; $ ? (exists (@.a ? (!exists (@ ? (@ == "x")))))
+					(a<>"1")                       ; $ ? (exists (@.a ? (!exists (@ ? (@ == "1")))))
+					(!(a<>1))                      ; $ ? (!exists (@ ? (exists (@.a ? (!exists (@ ? (@ == 1)))))))
+					(&(a<>1)(b=2))                 ; $ ? (exists (@.a ? (!exists (@ ? (@ == 1)))) && @.b == 2)
 					# names
 					(my-key=1)                     ; $ ? (@."my-key" == 1)
 					(/pm/hours/M-F=x)              ; $ ? (@.pm.hours."M-F" == "x")
@@ -280,7 +285,7 @@ public class SearchFilterUtilsTests {
 					(a=false)                      ; $ ? (exists (@.a ? (@ == false || @ == "false")))
 					(a<>true)                      ; $ ? (exists (@.a ? (!exists (@ ? (@ == true || @ == "true")))))
 					(a!=false)                     ; $ ? (exists (@.a ? (!exists (@ ? (@ == false || @ == "false")))))
-					(!(a=true))                    ; $ ? (!(exists (@.a ? (@ == true || @ == "true"))))
+					(!(a=true))                    ; $ ? (!exists (@ ? (exists (@.a ? (@ == true || @ == "true")))))
 					(&(a.b=true)(c=1))             ; $ ? (exists (@.a.b ? (@ == true || @ == "true")) && @.c == 1)
 					(/=true)                       ; $ ? (exists (@ ? (@ == true || @ == "true")))
 					(a="true")                     ; $ ? (@.a == "true")

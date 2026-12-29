@@ -372,14 +372,28 @@ public class JdbcUserEventDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 			(ok=false)                 ; false,"false",[false,true]
 			(ok="true")                ; "true"
 			(!(ok=true))               ; false,"false","x",1,null,{},[],
-			(!(ok="true"))             ; "false","x",null,[],
+			(!(ok="true"))             ; true,false,"false","x",1,null,{},[],[false,true],
 			(ok<>true)                 ; false,"false","x",1,null,{},[false,true]
 			(!(ok<>true))              ; true,"true",[],
 			(&(ok=true)(!(ok=false)))  ; true,"true"
 			(|(ok=true)(ok=1))         ; true,"true",1,[false,true]
 			(ok=*)                     ; true,false,"true","false","x",1,null,{},[],[false,true]
+			(ok<>"true")               ; true,false,"false","x",1,null,{},[false,true]
+			(!(ok=1))                  ; true,false,"true","false","x",null,{},[],[false,true],
+			(ok<>1)                    ; true,false,"true","false","x",null,{},[false,true]
+			(!(ok<>1))                 ; 1,[],
+			(!(!(ok=1)))               ; 1
+			(!(ok=x))                  ; true,false,"true","false",1,null,{},[],[false,true],
+			(ok<>x)                    ; true,false,"true","false",1,null,{},[false,true]
+			(!(ok>0))                  ; true,false,"true","false","x",null,{},[],[false,true],
+			(!(ok~=^[tx]))             ; true,false,"false",1,null,{},[],[false,true],
+			(!(ok=t*))                 ; true,false,"false","x",1,null,{},[],[false,true],
+			(!(ok=*al*))               ; true,false,"true","x",1,null,{},[],[false,true],
+			(!(|(ok=1)(ok=x)))         ; true,false,"true","false",null,{},[],[false,true],
+			(!(&(ok>0)(ok<5)))         ; true,false,"true","false","x",null,{},[],[false,true],
+			(&(ok=*)(!(ok=x))(ok<>1))  ; true,false,"true","false",null,{},[false,true]
 			""")
-	public void find_searchFilter_boolean(String searchFilter, String expected) {
+	public void find_searchFilter_valueTypes(String searchFilter, String expected) {
 		// GIVEN
 		// the last event does not have the property
 		final String[] values = new String[] { "true", "false", "\"true\"", "\"false\"", "\"x\"", "1",
