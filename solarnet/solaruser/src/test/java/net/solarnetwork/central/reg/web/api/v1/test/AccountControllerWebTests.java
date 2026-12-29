@@ -331,6 +331,8 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 		mvc.perform(jsonPost(UPDATE_URL, accountJson("[]", "6011")))
 			.andExpect(status().is4xxClientError())
 			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[*].location").value("address.street"))
+			.andExpect(jsonPath("$.errors[*].rejectedValue").value("[]"))
 			;
 		// @formatter:on
 

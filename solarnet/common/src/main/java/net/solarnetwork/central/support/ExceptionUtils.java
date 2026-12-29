@@ -24,11 +24,13 @@ package net.solarnetwork.central.support;
 
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
+import org.springframework.util.ObjectUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.Errors;
@@ -45,7 +47,7 @@ import net.solarnetwork.domain.Result.ErrorDetail;
  * Helpers for dealing with exceptions.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class ExceptionUtils {
 
@@ -116,6 +118,11 @@ public final class ExceptionUtils {
 	 * the error path, and rejected value.
 	 * </p>
 	 *
+	 * <p>
+	 * The rejected value of an array has the values of the array, except for an
+	 * array of bytes. That has no rejected value, because it can be a secret.
+	 * </p>
+	 *
 	 * @param <V>
 	 *        the result type
 	 * @param e
@@ -155,14 +162,36 @@ public final class ExceptionUtils {
 						? violation.getConstraintDescriptor().getAnnotation().annotationType()
 								.getSimpleName()
 						: null);
-				String rejectedValueDescription = (error.getRejectedValue() != null
-						? error.getRejectedValue().toString()
-						: null);
 				String msg = msgSrc.getMessage(error, locale);
-				details.add(new ErrorDetail(location, violationCode, rejectedValueDescription, msg));
+				details.add(new ErrorDetail(location, violationCode,
+						rejectedValueDescription(error.getRejectedValue()), msg));
 			}
 		}
 		return Result.error(code, message, details);
+	}
+
+	/**
+	 * Describe a rejected value.
+	 *
+	 * <p>
+	 * An array is described by its values, in the same way as a list, such as
+	 * {@code [a, b]}. An array of bytes is not described at all, because it can
+	 * be a secret.
+	 * </p>
+	 *
+	 * @param value
+	 *        the value to describe
+	 * @return the description, or {@code null} if there is none
+	 */
+	private static @Nullable String rejectedValueDescription(@Nullable Object value) {
+		if ( value == null || value instanceof byte[] ) {
+			return null;
+		}
+		if ( value.getClass().isArray() ) {
+			// also supports arrays of primitives
+			return Arrays.deepToString(ObjectUtils.toObjectArray(value));
+		}
+		return value.toString();
 	}
 
 	/**
