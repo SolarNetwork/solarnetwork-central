@@ -30,12 +30,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.support.ExceptionUtils;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
@@ -93,6 +96,115 @@ public class ExceptionUtilsTests {
 			.returns("Bad value.", from(ErrorDetail::getMessage))
 			.as("Rejected value described with its own values")
 			.returns(expected, from(ErrorDetail::getRejectedValue))
+			;
+		// @formatter:on
+	}
+
+	/** An input with secrets. */
+	public static class SecretInput {
+
+		@Secret
+		private String password = "p4ssw0rd";
+
+		private String key = "p4ssw0rd";
+
+		private String name = "p4ssw0rd";
+
+		private SecretInput child;
+
+		private List<SecretInput> children;
+
+		/**
+		 * Get the password, which has a field marked as a secret.
+		 *
+		 * @return the password
+		 */
+		public String getPassword() {
+			return password;
+		}
+
+		/**
+		 * Get the key, which is marked as a secret here.
+		 *
+		 * @return the key
+		 */
+		@Secret
+		public String getKey() {
+			return key;
+		}
+
+		/**
+		 * Get the name, which is not a secret.
+		 *
+		 * @return the name
+		 */
+		public String getName() {
+			return name;
+		}
+
+		/**
+		 * Get the child.
+		 *
+		 * @return the child
+		 */
+		public SecretInput getChild() {
+			return child;
+		}
+
+		/**
+		 * Get the children.
+		 *
+		 * @return the children
+		 */
+		public List<SecretInput> getChildren() {
+			return children;
+		}
+
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "password,", "key,", "name,p4ssw0rd", "child.password,", "child.key,",
+			"child.name,p4ssw0rd", "children[0].password,", "children[0].name,p4ssw0rd" })
+	public void rejectedValue_secret(String field, String expected) {
+		// GIVEN
+		final var input = new SecretInput();
+		input.child = new SecretInput();
+		input.children = List.of(new SecretInput());
+		final var errors = new BeanPropertyBindingResult(input, "input");
+		errors.rejectValue(field, "bad", "Bad value.");
+
+		// WHEN
+		final Result<Void> result = ExceptionUtils.generateErrorsResult(errors, "TEST", Locale.ENGLISH,
+				new StaticMessageSource());
+
+		// THEN
+		// @formatter:off
+		then(result.getErrors())
+			.as("Error of field provided")
+			.singleElement()
+			.returns("input." + field, from(ErrorDetail::getLocation))
+			.as("Rejected value provided only if it is not a secret")
+			.returns(expected, from(ErrorDetail::getRejectedValue))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void rejectedValue_unknownProperty() {
+		// GIVEN
+		final var errors = new BeanPropertyBindingResult(new SecretInput(), "input");
+		errors.addError(new FieldError("input", "foo", "bar", false, null, null, "Bad value."));
+
+		// WHEN
+		final Result<Void> result = ExceptionUtils.generateErrorsResult(errors, "TEST", Locale.ENGLISH,
+				new StaticMessageSource());
+
+		// THEN
+		// @formatter:off
+		then(result.getErrors())
+			.as("Error of a property the input does not have is provided")
+			.singleElement()
+			.returns("bar", from(ErrorDetail::getRejectedValue))
 			;
 		// @formatter:on
 	}

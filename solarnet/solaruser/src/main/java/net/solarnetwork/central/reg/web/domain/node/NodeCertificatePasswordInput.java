@@ -25,12 +25,13 @@ package net.solarnetwork.central.reg.web.domain.node;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import net.solarnetwork.central.domain.Secret;
 
 /**
  * The password of a node's certificate, from a form.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "NodeCertificatePasswordInput", description = "The password of a node's certificate.")
@@ -39,6 +40,7 @@ public class NodeCertificatePasswordInput {
 	@Schema(description = "The password the node's certificate was created with.", format = "password",
 			example = "Secret.123")
 	@NotBlank
+	@Secret
 	private @Nullable String password;
 
 	/**

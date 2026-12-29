@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.domain.validation.ValidCountryCode;
 import net.solarnetwork.central.domain.validation.ValidTimeZoneId;
 
@@ -33,7 +34,7 @@ import net.solarnetwork.central.domain.validation.ValidTimeZoneId;
  * The details of a node to create with a certificate, from a form.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "NodeCreateInput", description = "The details of a node to create with a certificate.")
@@ -58,6 +59,7 @@ public class NodeCreateInput {
 			not keep it: it is needed to download or renew the certificate.""", format = "password",
 			example = "Secret.123")
 	@NotBlank
+	@Secret
 	private @Nullable String keystorePassword;
 
 	/**

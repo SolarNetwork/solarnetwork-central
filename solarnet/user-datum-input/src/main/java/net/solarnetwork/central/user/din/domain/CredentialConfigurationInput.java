@@ -30,6 +30,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.din.domain.CredentialConfiguration;
+import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.util.DateUtils;
 
@@ -37,7 +38,7 @@ import net.solarnetwork.util.DateUtils;
  * DTO for datum input credential configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CredentialConfigurationInput
@@ -51,6 +52,7 @@ public class CredentialConfigurationInput
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
+	@Secret
 	private @Nullable String password;
 
 	private @Nullable String expires;

@@ -89,7 +89,7 @@ import net.solarnetwork.central.test.security.WithMockSecurityUser;
  * sentences.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -353,6 +353,23 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 			performInvalid(method, uri, "{}",
 					List.of("The source ID must be no more than 64 characters long."));
 		}
+	}
+
+	@Test
+	@WithMockSecurityUser
+	public void secret() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(request(POST, URI.create(
+						"/api/v1/sec/nodes/create-cert?keystorePassword=%20&country=NZL&timeZone=UTC"))
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.errors[?(@.location == 'country' && @.rejectedValue == 'NZL')]")
+					.isNotEmpty())
+			.andExpect(jsonPath("$.errors[?(@.location == 'keystorePassword')]").isNotEmpty())
+			.andExpect(jsonPath("$.errors[?(@.location == 'keystorePassword')].rejectedValue").isEmpty())
+			;
+		// @formatter:on
 	}
 
 	private static Stream<Arguments> unreadable() {

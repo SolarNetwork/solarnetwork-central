@@ -29,7 +29,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.context.MessageSource;
+import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.util.ObjectUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
@@ -39,7 +42,10 @@ import org.springframework.validation.ObjectError;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
 import jakarta.validation.Validator;
+import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.Result.ErrorDetail;
 
@@ -121,6 +127,7 @@ public final class ExceptionUtils {
 	 * <p>
 	 * The rejected value of an array has the values of the array, except for an
 	 * array of bytes. That has no rejected value, because it can be a secret.
+	 * Nor has a property that is marked as a {@link Secret}.
 	 * </p>
 	 *
 	 * @param <V>
@@ -163,11 +170,51 @@ public final class ExceptionUtils {
 								.getSimpleName()
 						: null);
 				String msg = msgSrc.getMessage(error, locale);
-				details.add(new ErrorDetail(location, violationCode,
-						rejectedValueDescription(error.getRejectedValue()), msg));
+				details.add(new ErrorDetail(location, violationCode, isSecret(e, error, violation) ? null
+						: rejectedValueDescription(error.getRejectedValue()), msg));
 			}
 		}
 		return Result.error(code, message, details);
+	}
+
+	/**
+	 * Test if an error is of a property that is marked as a {@link Secret}.
+	 *
+	 * @param errors
+	 *        the errors the error is from
+	 * @param error
+	 *        the error
+	 * @param violation
+	 *        the constraint violation of the error, if any
+	 * @return {@code true} if the property is a secret
+	 */
+	private static boolean isSecret(Errors errors, FieldError error,
+			@Nullable ConstraintViolation<?> violation) {
+		Object bean = null;
+		String property = null;
+		if ( violation != null && violation.getLeafBean() != null ) {
+			// the field can be relative to another object than the target of the errors
+			bean = violation.getLeafBean();
+			for ( Path.Node node : violation.getPropertyPath() ) {
+				if ( node.getKind() == ElementKind.PROPERTY ) {
+					property = node.getName();
+				}
+			}
+		} else if ( errors instanceof BindingResult result ) {
+			bean = result.getTarget();
+			property = error.getField();
+		}
+		if ( bean == null || property == null ) {
+			return false;
+		}
+		try {
+			final TypeDescriptor type = PropertyAccessorFactory.forBeanPropertyAccess(bean)
+					.getPropertyTypeDescriptor(property);
+			return (type != null && type.hasAnnotation(Secret.class));
+		} catch ( BeansException e ) {
+			// not a property of the object
+			return false;
+		}
 	}
 
 	/**

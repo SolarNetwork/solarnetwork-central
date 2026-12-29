@@ -26,12 +26,13 @@ import org.jspecify.annotations.Nullable;
 import jakarta.validation.constraints.NotBlank;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
+import net.solarnetwork.central.domain.Secret;
 
 /**
  * DTO for user key pair entity.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(description = "A key pair to save.")
@@ -54,6 +55,7 @@ public class UserKeyPairInput {
 			-----END PRIVATE KEY-----""")
 	@NotBlank
 	@Size(max = 16384)
+	@Secret
 	private @Nullable String keyPem;
 
 	@Schema(description = """
@@ -61,6 +63,7 @@ public class UserKeyPairInput {
 			its secret store.""", format = "password", example = "Secret.123")
 	@NotBlank
 	@Size(max = 64)
+	@Secret
 	private @Nullable String password;
 
 	/**

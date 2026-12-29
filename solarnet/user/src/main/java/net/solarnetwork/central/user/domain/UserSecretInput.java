@@ -31,12 +31,13 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
+import net.solarnetwork.central.domain.Secret;
 
 /**
  * DTO for user secret entity.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(description = """
@@ -62,6 +63,7 @@ public class UserSecretInput {
 	@Schema(hidden = true)
 	@NotEmpty
 	@Size(max = 4096)
+	@Secret
 	private byte @Nullable [] secret;
 
 	/**

@@ -31,6 +31,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import net.solarnetwork.central.domain.Secret;
 
 /**
  * Account linking configuration input.
@@ -60,6 +61,7 @@ public class SnAccountLinkInput implements Serializable {
 	private @Nullable String username;
 
 	@NotEmpty
+	@Secret
 	private transient @Nullable String password;
 
 	private @Nullable SnLinkedAccountInfo verifiedAccount;
