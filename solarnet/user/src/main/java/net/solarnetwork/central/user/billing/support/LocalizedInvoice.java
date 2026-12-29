@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.billing.support;
 
 import static net.solarnetwork.central.user.billing.support.MoneyUtils.formattedMoneyAmountFormatWithSymbolCurrencyStyle;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -33,9 +34,11 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoField;
+import java.time.temporal.TemporalAccessor;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,12 +55,17 @@ import net.solarnetwork.domain.Identity;
  * Localized version of {@link Invoice}.
  *
  * @author matt
- * @version 3.1
+ * @version 3.2
  */
 public class LocalizedInvoice implements Invoice, LocalizedInvoiceInfo {
 
+	/** The ISO 8601 format of a month. */
+	private static final DateTimeFormatter ISO_MONTH = DateTimeFormatter.ofPattern("uuuu-MM",
+			Locale.ROOT);
+
 	private final Invoice invoice;
 	private final Locale locale;
+	private final @Nullable Predicate<String> dateFilter;
 
 	/**
 	 * Convenience builder.
@@ -83,19 +91,48 @@ public class LocalizedInvoice implements Invoice, LocalizedInvoiceInfo {
 	 *         if any argument is {@code null}
 	 */
 	public LocalizedInvoice(Invoice invoice, Locale locale) {
+		this(invoice, locale, null);
+	}
+
+	/**
+	 * Constructor.
+	 *
+	 * @param invoice
+	 *        the invoice to localize
+	 * @param locale
+	 *        the locale to localize to
+	 * @param dateFilter
+	 *        an optional test for the localized dates of the invoice, for
+	 *        example if the output can display their letters; a date that does
+	 *        not pass is formatted as an ISO 8601 date instead, which only has
+	 *        numbers
+	 * @throws IllegalArgumentException
+	 *         if {@code invoice} or {@code locale} is {@code null}
+	 * @since 3.2
+	 */
+	public LocalizedInvoice(Invoice invoice, Locale locale, @Nullable Predicate<String> dateFilter) {
 		super();
 		this.invoice = requireNonNullArgument(invoice, "invoice");
 		this.locale = requireNonNullArgument(locale, "locale");
+		this.dateFilter = dateFilter;
+	}
+
+	private String formatDate(TemporalAccessor date, DateTimeFormatter localized,
+			DateTimeFormatter iso) {
+		final String result = localized.format(date);
+		return (dateFilter == null || dateFilter.test(result) ? result : iso.format(date));
 	}
 
 	@Override
 	public String getLocalizedDate() {
 		DateTimeFormatter fmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale);
+		DateTimeFormatter iso = DateTimeFormatter.ISO_LOCAL_DATE;
 		String tz = getTimeZoneId();
 		if ( tz != null ) {
 			fmt = fmt.withZone(ZoneId.of(tz));
+			iso = iso.withZone(ZoneId.of(tz));
 		}
-		return fmt.format(getCreated());
+		return formatDate(nonnull(getCreated(), "Created"), fmt, iso);
 	}
 
 	@Override
@@ -116,7 +153,7 @@ public class LocalizedInvoice implements Invoice, LocalizedInvoiceInfo {
 		if ( tz != null ) {
 			fmt = fmt.withZone(ZoneId.of(tz));
 		}
-		return fmt.format(month);
+		return formatDate(month, fmt, ISO_MONTH);
 	}
 
 	@Override

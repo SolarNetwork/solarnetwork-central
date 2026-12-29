@@ -33,7 +33,7 @@ import net.solarnetwork.central.user.billing.domain.NamedCost;
  * Localized version of {@link NamedCost}.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  * @since 1.3
  */
 public class LocalizedNamedCost implements LocalizedNamedCostInfo, NamedCost {
@@ -95,7 +95,7 @@ public class LocalizedNamedCost implements LocalizedNamedCostInfo, NamedCost {
 		if ( val == null ) {
 			return "";
 		}
-		NumberFormat fmt = NumberFormat.getNumberInstance(locale);
+		NumberFormat fmt = MoneyUtils.quantityFormat(locale);
 		return fmt.format(val);
 	}
 

@@ -23,24 +23,36 @@
 package net.solarnetwork.central.user.billing.snf.pdf;
 
 import static java.util.Collections.singletonList;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.BitSet;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.fontbox.ttf.CmapLookup;
+import org.apache.fontbox.ttf.TTFParser;
+import org.apache.fontbox.ttf.TrueTypeFont;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.jsoup.Jsoup;
 import org.jsoup.helper.W3CDom;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 import org.w3c.dom.Document;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FSFontUseCase;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.slf4j.Slf4jLogger;
 import com.openhtmltopdf.svgsupport.BatikSVGDrawer;
@@ -52,8 +64,16 @@ import net.solarnetwork.service.TemplateRenderer;
  * {@link TemplateRenderer} that takes the UTF-8 encoded HTML output of another
  * renderer and transforms that to PDF.
  *
+ * <p>
+ * The text is rendered with the standard PDF fonts, which only have the letters
+ * of Western Europe. The Liberation Sans font is used for all other letters it
+ * has, such as the Latin ones with macrons, and the Greek and Cyrillic ones. A
+ * letter that font does not have is rendered as {@code #}. See
+ * {@link #canDisplay(String)}.
+ * </p>
+ *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class HtmlToPdfTemplateRenderer extends BasicIdentity<String> implements TemplateRenderer {
 
@@ -80,8 +100,51 @@ public class HtmlToPdfTemplateRenderer extends BasicIdentity<String> implements 
 	public static final Pattern SVG_DATA_IMG_PAT = Pattern
 			.compile("<img([^>]*) src=\"data:image/svg\\+xml,%3Csvg(.*)svg%3E\">(?:</img>)?");
 
+	/** The name to register the fallback font with. */
+	private static final String FALLBACK_FONT_FAMILY = "Liberation Sans";
+
+	/** The class path resource of the fallback font, which PDFBox provides. */
+	private static final String FALLBACK_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+
+	/** The class path resource of the bold fallback font. */
+	private static final String FALLBACK_FONT_BOLD_RESOURCE = "LiberationSans-Bold.ttf";
+
 	static {
 		XRLog.setLoggerImpl(new Slf4jLogger());
+	}
+
+	/**
+	 * The characters of the fallback font, loaded when first used.
+	 */
+	private static final class FallbackFontCharacters {
+
+		private static final BitSet CHARACTERS = load();
+
+		private static BitSet load() {
+			final BitSet result = new BitSet();
+			try (InputStream in = fallbackFont(); TrueTypeFont font = new TTFParser(true).parse(in)) {
+				final CmapLookup cmap = font.getUnicodeCmapLookup();
+				for ( int c = 0; c <= Character.MAX_CODE_POINT; c++ ) {
+					if ( cmap.getGlyphId(c) != 0 ) {
+						result.set(c);
+					}
+				}
+			} catch ( IOException e ) {
+				throw new UncheckedIOException(e);
+			}
+			return result;
+		}
+
+	}
+
+	private static InputStream fallbackFont() {
+		return nonnull(PDDocument.class.getResourceAsStream(FALLBACK_FONT_RESOURCE),
+				FALLBACK_FONT_RESOURCE);
+	}
+
+	private static InputStream fallbackFontBold() {
+		return nonnull(HtmlToPdfTemplateRenderer.class.getResourceAsStream(FALLBACK_FONT_BOLD_RESOURCE),
+				FALLBACK_FONT_BOLD_RESOURCE);
 	}
 
 	private final TemplateRenderer htmlRenderer;
@@ -137,6 +200,33 @@ public class HtmlToPdfTemplateRenderer extends BasicIdentity<String> implements 
 		this.w3cDom = new W3CDom();
 	}
 
+	/**
+	 * Test if a text can be displayed completely.
+	 *
+	 * <p>
+	 * This is not the case if there is no font with all its characters, or if
+	 * it has letters that are written from right to left, as their order would
+	 * be wrong.
+	 * </p>
+	 *
+	 * @param text
+	 *        the text to test
+	 * @return {@code true} if all characters of the text can be displayed
+	 * @since 2.1
+	 */
+	public static boolean canDisplay(String text) {
+		return text.codePoints().allMatch(c -> {
+			if ( Character.isSpaceChar(c) || Character.isWhitespace(c)
+					|| Character.getType(c) == Character.FORMAT ) {
+				return true;
+			}
+			return switch (Character.getDirectionality(c)) {
+				case Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> false;
+				default -> FallbackFontCharacters.CHARACTERS.get(c);
+			};
+		});
+	}
+
 	@Override
 	public boolean supportsMimeType(MimeType mimeType) {
 		return PDF_MIME_TYPE.isCompatibleWith(mimeType);
@@ -169,6 +259,14 @@ public class HtmlToPdfTemplateRenderer extends BasicIdentity<String> implements 
 		builder.withW3cDocument(doc, baseUri);
 		builder.toStream(out);
 		builder.useSVGDrawer(new BatikSVGDrawer());
+
+		// only for characters the standard fonts do not have; only used characters are embedded
+		final Set<FSFontUseCase> fallback = EnumSet.of(FSFontUseCase.FALLBACK_FINAL);
+		builder.useFont(HtmlToPdfTemplateRenderer::fallbackFont, FALLBACK_FONT_FAMILY, 400,
+				FontStyle.NORMAL, true, fallback);
+		builder.useFont(HtmlToPdfTemplateRenderer::fallbackFontBold, FALLBACK_FONT_FAMILY, 700,
+				FontStyle.NORMAL, true, fallback);
+
 		builder.run();
 	}
 

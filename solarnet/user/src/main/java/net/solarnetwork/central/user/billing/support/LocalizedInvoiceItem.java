@@ -24,7 +24,6 @@ package net.solarnetwork.central.user.billing.support;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -45,7 +44,7 @@ import net.solarnetwork.central.user.billing.domain.LocalizedInvoiceItemUsageRec
  * Localized version of {@link InvoiceItem}.
  * 
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public class LocalizedInvoiceItem implements InvoiceItem, LocalizedInvoiceItemInfo {
 
@@ -242,7 +241,7 @@ public class LocalizedInvoiceItem implements InvoiceItem, LocalizedInvoiceItemIn
 
 	@Override
 	public String getLocalizedTotalUsageAmount() {
-		NumberFormat fmt = DecimalFormat.getNumberInstance(locale);
+		NumberFormat fmt = MoneyUtils.quantityFormat(locale);
 		return fmt.format(getTotalUsageAmount());
 	}
 

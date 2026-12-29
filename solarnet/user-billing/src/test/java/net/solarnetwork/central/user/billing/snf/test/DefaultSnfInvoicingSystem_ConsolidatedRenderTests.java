@@ -42,6 +42,7 @@ import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -50,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -74,6 +76,7 @@ import net.solarnetwork.central.user.billing.snf.domain.SnfConsolidatedInvoice;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
 import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem;
 import net.solarnetwork.central.user.billing.snf.pdf.HtmlToPdfSnfConsolidatedInvoiceRendererResolver;
+import net.solarnetwork.central.user.billing.snf.pdf.HtmlToPdfSnfInvoiceRendererResolver;
 import net.solarnetwork.central.user.billing.snf.st4.VersionedMessageSourceSnfConsolidatedInvoiceRendererResolver;
 import net.solarnetwork.central.user.billing.snf.st4.VersionedMessageSourceSnfInvoiceRendererResolver;
 
@@ -137,9 +140,11 @@ public class DefaultSnfInvoicingSystem_ConsolidatedRenderTests {
 		system.setMessageCache(messageCache);
 		system.setConsolidatedRendererResolvers(List.of(htmlResolver,
 				new HtmlToPdfSnfConsolidatedInvoiceRendererResolver(htmlResolver)));
-		system.setRendererResolvers(List.of(new VersionedMessageSourceSnfInvoiceRendererResolver(
+		final var invoiceHtmlResolver = new VersionedMessageSourceSnfInvoiceRendererResolver(
 				"/snf/text/html/invoice", "invoice", MimeTypeUtils.TEXT_HTML, messageDao, messageCache,
-				new SimpleCache<>("TestInvoiceTemplateCache"))));
+				new SimpleCache<>("TestInvoiceTemplateCache"));
+		system.setRendererResolvers(List.of(invoiceHtmlResolver,
+				new HtmlToPdfSnfInvoiceRendererResolver(invoiceHtmlResolver)));
 
 		final Address primaryAddress = address(1L, "Primary Co");
 		primaryInvoice = invoice(1L, 10L, 2001L, primaryAddress, "12.00", "1.80");
@@ -508,6 +513,94 @@ public class DefaultSnfInvoicingSystem_ConsolidatedRenderTests {
 		and.then(doc.select(".accounts thead").text())
 			.as("Column titles from English messages")
 			.contains("Account", "Invoice", "Amount")
+			;
+		// @formatter:on
+	}
+
+	private static String pdfText(Resource r) throws IOException {
+		try (PDDocument pdf = PDDocument.load(r.getContentAsByteArray())) {
+			return new PDFTextStripper().getText(pdf);
+		}
+	}
+
+	private SnfInvoice octoberInvoice() {
+		final SnfInvoice result = new SnfInvoice(2003L, 1L, 10L, Instant.parse("2026-10-31T12:00:00Z"),
+				START_DATE, END_DATE, "NZD");
+		result.setAddress(address(1L, "Whangārei Łódź"));
+		result.setItems(primaryInvoice.getItems());
+		return result;
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "en-NZ,1 November 2026,Oct 2026", "de-DE,1. November 2026,Okt. 2026",
+			"pl-PL,1 listopada 2026,paź 2026", "ru-RU,1 ноября 2026,окт. 2026" })
+	public void pdf_accountInvoice_date(String languageTag, String expectedDate, String expectedPeriod)
+			throws IOException {
+		// WHEN
+		final String text = pdfText(
+				system.renderInvoice(octoberInvoice(), PDF, Locale.forLanguageTag(languageTag)));
+
+		// THEN
+		// @formatter:off
+		and.then(text)
+			.as("Dates in the language, as the PDF has its letters")
+			.contains(expectedDate, expectedPeriod)
+			.as("Name complete")
+			.contains("Whangārei Łódź")
+			.as("No letters missing")
+			.doesNotContain("#")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "ja-JP", "zh-Hant-TW", "ko-KR", "ar-EG", "he-IL", "hi-IN", "th-TH" })
+	public void pdf_accountInvoice_dateWithoutLetters(String languageTag) throws IOException {
+		// GIVEN
+		final Locale locale = Locale.forLanguageTag(languageTag);
+
+		// WHEN
+		final String text = pdfText(system.renderInvoice(octoberInvoice(), PDF, locale));
+		final Document html = renderAccountInvoiceHtml(octoberInvoice(), locale);
+
+		// THEN
+		// @formatter:off
+		and.then(text)
+			.as("Date and period with numbers only, as the PDF does not have the letters of the language")
+			.contains("2026-11-01 2026-10")
+			.as("No letters missing")
+			.doesNotContain("#")
+			;
+		and.then(html.select(".info .date").text())
+			.as("HTML has the date in the language")
+			.isNotEmpty()
+			.doesNotContain("2026-11-01")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void pdf_dateWithoutLetters() throws IOException {
+		// GIVEN
+		final SnfInvoice accountInvoice = octoberInvoice();
+		final SnfConsolidatedInvoice consolidated = new SnfConsolidatedInvoice(2010L, 1L, 10L,
+				accountInvoice.getCreated(), START_DATE, END_DATE, "NZD");
+		consolidated.setAddress(accountInvoice.getAddress());
+		consolidated.setInvoices(List.of(accountInvoice));
+
+		// WHEN
+		final String text = pdfText(
+				system.renderConsolidatedInvoice(consolidated, PDF, Locale.JAPAN, false));
+
+		// THEN
+		// @formatter:off
+		and.then(text.replaceAll("\\s", "").split("2026-11-012026-10", -1))
+			.as("Dates of the summary and of the account invoice with numbers only")
+			.hasSize(3)
+			;
+		and.then(text)
+			.as("No letters missing")
+			.doesNotContain("#")
 			;
 		// @formatter:on
 	}

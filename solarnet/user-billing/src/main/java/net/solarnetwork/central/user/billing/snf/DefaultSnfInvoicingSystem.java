@@ -110,6 +110,7 @@ import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceNodeUsage;
 import net.solarnetwork.central.user.billing.snf.domain.TaxCode;
 import net.solarnetwork.central.user.billing.snf.domain.TaxCodeFilter;
 import net.solarnetwork.central.user.billing.snf.domain.UsageInfo;
+import net.solarnetwork.central.user.billing.snf.pdf.HtmlToPdfTemplateRenderer;
 import net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils;
 import net.solarnetwork.central.user.billing.support.LocalizedInvoice;
 import net.solarnetwork.dao.BasicFilterResults;
@@ -122,7 +123,7 @@ import net.solarnetwork.service.TemplateRenderer;
  * Default implementation of {@link SnfInvoicingSystem}.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCodeResolver {
 
@@ -728,8 +729,8 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 		TemplateRenderer renderer = renderer(invoice, outputType, locale);
 		VersionedMessageDaoMessageSource messageSource = (VersionedMessageDaoMessageSource) messageSourceForInvoice(
 				invoice);
-		LocalizedInvoice localizedInvoice = new LocalizedInvoice(
-				invoiceForSnfInvoice(invoice, messageSource, locale), locale);
+		LocalizedInvoice localizedInvoice = localizedInvoice(
+				invoiceForSnfInvoice(invoice, messageSource, locale), renderer, locale);
 		Properties messages = messageSource.propertiesForLocale(locale);
 		Map<String, Object> parameters = new LinkedHashMap<>(4);
 		parameters.put("invoice", localizedInvoice);
@@ -741,6 +742,21 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 		} catch ( IOException e ) {
 			throw new RuntimeException(e);
 		}
+	}
+
+	/**
+	 * Localize an invoice for a renderer.
+	 *
+	 * <p>
+	 * The fonts of a PDF do not have the letters of all languages. The dates in
+	 * such a language are formatted with numbers only.
+	 * </p>
+	 */
+	private static LocalizedInvoice localizedInvoice(Invoice invoice, TemplateRenderer renderer,
+			Locale locale) {
+		return new LocalizedInvoice(invoice, locale,
+				renderer instanceof HtmlToPdfTemplateRenderer ? HtmlToPdfTemplateRenderer::canDisplay
+						: null);
 	}
 
 	private Resource invoiceResource(byte[] data, SnfInvoice invoice, MessageSource messageSource,
@@ -801,13 +817,13 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 					messageSourceForInvoice(accountInvoice), locale);
 			invoices.add(accountInvoiceImpl);
 			accounts.add(new ConsolidatedInvoiceAccount(accountInvoice.getAccountId(),
-					new LocalizedInvoice(accountInvoiceImpl, locale),
+					localizedInvoice(accountInvoiceImpl, renderer, locale),
 					nonnull(accountInvoice.getAddress(), "Account invoice address")));
 		}
 		final VersionedMessageDaoMessageSource messageSource = (VersionedMessageDaoMessageSource) messageSourceForConsolidatedInvoice(
 				invoice);
-		final LocalizedInvoice localizedInvoice = new LocalizedInvoice(
-				new ConsolidatedInvoiceImpl(invoice, invoices), locale);
+		final LocalizedInvoice localizedInvoice = localizedInvoice(
+				new ConsolidatedInvoiceImpl(invoice, invoices), renderer, locale);
 		final Properties messages = messageSource.propertiesForLocale(locale);
 		final Map<String, Object> parameters = new LinkedHashMap<>(8);
 		parameters.put("invoice", localizedInvoice);

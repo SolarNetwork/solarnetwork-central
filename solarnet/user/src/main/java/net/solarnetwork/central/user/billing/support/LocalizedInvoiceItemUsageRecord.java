@@ -23,7 +23,6 @@
 package net.solarnetwork.central.user.billing.support;
 
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,7 +38,7 @@ import net.solarnetwork.central.user.billing.domain.NamedCost;
  * Localized version of {@link InvoiceItemUsageRecord}.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class LocalizedInvoiceItemUsageRecord
 		implements InvoiceItemUsageRecord, LocalizedInvoiceItemUsageRecordInfo {
@@ -149,7 +148,7 @@ public class LocalizedInvoiceItemUsageRecord
 
 	@Override
 	public String getLocalizedAmount() {
-		NumberFormat fmt = DecimalFormat.getNumberInstance(locale);
+		NumberFormat fmt = MoneyUtils.quantityFormat(locale);
 		return fmt.format(getAmount());
 	}
 

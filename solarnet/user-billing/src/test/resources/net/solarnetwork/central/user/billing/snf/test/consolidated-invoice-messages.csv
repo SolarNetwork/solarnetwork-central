@@ -2,7 +2,7 @@ vers,bundle,locale,msg_key,msg_val
 2001-01-01 00:00:00+12,/snf/text/html/invoice,en,style.st,"style() ::= ""body '{' margin: 0; '}'"""
 2001-01-01 00:00:00+12,/snf/text/html/invoice,en,fromSection.st,"fromSection() ::= ""<div class=\""from\"">$messages.companyName$</div>"""
 2001-01-01 00:00:00+12,/snf/text/html/invoice,en,infoSection.st,"infoSection() ::= <<
-<div class=""info""><span class=""number"">$invoice.invoiceNumber$</span> <span class=""name"">$address.name$</span> <span class=""balance"">$invoice.localizedBalance$</span></div>
+<div class=""info""><span class=""number"">$invoice.invoiceNumber$</span> <span class=""name"">$address.name$</span> <span class=""balance"">$invoice.localizedBalance$</span> <span class=""date"">$invoice.localizedDate$</span> <span class=""period"">$invoice.localizedInvoiceDateRange$</span></div>
 >>"
 2001-01-01 00:00:00+12,/snf/text/html/invoice,en,costSection.st,"costSection() ::= <<
 <div class=""cost"">$invoice.localizedNonTaxInvoiceItems:itemRow()$</div>
