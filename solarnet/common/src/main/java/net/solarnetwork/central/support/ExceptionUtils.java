@@ -125,6 +125,13 @@ public final class ExceptionUtils {
 	 * </p>
 	 *
 	 * <p>
+	 * The location of a field error is the path of the field. The name of the
+	 * object is left out, because for a web request that is the name of a Java
+	 * class. An error of the object as a whole has the object name as its
+	 * location.
+	 * </p>
+	 *
+	 * <p>
 	 * The rejected value of an array has the values of the array, except for an
 	 * array of bytes. That has no rejected value, because it can be a secret.
 	 * Nor has a property that is marked as a {@link Secret}.
@@ -164,7 +171,7 @@ public final class ExceptionUtils {
 					violation = error.unwrap(ConstraintViolation.class);
 				}
 				String location = (violation != null ? violation.getPropertyPath().toString()
-						: String.format("%s.%s", error.getObjectName(), error.getField()));
+						: error.getField());
 				String violationCode = (violation != null
 						? violation.getConstraintDescriptor().getAnnotation().annotationType()
 								.getSimpleName()

@@ -33,7 +33,6 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -369,7 +368,7 @@ public class DatumAuxiliaryControllerWebTests extends AbstractJUnit5CentralTrans
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success", is(false)))
 			.andExpect(jsonPath("$.errors", hasSize(1)))
-			.andExpect(jsonPath("$.errors[0].location", endsWith(name)))
+			.andExpect(jsonPath("$.errors[0].location", is(name)))
 			.andExpect(jsonPath("$.errors[0].message", is(message)))
 			;
 		then(listDatumAuxiliary(jdbcTemplate))

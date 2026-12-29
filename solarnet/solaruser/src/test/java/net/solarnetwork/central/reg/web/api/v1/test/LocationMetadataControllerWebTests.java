@@ -521,8 +521,7 @@ public class LocationMetadataControllerWebTests extends AbstractJUnit5CentralTra
 		perform(HttpMethod.POST, SEC_PATH + "/request", Map.of(), "{}", token)
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success", is(false)))
-			.andExpect(jsonPath("$.errors[*].location", contains("locationRequestInfo.sourceId",
-					"locationRequestInfo.features", "locationRequestInfo.location")))
+			.andExpect(jsonPath("$.errors[*].location", contains("sourceId", "features", "location")))
 			;
 		// @formatter:on
 	}
@@ -700,7 +699,7 @@ public class LocationMetadataControllerWebTests extends AbstractJUnit5CentralTra
 				{"locationId":1,"sourceId":"OpenWeatherMap","features":["weather"]}
 				""", token)
 			.andExpect(status().isUnprocessableContent())
-			.andExpect(jsonPath("$.errors[*].location", contains("locationRequestInfo.location")))
+			.andExpect(jsonPath("$.errors[*].location", contains("location")))
 			;
 
 		// THEN

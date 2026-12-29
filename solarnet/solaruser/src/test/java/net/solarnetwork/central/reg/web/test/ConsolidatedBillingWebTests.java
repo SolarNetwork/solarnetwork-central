@@ -346,6 +346,16 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 		// @formatter:on
 	}
 
+	@Test
+	public void invoices_invalidPaging() throws Exception {
+		// @formatter:off
+		requestAs(PRIMARY_USER_ID, PRIMARY_USERNAME, INVOICES_URL + "?offset=x&max=-1")
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.errors[*].location", containsInAnyOrder("offset", "max")))
+			;
+		// @formatter:on
+	}
+
 	private void payInvoice(SnfInvoice invoice) {
 		jdbcTemplate.queryForList("""
 				SELECT * FROM solarbill.add_invoice_payments(

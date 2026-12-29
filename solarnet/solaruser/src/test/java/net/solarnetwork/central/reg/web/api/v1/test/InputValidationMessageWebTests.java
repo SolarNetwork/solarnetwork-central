@@ -372,6 +372,29 @@ public class InputValidationMessageWebTests extends AbstractJUnit5CentralTransac
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			POST  | /user/auth-tokens/status?tokenId=t&status=x                | status
+			POST  | /nodes/archived?archived=x&nodeIds=1,x                     | archived,nodeIds
+			POST  | /nodes/archived?archived=x                                 | archived,nodeIds
+			POST  | /instr/add?nodeId=1&topic=a&expirationDate=x               | expirationDate
+			GET   | /datum/stream/alias?nodeId=x                               | nodeId
+			""")
+	@WithMockSecurityUser
+	public void location(HttpMethod method, String path, String locations) throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(request(method, URI.create("/api/v1/sec" + path))
+				.accept(MediaType.APPLICATION_JSON)
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED))
+			// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.errors[*].location",
+					containsInAnyOrder((Object[]) locations.split(","))))
+			;
+		// @formatter:on
+	}
+
 	private static Stream<Arguments> unreadable() {
 		final String settings = "/api/v1/sec/user/flux/agg/pub/settings";
 		final String instructions = "/api/v1/sec/instr";
