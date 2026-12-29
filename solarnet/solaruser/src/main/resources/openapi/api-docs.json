@@ -118,6 +118,13 @@
       "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarFlux-API"
     }
   }, {
+    "name" : "user-event",
+    "description" : "Methods to list the events that SolarNetwork records for an account, such as messages from EV\nchargers, datum imports, and the work of cloud integrations.",
+    "externalDocs" : {
+      "description" : "User application events",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#user-application-event"
+    }
+  }, {
     "name" : "user-instruction",
     "description" : "Methods to manage instruction tasks, which give instructions to nodes on a schedule.",
     "externalDocs" : {
@@ -20118,6 +20125,312 @@
               "text/xml" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "SolarNetworkToken" : [ ]
+        } ],
+        "servers" : [ {
+          "url" : "/solaruser/api/v1/sec",
+          "description" : "sec: signed with a security token"
+        } ]
+      }
+    },
+    "/user/events" : {
+      "get" : {
+        "tags" : [ "user-event" ],
+        "summary" : "List events",
+        "description" : "List the events of the account that match search criteria, in order of their creation. The\nstart and end dates are required, or the response is a `422`. An event must match all the\ncriteria given.\n\nUse `max` and `offset` to get the events in pages. The response does not have the total\nnumber of events: a page with fewer than `max` events is the last one.\n\nA token whose security policy has any restriction gets a `403` response, as a policy cannot\nbe applied to the data of events. Events are kept for at least one year.",
+        "externalDocs" : {
+          "description" : "User app event list",
+          "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-app-event-list"
+        },
+        "operationId" : "userEventList",
+        "parameters" : [ {
+          "name" : "startDate",
+          "in" : "query",
+          "description" : "The **inclusive** start of the dates to match, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm:ss.SSS` form in the UTC time zone, where the seconds and milliseconds are optional.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "2026-12-01"
+          }
+        }, {
+          "name" : "endDate",
+          "in" : "query",
+          "description" : "The **exclusive** end of the dates to match, in `YYYY-MM-dd` or `YYYY-MM-ddTHH:mm:ss.SSS` form in the UTC time zone, where the seconds and milliseconds are optional.",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "2026-12-02"
+          }
+        }, {
+          "name" : "tag",
+          "in" : "query",
+          "description" : "A tag that events must have.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "tags",
+          "in" : "query",
+          "description" : "A list of tags that events must have, **all** of them, in any order. This takes precedence over `tag`. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "searchFilter",
+          "in" : "query",
+          "description" : "A filter to match the `data` of events, such as `(&(cp=1234ZY)(status>1))`. It has the\nform of a [metadata filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata-filter), with `.` between the names of a key path. See [search filter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#user-app-event-list-search-filter) for examples. Events without `data` never match.\n\nA value that looks like a number matches numbers only. To match text put it in double\nquotes, such as `(code=\"5\")`.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "max",
+          "in" : "query",
+          "description" : "A positive integer for the maximum number of events to return. All matching events are\nreturned without it.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "description" : "A non-negative integer for the starting offset of the results to return. Combined\nwith `max`, this returns individual _pages_ of the overall results.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "minimum" : 0
+          }
+        } ],
+        "responses" : {
+          "422" : {
+            "description" : "The request is not valid or not supported, such as when required criteria are missing. The `message` describes the problem.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The request path, or the entity it asks for, was not found.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "An unexpected error occurred.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Too many requests: the request rate limit was exceeded, or the server is too busy to handle the request. Try again after a short wait. See [API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting) for more information.",
+            "headers" : {
+              "X-SN-Rate-Limit-Retry-After" : {
+                "$ref" : "#/components/headers/X-SN-Rate-Limit-Retry-After"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "The request is not allowed: the signature is not valid, such as when the token is unknown, the signature does not match, or the request date is missing or too far from the server's date; or the security token or its security policy does not allow access to the requested data. When the signature is not valid, the `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "The request needs authentication: a `/sec/` path was called without a signature. The `X-SN-ErrorMessage` header gives the reason.",
+            "headers" : {
+              "X-SN-ErrorMessage" : {
+                "$ref" : "#/components/headers/X-SN-ErrorMessage"
+              },
+              "Accept-Signature" : {
+                "$ref" : "#/components/headers/Accept-Signature"
+              },
+              "WWW-Authenticate" : {
+                "$ref" : "#/components/headers/WWW-Authenticate"
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "The request could not be read, such as when a required parameter is missing or a parameter value has the wrong type.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              },
+              "text/xml" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200" : {
+            "description" : "The matching events.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserEventListResult"
+                },
+                "examples" : {
+                  "list" : {
+                    "summary" : "Events",
+                    "description" : "list",
+                    "value" : {
+                      "success" : true,
+                      "data" : [ {
+                        "userId" : 123,
+                        "created" : "2026-12-01 03:03:28.533452Z",
+                        "eventId" : "01a22f8e-aa15-7710-b672-c5338ed96f2a",
+                        "tags" : [ "ocpp", "message", "received" ],
+                        "data" : {
+                          "cp" : "1234ZY",
+                          "action" : "Heartbeat",
+                          "messageId" : "rukjys5f8q9fjce8x79kl4is"
+                        }
+                      }, {
+                        "userId" : 123,
+                        "created" : "2026-12-01 03:05:10.120817Z",
+                        "eventId" : "01a22f90-36e8-7cc7-b4cf-fdcc7c96f02c",
+                        "tags" : [ "datum", "import" ],
+                        "message" : "Import datum end",
+                        "data" : {
+                          "configId" : "4e0ce1b9-6fbb-4cd4-a4a4-6f2c3a7e4f0d",
+                          "datumCount" : 5,
+                          "datumCountBySource" : {
+                            "/meter/1" : 5
+                          }
+                        }
+                      } ]
+                    }
+                  },
+                  "none" : {
+                    "summary" : "No matching events",
+                    "description" : "none",
+                    "value" : {
+                      "success" : true
+                    }
+                  }
+                }
+              },
+              "application/cbor" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserEventListResult"
                 }
               }
             }
@@ -42719,15 +43032,41 @@
           },
           "message" : {
             "type" : "string",
-            "description" : "The event message.",
+            "description" : "The event message. Left out if there is none.",
             "example" : "Reset task state"
           },
           "data" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The event data, as an object with any properties."
+            "description" : "The event data, as an object whose properties depend on the event. Left out if there is\nnone."
           }
         }
+      },
+      "UserEventListResult" : {
+        "type" : "object",
+        "description" : "A response whose `data` is a list of user events.",
+        "properties" : {
+          "success" : {
+            "type" : "boolean",
+            "description" : "Indicates if the request was processed successfully."
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "An optional error code, included sometimes when `success` is `false`."
+          },
+          "message" : {
+            "type" : "string",
+            "description" : "An optional message, often an error message when `success` is `false`."
+          },
+          "data" : {
+            "type" : "array",
+            "description" : "The events, in order of their creation. Left out if there are none.",
+            "items" : {
+              "$ref" : "#/components/schemas/UserEvent"
+            }
+          }
+        },
+        "required" : [ "success" ]
       },
       "UserKeyPair" : {
         "type" : "object",

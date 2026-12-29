@@ -80,7 +80,7 @@ public interface UserEventResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The event message.", example = "Reset task state")
+	@Schema(description = "The event message. Left out if there is none.", example = "Reset task state")
 	String getMessage();
 
 	/**
@@ -88,7 +88,9 @@ public interface UserEventResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The event data, as an object with any properties.")
+	@Schema(description = """
+			The event data, as an object whose properties depend on the event. Left out if there is
+			none.""")
 	Map<String, Object> getData();
 
 }

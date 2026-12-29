@@ -39,6 +39,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.UserEventBiz;
@@ -47,11 +57,16 @@ import net.solarnetwork.central.common.dao.BasicUserEventFilter;
 import net.solarnetwork.central.common.dao.UserEventFilter;
 import net.solarnetwork.central.domain.UserEvent;
 import net.solarnetwork.central.reg.config.JsonConfig;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.event.UserEventApiExamples;
+import net.solarnetwork.central.reg.web.domain.event.UserEventFindParameters;
+import net.solarnetwork.central.reg.web.domain.event.UserEventListResultResponse;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.OutputSerializationSupportContext;
 import net.solarnetwork.central.support.UserEventSerializer;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.central.web.WebUtils;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.codec.PropertySerializerRegistrar;
 import net.solarnetwork.dao.FilteredResultsProcessor;
 import tools.jackson.databind.ObjectMapper;
@@ -65,6 +80,13 @@ import tools.jackson.databind.ObjectMapper;
 @GlobalExceptionRestController
 @RestController("v1UserEventsController")
 @RequestMapping(value = { "/api/v1/sec/user/events" })
+// @formatter:off
+@Tag(name = "user-event", description = """
+		Methods to list the events that SolarNetwork records for an account, such as messages from EV
+		chargers, datum imports, and the work of cloud integrations.""",
+		externalDocs = @ExternalDocumentation(description = "User application events",
+				url = ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL + "#user-application-event"))
+// @formatter:on
 public class UserEventController {
 
 	private final ObjectMapper objectMapper;
@@ -98,7 +120,7 @@ public class UserEventController {
 	}
 
 	/**
-	 * Query for a listing of datum.
+	 * Query for a listing of user events.
 	 *
 	 * @param cmd
 	 *        the query criteria
@@ -109,6 +131,35 @@ public class UserEventController {
 	 * @param response
 	 *        the HTTP response
 	 */
+	// @formatter:off
+	@Operation(operationId = "userEventList",
+			summary = "List events",
+			description = """
+					List the events of the account that match search criteria, in order of their creation. The
+					start and end dates are required, or the response is a `422`. An event must match all the
+					criteria given.
+
+					Use `max` and `offset` to get the events in pages. The response does not have the total
+					number of events: a page with fewer than `max` events is the last one.
+
+					A token whose security policy has any restriction gets a `403` response, as a policy cannot
+					be applied to the data of events. Events are kept for at least one year.""",
+			externalDocs = @ExternalDocumentation(description = "User app event list",
+					url = UserApiDocs.USER_API_URL + "#user-app-event-list"),
+			parameters = @Parameter(name = "cmd", description = "The search criteria.",
+					schema = @Schema(implementation = UserEventFindParameters.class),
+					style = ParameterStyle.FORM, explode = Explode.TRUE))
+	@ApiResponse(responseCode = "200", description = "The matching events.", content = {
+			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = UserEventListResultResponse.class),
+					examples = {
+							@ExampleObject(name = "list", summary = "Events",
+									value = UserEventApiExamples.LIST),
+							@ExampleObject(name = "none", summary = "No matching events",
+									value = UserEventApiExamples.EMPTY_LIST) }),
+			@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+					schema = @Schema(implementation = UserEventListResultResponse.class)) })
+	// @formatter:on
 	@ResponseBody
 	@RequestMapping(value = "", method = RequestMethod.GET)
 	public void listUserEvents(

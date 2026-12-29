@@ -84,6 +84,7 @@ import net.solarnetwork.central.reg.web.api.v1.NodeInstructionController;
 import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodesController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
+import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
 import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
@@ -227,9 +228,9 @@ public class SpringdocConfig {
 			DatumMetadataController.class, DatumStreamAliasController.class,
 			DatumStreamMetadataController.class, LocationMetadataController.class,
 			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
-			NodesController.class, UserAuthTokenController.class, UserFluxSettingsController.class,
-			UserMetadataController.class, UserNodeInstructionsController.class,
-			UserSecretsController.class);
+			NodesController.class, UserAuthTokenController.class, UserEventController.class,
+			UserFluxSettingsController.class, UserMetadataController.class,
+			UserNodeInstructionsController.class, UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias

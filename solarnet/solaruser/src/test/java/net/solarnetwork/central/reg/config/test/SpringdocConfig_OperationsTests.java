@@ -1600,6 +1600,47 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
+	public void userEvent_operations() {
+		// GIVEN
+		final String op = "GET /user/events";
+
+		// THEN
+		// @formatter:off
+		then(ops.keySet())
+			.as("The user event method documented, without the deprecated node event hook methods")
+			.filteredOn(k -> k.matches("[A-Z]+ /user/events?(/.*)?"))
+			.containsExactly(op)
+			;
+		then(parameterNames(op))
+			.as("List criteria exploded into the parameters that work")
+			.containsExactly("startDate", "endDate", "tag", "tags", "searchFilter", "max", "offset")
+			;
+		then(ops.get(op).path("parameters").valueStream()
+				.filter(p -> p.path("required").asBoolean(false)).map(p -> p.path("name").asString()))
+			.as("Date range is required")
+			.containsExactly("startDate", "endDate")
+			;
+		then(successResponse(ops.get(op)).path("content").propertyNames())
+			.as("Gives JSON or CBOR, as other types are not supported or not readable")
+			.containsExactly(MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_CBOR_VALUE)
+			;
+		then(responseSchema(op))
+			.as("Gives a list of events")
+			.isEqualTo("UserEventListResult")
+			;
+		then(schema("UserEventListResult").path("properties").path("data").path("items").path("$ref")
+				.asString())
+			.as("Data is a list of events")
+			.isEqualTo("#/components/schemas/UserEvent")
+			;
+		then(schema("UserEvent").path("properties").propertyNames())
+			.as("Event properties are those of the serialized form")
+			.containsExactly("userId", "created", "eventId", "tags", "message", "data")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void userMetadata_operations() {
 		// THEN
 		// @formatter:off

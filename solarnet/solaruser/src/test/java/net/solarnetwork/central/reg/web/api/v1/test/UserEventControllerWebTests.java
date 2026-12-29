@@ -34,14 +34,24 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -51,12 +61,17 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import net.solarnetwork.central.common.dao.jdbc.JdbcUserEventDao;
+import net.solarnetwork.central.domain.UserEvent;
 import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.codec.jackson.CborUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.security.Snws2AuthorizationBuilder;
+import net.solarnetwork.util.TimeBasedV7UuidGenerator;
+import net.solarnetwork.util.UuidUtils;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -96,8 +111,13 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 
 	private ResultActions performSigned(String tokenId, String tokenSecret, @Nullable String accept)
 			throws Exception {
+		return performSigned(tokenId, tokenSecret, accept,
+				Map.of("startDate", START_DATE, "endDate", END_DATE));
+	}
+
+	private ResultActions performSigned(String tokenId, String tokenSecret, @Nullable String accept,
+			Map<String, String> params) throws Exception {
 		final Instant now = Instant.now();
-		final Map<String, String> params = Map.of("startDate", START_DATE, "endDate", END_DATE);
 
 		// @formatter:off
 		final Snws2AuthorizationBuilder auth = new Snws2AuthorizationBuilder(tokenId)
@@ -109,12 +129,11 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 				.saveSigningKey(tokenSecret);
 
 		final MockHttpServletRequestBuilder request = get(EVENTS_PATH)
-				.param("startDate", START_DATE)
-				.param("endDate", END_DATE)
 				.header(HttpHeaders.AUTHORIZATION, auth.build())
 				.header(SN_DATE_HEADER, AUTHORIZATION_DATE_HEADER_FORMATTER.format(now))
 				;
 		// @formatter:on
+		params.forEach(request::param);
 		if ( accept != null ) {
 			request.header(HttpHeaders.ACCEPT, accept);
 		}
@@ -162,6 +181,169 @@ public class UserEventControllerWebTests extends AbstractJUnit5CentralTransactio
 		then(mapper.readTree(result).path("success").booleanValue())
 			.as("Success returned")
 			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Insert an event for each hour of the test date range, starting from
+	 * {@link #START_DATE}.
+	 *
+	 * @param events
+	 *        the event tags, message, and JSON data
+	 * @return the event IDs
+	 */
+	private List<UUID> insertEvents(Object[]... events) {
+		final List<UUID> result = new ArrayList<>(events.length);
+		final Instant start = Instant.parse(START_DATE);
+		for ( Object[] event : events ) {
+			final Clock clock = Clock.fixed(start.plus(result.size(), ChronoUnit.HOURS), ZoneOffset.UTC);
+			final UUID id = new TimeBasedV7UuidGenerator(new SecureRandom(), clock,
+					UuidUtils.V7_MICRO_COUNT_PRECISION).generate();
+			new JdbcUserEventDao(jdbcTemplate).persist(new UserEvent(userId, id, (String[]) event[0],
+					(String) event[1], (String) event[2]));
+			result.add(id);
+		}
+		return result;
+	}
+
+	private JsonNode listEvents(Map<String, String> params) throws Exception {
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+		final Map<String, String> p = new LinkedHashMap<>(params);
+		p.putIfAbsent("startDate", START_DATE);
+		p.putIfAbsent("endDate", END_DATE);
+		// @formatter:off
+		return JsonUtils.JSON_OBJECT_MAPPER.readTree(
+				performSigned(tokenId, tokenSecret, MediaType.APPLICATION_JSON_VALUE, p)
+					.andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsByteArray());
+		// @formatter:on
+	}
+
+	private static String[] tags(String... tags) {
+		return tags;
+	}
+
+	@Test
+	public void listEvents() throws Exception {
+		// GIVEN
+		final List<UUID> ids = insertEvents(
+				new Object[] { tags("a", "b"), "Hi", "{\"foo\":{\"bar\":1}}" },
+				new Object[] { tags("c"), null, null });
+
+		// WHEN
+		final JsonNode result = listEvents(Map.of());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("All events in order of their creation, without the properties that have no value")
+			.isEqualTo(JsonUtils.JSON_OBJECT_MAPPER.readTree("""
+				{
+					"success": true,
+					"data": [
+						{
+							"userId": %1$d,
+							"created": "2026-01-01 00:00:00Z",
+							"eventId": "%2$s",
+							"tags": ["a", "b"],
+							"message": "Hi",
+							"data": {"foo": {"bar": 1}}
+						},
+						{
+							"userId": %1$d,
+							"created": "2026-01-01 01:00:00Z",
+							"eventId": "%3$s",
+							"tags": ["c"]
+						}
+					]
+				}
+				""".formatted(userId, ids.get(0), ids.get(1))))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listEvents_none() throws Exception {
+		// WHEN
+		final JsonNode result = listEvents(Map.of());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Data left out when no event matches")
+			.isEqualTo(JsonUtils.JSON_OBJECT_MAPPER.readTree("{\"success\":true}"))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			# parameters                               | indexes of the matching events
+			startDate=2026-01-01T01:00:00Z             | 1,2,3
+			startDate=2026-01-01 01:00:00.001Z         | 2,3
+			endDate=2026-01-01T03:00                   | 0,1,2
+			max=2                                      | 0,1
+			max=2;offset=2                             | 2,3
+			tag=a                                      | 0,1
+			tags=b,a                                   | 1
+			tag=a;tags=c                               | 2
+			searchFilter=(n>1)                         | 1,2
+			searchFilter=(n=2)                         | 1
+			searchFilter=(n="2")                       | 3
+			searchFilter=(o.k=x)                       | 0
+			searchFilter=(&(n>1)(!(s~=^fo)))           | 2
+			""")
+	public void listEvents_criteria(String params, String expected) throws Exception {
+		// GIVEN
+		// @formatter:off
+		final List<UUID> ids = insertEvents(
+				new Object[] { tags("a"), null, "{\"n\":1,\"o\":{\"k\":\"x\"}}" },
+				new Object[] { tags("a", "b"), null, "{\"n\":2,\"s\":\"foo\"}" },
+				new Object[] { tags("c"), null, "{\"n\":3,\"s\":\"bar\"}" },
+				new Object[] { tags("d"), null, "{\"n\":\"2\"}" });
+		// @formatter:on
+		final Map<String, String> criteria = new LinkedHashMap<>();
+		for ( String param : params.split(";") ) {
+			final int idx = param.indexOf('=');
+			criteria.put(param.substring(0, idx), param.substring(idx + 1));
+		}
+
+		// WHEN
+		final JsonNode result = listEvents(criteria);
+
+		// THEN
+		// @formatter:off
+		then(result.path("data").valueStream()
+				.map(e -> ids.indexOf(UUID.fromString(e.path("eventId").asString()))).toList())
+			.as("Events that match the criteria")
+			.isEqualTo(Stream.of(expected.split(",")).map(Integer::valueOf).toList())
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "startDate", "endDate" })
+	public void listEvents_dateRangeRequired(String param) throws Exception {
+		// GIVEN
+		final String tokenId = randomString(20);
+		final String tokenSecret = randomString();
+		insertSecurityToken(jdbcTemplate, tokenId, tokenSecret, userId, Active, User, null);
+
+		// WHEN
+		// @formatter:off
+		final byte[] result = performSigned(tokenId, tokenSecret, MediaType.APPLICATION_JSON_VALUE,
+					Map.of(param, START_DATE))
+			.andExpect(status().isUnprocessableContent())
+			.andReturn().getResponse().getContentAsByteArray()
+			;
+
+		// THEN
+		then(JsonUtils.JSON_OBJECT_MAPPER.readTree(result).path("message").asString())
+			.as("Message says what is missing")
+			.isEqualTo("A date range is required.")
 			;
 		// @formatter:on
 	}
