@@ -525,11 +525,12 @@ public class SnfBillingSystem implements BillingSystem, BillingSystemRegistrar {
 		}
 		all.sort(DatedInvoiceMatch.NEWEST_FIRST);
 
-		final int start = (offset != null ? (int) Math.min(Math.max(offset, 0L), all.size()) : 0);
-		final int end = (max != null ? Math.min(start + max, all.size()) : all.size());
+		final long startingOffset = (offset != null ? Math.max(offset, 0L) : 0L);
+		final int start = (int) Math.min(startingOffset, all.size());
+		final int end = (max != null ? (int) Math.min((long) start + max, all.size()) : all.size());
 		final List<InvoiceMatch> matches = all.subList(start, end).stream().map(DatedInvoiceMatch::match)
 				.toList();
-		return new BasicFilterResults<>(matches, (long) all.size(), start, matches.size());
+		return new BasicFilterResults<>(matches, (long) all.size(), startingOffset, matches.size());
 	}
 
 	private static ConsolidatedInvoiceImpl consolidatedInvoiceMatch(SnfConsolidatedInvoice invoice) {

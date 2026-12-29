@@ -30,6 +30,7 @@ import static net.solarnetwork.central.user.billing.snf.domain.UsageTier.tier;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -47,6 +48,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Stream;
 import javax.money.Monetary;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
@@ -54,6 +56,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -754,6 +758,52 @@ public class SnfBillingSystemTests {
 			;
 		and.then(results.getTotalResults()).as("Total of all pages").isEqualTo(3L);
 		and.then(results.getStartingOffset()).as("Starting offset").isEqualTo(1L);
+		// @formatter:on
+	}
+
+	private static Stream<Arguments> findFilteredInvoices_includeConsolidated_pages() {
+		// @formatter:off
+		return Stream.of(
+				arguments("Offset only", 1L, null, List.of("4", "1")),
+				arguments("Offset and largest maximum", 1L, Integer.MAX_VALUE, List.of("4", "1")),
+				arguments("Offset after the last one", 5L, null, List.of()),
+				arguments("Offset after the last one, and maximum", 5L, 10, List.of()),
+				arguments("Large offset", Integer.MAX_VALUE + 1L, 10, List.of())
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "[{index}] {0}")
+	@MethodSource
+	public void findFilteredInvoices_includeConsolidated_pages(@SuppressWarnings("unused") String name,
+			Long offset, @Nullable Integer max, List<String> expectedIds) {
+		// GIVEN
+		final Long userId = randomLong();
+		final Account account = givenAccount(userId);
+		given(invoiceDao.findFiltered(any(), any(), isNull(), isNull()))
+				.willReturn(new BasicFilterResults<>(
+						List.of(invoice(5L, userId, SEP, "2.00"), invoice(1L, userId, JUL, "1.00"))));
+		given(invoicingSystem.findFilteredConsolidatedInvoices(any(), isNull(), isNull(), isNull()))
+				.willReturn(new BasicFilterResults<>(List
+						.of(consolidatedInvoice(4L, account, AUG, invoice(2L, userId, AUG, "3.00")))));
+
+		final var filter = new InvoiceFilterCommand();
+		filter.setUserId(userId);
+		filter.setIncludeConsolidated(true);
+
+		// WHEN
+		final FilterResults<InvoiceMatch, String> results = system.findFilteredInvoices(filter, null,
+				offset, max);
+
+		// THEN
+		// @formatter:off
+		and.then(results.getResults())
+			.as("Invoices from the offset")
+			.extracting(InvoiceMatch::getId)
+			.containsExactlyElementsOf(expectedIds)
+			;
+		and.then(results.getTotalResults()).as("Total of all pages").isEqualTo(3L);
+		and.then(results.getStartingOffset()).as("Offset returned as requested").isEqualTo(offset);
 		// @formatter:on
 	}
 

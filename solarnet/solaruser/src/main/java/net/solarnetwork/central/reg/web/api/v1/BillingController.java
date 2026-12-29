@@ -58,6 +58,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.billing.BillingApiDocs;
 import net.solarnetwork.central.reg.web.domain.billing.BillingApiExamples;
@@ -349,7 +350,7 @@ public class BillingController {
 	@ResponseBody
 	@RequestMapping(value = "/invoices/list", method = RequestMethod.GET)
 	public Result<FilterResults<InvoiceMatch, String>> findFilteredInvoices(
-			@Parameter(hidden = true) InvoiceFilterCommand filter, Locale locale) {
+			@Parameter(hidden = true) @Valid InvoiceFilterCommand filter, Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( filter.getUserId() == null ) {
 			filter.setUserId(SecurityUtils.getCurrentActorUserId());
@@ -637,7 +638,7 @@ public class BillingController {
 	@ResponseBody
 	@RequestMapping(value = "/consolidated-invoices/list", method = RequestMethod.GET)
 	public Result<FilterResults<InvoiceMatch, String>> findFilteredConsolidatedInvoices(
-			@Parameter(hidden = true) InvoiceFilterCommand filter, Locale locale) {
+			@Parameter(hidden = true) @Valid InvoiceFilterCommand filter, Locale locale) {
 		BillingBiz biz = billingBiz();
 		if ( filter.getUserId() == null ) {
 			filter.setUserId(SecurityUtils.getCurrentActorUserId());

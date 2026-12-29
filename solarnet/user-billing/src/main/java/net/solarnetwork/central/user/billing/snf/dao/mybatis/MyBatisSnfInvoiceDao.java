@@ -38,7 +38,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * MyBatis implementation of {@link SnfInvoiceDao}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class MyBatisSnfInvoiceDao extends BaseMyBatisGenericDaoSupport<SnfInvoice, UserLongCompositePK>
 		implements SnfInvoiceDao {
@@ -114,7 +114,7 @@ public class MyBatisSnfInvoiceDao extends BaseMyBatisGenericDaoSupport<SnfInvoic
 		}
 
 		List<SnfInvoice> results = selectList(QueryName.FindFiltered.getQueryName(), filter, null, null);
-		return new BasicFilterResults<>(results, totalCount, offset != null ? offset.intValue() : 0,
+		return new BasicFilterResults<>(results, totalCount, offset != null ? offset : 0L,
 				results.size());
 	}
 

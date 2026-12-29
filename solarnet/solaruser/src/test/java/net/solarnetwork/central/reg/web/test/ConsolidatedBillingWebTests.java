@@ -26,6 +26,7 @@ import static net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType.U
 import static net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem.newItem;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,6 +42,8 @@ import java.util.function.Supplier;
 import javax.money.Monetary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -300,6 +303,45 @@ public class ConsolidatedBillingWebTests extends AbstractJUnit5CentralTransactio
 					contains(memberAug.getInvoiceId().toString())))
 			.andExpect(jsonPath("$.data.results[0].consolidatedInvoiceNumber")
 					.value(num(consolidated.getInvoiceId())))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void invoices_offsetOnly() throws Exception {
+		// @formatter:off
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME, INVOICES_URL + "?offset=1")
+			.andExpect(jsonPath("$.data.totalResults").value(2))
+			.andExpect(jsonPath("$.data.startingOffset").value(1))
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(primaryJul.getInvoiceId().toString())))
+			;
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME, INVOICES_URL + "?offset=1&includeConsolidated=true")
+			.andExpect(jsonPath("$.data.totalResults").value(2))
+			.andExpect(jsonPath("$.data.startingOffset").value(1))
+			.andExpect(jsonPath("$.data.results[*].id",
+					contains(primaryJul.getInvoiceId().toString())))
+			;
+		getAs(PRIMARY_USER_ID, PRIMARY_USERNAME, CONSOLIDATED_URL + "/list?offset=1")
+			.andExpect(jsonPath("$.data.totalResults").value(1))
+			.andExpect(jsonPath("$.data.startingOffset").value(1))
+			.andExpect(jsonPath("$.data.returnedResultCount").value(0))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { INVOICES_URL + "?", INVOICES_URL + "?includeConsolidated=true&",
+			CONSOLIDATED_URL + "/list?" })
+	public void invoices_negativePaging(String url) throws Exception {
+		// @formatter:off
+		requestAs(PRIMARY_USER_ID, PRIMARY_USERNAME, url + "offset=-1&max=-1")
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.errors[*].location", containsInAnyOrder("offset", "max")))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
+					"The result offset must not be negative.",
+					"The maximum result count must not be negative.")))
 			;
 		// @formatter:on
 	}

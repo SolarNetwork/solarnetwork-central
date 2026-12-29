@@ -39,12 +39,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonPropertyOrder({ "unpaid", "includeConsolidated", "max", "offset" })
 public interface InvoiceFindParameters extends ConsolidatedInvoiceFindParameters {
 
-	@Override
-	@Schema(description = """
-			A non-negative integer for the starting offset of the results to return. It is only used
-			together with `max`, to return individual _pages_ of the overall results.""", minimum = "0")
-	Long getOffset();
-
 	/**
 	 * Get the consolidated flag.
 	 *

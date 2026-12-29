@@ -24212,7 +24212,7 @@
         }, {
           "name" : "offset",
           "in" : "query",
-          "description" : "A non-negative integer for the starting offset of the results to return. It is only used\ntogether with `max`, to return individual _pages_ of the overall results.",
+          "description" : "A non-negative integer for the starting offset of the results to return. Combined\nwith `max`, this returns individual _pages_ of the overall results.",
           "schema" : {
             "type" : "integer",
             "format" : "int64",

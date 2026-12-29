@@ -26,6 +26,7 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import jakarta.validation.constraints.PositiveOrZero;
 import net.solarnetwork.central.support.FilterSupport;
 import net.solarnetwork.domain.MutableSortDescriptor;
 import net.solarnetwork.domain.SortDescriptor;
@@ -34,7 +35,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * Filter support for invoice actions.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class InvoiceFilterCommand extends FilterSupport implements InvoiceFilter {
 
@@ -42,8 +43,13 @@ public class InvoiceFilterCommand extends FilterSupport implements InvoiceFilter
 	private static final long serialVersionUID = -1664006438848339711L;
 
 	private @Nullable List<MutableSortDescriptor> sorts;
+
+	@PositiveOrZero
 	private @Nullable Long offset = 0L;
+
+	@PositiveOrZero
 	private @Nullable Integer max;
+
 	private @Nullable Boolean unpaid;
 	private @Nullable Boolean includeConsolidated;
 
@@ -150,7 +156,7 @@ public class InvoiceFilterCommand extends FilterSupport implements InvoiceFilter
 	 * Set the result starting offset.
 	 *
 	 * @param offset
-	 *        the offset to set
+	 *        the offset to set; must not be negative
 	 */
 	public final void setOffset(@Nullable Long offset) {
 		this.offset = offset;
@@ -169,7 +175,8 @@ public class InvoiceFilterCommand extends FilterSupport implements InvoiceFilter
 	 * Set the maximum desired results.
 	 *
 	 * @param max
-	 *        the maximum desired result count, or {@code null} for no limit
+	 *        the maximum desired result count, or {@code null} for no limit;
+	 *        must not be negative
 	 */
 	public final void setMax(@Nullable Integer max) {
 		this.max = max;

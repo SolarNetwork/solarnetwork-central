@@ -53,9 +53,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.user.billing.snf.dao.SnfInvoiceDao;
@@ -1066,6 +1068,83 @@ public class MyBatisSnfInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 				;
 			// @formatter:on
 		}
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(booleans = { false, true })
+	public void filterForAccount_offsetOnly(@Nullable Boolean paid) {
+		// GIVEN
+		final SnfInvoice oldest = insertWithItems();
+		final List<SnfInvoice> others = createMonthlyInvoices(
+				accountDao.get(new UserLongCompositePK(last.getUserId(), last.getAccountId())),
+				last.getAddress(), "NZD", last.getStartDate().plusMonths(1), 3);
+		payInFull(oldest);
+		payInFull(others.get(1));
+
+		final List<SnfInvoice> expectedInvoices;
+		if ( paid == null ) {
+			expectedInvoices = List.of(others.get(2), others.get(1), others.get(0), oldest);
+		} else if ( paid ) {
+			expectedInvoices = List.of(others.get(1), oldest);
+		} else {
+			expectedInvoices = List.of(others.get(2), others.get(0));
+		}
+		final int count = expectedInvoices.size();
+
+		// WHEN
+		final SnfInvoiceFilter filter = SnfInvoiceFilter.forAccount(last.getAccountId());
+		filter.setPaidOnly(Boolean.TRUE.equals(paid));
+		filter.setUnpaidOnly(Boolean.FALSE.equals(paid));
+
+		for ( int offset = 0; offset < count + 2; offset++ ) {
+			final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(filter,
+					SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, (long) offset, null);
+
+			// THEN
+			// @formatter:off
+			then(result)
+				.as("All invoices from offset %d returned, newest first", offset)
+				.containsExactlyElementsOf(expectedInvoices.subList(Math.min(offset, count), count))
+				;
+			then(result.getTotalResults())
+				.as("Total results counts all matching invoices")
+				.isEqualTo(count)
+				;
+			then(result.getStartingOffset())
+				.as("Offset returned")
+				.isEqualTo(offset)
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void filterForAccount_largeOffset() {
+		// GIVEN
+		insertWithItems();
+		final long offset = Integer.MAX_VALUE + 1L;
+
+		// WHEN
+		final FilterResults<SnfInvoice, UserLongCompositePK> result = dao.findFiltered(
+				SnfInvoiceFilter.forAccount(last.getAccountId()),
+				SnfInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, offset, 10);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No invoice at that offset")
+			.isEmpty()
+			;
+		then(result.getTotalResults())
+			.as("Total results counts all invoices")
+			.isEqualTo(1L)
+			;
+		then(result.getStartingOffset())
+			.as("Offset returned as requested")
+			.isEqualTo(offset)
+			;
+		// @formatter:on
 	}
 
 	private void pay(SnfInvoice invoice, BigDecimal amount) {

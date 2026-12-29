@@ -54,7 +54,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link MyBatisSnfConsolidatedInvoiceDao} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class MyBatisSnfConsolidatedInvoiceDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -307,6 +307,34 @@ public class MyBatisSnfConsolidatedInvoiceDaoTests extends AbstractMyBatisDaoTes
 			.singleElement()
 			.returns(cinv2.getId(), from(SnfConsolidatedInvoice::getId))
 			.returns(List.of(inv3.getId(), inv4.getId()), from(SnfConsolidatedInvoice::getInvoiceIds))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_forAccount_largeOffset() {
+		// GIVEN
+		createConsolidatedInvoice(MONTH, createInvoice(primary, MONTH, new BigDecimal("1.23")));
+		final long offset = Integer.MAX_VALUE + 1L;
+
+		// WHEN
+		final FilterResults<SnfConsolidatedInvoice, UserLongCompositePK> result = dao.findFiltered(
+				SnfConsolidatedInvoiceFilter.forAccount(primary.getAccountId()),
+				SnfConsolidatedInvoiceDao.SORT_BY_INVOICE_DATE_DESCENDING, offset, 10);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No consolidated invoice at that offset")
+			.isEmpty()
+			;
+		then(result.getTotalResults())
+			.as("Total results counts all consolidated invoices")
+			.isEqualTo(1L)
+			;
+		then(result.getStartingOffset())
+			.as("Offset returned as requested")
+			.isEqualTo(offset)
 			;
 		// @formatter:on
 	}
