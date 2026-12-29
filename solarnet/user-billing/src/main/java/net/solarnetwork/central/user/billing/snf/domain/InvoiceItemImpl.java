@@ -42,7 +42,7 @@ import net.solarnetwork.central.user.billing.domain.InvoiceItemUsageRecord;
  * {@link net.solarnetwork.central.user.billing.domain.InvoiceItem}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class InvoiceItemImpl extends BaseStringEntity implements InvoiceItem {
 
@@ -52,6 +52,7 @@ public class InvoiceItemImpl extends BaseStringEntity implements InvoiceItem {
 	private final SnfInvoice invoice;
 	private final SnfInvoiceItem item;
 	private final @Nullable List<InvoiceItemUsageRecord> itemUsageRecords;
+	private final @Nullable Map<String, Object> metadata;
 	private final LocalDate startDate;
 	private final LocalDate endDate;
 
@@ -83,10 +84,33 @@ public class InvoiceItemImpl extends BaseStringEntity implements InvoiceItem {
 	 */
 	public InvoiceItemImpl(SnfInvoice invoice, SnfInvoiceItem item,
 			@Nullable List<InvoiceItemUsageRecord> itemUsageRecords) {
+		this(invoice, item, itemUsageRecords, null);
+	}
+
+	/**
+	 * Constructor.
+	 *
+	 * @param invoice
+	 *        the invoice to wrap
+	 * @param item
+	 *        the item to wrap
+	 * @param itemUsageRecords
+	 *        the explicit usage records to use
+	 * @param metadata
+	 *        the explicit metadata to use, or {@code null} for the metadata of
+	 *        {@code item}
+	 * @throws IllegalArgumentException
+	 *         if {@code invoice} or {@code item} are {@code null}
+	 * @since 2.1
+	 */
+	public InvoiceItemImpl(SnfInvoice invoice, SnfInvoiceItem item,
+			@Nullable List<InvoiceItemUsageRecord> itemUsageRecords,
+			@Nullable Map<String, Object> metadata) {
 		super();
 		this.invoice = requireNonNullArgument(invoice, "invoice");
 		this.item = requireNonNullArgument(item, "item");
 		this.itemUsageRecords = itemUsageRecords;
+		this.metadata = metadata;
 		this.startDate = invoice.getStartDate();
 		this.endDate = invoice.getEndDate();
 		if ( item.getId() != null ) {
@@ -100,7 +124,7 @@ public class InvoiceItemImpl extends BaseStringEntity implements InvoiceItem {
 
 	@Override
 	public @Nullable Map<String, Object> getMetadata() {
-		return item.getMetadata();
+		return (metadata != null ? metadata : item.getMetadata());
 	}
 
 	@Override
@@ -154,7 +178,7 @@ public class InvoiceItemImpl extends BaseStringEntity implements InvoiceItem {
 		if ( itemUsageRecords != null ) {
 			return itemUsageRecords;
 		}
-		Map<String, Object> metadata = item.getMetadata();
+		final Map<String, Object> metadata = getMetadata();
 		if ( metadata != null && (metadata.get(SnfInvoiceItem.META_USAGE) instanceof Map) ) {
 			UsageInfo usage = UsageInfo.of((Map<String, ?>) metadata.get(SnfInvoiceItem.META_USAGE),
 					(List<Map<String, ?>>) metadata.get(SnfInvoiceItem.META_TIER_BREAKDOWN));

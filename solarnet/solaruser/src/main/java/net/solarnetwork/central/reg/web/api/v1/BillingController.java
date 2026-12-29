@@ -416,7 +416,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -477,7 +477,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -542,7 +542,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -597,7 +597,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		return renderPreviewInvoice("application/pdf", userId, month, useCredit, locale);
@@ -832,7 +832,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -898,7 +898,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -966,7 +966,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		BillingBiz biz = billingBiz();
@@ -1024,7 +1024,7 @@ public class BillingController {
 			@Parameter(description = BillingApiDocs.MONTH,
 					example = BillingApiDocs.MONTH_EXAMPLE) @RequestParam(value = "month",
 							required = false) String month,
-			@Parameter(hidden = true) @RequestParam(value = "useCredit",
+			@Parameter(description = BillingApiDocs.USE_CREDIT) @RequestParam(value = "useCredit",
 					required = false) boolean useCredit,
 			Locale locale) {
 		return renderPreviewConsolidatedInvoice("application/pdf", userId, month, useCredit, locale);

@@ -57,6 +57,11 @@ public final class BillingApiDocs {
 	/** An example month. */
 	public static final String MONTH_EXAMPLE = "2026-11";
 
+	/** A parameter to use credit, in Markdown. */
+	public static final String USE_CREDIT = """
+			`true` to use the available credit of the account in the preview, as the invoice will do.
+			The credit is only shown, not taken from the account.""";
+
 	/** The state of a preview, in Markdown. */
 	public static final String PREVIEW_STATE = """
 			The state: `Waiting` before the preview is started, `Running` while it is made, then `Done`

@@ -1719,8 +1719,8 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 			for ( String op : List.of(path + "preview", path + "preview/status",
 					path + "preview/render", path + "preview/render/pdf") ) {
 				then(parameterNames(op))
-					.as("%s has a month, but no user ID", op)
-					.containsExactly("month")
+					.as("%s has a month and the use of credit, but no user ID", op)
+					.containsExactly("month", "useCredit")
 					;
 			}
 			for ( String op : List.of(path + "{invoiceId}/render", path + "preview/render") ) {

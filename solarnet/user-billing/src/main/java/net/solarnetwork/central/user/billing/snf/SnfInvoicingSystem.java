@@ -44,7 +44,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * API for generating invoices for the {@link SnfBillingSystem}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public interface SnfInvoicingSystem {
 
@@ -65,7 +65,8 @@ public interface SnfInvoicingSystem {
 		 * Get the "use account credit" flag.
 		 *
 		 * @return {@literal true} to use available account credit by adding a
-		 *         credit item to the generated invoice
+		 *         credit item to the generated invoice; in a dry run the credit
+		 *         is not taken from the account
 		 */
 		boolean isUseAccountCredit();
 

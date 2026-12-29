@@ -81,7 +81,7 @@ import net.solarnetwork.dao.BasicFilterResults;
  * {@link SnfInvoicingSystem}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
@@ -475,12 +475,11 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 		final BigDecimal expectedTotal = usage.getTotalCost().add(expectedTax);
 
-		expect(accountDao.claimAccountBalanceCredit(account.getAccountId(),
-				usage.getTotalCost().add(expectedTax))).andReturn(expectedTotal);
-		final AccountBalance remainingBalance = new AccountBalance(account.getAccountId(),
-				account.getUserId(), Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO,
-				new BigDecimal("22.33"));
-		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(remainingBalance);
+		// the credit is not claimed in a dry run
+		final BigDecimal remainingCredit = new BigDecimal("22.33");
+		final AccountBalance balance = new AccountBalance(account.getAccountId(), account.getUserId(),
+				Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO, expectedTotal.add(remainingCredit));
+		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(balance);
 
 		// WHEN
 		replayAll();
@@ -510,7 +509,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		item = itemMap.get("GST");
 		assertTaxItem(invoice, item, expectedTax);
 		item = itemMap.get(AccountBalance.ACCOUNT_CREDIT_KEY);
-		assertCreditItem(invoice, item, expectedTotal.negate(), remainingBalance.getAvailableCredit());
+		assertCreditItem(invoice, item, expectedTotal.negate(), remainingCredit);
 
 		assertThat("Invoice total has credit applied so zero balance",
 				invoice.getTotalAmount().compareTo(BigDecimal.ZERO), equalTo(0));
@@ -574,12 +573,10 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 
 		final BigDecimal partialCredit = new BigDecimal("5.67");
 
-		expect(accountDao.claimAccountBalanceCredit(account.getAccountId(),
-				usage.getTotalCost().add(expectedTax))).andReturn(partialCredit);
-		final AccountBalance remainingBalance = new AccountBalance(account.getAccountId(),
-				account.getUserId(), Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO,
-				new BigDecimal("0.00"));
-		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(remainingBalance);
+		// the credit is not claimed in a dry run
+		final AccountBalance balance = new AccountBalance(account.getAccountId(), account.getUserId(),
+				Instant.now(), BigDecimal.ZERO, BigDecimal.ZERO, partialCredit);
+		expect(accountDao.getBalanceForUser(account.getUserId())).andReturn(balance);
 
 		// WHEN
 		replayAll();
@@ -609,7 +606,7 @@ public class SnfInvoicingSystemTests extends AbstractSnfBililngSystemTest {
 		item = itemMap.get("GST");
 		assertTaxItem(invoice, item, expectedTax);
 		item = itemMap.get(AccountBalance.ACCOUNT_CREDIT_KEY);
-		assertCreditItem(invoice, item, partialCredit.negate(), remainingBalance.getAvailableCredit());
+		assertCreditItem(invoice, item, partialCredit.negate(), new BigDecimal("0.00"));
 
 		assertThat("Invoice total has credit applied so balance reduced by credit amount",
 				invoice.getTotalAmount().compareTo(expectedTotal.subtract(partialCredit)), equalTo(0));

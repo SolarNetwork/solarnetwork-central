@@ -50,7 +50,7 @@ import net.solarnetwork.central.user.billing.support.MoneyUtils;
  * Utility methods for SNF Billing.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SnfBillingUtils {
 
@@ -178,16 +178,19 @@ public final class SnfBillingUtils {
 							tierDescriptions);
 					item = new InvoiceItemImpl(invoice, e, singletonList(locInfo));
 				} else {
+					Map<String, Object> metadata = null;
 					if ( e.getItemType() == InvoiceItemType.Credit && e.getMetadata() != null
 							&& e.getMetadata().containsKey(META_AVAILABLE_CREDIT) ) {
 						Object availCreditVal = e.getMetadata().get(META_AVAILABLE_CREDIT);
 						BigDecimal availCredit = (availCreditVal instanceof BigDecimal d ? d
 								: new BigDecimal(availCreditVal.toString()));
-						e.getMetadata().put("localizedAvailableCredit",
+						// copy the metadata, as requests in other languages can share the invoice
+						metadata = new LinkedHashMap<>(e.getMetadata());
+						metadata.put("localizedAvailableCredit",
 								MoneyUtils.formattedMoneyAmountFormatWithSymbolCurrencyStyle(locale,
 										invoice.getCurrencyCode(), availCredit));
 					}
-					item = new InvoiceItemImpl(invoice, e);
+					item = new InvoiceItemImpl(invoice, e, null, metadata);
 				}
 				return new net.solarnetwork.central.user.billing.support.LocalizedInvoiceItem(item,
 						locale, desc);

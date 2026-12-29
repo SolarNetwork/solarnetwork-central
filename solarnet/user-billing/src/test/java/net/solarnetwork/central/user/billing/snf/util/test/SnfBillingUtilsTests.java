@@ -22,17 +22,34 @@
 
 package net.solarnetwork.central.user.billing.snf.util.test;
 
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.StaticMessageSource;
+import net.solarnetwork.central.user.billing.domain.Invoice;
+import net.solarnetwork.central.user.billing.domain.InvoiceItem;
+import net.solarnetwork.central.user.billing.snf.domain.AccountBalance;
+import net.solarnetwork.central.user.billing.snf.domain.Address;
+import net.solarnetwork.central.user.billing.snf.domain.InvoiceItemType;
+import net.solarnetwork.central.user.billing.snf.domain.SnfInvoice;
+import net.solarnetwork.central.user.billing.snf.domain.SnfInvoiceItem;
 import net.solarnetwork.central.user.billing.snf.util.SnfBillingUtils;
 
 /**
  * Test cases for the {@link SnfBillingUtils} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SnfBillingUtilsTests {
 
@@ -100,6 +117,54 @@ public class SnfBillingUtilsTests {
 	public void parseInvoiceNum_lupperCase() {
 		Long res = SnfBillingUtils.invoiceIdForNum("INV-ABC123");
 		assertThat("Upper case ID input results in null output.", res, equalTo(623698779L));
+	}
+
+	@Test
+	public void invoiceForSnfInvoice_remainingCredit() {
+		// GIVEN
+		final Long userId = 1L;
+		final SnfInvoice invoice = new SnfInvoice(2L, userId, 3L, Instant.now(),
+				LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1), "NZD");
+		invoice.setAddress(new Address(userId, "Test", "test@localhost", "NZ", "Pacific/Auckland"));
+
+		// metadata that can not be changed, as an invoice preview is shared
+		final Map<String, Object> metadata = Map.of(SnfInvoiceItem.META_AVAILABLE_CREDIT, "1234.50");
+		invoice.setItems(Set
+				.of(SnfInvoiceItem.newItem(2L, InvoiceItemType.Credit, AccountBalance.ACCOUNT_CREDIT_KEY,
+						BigDecimal.ONE, new BigDecimal("-5.00"), Instant.now(), metadata)));
+
+		// WHEN
+		final StaticMessageSource messages = new StaticMessageSource();
+		messages.setUseCodeAsDefaultMessage(true);
+		final Invoice english = SnfBillingUtils.invoiceForSnfInvoice(invoice, messages,
+				Locale.forLanguageTag("en-NZ"));
+		final Invoice german = SnfBillingUtils.invoiceForSnfInvoice(invoice, messages, Locale.GERMANY);
+
+		// THEN
+		// @formatter:off
+		then(english.getInvoiceItems())
+			.singleElement()
+			.as("Remaining credit is given with its localized form")
+			.returns(Map.of("availableCredit", "1234.50", "localizedAvailableCredit", "$1,234.50"),
+					from(InvoiceItem::getMetadata))
+			;
+		then(german.getInvoiceItems())
+			.singleElement()
+			.as("Another language has a form of its own")
+			.extracting(InvoiceItem::getMetadata, InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsEntry("availableCredit", "1234.50")
+			.extractingByKey("localizedAvailableCredit", InstanceOfAssertFactories.STRING)
+			.startsWith("1.234,50")
+			;
+		then(english.getInvoiceItems().getFirst().getMetadata())
+			.as("First language not changed by the second one")
+			.containsEntry("localizedAvailableCredit", "$1,234.50")
+			;
+		then(english.getRemainingCreditAmount())
+			.as("Invoice has the remaining credit")
+			.isEqualByComparingTo("1234.50")
+			;
+		// @formatter:on
 	}
 
 }

@@ -21753,6 +21753,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -22161,6 +22169,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -22386,6 +22402,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -22605,6 +22629,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -24453,6 +24485,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -24793,6 +24833,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -25018,6 +25066,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {
@@ -25237,6 +25293,14 @@
             "type" : "string"
           },
           "example" : "2026-11"
+        }, {
+          "name" : "useCredit",
+          "in" : "query",
+          "description" : "`true` to use the available credit of the account in the preview, as the invoice will do.\nThe credit is only shown, not taken from the account.",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "422" : {

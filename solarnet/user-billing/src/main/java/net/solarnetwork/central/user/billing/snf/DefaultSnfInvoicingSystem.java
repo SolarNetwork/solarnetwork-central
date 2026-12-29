@@ -434,25 +434,17 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 			invoice.addItem(taxItem);
 		}
 
-		// claim credit, if available
+		// use credit, if available
 		if ( useCredit ) {
-			BigDecimal invoiceTotal = invoice.getTotalAmount();
+			final BigDecimal invoiceTotal = invoice.getTotalAmount();
 			if ( invoiceTotal.compareTo(BigDecimal.ZERO) > 0 ) {
-				BigDecimal credit = accountDao.claimAccountBalanceCredit(invoice.getAccountId(),
-						invoiceTotal);
-				if ( credit.compareTo(BigDecimal.ZERO) > 0 ) {
-					AccountBalance balance = accountDao.getBalanceForUser(invoice.getUserId());
-					if ( balance != null ) {
-						SnfInvoiceItem creditItem = SnfInvoiceItem.newItem(invoice,
-								InvoiceItemType.Credit, accountCreditKey, BigDecimal.ONE,
-								credit.negate());
-						creditItem.setMetadata(Map.of(META_AVAILABLE_CREDIT,
-								balance.getAvailableCredit().toPlainString()));
-						if ( !dryRun ) {
-							invoiceItemDao.save(creditItem);
-						}
-						invoice.addItem(creditItem);
+				final SnfInvoiceItem creditItem = (dryRun ? previewCreditItem(invoice, invoiceTotal)
+						: claimCreditItem(invoice, invoiceTotal));
+				if ( creditItem != null ) {
+					if ( !dryRun ) {
+						invoiceItemDao.save(creditItem);
 					}
+					invoice.addItem(creditItem);
 				}
 			}
 		}
@@ -480,6 +472,62 @@ public class DefaultSnfInvoicingSystem implements SnfInvoicingSystem, SnfTaxCode
 		log.info("Generated invoice for user {} for date {}: {}", userId, startDate, invoice);
 
 		return invoice;
+	}
+
+	/**
+	 * Take available credit from the balance of an account, to use for an
+	 * invoice.
+	 *
+	 * @param invoice
+	 *        the invoice
+	 * @param max
+	 *        the most credit to take
+	 * @return the credit item, or {@code null} if there is no credit
+	 */
+	private @Nullable SnfInvoiceItem claimCreditItem(SnfInvoice invoice, BigDecimal max) {
+		final BigDecimal credit = accountDao.claimAccountBalanceCredit(invoice.getAccountId(), max);
+		if ( credit.compareTo(BigDecimal.ZERO) <= 0 ) {
+			return null;
+		}
+		final AccountBalance balance = accountDao.getBalanceForUser(invoice.getUserId());
+		return (balance != null ? creditItem(invoice, credit, balance.getAvailableCredit()) : null);
+	}
+
+	/**
+	 * Get the item {@link #claimCreditItem(SnfInvoice, BigDecimal)} would
+	 * return, but leave the credit in the balance of the account.
+	 *
+	 * <p>
+	 * Dry runs use this, as they must not change anything and can be in a
+	 * read-only transaction.
+	 * </p>
+	 *
+	 * @param invoice
+	 *        the invoice
+	 * @param max
+	 *        the most credit to use
+	 * @return the credit item, or {@code null} if there is no credit
+	 */
+	private @Nullable SnfInvoiceItem previewCreditItem(SnfInvoice invoice, BigDecimal max) {
+		final AccountBalance balance = accountDao.getBalanceForUser(invoice.getUserId());
+		if ( balance == null ) {
+			return null;
+		}
+		final BigDecimal available = balance.getAvailableCredit();
+		final BigDecimal credit = available.min(max);
+		if ( credit.compareTo(BigDecimal.ZERO) <= 0 ) {
+			return null;
+		}
+		// round the remaining credit like the balance it would be saved to
+		return creditItem(invoice, credit, available.subtract(credit).setScale(2, RoundingMode.HALF_UP));
+	}
+
+	private SnfInvoiceItem creditItem(SnfInvoice invoice, BigDecimal credit,
+			BigDecimal remainingCredit) {
+		final SnfInvoiceItem item = SnfInvoiceItem.newItem(invoice, InvoiceItemType.Credit,
+				accountCreditKey, BigDecimal.ONE, credit.negate());
+		item.setMetadata(Map.of(META_AVAILABLE_CREDIT, remainingCredit.toPlainString()));
+		return item;
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
