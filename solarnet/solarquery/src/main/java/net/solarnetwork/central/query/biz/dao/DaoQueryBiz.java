@@ -109,7 +109,7 @@ import net.solarnetwork.domain.datum.PropertyRestrictedObjectDatumStreamMetadata
  * Implementation of {@link QueryBiz}.
  *
  * @author matt
- * @version 4.9
+ * @version 4.10
  */
 @Securable
 public class DaoQueryBiz implements QueryBiz {
@@ -524,8 +524,10 @@ public class DaoQueryBiz implements QueryBiz {
 		}
 	}
 
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
 	@Override
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	public void findFilteredStreamDatum(StreamDatumFilter filter,
 			StreamDatumFilteredResultsProcessor processor,
 			List<net.solarnetwork.domain.SortDescriptor> sortDescriptors, Long offset, Integer max)
@@ -537,8 +539,10 @@ public class DaoQueryBiz implements QueryBiz {
 		datumDao.findFilteredStream(c, processor, sortDescriptors, offset, max);
 	}
 
+	// a transaction is required for the driver to stream the results, instead of reading them all
+	// into memory first
 	@Override
-	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
+	@Transactional(readOnly = true, propagation = Propagation.REQUIRED)
 	public void findFilteredStreamReadings(StreamDatumFilter filter, DatumReadingType readingType,
 			Period tolerance, StreamDatumFilteredResultsProcessor processor,
 			List<SortDescriptor> sortDescriptors, Long offset, Integer max) throws IOException {
