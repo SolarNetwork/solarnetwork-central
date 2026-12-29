@@ -196,8 +196,7 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 				userId);
 
 		// for now ignore any key on the input (disallow changing registrars)
-		final Object accountKey = requireNonNullObject(user.getInternalDataValue(ACCOUNTING_DATA_PROP),
-				"Account");
+		final String systemKey = accountingSystemKey(user);
 
 		final SnAccountCreationInput req = requireNonNullArgument(input, "input");
 		validateInput(req);
@@ -205,7 +204,7 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 		// verify the parent account before changing anything
 		final User parentUser = parentAccountUser(input.getParentAccount());
 
-		final BillingSystemRegistrar registrar = registrarForKey(accountKey.toString());
+		final BillingSystemRegistrar registrar = registrarForKey(systemKey);
 
 		var account = registrar.updateAccount(user.id(), input);
 
@@ -229,17 +228,32 @@ public class DefaultUserAccountBiz implements UserAccountBiz {
 			throws IllegalArgumentException, AuthorizationException {
 		final User user = requireNonNullObject(userDao.get(requireNonNullArgument(userId, "userId")),
 				userId);
-		final Object systemKey = user.getInternalDataValue(ACCOUNTING_DATA_PROP);
-		if ( systemKey == null ) {
-			throw new AuthorizationException(Reason.REGISTRATION_NOT_CONFIRMED, userId);
-		}
+		final String systemKey = accountingSystemKey(user);
 
 		for ( BillingSystemRegistrar r : registrars ) {
-			if ( r.supportsAccountingSystemKey(systemKey.toString()) ) {
-				return accountInfo(user, systemKey.toString(), r.getAccountForUser(user));
+			if ( r.supportsAccountingSystemKey(systemKey) ) {
+				return accountInfo(user, systemKey, r.getAccountForUser(user));
 			}
 		}
 		throw new AuthorizationException(Reason.UNKNOWN_OBJECT, userId);
+	}
+
+	/**
+	 * Get the key of the billing system a user registered an account with.
+	 *
+	 * @param user
+	 *        the user
+	 * @return the key
+	 * @throws AuthorizationException
+	 *         with {@link Reason#REGISTRATION_NOT_CONFIRMED} if the user has
+	 *         not registered an account
+	 */
+	private static String accountingSystemKey(User user) {
+		final Object systemKey = user.getInternalDataValue(ACCOUNTING_DATA_PROP);
+		if ( systemKey == null ) {
+			throw new AuthorizationException(Reason.REGISTRATION_NOT_CONFIRMED, user.id());
+		}
+		return systemKey.toString();
 	}
 
 	/**

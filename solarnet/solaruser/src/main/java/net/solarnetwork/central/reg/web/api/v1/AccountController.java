@@ -112,7 +112,7 @@ public class AccountController {
 			description = """
 					Update the billing account. The request **replaces** all the details of the account and
 					its entitlements, so send a complete object. A user without an account gets a `403`
-					response.
+					response with a `REGISTRATION_NOT_CONFIRMED` message.
 
 					The accounts linked to this one stay linked. Linked accounts must have the same currency: if
 					they differ then no invoices are made for them, until that is corrected.""",

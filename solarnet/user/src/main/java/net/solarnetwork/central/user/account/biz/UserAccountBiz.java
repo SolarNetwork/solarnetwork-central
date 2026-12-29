@@ -77,11 +77,10 @@ public interface UserAccountBiz {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 * @throws AuthorizationException
-	 *         with , or
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
+	 *         {@code userId} or its account does not exist, or
 	 *         {@link AuthorizationException.Reason#REGISTRATION_NOT_CONFIRMED}
-	 *         if the user has not registered for an account or
-	 *         {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if an
-	 *         account does not exist for the given user
+	 *         if the user has not registered for an account
 	 */
 	SnAccountInfo getAccountForUser(Long userId) throws IllegalArgumentException, AuthorizationException;
 
@@ -97,8 +96,9 @@ public interface UserAccountBiz {
 	 *         if any argument is {@code null}
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
-	 *         {@code userId} does not exist or no account exists for the given
-	 *         user
+	 *         {@code userId} or its account does not exist, or
+	 *         {@link AuthorizationException.Reason#REGISTRATION_NOT_CONFIRMED}
+	 *         if the user has not registered for an account
 	 * @throws ValidationException
 	 *         if the input is not valid
 	 */

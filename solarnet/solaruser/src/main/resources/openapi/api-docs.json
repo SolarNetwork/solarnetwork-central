@@ -18147,7 +18147,7 @@
       "post" : {
         "tags" : [ "account" ],
         "summary" : "Update the account",
-        "description" : "Update the billing account. The request **replaces** all the details of the account and\nits entitlements, so send a complete object. A user without an account gets a `403`\nresponse.\n\nThe accounts linked to this one stay linked. Linked accounts must have the same currency: if\nthey differ then no invoices are made for them, until that is corrected.",
+        "description" : "Update the billing account. The request **replaces** all the details of the account and\nits entitlements, so send a complete object. A user without an account gets a `403`\nresponse with a `REGISTRATION_NOT_CONFIRMED` message.\n\nThe accounts linked to this one stay linked. Linked accounts must have the same currency: if\nthey differ then no invoices are made for them, until that is corrected.",
         "externalDocs" : {
           "description" : "Account update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-update"

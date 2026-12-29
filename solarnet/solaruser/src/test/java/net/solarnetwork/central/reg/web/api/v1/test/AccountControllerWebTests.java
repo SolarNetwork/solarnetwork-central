@@ -219,6 +219,7 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 		mvc.perform(get(VIEW_URL).accept(MediaType.APPLICATION_JSON))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("REGISTRATION_NOT_CONFIRMED"))
 			;
 		// @formatter:on
 	}
@@ -401,6 +402,7 @@ public class AccountControllerWebTests extends AbstractJUnit5CentralTransactiona
 		mvc.perform(jsonPost(UPDATE_URL, accountJson()))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.success").value(false))
+			.andExpect(jsonPath("$.message").value("REGISTRATION_NOT_CONFIRMED"))
 			;
 		// @formatter:on
 

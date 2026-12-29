@@ -586,8 +586,39 @@ public class DefaultUserAccountBizTests {
 		thenExceptionOfType(AuthorizationException.class)
 			.as("Authorization exception thrown when the user has no accounting system assigned")
 			.isThrownBy(() -> service.updateAccount(userId, input))
+			.as("Not confirmed reason given, the same as when viewing the account")
+			.returns(Reason.REGISTRATION_NOT_CONFIRMED, from(AuthorizationException::getReason))
+			.as("User ID given")
+			.returns(userId, from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		// @formatter:off
+		then(registrar1).shouldHaveNoInteractions()
+			;
+		then(registrar2).shouldHaveNoInteractions()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateAccount_unknownUser() {
+		// GIVEN
+		final Long userId = randomLong();
+		given(userDao.get(userId)).willReturn(null);
+
+		final var input = creationInput();
+
+		// WHEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Authorization exception thrown when the user does not exist")
+			.isThrownBy(() -> service.updateAccount(userId, input))
 			.as("Unknown object reason given")
 			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.as("User ID given")
+			.returns(userId, from(AuthorizationException::getId))
 			;
 		// @formatter:on
 
