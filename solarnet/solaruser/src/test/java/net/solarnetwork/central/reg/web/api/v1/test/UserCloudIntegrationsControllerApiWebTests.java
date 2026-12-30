@@ -28,6 +28,9 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -45,6 +48,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.hamcrest.Matcher;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -488,6 +492,30 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 			.andExpect(jsonPath("$.message", is(message)))
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void datumStreamSettings_properties() throws Exception {
+		// GIVEN
+		final String id = create(DATUM_STREAMS_PATH, datumStreamInput());
+		final String path = DATUM_STREAMS_PATH + "/" + id + "/settings";
+		final Matcher<Map<? extends String, ?>> onlyDocumentedProperties = allOf(aMapWithSize(6),
+				hasEntry("userId", (Object) userId),
+				hasEntry("datumStreamId", (Object) Integer.valueOf(id)), hasKey("created"),
+				hasKey("modified"), hasEntry("publishToSolarIn", (Object) true),
+				hasEntry("publishToSolarFlux", (Object) true));
+
+		// WHEN
+		final ResultActions saved = perform(PUT, path,
+				Map.of("publishToSolarIn", true, "publishToSolarFlux", true));
+		final ResultActions viewed = perform(GET, path, null);
+		final ResultActions listed = perform(GET, DATUM_STREAMS_PATH + "/settings", null);
+
+		// THEN
+		saved.andExpect(status().isOk()).andExpect(jsonPath("$.data", onlyDocumentedProperties));
+		viewed.andExpect(status().isOk()).andExpect(jsonPath("$.data", onlyDocumentedProperties));
+		listed.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.results[0]", onlyDocumentedProperties));
 	}
 
 	@Test

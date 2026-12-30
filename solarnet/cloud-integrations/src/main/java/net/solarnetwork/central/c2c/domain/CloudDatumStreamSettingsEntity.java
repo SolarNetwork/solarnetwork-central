@@ -35,9 +35,9 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * Cloud datum stream settings, to override {@link UserSettingsEntity}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
-@JsonIgnoreProperties({ "id", "enabled" })
+@JsonIgnoreProperties({ "id", "enabled", "fullyConfigured" })
 @JsonPropertyOrder({ "userId", "datumStreamId", "created", "modified", "publishToSolarIn",
 		"publishToSolarFlux" })
 public final class CloudDatumStreamSettingsEntity
