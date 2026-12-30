@@ -237,10 +237,6 @@ app:
       authorization:
         lock-sql: "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
         lock-timeout: "90s"
-      registration-cache:
-        ttl: 120
-        heap-max-entries: 1000
-        disk-max-size-mb: 0
   ocpp.v16:
     mqtt.instr-handler:
       mqtt-topic: "instr/OCPP_v16"

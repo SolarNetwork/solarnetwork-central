@@ -23,7 +23,6 @@
 package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import java.time.Clock;
 import java.util.Collection;
@@ -48,7 +47,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
@@ -78,7 +76,6 @@ import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
-import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
 import net.solarnetwork.central.security.service.RetryingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.support.CacheSettings;
@@ -90,7 +87,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the AlsoEnergy cloud integration services.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -186,17 +183,25 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 				ALSO_ENERGY_SITE_INVENTORY + "-cache");
 	}
 
+	/**
+	 * The OAuth client manager.
+	 *
+	 * <p>
+	 * The client registrations are not cached: the credentials of an
+	 * integration can be changed by another application, and a login with
+	 * outdated credentials could fail, or be saved and then used until it
+	 * expires.
+	 * </p>
+	 *
+	 * @return the manager
+	 */
 	@Bean
 	@Qualifier(ALSO_ENERGY)
-	public OAuth2AuthorizedClientManager alsoEnergyOauthAuthorizedClientManager(@Autowired(
-			required = false) @Qualifier(OAUTH_CLIENT_REGISTRATION) Cache<String, ClientRegistration> cache) {
+	public OAuth2AuthorizedClientManager alsoEnergyOauthAuthorizedClientManager() {
 		ClientRegistrationRepository repo = new ClientCredentialsClientRegistrationRepository(
 				integrationConfigurationDao, AlsoEnergyCloudIntegrationService.TOKEN_URI,
 				ClientAuthenticationMethod.CLIENT_SECRET_POST, encryptor,
 				_ -> AlsoEnergyCloudIntegrationService.SECURE_SETTINGS);
-		if ( cache != null ) {
-			repo = new CachingOAuth2ClientRegistrationRepository(cache, repo);
-		}
 
 		var clientService = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations, repo);
 

@@ -23,7 +23,6 @@
 package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import java.time.Clock;
 import java.util.Collection;
@@ -47,7 +46,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.web.client.RestClient;
@@ -74,7 +72,6 @@ import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
-import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.RetryingOAuth2AuthorizedClientManager;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -84,7 +81,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the Locus Energy cloud integration services.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -162,17 +159,25 @@ public class LocusEnergyConfig implements SolarNetCloudIntegrationsConfiguration
 	@Qualifier(CLOUD_INTEGRATIONS_POLL)
 	private RetryOperations pollRetryOperations;
 
+	/**
+	 * The OAuth client manager.
+	 *
+	 * <p>
+	 * The client registrations are not cached: the credentials of an
+	 * integration can be changed by another application, and a login with
+	 * outdated credentials could fail, or be saved and then used until it
+	 * expires.
+	 * </p>
+	 *
+	 * @return the manager
+	 */
 	@Bean
 	@Qualifier(LOCUS_ENERGY)
-	public OAuth2AuthorizedClientManager locusEnergyOauthAuthorizedClientManager(@Autowired(
-			required = false) @Qualifier(OAUTH_CLIENT_REGISTRATION) Cache<String, ClientRegistration> cache) {
+	public OAuth2AuthorizedClientManager locusEnergyOauthAuthorizedClientManager() {
 		ClientRegistrationRepository repo = new ClientCredentialsClientRegistrationRepository(
 				integrationConfigurationDao, LocusEnergyCloudIntegrationService.TOKEN_URI,
 				ClientAuthenticationMethod.CLIENT_SECRET_POST, encryptor,
 				_ -> LocusEnergyCloudIntegrationService.SECURE_SETTINGS);
-		if ( cache != null ) {
-			repo = new CachingOAuth2ClientRegistrationRepository(cache, repo);
-		}
 
 		var clientService = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations, repo);
 

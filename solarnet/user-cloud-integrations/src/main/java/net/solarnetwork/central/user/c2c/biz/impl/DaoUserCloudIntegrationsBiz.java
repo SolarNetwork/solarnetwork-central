@@ -28,10 +28,14 @@ import static java.util.Comparator.comparing;
 import static java.util.stream.Collectors.toUnmodifiableMap;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_ACCESS_TOKEN_SETTING;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_CLIENT_ID_SETTING;
+import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_CLIENT_SECRET_SETTING;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_REFRESH_TOKEN_SETTING;
+import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.PASSWORD_SETTING;
+import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.USERNAME_SETTING;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.util.CollectionUtils.getMapString;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import static net.solarnetwork.util.StringUtils.sha256MaskedMap;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -46,6 +50,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -365,8 +370,11 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		@SuppressWarnings("unchecked")
 		GenericDao<C, K> dao = genericDao((Class<C>) config.getClass());
 
+		final Object existing = (id.allKeyComponentsAreAssigned()
+				&& config instanceof IdentifiableConfiguration ? dao.get(id) : null);
+
 		// find the existing sensitive properties to keep
-		final Map<String, Object> keptSensitiveProps = resolveSensitiveProperties(id, config, dao);
+		final Map<String, Object> keptSensitiveProps = resolveSensitiveProperties(config, existing);
 
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
@@ -386,6 +394,8 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		K updatedId = requireNonNullObject(dao.save(config), id);
 		C result = dao.get(updatedId);
 
+		deleteOutdatedAccessTokens(existing, result);
+
 		if ( result instanceof UserIdentifiableSystem uis ) {
 			saveOAuthTokens(uis, oauthTokenProperties);
 		}
@@ -404,20 +414,16 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	 * Sensitive properties given as {@code null} or a blank value are removed.
 	 * </p>
 	 *
-	 * @param <K>
-	 *        the primary key type
-	 * @param id
-	 *        the ID to save the configuration with
 	 * @param config
 	 *        the configuration to save; digests and blank sensitive values are
 	 *        removed from its service properties
-	 * @param dao
-	 *        the DAO to get the existing configuration with
+	 * @param existingConfig
+	 *        the existing configuration, or {@code null} if there is none
 	 * @return the existing sensitive properties to keep, with their encrypted
 	 *         values; never {@code null}
 	 */
-	private <K extends UserRelatedCompositeKey<K>> Map<String, Object> resolveSensitiveProperties(K id,
-			Object config, GenericDao<?, K> dao) {
+	private Map<String, Object> resolveSensitiveProperties(Object config,
+			@Nullable Object existingConfig) {
 		if ( !(config instanceof BaseIdentifiableUserModifiableEntity<?, ?> conf)
 				|| conf.getServiceIdentifier() == null ) {
 			return Map.of();
@@ -430,7 +436,6 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		final Map<String, Object> props = withoutSensitiveDigests(conf.getServiceProps(), secureKeys);
 
 		final Map<String, Object> result = new LinkedHashMap<>(secureKeys.size());
-		final Object existingConfig = (id.allKeyComponentsAreAssigned() ? dao.get(id) : null);
 		if ( existingConfig instanceof BaseIdentifiableUserModifiableEntity<?, ?> existing
 				&& existing.getServiceProps() != null
 				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier()) ) {
@@ -449,6 +454,144 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		}
 
 		return result;
+	}
+
+	/**
+	 * The settings an integration logs in to its cloud service with.
+	 */
+	private record IntegrationCredentials(@Nullable String serviceIdentifier, @Nullable String clientId,
+			@Nullable String clientSecret, @Nullable String username, @Nullable String password,
+			@Nullable String refreshToken) {
+
+		private static IntegrationCredentials forProperties(@Nullable String serviceIdentifier,
+				Map<String, ?> props) {
+			return new IntegrationCredentials(serviceIdentifier,
+					nonEmptyString(getMapString(OAUTH_CLIENT_ID_SETTING, props)),
+					nonEmptyString(getMapString(OAUTH_CLIENT_SECRET_SETTING, props)),
+					nonEmptyString(getMapString(USERNAME_SETTING, props)),
+					nonEmptyString(getMapString(PASSWORD_SETTING, props)),
+					nonEmptyString(getMapString(OAUTH_REFRESH_TOKEN_SETTING, props)));
+		}
+
+		/**
+		 * Test if a username and password are used to log in.
+		 *
+		 * @return {@code true} if a new login is possible at any time
+		 */
+		private boolean passwordLogin() {
+			return username != null && password != null;
+		}
+
+		/**
+		 * Get the name access tokens are saved with.
+		 *
+		 * <p>
+		 * This must match the name {@code OAuth2Utils} uses to authorize
+		 * requests of an integration.
+		 * </p>
+		 *
+		 * @return the name
+		 */
+		private @Nullable String principalName() {
+			return (passwordLogin() ? username : clientId);
+		}
+
+		/**
+		 * Test if access tokens that were saved with these credentials must not
+		 * be used with other credentials.
+		 *
+		 * <p>
+		 * Without a username and password, the saved access token can have a
+		 * refresh token that a person had to authorize, and that is the only
+		 * way to log in. It can be used with a new client secret, so it is kept
+		 * then.
+		 * </p>
+		 *
+		 * @param updated
+		 *        the credentials that replace these
+		 * @return {@code true} if the access tokens are outdated
+		 */
+		private boolean accessTokensOutdatedBy(IntegrationCredentials updated) {
+			if ( !Objects.equals(serviceIdentifier, updated.serviceIdentifier)
+					|| !Objects.equals(principalName(), updated.principalName())
+					|| (refreshToken != null && updated.refreshToken == null) ) {
+				return true;
+			}
+			return passwordLogin() && (!Objects.equals(clientId, updated.clientId)
+					|| !Objects.equals(clientSecret, updated.clientSecret)
+					|| !Objects.equals(password, updated.password));
+		}
+
+	}
+
+	private Map<String, ?> decryptedServiceProperties(BaseIdentifiableUserModifiableEntity<?, ?> conf) {
+		final Set<String> secureKeys = (conf.getServiceIdentifier() != null
+				? serviceSecureKeys.get(conf.getServiceIdentifier())
+				: null);
+		final Map<String, Object> result = SecurityUtils.decryptedMap(conf.getServiceProps(), secureKeys,
+				textEncryptor);
+		return (result != null ? result : Map.of());
+	}
+
+	/**
+	 * Delete the saved access tokens of a configuration, if its credentials
+	 * have changed.
+	 *
+	 * @param existingConfig
+	 *        the configuration before the change, or {@code null} if there was
+	 *        none
+	 * @param updatedConfig
+	 *        the configuration after the change
+	 */
+	private void deleteOutdatedAccessTokens(@Nullable Object existingConfig,
+			@Nullable Object updatedConfig) {
+		if ( existingConfig instanceof CloudIntegrationConfiguration existing
+				&& updatedConfig instanceof CloudIntegrationConfiguration updated ) {
+			final var before = IntegrationCredentials.forProperties(existing.getServiceIdentifier(),
+					decryptedServiceProperties(existing));
+			final var after = IntegrationCredentials.forProperties(updated.getServiceIdentifier(),
+					decryptedServiceProperties(updated));
+			if ( before.accessTokensOutdatedBy(after) ) {
+				deleteAccessTokens(existing);
+			}
+		} else if ( existingConfig instanceof CloudDatumStreamConfiguration existing
+				&& updatedConfig instanceof CloudDatumStreamConfiguration updated ) {
+			final String registrationId = accessTokenRegistrationId(existing);
+			if ( registrationId == null ) {
+				return;
+			}
+			final Map<String, ?> before = decryptedServiceProperties(existing);
+			final Map<String, ?> after = decryptedServiceProperties(updated);
+			if ( !registrationId.equals(accessTokenRegistrationId(updated))
+					|| !Objects.equals(before.get(USERNAME_SETTING), after.get(USERNAME_SETTING))
+					|| !Objects.equals(before.get(PASSWORD_SETTING), after.get(PASSWORD_SETTING)) ) {
+				clientAccessTokenDao.deleteForRegistration(existing.getUserId(), registrationId);
+			}
+		}
+	}
+
+	/**
+	 * Delete all saved access tokens of a configuration.
+	 *
+	 * @param config
+	 *        the configuration
+	 */
+	private void deleteAccessTokens(@Nullable Object config) {
+		if ( config instanceof UserIdentifiableSystem system ) {
+			clientAccessTokenDao.deleteForRegistration(system.getUserId(), system.systemIdentifier());
+		}
+		if ( config instanceof CloudDatumStreamConfiguration datumStream ) {
+			final String registrationId = accessTokenRegistrationId(datumStream);
+			if ( registrationId != null ) {
+				clientAccessTokenDao.deleteForRegistration(datumStream.getUserId(), registrationId);
+			}
+		}
+	}
+
+	private @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration datumStream) {
+		final CloudDatumStreamService service = datumStreamServices
+				.get(datumStream.getServiceIdentifier());
+		return (service != null ? service.accessTokenRegistrationId(datumStream) : null);
 	}
 
 	private static void addServiceProperties(Object config, Map<String, Object> serviceProperties) {
@@ -641,12 +784,13 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
-		if ( config.hasServiceProperty(OAUTH_CLIENT_ID_SETTING, String.class)
-				&& givenProperties.get(OAUTH_ACCESS_TOKEN_SETTING) != null
+		final String clientId = (givenProperties.containsKey(OAUTH_CLIENT_ID_SETTING)
+				? getMapString(OAUTH_CLIENT_ID_SETTING, givenProperties)
+				: config.serviceProperty(OAUTH_CLIENT_ID_SETTING, String.class));
+		if ( clientId != null && givenProperties.get(OAUTH_ACCESS_TOKEN_SETTING) != null
 				&& givenProperties.get(OAUTH_REFRESH_TOKEN_SETTING) != null ) {
 			oauthTokenProperties = new LinkedHashMap<>(3);
-			oauthTokenProperties.put(OAUTH_CLIENT_ID_SETTING,
-					config.serviceProperty(OAUTH_CLIENT_ID_SETTING, String.class));
+			oauthTokenProperties.put(OAUTH_CLIENT_ID_SETTING, clientId);
 			oauthTokenProperties.put(OAUTH_ACCESS_TOKEN_SETTING,
 					givenProperties.get(OAUTH_ACCESS_TOKEN_SETTING));
 			oauthTokenProperties.put(OAUTH_REFRESH_TOKEN_SETTING,
@@ -661,6 +805,12 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		}
 
 		final Map<String, Object> result = propsDao.mergeServiceProperties(id, mode, propsToMerge);
+
+		final Object updated = config.copyWithId(id);
+		if ( updated instanceof BaseIdentifiableUserModifiableEntity<?, ?> conf ) {
+			conf.setServiceProps(result);
+			deleteOutdatedAccessTokens(config, updated);
+		}
 
 		if ( oauthTokenProperties != null && config instanceof UserIdentifiableSystem oauthConfig ) {
 			saveOAuthTokens(oauthConfig, oauthTokenProperties);
@@ -746,7 +896,12 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		requireNonNullArgument(configurationClass, "configurationClass");
 		GenericDao<C, K> dao = genericDao(configurationClass);
 		C pk = dao.entityKey(id);
+		// which access tokens a datum stream has depends on its settings
+		final Object config = (CloudDatumStreamConfiguration.class.isAssignableFrom(configurationClass)
+				? dao.get(id)
+				: pk);
 		dao.delete(pk);
+		deleteAccessTokens(config);
 	}
 
 	@Override

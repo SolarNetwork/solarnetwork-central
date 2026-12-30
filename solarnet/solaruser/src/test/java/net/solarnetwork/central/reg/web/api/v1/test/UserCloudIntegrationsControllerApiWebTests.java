@@ -35,7 +35,9 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -516,6 +518,63 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		viewed.andExpect(status().isOk()).andExpect(jsonPath("$.data", onlyDocumentedProperties));
 		listed.andExpect(status().isOk())
 				.andExpect(jsonPath("$.data.results[0]", onlyDocumentedProperties));
+	}
+
+	private void saveLogin(String registrationId, String principalName) {
+		jdbcTemplate.update("""
+				INSERT INTO solarnet.oauth2_authorized_client (user_id, client_registration_id
+					, principal_name, access_token_type, access_token_value, access_token_issued_at
+					, access_token_expires_at)
+				VALUES (?, ?, ?, 'Bearer', '\\x00', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+				""", userId, registrationId, principalName);
+	}
+
+	private List<String> savedLogins() {
+		return jdbcTemplate.queryForList("""
+				SELECT principal_name FROM solarnet.oauth2_authorized_client WHERE user_id = ?
+				""", String.class, userId);
+	}
+
+	@Test
+	public void integrationLogin_deleted() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = Map.of("name", "Test", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", Map.of("username", "user", "password",
+						"password", "oauthClientId", "client", "oauthClientSecret", "secret"));
+		final String id = create(INTEGRATIONS_PATH, input);
+		final String otherId = create(INTEGRATIONS_PATH, input);
+		final String path = INTEGRATIONS_PATH + "/" + id;
+		final String registrationId = userId + ":c2c-i9n:" + id;
+		saveLogin(registrationId, "user");
+		saveLogin(userId + ":c2c-i9n:" + otherId, "other integration");
+
+		// WHEN
+		perform(PATCH, path + "/serviceProperties", Map.of("partnerId", "1")).andExpect(status().isOk());
+		final List<String> afterOtherChange = savedLogins();
+
+		perform(PATCH, path + "/serviceProperties", Map.of("password", "new"))
+				.andExpect(status().isOk());
+		final List<String> afterPasswordChange = savedLogins();
+
+		saveLogin(registrationId, "user");
+		perform(DELETE, path, null).andExpect(status().isOk());
+		final List<String> afterDelete = savedLogins();
+
+		// THEN
+		// @formatter:off
+		then(afterOtherChange)
+			.as("Login kept after change that is not about credentials")
+			.containsExactlyInAnyOrder("user", "other integration")
+			;
+		then(afterPasswordChange)
+			.as("Login deleted after password change")
+			.containsExactly("other integration")
+			;
+		then(afterDelete)
+			.as("Login deleted with integration")
+			.containsExactly("other integration")
+			;
+		// @formatter:on
 	}
 
 	@Test

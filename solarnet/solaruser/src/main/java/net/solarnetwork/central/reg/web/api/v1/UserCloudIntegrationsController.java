@@ -562,6 +562,7 @@ public class UserCloudIntegrationsController {
 					To change some settings only, use the method to merge settings.
 
 					""" + CloudIntegrationApiDocs.SECRET_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.ACCESS_TOKEN_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Integration update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-integration-update"))
@@ -606,6 +607,7 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.ACCESS_TOKEN_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Integration update service properties",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-integration-update-service-properties"))
@@ -690,9 +692,9 @@ public class UserCloudIntegrationsController {
 	@Operation(operationId = "cloudIntegrationDelete",
 			summary = "Delete a cloud integration",
 			description = """
-					Delete a cloud integration, with its datum stream mappings and controls. Cloud datum
-					streams that use one of the mappings are kept, without a mapping. A cloud integration
-					that does not exist is ignored.
+					Delete a cloud integration, with its datum stream mappings, controls, and saved OAuth
+					access tokens. Cloud datum streams that use one of the mappings are kept, without a
+					mapping. A cloud integration that does not exist is ignored.
 
 					""" + CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Integration delete",

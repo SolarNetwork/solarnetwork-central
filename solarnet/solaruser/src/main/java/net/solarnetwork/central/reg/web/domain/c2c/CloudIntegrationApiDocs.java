@@ -185,6 +185,13 @@ public final class CloudIntegrationApiDocs {
 			place. It is removed if it is given as `null` or an empty text, or left out when the
 			`serviceIdentifier` is changed.""";
 
+	/** A note about the access tokens saved for an integration, in Markdown. */
+	public static final String ACCESS_TOKEN_NOTE = """
+			SolarNetwork saves the OAuth access token it gets from a cloud service, and uses it until it
+			expires. It is deleted when the username, password, or client is changed, so the new
+			credentials are used at once. If the cloud service needs an `oauthRefreshToken`, a new
+			`oauthClientId` needs new tokens as well, while a new `oauthClientSecret` does not.""";
+
 	/** A description of merging service properties, in Markdown. */
 	public static final String MERGE_DESCRIPTION = """
 			What is not in the request is kept, also secret settings. So is a secret setting that is given

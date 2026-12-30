@@ -281,6 +281,11 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 	}
 
 	@Override
+	public @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration datumStream) {
+		return EgaugeRestClientHelper.accessTokenRegistrationId(datumStream);
+	}
+
+	@Override
 	public Iterable<Datum> latestDatum(CloudDatumStreamConfiguration datumStream) {
 		requireNonNullArgument(datumStream, "datumStream");
 		final Duration granularity = resolveGranularity(datumStream);

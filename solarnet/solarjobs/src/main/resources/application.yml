@@ -442,10 +442,6 @@ app:
       authorization:
         lock-sql: "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))"
         lock-timeout: "90s"
-      registration-cache:
-        ttl: 120
-        heap-max-entries: 1000
-        disk-max-size-mb: 0
   scheduler-manager:
     blocked-job-max-seconds: 1800
     ping-test-maximum-execution-milliseconds: 2000

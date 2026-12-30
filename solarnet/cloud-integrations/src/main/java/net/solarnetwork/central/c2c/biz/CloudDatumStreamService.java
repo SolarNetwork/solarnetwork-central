@@ -316,4 +316,26 @@ public interface CloudDatumStreamService
 		return result;
 	}
 
+	/**
+	 * Get the ID of the client registration that the access tokens of a datum
+	 * stream are saved with.
+	 *
+	 * <p>
+	 * Most services use the access tokens of the integration. This is for
+	 * services that log in with credentials of the datum stream, so that the
+	 * saved access tokens can be deleted along with the datum stream, or when
+	 * its credentials change.
+	 * </p>
+	 *
+	 * @param datumStream
+	 *        the datum stream
+	 * @return the registration ID, or {@code null} if the service has no access
+	 *         tokens for the datum stream; this implementation returns
+	 *         {@code null}
+	 * @since 2.4
+	 */
+	default @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration datumStream) {
+		return null;
+	}
+
 }

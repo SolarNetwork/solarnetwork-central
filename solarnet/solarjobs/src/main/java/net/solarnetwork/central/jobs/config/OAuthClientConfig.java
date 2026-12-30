@@ -22,46 +22,21 @@
 
 package net.solarnetwork.central.jobs.config;
 
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
-import javax.cache.Cache;
-import javax.cache.CacheManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.transaction.PlatformTransactionManager;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
-import net.solarnetwork.central.support.CacheSettings;
 
 /**
  * OAuth client configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 public class OAuthClientConfig {
-
-	@Autowired
-	private CacheManager cacheManager;
-
-	@Bean
-	@Qualifier(OAUTH_CLIENT_REGISTRATION)
-	@ConfigurationProperties(prefix = "app.oauth.client.registration-cache")
-	public CacheSettings oauthClientRegistrationCacheSettings() {
-		return new CacheSettings();
-	}
-
-	@Bean
-	@Qualifier(OAUTH_CLIENT_REGISTRATION)
-	public Cache<String, ClientRegistration> oauthClientRegistrationCache(
-			@Qualifier(OAUTH_CLIENT_REGISTRATION) CacheSettings settings) {
-		return settings.createCache(cacheManager, String.class, ClientRegistration.class,
-				OAUTH_CLIENT_REGISTRATION);
-	}
 
 	/**
 	 * A factory for OAuth client managers that hold a database lock while a

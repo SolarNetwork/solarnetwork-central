@@ -73,7 +73,7 @@ import tools.jackson.databind.JsonNode;
  * eGauge REST client helper.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class EgaugeRestClientHelper extends RestClientHelper {
 
@@ -181,16 +181,34 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 		}
 	}
 
+	/**
+	 * Get the ID of the client registration that access tokens are saved with.
+	 *
+	 * <p>
+	 * An access token is for a device, so all datum streams of an account with
+	 * the same device and username share it.
+	 * </p>
+	 *
+	 * @param config
+	 *        the datum stream
+	 * @return the registration ID, or {@code null} if the datum stream has no
+	 *         device ID
+	 * @since 1.1
+	 */
+	public static @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration config) {
+		final String deviceId = nonEmptyString(config.serviceProperty(DEVICE_ID_FILTER, String.class));
+		return (deviceId != null
+				? userIdSystemIdentifier(config.getUserId(), CLOUD_INTEGRATION_SYSTEM_IDENTIFIER,
+						deviceId)
+				: null);
+	}
+
 	private @Nullable UserStringStringCompositePK accessTokenId(CloudDatumStreamConfiguration config) {
 		final String username = nonEmptyString(config.serviceProperty(USERNAME_SETTING, String.class));
-		final String deviceId = nonEmptyString(config.serviceProperty(DEVICE_ID_FILTER, String.class));
-		if ( username == null || deviceId == null ) {
+		final String registrationId = accessTokenRegistrationId(config);
+		if ( username == null || registrationId == null ) {
 			return null;
 		}
-
-		final String registrationId = userIdSystemIdentifier(config.getUserId(),
-				CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId);
-
 		return new UserStringStringCompositePK(config.getUserId(), registrationId, username);
 	}
 

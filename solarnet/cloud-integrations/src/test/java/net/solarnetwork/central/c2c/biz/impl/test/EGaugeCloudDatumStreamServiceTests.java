@@ -25,6 +25,7 @@ package net.solarnetwork.central.c2c.biz.impl.test;
 import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static net.solarnetwork.central.c2c.biz.impl.CloudIntegrationsUtils.SECS_PER_HOUR;
+import static net.solarnetwork.central.c2c.biz.impl.EgaugeCloudDatumStreamService.DEVICE_ID_FILTER;
 import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.CLOUD_INTEGRATION_SYSTEM_IDENTIFIER;
 import static net.solarnetwork.central.c2c.biz.impl.test.CloudIntegrationTestUtils.timeGapValidationMetadata;
 import static net.solarnetwork.central.c2c.biz.impl.test.CloudIntegrationTestUtils.timeGapValidationPropertyMetadata;
@@ -672,6 +673,30 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 					})
 					;
 			})
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void accessTokenRegistrationId() {
+		// GIVEN
+		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), randomString(), ObjectDatumKind.Node);
+
+		// WHEN
+		final String noDevice = service.accessTokenRegistrationId(datumStream);
+		datumStream.setServiceProps(Map.of(DEVICE_ID_FILTER, "egauge123"));
+		final String device = service.accessTokenRegistrationId(datumStream);
+
+		// THEN
+		// @formatter:off
+		and.then(noDevice)
+			.as("No access tokens without a device")
+			.isNull()
+			;
+		and.then(device)
+			.as("Access tokens saved for the device")
+			.isEqualTo(TEST_USER_ID + ":c2c-ds-egauge:egauge123")
 			;
 		// @formatter:on
 	}

@@ -23,7 +23,6 @@
 package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
-import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.OAUTH_CLIENT_REGISTRATION;
 import static net.solarnetwork.central.common.http.OAuth2Utils.tokenRestClient;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -49,7 +48,6 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.endpoint.RestClientRefreshTokenTokenResponseClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.DefaultMapOAuth2AccessTokenResponseConverter;
@@ -78,7 +76,6 @@ import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
-import net.solarnetwork.central.security.service.CachingOAuth2ClientRegistrationRepository;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
 import net.solarnetwork.central.security.service.RetryingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.support.CacheSettings;
@@ -90,7 +87,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the Sma cloud integration services.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -210,17 +207,25 @@ public class SmaConfig implements SolarNetCloudIntegrationsConfiguration {
 				SMA_SYSTEM_INVENTORY + "-cache");
 	}
 
+	/**
+	 * The OAuth client manager.
+	 *
+	 * <p>
+	 * The client registrations are not cached: the credentials of an
+	 * integration can be changed by another application, and a login with
+	 * outdated credentials could fail, or be saved and then used until it
+	 * expires.
+	 * </p>
+	 *
+	 * @return the manager
+	 */
 	@Bean
 	@Qualifier(SMA)
-	public OAuth2AuthorizedClientManager smaOauthAuthorizedClientManager(@Autowired(
-			required = false) @Qualifier(OAUTH_CLIENT_REGISTRATION) Cache<String, ClientRegistration> cache) {
+	public OAuth2AuthorizedClientManager smaOauthAuthorizedClientManager() {
 		ClientRegistrationRepository repo = new ClientCredentialsClientRegistrationRepository(
 				integrationConfigurationDao, SmaCloudIntegrationService.TOKEN_URI,
 				ClientAuthenticationMethod.CLIENT_SECRET_BASIC, encryptor,
 				_ -> SmaCloudIntegrationService.SECURE_SETTINGS);
-		if ( cache != null ) {
-			repo = new CachingOAuth2ClientRegistrationRepository(cache, repo);
-		}
 
 		var clientService = new JdbcOAuth2AuthorizedClientService(bytesEncryptor, jdbcOperations, repo);
 
