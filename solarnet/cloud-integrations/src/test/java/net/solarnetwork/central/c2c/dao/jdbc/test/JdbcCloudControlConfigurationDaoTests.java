@@ -36,6 +36,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
@@ -138,7 +140,8 @@ public class JdbcCloudControlConfigurationDaoTests extends AbstractJUnit5JdbcDao
 			.as("Row modification date")
 			.containsEntry("modified", Timestamp.from(conf.getModified()))
 			.as("Row name")
-			.containsEntry("cname", conf.getName())
+			// the name citext column returned as PGObject
+			.hasEntrySatisfying("cname", n -> then(n.toString()).isEqualTo(conf.getName()))
 			.as("Row service ID")
 			.containsEntry("sident", conf.getServiceIdentifier())
 			.as("Row integration ID")
@@ -357,6 +360,102 @@ public class JdbcCloudControlConfigurationDaoTests extends AbstractJUnit5JdbcDao
 
 		// THEN
 		then(results).as("Result for user+node+control returned").containsExactly(randomConf);
+	}
+
+	private CloudControlConfiguration createControl(Long integrationId, String name, String serviceId,
+			boolean enabled) {
+		final CloudControlConfiguration conf = newCloudControlConfiguration(userId, integrationId,
+				randomLong(), randomString(), randomString(), name, serviceId, null);
+		conf.setEnabled(enabled);
+		return dao.get(dao.create(userId, conf));
+	}
+
+	private List<CloudControlConfiguration> findControls(Consumer<BasicFilter> criteria) {
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		criteria.accept(filter);
+		return StreamSupport.stream(dao.findFiltered(filter).spliterator(), false).toList();
+	}
+
+	@Test
+	public void findFiltered_forCriteria() {
+		// GIVEN
+		final Long integrationId1 = createIntegration(userId, null).getConfigId();
+		final Long integrationId2 = createIntegration(userId, null).getConfigId();
+		final CloudControlConfiguration c1 = createControl(integrationId1, "Power limit", "s1", true);
+		final CloudControlConfiguration c2 = createControl(integrationId1, "Pump", "s2", false);
+		final CloudControlConfiguration c3 = createControl(integrationId2, "Other limit", "s3", true);
+
+		// THEN
+		// @formatter:off
+		then(findControls(f -> f.setIntegrationId(integrationId1)))
+			.as("Controls of integration returned")
+			.containsExactly(c1, c2)
+			;
+		then(findControls(f -> f.setIntegrationIds(new Long[] { integrationId1, integrationId2 })))
+			.as("Controls of integrations returned")
+			.containsExactly(c1, c2, c3)
+			;
+		then(findControls(f -> f.setServiceIdentifier("s2")))
+			.as("Controls of service returned")
+			.containsExactly(c2)
+			;
+		then(findControls(f -> f.setServiceIdentifiers(new String[] { "s2", "s3" })))
+			.as("Controls of services returned")
+			.containsExactly(c2, c3)
+			;
+		then(findControls(f -> f.setEnabled(true)))
+			.as("Enabled controls returned")
+			.containsExactly(c1, c3)
+			;
+		then(findControls(f -> f.setEnabled(false)))
+			.as("Disabled controls returned")
+			.containsExactly(c2)
+			;
+		then(findControls(f -> f.setName("LIMIT")))
+			.as("Controls with matching name returned")
+			.containsExactly(c1, c3)
+			;
+		then(findControls(f -> f.setNames(new String[] { "power", "pump" })))
+			.as("Controls with any matching name returned")
+			.containsExactly(c1, c2)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_forAllCriteria() {
+		// GIVEN
+		final Long integrationId = createIntegration(userId, null).getConfigId();
+		final CloudControlConfiguration control = createControl(integrationId, "Power limit", "s1",
+				true);
+		createControl(integrationId, "Power limit", "s1", true);
+
+		// WHEN
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setCloudControlId(control.getConfigId());
+		filter.setIntegrationId(integrationId);
+		filter.setNodeId(control.getNodeId());
+		filter.setControlId(control.getControlId());
+		filter.setServiceIdentifier("s1");
+		filter.setEnabled(true);
+		filter.setName("limit");
+		filter.setMax(1);
+		final FilterResults<CloudControlConfiguration, UserLongCompositePK> results = dao
+				.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Control that matches all criteria returned")
+			.containsExactly(control)
+			;
+		then(results.getTotalResults())
+			.as("Total count matches all criteria")
+			.isEqualTo(1L)
+			;
+		// @formatter:on
 	}
 
 }

@@ -912,7 +912,7 @@ CREATE TABLE solardin.cin_control (
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	modified		TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	enabled			BOOLEAN NOT NULL DEFAULT FALSE,
-	cname			CHARACTER VARYING(64) NOT NULL,
+	cname			citext NOT NULL,
 	int_id 			BIGINT NOT NULL,
 	node_id 		BIGINT NOT NULL,
 	control_id 		CHARACTER VARYING(64) NOT NULL,
@@ -925,7 +925,8 @@ CREATE TABLE solardin.cin_control (
 		ON UPDATE NO ACTION ON DELETE CASCADE,
 	CONSTRAINT cin_control_int_fk FOREIGN KEY (user_id, int_id)
 		REFERENCES solardin.cin_integration (user_id, id) MATCH SIMPLE
-		ON UPDATE NO ACTION ON DELETE CASCADE
+		ON UPDATE NO ACTION ON DELETE CASCADE,
+	CONSTRAINT cin_control_cname_len CHECK (length(cname) <= 64)
 );
 
 -- add index on node + control for fast lookup

@@ -38,8 +38,9 @@ import net.solarnetwork.central.web.domain.PagingParameters;
  * @version 1.0
  */
 @Schema(name = "CloudControlFindParameters", description = "Cloud control search criteria.")
-@JsonPropertyOrder({ "cloudControlId", "cloudControlIds", "controlId", "controlIds", "nodeId", "nodeIds",
-		"max", "offset" })
+@JsonPropertyOrder({ "cloudControlId", "cloudControlIds", "controlId", "controlIds", "enabled", "name",
+		"names", "serviceIdentifier", "serviceIdentifiers", "nodeId", "nodeIds", "integrationId",
+		"integrationIds", "max", "offset" })
 public interface CloudControlFindParameters extends PagingParameters {
 
 	/**
@@ -73,6 +74,64 @@ public interface CloudControlFindParameters extends PagingParameters {
 	 */
 	@Schema(description = "A list of control IDs to match. " + ApiDocs.LIST_FORMS)
 	String[] getControlIds();
+
+	/**
+	 * Get the integration ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A single cloud integration ID to match.")
+	Long getIntegrationId();
+
+	/**
+	 * Get the integration IDs.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A list of cloud integration IDs to match. " + ApiDocs.LIST_FORMS)
+	Long[] getIntegrationIds();
+
+	/**
+	 * Get the enabled flag.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			`true` to match only enabled cloud controls, or `false` for only disabled ones.""")
+	Boolean getEnabled();
+
+	/**
+	 * Get the name.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "Text the name must contain, ignoring letter case.")
+	String getName();
+
+	/**
+	 * Get the names.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A list of texts, any of which the name must contain, ignoring letter case. "
+			+ ApiDocs.LIST_FORMS)
+	String[] getNames();
+
+	/**
+	 * Get the service identifier.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A single service identifier to match.")
+	String getServiceIdentifier();
+
+	/**
+	 * Get the service identifiers.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A list of service identifiers to match. " + ApiDocs.LIST_FORMS)
+	String[] getServiceIdentifiers();
 
 	/**
 	 * Get the node ID.

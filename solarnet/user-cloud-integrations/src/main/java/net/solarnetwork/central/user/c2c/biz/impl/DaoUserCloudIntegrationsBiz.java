@@ -824,7 +824,7 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 						.get(integrationServiceIdentifier);
 				if ( integrationService != null ) {
 					boolean found = false;
-					for ( CloudDatumStreamService service : integrationService.datumStreamServices() ) {
+					for ( CloudControlService service : integrationService.controlServices() ) {
 						if ( controlServiceIdentifier.equals(service.getId()) ) {
 							found = true;
 							break;

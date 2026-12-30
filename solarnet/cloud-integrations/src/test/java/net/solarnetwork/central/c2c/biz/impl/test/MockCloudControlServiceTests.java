@@ -26,6 +26,10 @@ import static java.time.Instant.now;
 import static java.time.ZoneOffset.UTC;
 import static java.util.Map.entry;
 import static net.solarnetwork.central.c2c.biz.CommonInstructionTopic.SetControlParameter;
+import static net.solarnetwork.central.c2c.biz.impl.MockCloudControlService.DEVICE_ID_FILTER;
+import static net.solarnetwork.central.c2c.biz.impl.MockCloudControlService.SYSTEM_ID_FILTER;
+import static net.solarnetwork.central.c2c.domain.CloudDataValue.dataValue;
+import static net.solarnetwork.central.c2c.domain.CloudDataValue.intermediateDataValue;
 import static net.solarnetwork.central.domain.BasicSolarNodeOwnership.ownershipFor;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
@@ -59,6 +63,7 @@ import net.solarnetwork.central.c2c.biz.impl.MockCloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDataValue;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsUserEvents;
 import net.solarnetwork.central.domain.LogEventInfo;
@@ -73,7 +78,7 @@ import net.solarnetwork.domain.InstructionStatus.InstructionState;
  * Test cases for the {@link MockCloudControlService} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -138,6 +143,71 @@ public class MockCloudControlServiceTests implements CloudIntegrationsUserEvents
 		// @formatter:on
 
 		return Map.ofEntries(entries.toArray(Entry[]::new));
+	}
+
+	private Iterable<CloudDataValue> dataValues(Map<String, ?> filters) {
+		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(randomLong(),
+				randomLong(), now(), randomString(), MockCloudIntegrationService.SERVICE_IDENTIFIER);
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+		return service.dataValues(integration.getId(), filters);
+	}
+
+	@Test
+	public void dataValues_systems() {
+		// WHEN
+		final Iterable<CloudDataValue> result = dataValues(null);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Systems returned")
+			.usingRecursiveFieldByFieldElementComparator()
+			.containsExactly(
+				intermediateDataValue(List.of("S1"), "S1", null),
+				intermediateDataValue(List.of("S2"), "S2", null))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void dataValues_devices() {
+		// WHEN
+		final Iterable<CloudDataValue> result = dataValues(Map.of(SYSTEM_ID_FILTER, "S1"));
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Devices of system returned")
+			.usingRecursiveFieldByFieldElementComparator()
+			.containsExactly(intermediateDataValue(List.of("S1", "D1"), "D1", null))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void dataValues_controls() {
+		// WHEN
+		final Iterable<CloudDataValue> result = dataValues(
+				Map.of(SYSTEM_ID_FILTER, "S2", DEVICE_ID_FILTER, "D1"));
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Controls of device returned")
+			.usingRecursiveFieldByFieldElementComparator()
+			.containsExactly(dataValue(List.of("S2", "D1", SetControlParameter.name()), "Switch"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void dataValues_controls_unknownDevice() {
+		// WHEN
+		final Iterable<CloudDataValue> result = dataValues(
+				Map.of(SYSTEM_ID_FILTER, "S2", DEVICE_ID_FILTER, "D9"));
+
+		// THEN
+		and.then(result).as("No controls for unknown device").isEmpty();
 	}
 
 	@Test

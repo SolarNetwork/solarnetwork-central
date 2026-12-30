@@ -23,7 +23,11 @@
 package net.solarnetwork.central.c2c.dao.jdbc.sql;
 
 import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareOptimizedArrayParameter;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareOptimizedLikeSubstringParameter;
+import static net.solarnetwork.dao.jdbc.CommonJdbcUtils.prepareParameter;
+import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereEqual;
 import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereOptimizedArrayContains;
+import static net.solarnetwork.dao.jdbc.CommonSqlUtils.whereOptimizedLike;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -41,7 +45,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Support for SELECT for {@link CloudControlConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SelectCloudControlConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -109,6 +113,18 @@ public class SelectCloudControlConfiguration
 		if ( filter.hasControlCriteria() ) {
 			idx += whereOptimizedArrayContains(filter.getControlIds(), "cc.control_id", where);
 		}
+		if ( filter.hasIntegrationCriteria() ) {
+			idx += whereOptimizedArrayContains(filter.getIntegrationIds(), "cc.int_id", where);
+		}
+		if ( filter.hasServiceIdentifierCriteria() ) {
+			idx += whereOptimizedArrayContains(filter.getServiceIdentifiers(), "cc.sident", where);
+		}
+		if ( filter.hasEnabledCriteria() ) {
+			idx += whereEqual(filter.getEnabled(), "cc.enabled", where);
+		}
+		if ( filter.hasNameCriteria() ) {
+			idx += whereOptimizedLike(filter.getNames(), "cc.cname", where);
+		}
 		if ( idx > 0 ) {
 			buf.append("WHERE").append(where.substring(4));
 		}
@@ -142,6 +158,18 @@ public class SelectCloudControlConfiguration
 		}
 		if ( filter.hasControlCriteria() ) {
 			p = prepareOptimizedArrayParameter(con, stmt, p, filter.getControlIds());
+		}
+		if ( filter.hasIntegrationCriteria() ) {
+			p = prepareOptimizedArrayParameter(con, stmt, p, filter.getIntegrationIds());
+		}
+		if ( filter.hasServiceIdentifierCriteria() ) {
+			p = prepareOptimizedArrayParameter(con, stmt, p, filter.getServiceIdentifiers());
+		}
+		if ( filter.hasEnabledCriteria() ) {
+			p = prepareParameter(stmt, p, filter.getEnabled());
+		}
+		if ( filter.hasNameCriteria() ) {
+			p = prepareOptimizedLikeSubstringParameter(stmt, p, filter.getNames());
 		}
 		return p;
 	}

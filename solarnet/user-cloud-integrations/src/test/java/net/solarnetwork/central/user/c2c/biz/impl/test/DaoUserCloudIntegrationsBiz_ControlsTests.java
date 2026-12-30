@@ -27,13 +27,16 @@ import static java.time.ZoneOffset.UTC;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowableOfType;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -53,6 +56,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.threeten.extra.MutableClock;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import net.solarnetwork.central.c2c.biz.CloudControlService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
@@ -65,6 +69,7 @@ import net.solarnetwork.central.c2c.dao.CloudDatumStreamSettingsEntityDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.dao.UserSettingsEntityDao;
 import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDataValue;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPollTaskEntity;
@@ -76,6 +81,8 @@ import net.solarnetwork.central.c2c.domain.UserSettingsEntity;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.dao.BaseIdentifiableUserModifiableEntity;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
@@ -192,13 +199,18 @@ public class DaoUserCloudIntegrationsBiz_ControlsTests {
 				new BasicTextFieldSettingSpecifier(TEST_SECURE_SETTING, null, true));
 		given(integrationService.getSettingSpecifiers()).willReturn(settings);
 
-		biz = new DaoUserCloudIntegrationsBiz(clock, userSettingsDao, integrationDao, datumStreamDao,
-				datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao, controlDao,
-				datumStreamPollTaskDao, datumStreamRakeTaskDao, clientAccessTokenDao, textEncryptor,
-				Set.of(integrationService));
+		biz = createBiz(Set.of(integrationService));
+	}
+
+	private DaoUserCloudIntegrationsBiz createBiz(Set<CloudIntegrationService> integrationServices) {
+		final var result = new DaoUserCloudIntegrationsBiz(clock, userSettingsDao, integrationDao,
+				datumStreamDao, datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao,
+				controlDao, datumStreamPollTaskDao, datumStreamRakeTaskDao, clientAccessTokenDao,
+				textEncryptor, integrationServices);
 
 		ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
-		biz.setValidator(factory.getValidator());
+		result.setValidator(factory.getValidator());
+		return result;
 	}
 
 	@Test
@@ -444,6 +456,116 @@ public class DaoUserCloudIntegrationsBiz_ControlsTests {
 		and.then(controlCaptor.getValue())
 			.as("Cloud control ID as provided")
 			.returns(pk, from(Entity::getId))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create a mock control service.
+	 *
+	 * @return the service, with a random ID
+	 */
+	private static CloudControlService mockControlService() {
+		final String ident = randomString();
+		final CloudControlService result = mock();
+		given(result.getId()).willReturn(ident);
+		given(result.getSettingUid()).willReturn(ident);
+		return result;
+	}
+
+	private CloudIntegrationConfiguration givenIntegration() {
+		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(randomLong(),
+				randomLong(), now(), randomString(), TEST_SERVICE_ID);
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+		return integration;
+	}
+
+	@Test
+	public void listControlDataValues_forService() {
+		// GIVEN
+		final CloudControlService controlService1 = mockControlService();
+		final CloudControlService controlService2 = mockControlService();
+		given(integrationService.controlServices())
+				.willReturn(List.of(controlService1, controlService2));
+		biz = createBiz(Set.of(integrationService));
+
+		final CloudIntegrationConfiguration integration = givenIntegration();
+		final Map<String, String> filters = Map.of("foo", "bar");
+		final List<CloudDataValue> values = List
+				.of(CloudDataValue.dataValue(List.of(randomString()), randomString()));
+		given(controlService2.dataValues(integration.getId(), filters)).willReturn(values);
+
+		// WHEN
+		final Iterable<CloudDataValue> result = biz.listControlDataValues(integration.getId(),
+				controlService2.getId(), filters);
+
+		// THEN
+		and.then(result).as("Values of given control service returned").isSameAs(values);
+	}
+
+	@Test
+	public void listControlDataValues_firstService() {
+		// GIVEN
+		final CloudControlService controlService1 = mockControlService();
+		final CloudControlService controlService2 = mockControlService();
+		given(integrationService.controlServices())
+				.willReturn(List.of(controlService1, controlService2));
+		biz = createBiz(Set.of(integrationService));
+
+		final CloudIntegrationConfiguration integration = givenIntegration();
+		final List<CloudDataValue> values = List
+				.of(CloudDataValue.dataValue(List.of(randomString()), randomString()));
+		given(controlService1.dataValues(integration.getId(), null)).willReturn(values);
+
+		// WHEN
+		final Iterable<CloudDataValue> result = biz.listControlDataValues(integration.getId(), null,
+				null);
+
+		// THEN
+		and.then(result).as("Values of first control service returned").isSameAs(values);
+	}
+
+	@Test
+	public void listControlDataValues_serviceOfOtherIntegrationService() {
+		// GIVEN
+		final CloudControlService controlService1 = mockControlService();
+		given(integrationService.controlServices()).willReturn(List.of(controlService1));
+
+		final CloudControlService controlService2 = mockControlService();
+		final String otherServiceId = randomString();
+		final CloudIntegrationService otherIntegrationService = mock();
+		given(otherIntegrationService.getId()).willReturn(otherServiceId);
+		given(otherIntegrationService.getSettingUid()).willReturn(otherServiceId);
+		given(otherIntegrationService.controlServices()).willReturn(List.of(controlService2));
+		biz = createBiz(Set.of(integrationService, otherIntegrationService));
+
+		final CloudIntegrationConfiguration integration = givenIntegration();
+
+		// WHEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Control service must belong to service of integration")
+			.isThrownBy(() -> biz.listControlDataValues(integration.getId(), controlService2.getId(),
+					null))
+			.withMessageContainingAll(controlService2.getId(), TEST_SERVICE_ID)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listControlDataValues_unknownService() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = givenIntegration();
+
+		// WHEN
+		final var ex = catchThrowableOfType(AuthorizationException.class,
+				() -> biz.listControlDataValues(integration.getId(), randomString(), null));
+
+		// THEN
+		// @formatter:off
+		and.then(ex)
+			.as("Unknown service is unknown object")
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
 			;
 		// @formatter:on
 	}

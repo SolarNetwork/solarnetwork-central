@@ -240,8 +240,11 @@ public class UserCloudIntegrationsControlsController {
 	public Result<Iterable<CloudDataValue>> listCloudControlDataValues(
 			@Parameter(description = "The ID of the cloud integration.",
 					example = "1") @PathVariable Long integrationId,
-			@Parameter(hidden = true) @RequestParam(value = "controlServiceIdentifier",
-					required = false) String controlServiceIdentifier,
+			@Parameter(description = """
+					The `id` of the control service to use, if the cloud service has more than one. The
+					first one is used if this is left out.""",
+					example = "s10k.c2c.ctrl.example") @RequestParam(value = "controlServiceIdentifier",
+							required = false) String controlServiceIdentifier,
 			@Parameter(hidden = true) WebRequest req) {
 		var filter = new LinkedHashMap<String, Object>(4);
 		for ( Iterator<String> itr = req.getParameterNames(); itr.hasNext(); ) {

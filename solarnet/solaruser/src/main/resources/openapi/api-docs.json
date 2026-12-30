@@ -26738,6 +26738,51 @@
             }
           }
         }, {
+          "name" : "enabled",
+          "in" : "query",
+          "description" : "`true` to match only enabled cloud controls, or `false` for only disabled ones.",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "name",
+          "in" : "query",
+          "description" : "Text the name must contain, ignoring letter case.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "names",
+          "in" : "query",
+          "description" : "A list of texts, any of which the name must contain, ignoring letter case. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "serviceIdentifier",
+          "in" : "query",
+          "description" : "A single service identifier to match.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "serviceIdentifiers",
+          "in" : "query",
+          "description" : "A list of service identifiers to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
           "name" : "nodeId",
           "in" : "query",
           "description" : "A single node ID to match.",
@@ -26749,6 +26794,27 @@
           "name" : "nodeIds",
           "in" : "query",
           "description" : "A list of node IDs to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }, {
+          "name" : "integrationId",
+          "in" : "query",
+          "description" : "A single cloud integration ID to match.",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "integrationIds",
+          "in" : "query",
+          "description" : "A list of cloud integration IDs to match. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {
@@ -39419,6 +39485,15 @@
             "format" : "int64"
           },
           "example" : 1
+        }, {
+          "name" : "controlServiceIdentifier",
+          "in" : "query",
+          "description" : "The `id` of the control service to use, if the cloud service has more than one. The\nfirst one is used if this is left out.",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "s10k.c2c.ctrl.example"
         } ],
         "responses" : {
           "422" : {

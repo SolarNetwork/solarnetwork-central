@@ -70,6 +70,7 @@ import com.jayway.jsonpath.JsonPath;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
@@ -86,7 +87,8 @@ import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
+@ActiveProfiles({ SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS,
+		SolarNetCommonConfiguration.DEVMODE })
 public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5CentralTransactionalTest {
 
 	private static final String BASE_PATH = "/api/v1/sec/user/c2c";
@@ -410,6 +412,56 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.returnedResultCount", is(1)))
 			.andExpect(jsonPath("$.data.totalResults", is(1)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "integrationId,{id},1", "integrationIds,{id},1", "integrationId,0,0",
+			"serviceIdentifier,test,2", "serviceIdentifiers,test,2", "serviceIdentifier,other,0",
+			"name,TEST/1,1", "names,'test/1,test/2',2", "enabled,true,2", "enabled,false,0" })
+	public void listControls_forCriteria(String parameter, String value, int count) throws Exception {
+		// GIVEN
+		final Map<String, Object> input = controlInput("test/1");
+		create(CONTROLS_PATH, input);
+		create(CONTROLS_PATH, controlInput("test/2"));
+
+		// WHEN
+		final ResultActions result = perform(GET, CONTROLS_PATH + "?" + parameter + "="
+				+ value.replace("{id}", input.get("integrationId").toString()), null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.returnedResultCount", is(count)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			''                                                               | S1
+			controlServiceIdentifier=s10k.c2c.ctrl.mock                      | S1
+			systemId=S1                                                      | D1
+			controlServiceIdentifier=s10k.c2c.ctrl.mock&systemId=S1          | D1
+			systemId=S1&deviceId=D1                                          | Switch
+			controlServiceIdentifier=s10k.c2c.ctrl.mock&systemId=S1&deviceId=D1 | Switch
+			""")
+	public void listControlDataValues(String query, String name) throws Exception {
+		// GIVEN
+		final String id = create(INTEGRATIONS_PATH,
+				Map.of("name", "Test", "serviceIdentifier", "s10k.c2c.i9n.mock"));
+
+		// WHEN
+		final ResultActions result = perform(GET,
+				INTEGRATIONS_PATH + "/" + id + "/control-data-values?" + query, null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data[0].name", is(name)))
 			;
 		// @formatter:on
 	}

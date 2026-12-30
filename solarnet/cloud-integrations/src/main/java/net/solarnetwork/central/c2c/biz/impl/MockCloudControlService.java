@@ -61,7 +61,7 @@ import net.solarnetwork.domain.LocalizedServiceInfo;
  * testing.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class MockCloudControlService extends BaseCloudControlService {
 
@@ -193,7 +193,8 @@ public class MockCloudControlService extends BaseCloudControlService {
 		if ( deviceTopics == null ) {
 			return new ArrayList<>(0);
 		}
-		return deviceTopics;
+		// return a copy, because the caller sorts it
+		return new ArrayList<>(deviceTopics);
 	}
 
 	@Override

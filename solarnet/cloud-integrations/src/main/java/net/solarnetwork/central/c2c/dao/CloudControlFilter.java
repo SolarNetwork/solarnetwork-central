@@ -23,15 +23,19 @@
 package net.solarnetwork.central.c2c.dao;
 
 import net.solarnetwork.central.common.dao.ControlCriteria;
+import net.solarnetwork.central.common.dao.EnabledCriteria;
+import net.solarnetwork.central.common.dao.IdentifiableCriteria;
+import net.solarnetwork.central.common.dao.NameCriteria;
 import net.solarnetwork.central.common.dao.NodeCriteria;
 
 /**
  * A filter for cloud control entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
-public interface CloudControlFilter extends CloudIntegrationsFilter, CloudIntegrationCriteria,
-		CloudControlCriteria, NodeCriteria, ControlCriteria {
+public interface CloudControlFilter
+		extends CloudIntegrationsFilter, CloudIntegrationCriteria, CloudControlCriteria, NodeCriteria,
+		ControlCriteria, IdentifiableCriteria, NameCriteria, EnabledCriteria {
 
 }
