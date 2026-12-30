@@ -97,9 +97,8 @@ public class EndpointConfigurationInput
 	private @Nullable String requestContentType;
 
 	@Schema(description = """
-			The content type to ask the response transform for, whatever the `Accept` header of the
-			posted request is. If left out, or empty, that of the request is used. The `Content-Type`
-			of the response is always the `Accept` header of the request.""",
+			The `Content-Type` of the response to a posted request, whatever the `Accept` header of
+			the request is. If left out, or empty, the value of the `Accept` header is used.""",
 			example = "application/json")
 	@Size(max = 96)
 	@ValidContentType
@@ -326,9 +325,10 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Get an implicit response content type.
+	 * Get an explicit response content type.
 	 *
-	 * @return the response content type to assume
+	 * @return the response content type to use, or {@code null} to use the one
+	 *         requested by the {@code Accept} header of the request
 	 * @since 1.2
 	 */
 	public final @Nullable String getResponseContentType() {
@@ -336,11 +336,12 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Set an implicit response content type.
+	 * Set an explicit response content type.
 	 *
 	 * @param responseContentType
-	 *        the response content to assume, or {@code null} to; a blank value
-	 *        will be normalized to {@code null}
+	 *        the response content type to use, or {@code null} to use the one
+	 *        requested by the {@code Accept} header of the request; a blank
+	 *        value will be normalized to {@code null}
 	 * @since 1.2
 	 */
 	public final void setResponseContentType(@Nullable String responseContentType) {

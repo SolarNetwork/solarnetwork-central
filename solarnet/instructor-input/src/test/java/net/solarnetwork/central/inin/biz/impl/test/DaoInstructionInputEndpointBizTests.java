@@ -62,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -1365,6 +1366,42 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		and.then(result)
 			.as("Instruction queued")
 			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = { "-, application/json", "'', application/json",
+			"text/xml, text/xml", "text/plain;charset=UTF-8, text/plain;charset=UTF-8" })
+	public void responseContentType(@Nullable String endpointType, String expected) {
+		// GIVEN
+		final EndpointConfiguration endpoint = new EndpointConfiguration(randomLong(), UUID.randomUUID(),
+				now(), randomString());
+		endpoint.setResponseContentType(endpointType);
+		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
+
+		// WHEN
+		final MimeType result = service.responseContentType(endpoint.getUserId(),
+				endpoint.getEndpointId(), MediaType.APPLICATION_JSON);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Type of the endpoint used if available, otherwise the requested one")
+			.isEqualTo(MimeType.valueOf(expected))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void responseContentType_unknownEndpoint() {
+		// @formatter:off
+		and.thenThrownBy(() -> service.responseContentType(randomLong(), UUID.randomUUID(),
+				MediaType.APPLICATION_JSON))
+			.as("Unknown endpoint refused")
+			.isInstanceOf(AuthorizationException.class)
+			.extracting(e -> ((AuthorizationException) e).getReason())
+			.isEqualTo(AuthorizationException.Reason.UNKNOWN_OBJECT)
 			;
 		// @formatter:on
 	}

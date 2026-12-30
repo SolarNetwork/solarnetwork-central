@@ -136,7 +136,9 @@ public class InstructionInputController {
 		// use ProvidedOutputStream to delay opening output stream in case of exception
 		try (ProvidedOutputStream out = new ProvidedOutputStream(() -> {
 			try {
-				response.setContentType(outputType.toString());
+				// the endpoint can have an explicit type, to use whatever the Accept header is
+				response.setContentType(inputBiz
+						.responseContentType(actor.getUserId(), endpointId, outputType).toString());
 				OutputStream o = response.getOutputStream();
 				if ( acceptEncoding != null && acceptEncoding.contains("gzip") ) {
 					o = new GZIPOutputStream(o);

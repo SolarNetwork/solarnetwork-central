@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -141,6 +142,8 @@ public class InstructionInputControllerTests {
 
 		// WHEN
 		final String accept = "application/%s+json".formatted(randomString());
+		given(inputBiz.responseContentType(userId, endpointId, MimeType.valueOf(accept)))
+				.willReturn(MimeType.valueOf(accept));
 		becomeEndpoint(userId, endpointId);
 		controller.postInstruction(endpointId, contentType, contentEncoding, request, in, accept,
 				acceptEncoding, response);
@@ -220,6 +223,8 @@ public class InstructionInputControllerTests {
 
 		// WHEN
 		final String accept = "application/%s+json".formatted(randomString());
+		given(inputBiz.responseContentType(userId, endpointId, MimeType.valueOf(accept)))
+				.willReturn(MimeType.valueOf(accept));
 		becomeEndpoint(userId, endpointId);
 		controller.postInstruction(endpointId, contentType, contentEncoding, request, in, accept,
 				acceptEncoding, response);
@@ -271,6 +276,55 @@ public class InstructionInputControllerTests {
 		and.then(response.getContentAsByteArray())
 			.as("Response content compressed")
 			.containsExactly(expectedResponseContent.toByteArray())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void response_endpointContentType() throws IOException {
+		// GIVEN
+		final Long userId = CommonTestUtils.randomLong();
+		final UUID endpointId = UUID.randomUUID();
+		final List<NodeInstruction> instrs = singletonList(
+				new NodeInstruction(randomString(), Instant.now(), CommonTestUtils.randomLong()));
+
+		// no request parameters
+		given(request.getParameterNames()).willReturn(emptyIterator());
+
+		// import instruction
+		given(inputBiz.importInstructions(eq(userId), eq(endpointId), eq(MediaType.APPLICATION_JSON),
+				any(), eq(MediaType.APPLICATION_JSON), eq(emptyMap()))).willReturn(instrs);
+
+		// endpoint has an explicit response content type
+		final MimeType endpointType = MimeType.valueOf("text/xml;charset=UTF-8");
+		given(inputBiz.responseContentType(userId, endpointId, MediaType.APPLICATION_JSON))
+				.willReturn(endpointType);
+
+		// generate response
+		final String output = randomString();
+		willAnswer(invocation -> {
+			invocation.getArgument(4, OutputStream.class).write(output.getBytes(StandardCharsets.UTF_8));
+			return null;
+		}).given(inputBiz).generateResponse(eq(userId), eq(endpointId), eq(instrs),
+				eq(MediaType.APPLICATION_JSON), any(), any());
+
+		final MockHttpServletResponse response = new MockHttpServletResponse();
+
+		// WHEN
+		becomeEndpoint(userId, endpointId);
+		controller.postInstruction(endpointId, MediaType.APPLICATION_JSON_VALUE, null, request,
+				new ByteArrayInputStream(new byte[] { 1, 2, 3 }), MediaType.APPLICATION_JSON_VALUE, null,
+				response);
+
+		// THEN
+		// @formatter:off
+		and.then(response.getHeader(HttpHeaders.CONTENT_TYPE))
+			.as("Response content type from endpoint, not the accept header")
+			.isEqualTo(endpointType.toString())
+			;
+		and.then(response.getContentAsByteArray())
+			.as("Response content provided")
+			.containsExactly(output.getBytes(StandardCharsets.UTF_8))
 			;
 		// @formatter:on
 	}

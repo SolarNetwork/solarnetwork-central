@@ -344,9 +344,10 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	}
 
 	/**
-	 * Get an implicit response content type.
+	 * Get an explicit response content type.
 	 *
-	 * @return the response content type to assume
+	 * @return the response content type to use, or {@code null} to use the one
+	 *         requested by the {@code Accept} header of the request
 	 * @since 1.2
 	 */
 	public final @Nullable String getResponseContentType() {
@@ -354,11 +355,12 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	}
 
 	/**
-	 * Set an implicit response content type.
+	 * Set an explicit response content type.
 	 *
 	 * @param responseContentType
-	 *        the response content to assume, or {@code null} to; a blank value
-	 *        will be normalized to {@code null}
+	 *        the response content type to use, or {@code null} to use the one
+	 *        requested by the {@code Accept} header of the request; a blank
+	 *        value will be normalized to {@code null}
 	 * @since 1.2
 	 */
 	public final void setResponseContentType(@Nullable String responseContentType) {

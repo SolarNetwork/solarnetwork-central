@@ -356,6 +356,20 @@ public class DaoInstructionInputEndpointBiz
 	}
 
 	@Override
+	public MimeType responseContentType(Long userId, UUID endpointId, MimeType outputType) {
+		final UserUuidPK endpointPk = new UserUuidPK(requireNonNullArgument(userId, "userId"),
+				requireNonNullArgument(endpointId, "endpointId"));
+		return responseContentType(requireNonNullObject(endpointDao.get(endpointPk), endpointPk),
+				outputType);
+	}
+
+	private static MimeType responseContentType(EndpointConfiguration endpoint, MimeType outputType) {
+		return (endpoint.getResponseContentType() != null
+				? MimeType.valueOf(endpoint.getResponseContentType())
+				: requireNonNullArgument(outputType, "outputType"));
+	}
+
+	@Override
 	public void generateResponse(Long userId, UUID endpointId, List<NodeInstruction> instructions,
 			MimeType outputType, OutputStream out, @Nullable Map<String, String> parameters)
 			throws IOException {
@@ -513,9 +527,7 @@ public class DaoInstructionInputEndpointBiz
 		final ResponseTransformService xformService = requireNonNullObject(
 				responseTransformServices.get(xformServiceId), xformServiceId);
 
-		final MimeType resType = (endpoint.getResponseContentType() != null
-				? MimeType.valueOf(endpoint.getResponseContentType())
-				: requireNonNullArgument(outputType, "outputType"));
+		final MimeType resType = responseContentType(endpoint, outputType);
 
 		if ( !xformService.supportsOutputType(resType) ) {
 			String msg = "Transform service %s does not support output type %s."

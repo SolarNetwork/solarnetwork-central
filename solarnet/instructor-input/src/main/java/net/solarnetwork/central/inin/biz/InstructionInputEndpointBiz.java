@@ -77,6 +77,24 @@ public interface InstructionInputEndpointBiz {
 			throws IOException;
 
 	/**
+	 * Get the content type of the response of an endpoint.
+	 *
+	 * @param userId
+	 *        the endpoint owner user ID
+	 * @param endpointId
+	 *        the endpoint ID
+	 * @param outputType
+	 *        the content type requested for the response, to use if the
+	 *        endpoint does not have an explicit one
+	 * @return the content type
+	 * @throws IllegalArgumentException
+	 *         if any argument is {@code null}, or the content type of the
+	 *         endpoint is not valid
+	 * @since 2.0
+	 */
+	MimeType responseContentType(Long userId, UUID endpointId, MimeType outputType);
+
+	/**
 	 * Generate instructions response.
 	 *
 	 * @param userId
