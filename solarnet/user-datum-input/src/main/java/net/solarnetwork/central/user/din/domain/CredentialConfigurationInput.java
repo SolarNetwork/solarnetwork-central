@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.din.domain;
 
+import static net.solarnetwork.central.support.DateTimeUtils.parseTimestamp;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,7 +34,7 @@ import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.din.domain.CredentialConfiguration;
 import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.domain.UserLongCompositePK;
-import net.solarnetwork.util.DateUtils;
+import net.solarnetwork.central.domain.validation.ValidTimestamp;
 
 /**
  * DTO for datum input credential configuration.
@@ -63,9 +64,11 @@ public class CredentialConfigurationInput
 	private @Nullable String password;
 
 	@Schema(description = """
-			A date from which the credential is refused. Give a time zone or offset, such as `Z`, or
-			the date is in the UTC time zone. A date without a time is midnight. If left out, or
-			empty, the credential does not expire.""", example = "2027-12-31T00:00:00Z")
+			A date from which the credential is refused, such as `2027-12-31 10:30:00Z`,
+			`2027-12-31T10:30:00Z`, or `2027-12-31`. Without a time zone or offset, such as `Z`, the
+			date is in the UTC time zone. A date without a time is midnight. If left out, or empty,
+			the credential does not expire.""", example = "2027-12-31 00:00:00Z")
+	@ValidTimestamp
 	private @Nullable String expires;
 
 	/**
@@ -91,11 +94,11 @@ public class CredentialConfigurationInput
 		conf.setUsername(username);
 		conf.setPassword(password);
 		if ( expires != null && !expires.isBlank() ) {
-			var ts = DateUtils.parseIsoTimestamp(expires, ZoneOffset.UTC);
+			Instant ts = parseTimestamp(expires, ZoneOffset.UTC);
 			if ( ts == null ) {
 				throw new IllegalArgumentException("Invalid expiration date format.");
 			}
-			conf.setExpires(ts.toInstant());
+			conf.setExpires(ts);
 		}
 	}
 
@@ -140,7 +143,7 @@ public class CredentialConfigurationInput
 	/**
 	 * Get the expiration date.
 	 *
-	 * @return the expiration date as an ISO-8601 string
+	 * @return the expiration date, as a timestamp string
 	 */
 	public final @Nullable String getExpires() {
 		return expires;
@@ -150,7 +153,9 @@ public class CredentialConfigurationInput
 	 * Set the expiration date.
 	 *
 	 * @param expires
-	 *        the expiration date to set, as an ISO-8601 string
+	 *        the expiration date to set, in a form that
+	 *        {@link net.solarnetwork.central.support.DateTimeUtils#parseTimestamp(String, java.time.ZoneId)}
+	 *        supports; UTC is used if there is no time zone
 	 */
 	public final void setExpires(@Nullable String expires) {
 		this.expires = expires;

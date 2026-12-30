@@ -250,6 +250,45 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 	}
 
 	@Test
+	public void updateCredential_expiresFromResponse() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = new HashMap<>(
+				Map.of("username", "a", "password", "b", "expires", "2027-12-31T10:30:00Z"));
+		final Number id = create(CREDENTIALS_PATH, input, "credentialId");
+		final String path = CREDENTIALS_PATH + "/" + id;
+		final String expires = JsonPath.read(
+				perform(GET, path, null).andReturn().getResponse().getContentAsString(),
+				"$.data.expires");
+		input.put("expires", expires);
+
+		// WHEN
+		// @formatter:off
+		perform(PUT, path, input)
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.expires", is("2027-12-31 10:30:00Z")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void createCredential_expiresNotValid() throws Exception {
+		// WHEN
+		// @formatter:off
+		perform(POST, CREDENTIALS_PATH, Map.of("username", "a", "password", "b", "expires", "soon"))
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].location", contains("expires")))
+			.andExpect(jsonPath("$.message", is("The Credential expiration date is not a valid date, "
+					+ "such as 2027-12-31 or 2027-12-31 10:30:00Z.")))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void enableUnknown() throws Exception {
 		// GIVEN
 		final String endpointId = create(ENDPOINTS_PATH, endpointInput(), "endpointId");

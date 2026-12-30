@@ -25,6 +25,8 @@ package net.solarnetwork.central.support;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -39,7 +41,7 @@ import net.solarnetwork.util.DateUtils;
  * Common date and time utility helper methods.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class DateTimeUtils {
 
@@ -70,6 +72,41 @@ public final class DateTimeUtils {
 		} catch ( Exception e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Parse a timestamp, with an optional time and time zone offset.
+	 *
+	 * <p>
+	 * The date and time can be separated by a space, as SolarNetwork formats
+	 * timestamps, or by a {@code T}, as in ISO 8601. All of these can be
+	 * parsed:
+	 * </p>
+	 *
+	 * <ul>
+	 * <li>{@code 2027-12-31 10:30:00Z}</li>
+	 * <li>{@code 2027-12-31T10:30:00.123+13:00}</li>
+	 * <li>{@code 2027-12-31 10:30}</li>
+	 * <li>{@code 2027-12-31}</li>
+	 * </ul>
+	 *
+	 * @param text
+	 *        the text to parse
+	 * @param defaultZone
+	 *        the time zone to use if {@code text} does not have one
+	 * @return the parsed instant, which is the start of the day if {@code text}
+	 *         does not have a time, or {@code null} if not able to be parsed
+	 * @since 1.1
+	 */
+	public static @Nullable Instant parseTimestamp(@Nullable String text, ZoneId defaultZone) {
+		if ( text == null || text.isEmpty() ) {
+			return null;
+		}
+		ZonedDateTime result = DateUtils.parseIsoAltTimestamp(text, defaultZone);
+		if ( result == null ) {
+			result = DateUtils.parseIsoTimestamp(text, defaultZone);
+		}
+		return (result != null ? result.toInstant() : null);
 	}
 
 	/**

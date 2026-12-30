@@ -25,8 +25,15 @@ package net.solarnetwork.central.support.test;
 import static org.assertj.core.api.BDDAssertions.then;
 import java.time.Instant;
 import java.time.Period;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.threeten.extra.Interval;
 import net.solarnetwork.central.support.DateTimeUtils;
 
@@ -34,9 +41,45 @@ import net.solarnetwork.central.support.DateTimeUtils;
  * Test cases for the {@link DateTimeUtils} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DateTimeUtilsTests {
+
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+			"2027-12-31 10:30:00Z,          2027-12-31T10:30:00Z",
+			"2027-12-31T10:30:00Z,          2027-12-31T10:30:00Z",
+			"2027-12-31 10:30:00.123456Z,   2027-12-31T10:30:00.123456Z",
+			"2027-12-31T10:30:00.123456Z,   2027-12-31T10:30:00.123456Z",
+			"2027-12-31 10:30:00-05:00,     2027-12-31T15:30:00Z",
+			"2027-12-31T10:30:00-05:00,     2027-12-31T15:30:00Z",
+			"2027-12-31 10:30,              2027-12-30T21:30:00Z",
+			"2027-12-31T10:30,              2027-12-30T21:30:00Z",
+			"2027-12-31,                    2027-12-30T11:00:00Z",
+			"2027-12-31Z,                   2027-12-31T00:00:00Z",
+	// @formatter:on
+	})
+	public void parseTimestamp(String text, Instant expected) {
+		// @formatter:off
+		then(DateTimeUtils.parseTimestamp(text, ZoneId.of("Pacific/Auckland")))
+			.as("Text parsed, in the default zone if it does not have one")
+			.isEqualTo(expected)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " ", "soon", "2027-12-32", "2027-12-31 25:00", "31/12/2027" })
+	public void parseTimestamp_notValid(@Nullable String text) {
+		// @formatter:off
+		then(DateTimeUtils.parseTimestamp(text, ZoneOffset.UTC))
+			.as("Text that is not a timestamp is not parsed")
+			.isNull()
+			;
+		// @formatter:on
+	}
 
 	@Test
 	public void parseInstant_null() {

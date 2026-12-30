@@ -82,6 +82,9 @@ import net.solarnetwork.central.user.inin.domain.EndpointConfigurationInput;
 @ActiveProfiles(SolarNetInstructionInputConfiguration.INSTRUCTION_INPUT)
 public class UserInstructionInputControllerWebTests extends AbstractJUnit5CentralTransactionalTest {
 
+	/** The credential save URL. */
+	private static final String CREDENTIALS_URL = "/api/v1/sec/user/inin/credentials";
+
 	/** The endpoint save URL. */
 	private static final String ENDPOINTS_URL = "/api/v1/sec/user/inin/endpoints";
 
@@ -307,6 +310,24 @@ public class UserInstructionInputControllerWebTests extends AbstractJUnit5Centra
 			.as("Default maximum execution seconds used when empty")
 			.returns(EndpointConfiguration.DEFAULT_MAX_EXECUTION_SECONDS,
 					from(EndpointConfigurationInput::getMaxExecutionSeconds))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void createCredentialConfiguration_expiresNotValid() throws Exception {
+		// WHEN
+		// @formatter:off
+		mvc.perform(jsonRequest(post(CREDENTIALS_URL), """
+				{"username":"a", "password":"b", "expires":"soon"}
+				"""))
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("VAL.00004"))
+			.andExpect(jsonPath("$.errors[0].location").value("expires"))
+			.andExpect(jsonPath("$.message").value("The Credential expiration date is not a valid "
+					+ "date, such as 2027-12-31 or 2027-12-31 10:30:00Z."))
 			;
 		// @formatter:on
 	}

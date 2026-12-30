@@ -27212,7 +27212,7 @@
                     "username" : "my-meter",
                     "password" : "Secret.123",
                     "enabled" : true,
-                    "expires" : "2027-12-31T00:00:00Z"
+                    "expires" : "2027-12-31 00:00:00Z"
                   }
                 }
               }
@@ -27718,7 +27718,7 @@
                     "username" : "my-meter",
                     "password" : "Secret.123",
                     "enabled" : true,
-                    "expires" : "2027-12-31T00:00:00Z"
+                    "expires" : "2027-12-31 00:00:00Z"
                   }
                 }
               }
@@ -53634,8 +53634,8 @@
           },
           "expires" : {
             "type" : "string",
-            "description" : "A date from which the credential is refused. Give a time zone or offset, such as `Z`, or\nthe date is in the UTC time zone. A date without a time is midnight. If left out, or\nempty, the credential does not expire.",
-            "example" : "2027-12-31T00:00:00Z"
+            "description" : "A date from which the credential is refused, such as `2027-12-31 10:30:00Z`,\n`2027-12-31T10:30:00Z`, or `2027-12-31`. Without a time zone or offset, such as `Z`, the\ndate is in the UTC time zone. A date without a time is midnight. If left out, or empty,\nthe credential does not expire.",
+            "example" : "2027-12-31 00:00:00Z"
           }
         },
         "required" : [ "password", "username" ]

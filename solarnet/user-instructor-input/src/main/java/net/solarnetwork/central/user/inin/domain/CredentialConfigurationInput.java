@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.inin.domain;
 
+import static net.solarnetwork.central.support.DateTimeUtils.parseTimestamp;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -31,8 +32,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.validation.ValidTimestamp;
 import net.solarnetwork.central.inin.domain.CredentialConfiguration;
-import net.solarnetwork.util.DateUtils;
 
 /**
  * DTO for datum input credential configuration.
@@ -53,6 +54,7 @@ public class CredentialConfigurationInput
 	@Secret
 	private @Nullable String password;
 
+	@ValidTimestamp
 	private @Nullable String expires;
 
 	private boolean oauth;
@@ -80,11 +82,11 @@ public class CredentialConfigurationInput
 		conf.setUsername(username);
 		conf.setPassword(password);
 		if ( expires != null && !expires.isBlank() ) {
-			var ts = DateUtils.parseIsoTimestamp(expires, ZoneOffset.UTC);
+			Instant ts = parseTimestamp(expires, ZoneOffset.UTC);
 			if ( ts == null ) {
 				throw new IllegalArgumentException("Invalid expiration date format.");
 			}
-			conf.setExpires(ts.toInstant());
+			conf.setExpires(ts);
 		}
 		conf.setOauth(oauth);
 	}
@@ -130,7 +132,7 @@ public class CredentialConfigurationInput
 	/**
 	 * Get the expiration date.
 	 *
-	 * @return the expiration date as an ISO-8601 string
+	 * @return the expiration date, as a timestamp string
 	 */
 	public final @Nullable String getExpires() {
 		return expires;
@@ -140,7 +142,9 @@ public class CredentialConfigurationInput
 	 * Set the expiration date.
 	 *
 	 * @param expires
-	 *        the expiration date to set, as an ISO-8601 string
+	 *        the expiration date to set, in a form that
+	 *        {@link net.solarnetwork.central.support.DateTimeUtils#parseTimestamp(String, java.time.ZoneId)}
+	 *        supports; UTC is used if there is no time zone
 	 */
 	public final void setExpires(@Nullable String expires) {
 		this.expires = expires;

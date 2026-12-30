@@ -79,7 +79,7 @@ public final class DatumInputApiExamples {
 			  "username": "my-meter",
 			  "password": "Secret.123",
 			  "enabled": true,
-			  "expires": "2027-12-31T00:00:00Z"
+			  "expires": "2027-12-31 00:00:00Z"
 			}""";
 
 	/** An example of a credential. */
