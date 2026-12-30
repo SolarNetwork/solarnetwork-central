@@ -94,6 +94,7 @@ import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsConfigurationEntity;
 import net.solarnetwork.central.c2c.domain.UserSettingsEntity;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
+import net.solarnetwork.central.dao.BaseIdentifiableUserModifiableEntity;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao.MergeMode;
 import net.solarnetwork.central.dao.UserModifiableEnabledStatusDao;
@@ -136,6 +137,9 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	/** The {@code defaultDatumStreamSettings} default value. */
 	public static final CloudDatumStreamSettings DEFAULT_DATUM_STREAM_SETTINGS = new BasicCloudDatumStreamSettings(
 			true, false);
+
+	/** The start of the digest a client gets in place of a sensitive value. */
+	private static final String SENSITIVE_VALUE_DIGEST_PREFIX = "{SSHA-256}";
 
 	private final InstantSource clock;
 	private final UserSettingsEntityDao userSettingsDao;
@@ -358,6 +362,12 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 			}
 		}
 
+		@SuppressWarnings("unchecked")
+		GenericDao<C, K> dao = genericDao((Class<C>) config.getClass());
+
+		// find the existing sensitive properties to keep
+		final Map<String, Object> keptSensitiveProps = resolveSensitiveProperties(id, config, dao);
+
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
 		if ( config instanceof CloudIntegrationConfiguration integration
@@ -370,8 +380,9 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		// make sensitive properties
 		config.maskSensitiveInformation(serviceSecureKeys::get, textEncryptor);
 
-		@SuppressWarnings("unchecked")
-		GenericDao<C, K> dao = genericDao((Class<C>) config.getClass());
+		// add after masking, as these are encrypted already
+		addServiceProperties(config, keptSensitiveProps);
+
 		K updatedId = requireNonNullObject(dao.save(config), id);
 		C result = dao.get(updatedId);
 
@@ -380,6 +391,100 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		}
 
 		return requireNonNullObject(digestSensitiveInformation(result), updatedId);
+	}
+
+	/**
+	 * Resolve the sensitive service properties of a configuration to save.
+	 *
+	 * <p>
+	 * Clients never get sensitive values, only a digest of them. So if an
+	 * existing configuration is updated, the sensitive properties that are not
+	 * given, or given as a digest, must keep the values they have, as long as
+	 * the service stays the same. A digest is never saved as the value.
+	 * Sensitive properties given as {@code null} or a blank value are removed.
+	 * </p>
+	 *
+	 * @param <K>
+	 *        the primary key type
+	 * @param id
+	 *        the ID to save the configuration with
+	 * @param config
+	 *        the configuration to save; digests and blank sensitive values are
+	 *        removed from its service properties
+	 * @param dao
+	 *        the DAO to get the existing configuration with
+	 * @return the existing sensitive properties to keep, with their encrypted
+	 *         values; never {@code null}
+	 */
+	private <K extends UserRelatedCompositeKey<K>> Map<String, Object> resolveSensitiveProperties(K id,
+			Object config, GenericDao<?, K> dao) {
+		if ( !(config instanceof BaseIdentifiableUserModifiableEntity<?, ?> conf)
+				|| conf.getServiceIdentifier() == null ) {
+			return Map.of();
+		}
+		final Set<String> secureKeys = serviceSecureKeys.get(conf.getServiceIdentifier());
+		if ( secureKeys == null || secureKeys.isEmpty() ) {
+			return Map.of();
+		}
+
+		final Map<String, Object> props = withoutSensitiveDigests(conf.getServiceProps(), secureKeys);
+
+		final Map<String, Object> result = new LinkedHashMap<>(secureKeys.size());
+		final Object existingConfig = (id.allKeyComponentsAreAssigned() ? dao.get(id) : null);
+		if ( existingConfig instanceof BaseIdentifiableUserModifiableEntity<?, ?> existing
+				&& existing.getServiceProps() != null
+				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier()) ) {
+			for ( Entry<String, Object> e : existing.getServiceProps().entrySet() ) {
+				if ( e.getValue() != null && secureKeys.contains(e.getKey())
+						&& !props.containsKey(e.getKey()) ) {
+					result.put(e.getKey(), e.getValue());
+				}
+			}
+		}
+
+		if ( conf.getServiceProps() != null ) {
+			props.entrySet().removeIf(e -> secureKeys.contains(e.getKey())
+					&& (e.getValue() == null || e.getValue().toString().isBlank()));
+			conf.setServiceProps(props);
+		}
+
+		return result;
+	}
+
+	private static void addServiceProperties(Object config, Map<String, Object> serviceProperties) {
+		if ( serviceProperties.isEmpty()
+				|| !(config instanceof BaseIdentifiableUserModifiableEntity<?, ?> conf) ) {
+			return;
+		}
+		final Map<String, Object> props = new LinkedHashMap<>();
+		if ( conf.getServiceProps() != null ) {
+			props.putAll(conf.getServiceProps());
+		}
+		props.putAll(serviceProperties);
+		conf.setServiceProps(props);
+	}
+
+	/**
+	 * Get a copy of service properties without the sensitive ones whose value
+	 * is a digest.
+	 *
+	 * @param serviceProperties
+	 *        the service properties
+	 * @param secureKeys
+	 *        the keys of the sensitive properties
+	 * @return the copy; never {@code null}
+	 */
+	private static Map<String, Object> withoutSensitiveDigests(
+			@Nullable Map<String, Object> serviceProperties, @Nullable Set<String> secureKeys) {
+		if ( serviceProperties == null ) {
+			return new LinkedHashMap<>();
+		}
+		final Map<String, Object> result = new LinkedHashMap<>(serviceProperties);
+		if ( secureKeys != null ) {
+			result.entrySet().removeIf(e -> secureKeys.contains(e.getKey())
+					&& e.getValue() instanceof String s && s.startsWith(SENSITIVE_VALUE_DIGEST_PREFIX));
+		}
+		return result;
 	}
 
 	private void saveOAuthTokens(@Nullable UserIdentifiableSystem config,
@@ -530,22 +635,26 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 				? serviceSecureKeys.get(identConfig.getServiceIdentifier())
 				: null);
 
+		// a digest is not the sensitive value, so keep the existing one
+		final Map<String, Object> givenProperties = withoutSensitiveDigests(serviceProperties,
+				secureKeys);
+
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
 		if ( config.hasServiceProperty(OAUTH_CLIENT_ID_SETTING, String.class)
-				&& serviceProperties.get(OAUTH_ACCESS_TOKEN_SETTING) != null
-				&& serviceProperties.get(OAUTH_REFRESH_TOKEN_SETTING) != null ) {
+				&& givenProperties.get(OAUTH_ACCESS_TOKEN_SETTING) != null
+				&& givenProperties.get(OAUTH_REFRESH_TOKEN_SETTING) != null ) {
 			oauthTokenProperties = new LinkedHashMap<>(3);
 			oauthTokenProperties.put(OAUTH_CLIENT_ID_SETTING,
 					config.serviceProperty(OAUTH_CLIENT_ID_SETTING, String.class));
 			oauthTokenProperties.put(OAUTH_ACCESS_TOKEN_SETTING,
-					serviceProperties.get(OAUTH_ACCESS_TOKEN_SETTING));
+					givenProperties.get(OAUTH_ACCESS_TOKEN_SETTING));
 			oauthTokenProperties.put(OAUTH_REFRESH_TOKEN_SETTING,
-					serviceProperties.get(OAUTH_REFRESH_TOKEN_SETTING));
+					givenProperties.get(OAUTH_REFRESH_TOKEN_SETTING));
 		}
 
-		final Map<String, Object> propsToMerge = SecurityUtils.encryptedMap(serviceProperties,
-				secureKeys, textEncryptor);
+		final Map<String, Object> propsToMerge = SecurityUtils.encryptedMap(givenProperties, secureKeys,
+				textEncryptor);
 
 		if ( propsToMerge == null ) {
 			return Map.of();

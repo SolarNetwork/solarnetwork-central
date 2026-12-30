@@ -68,6 +68,9 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -127,6 +130,7 @@ import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
+import net.solarnetwork.util.StringUtils;
 
 /**
  * Test cases for the {@link DaoUserCloudIntegrationsBiz} class.
@@ -242,13 +246,18 @@ public class DaoUserCloudIntegrationsBizTests {
 				new BasicTextFieldSettingSpecifier(TEST_SECURE_SETTING, null, true));
 		given(integrationService.getSettingSpecifiers()).willReturn(settings);
 
-		biz = new DaoUserCloudIntegrationsBiz(clock, userSettingsDao, integrationDao, datumStreamDao,
-				datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao, controlDao,
-				datumStreamPollTaskDao, datumStreamRakeTaskDao, clientAccessTokenDao, textEncryptor,
-				Set.of(integrationService));
+		biz = createBiz();
+	}
+
+	private DaoUserCloudIntegrationsBiz createBiz() {
+		final var result = new DaoUserCloudIntegrationsBiz(clock, userSettingsDao, integrationDao,
+				datumStreamDao, datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao,
+				controlDao, datumStreamPollTaskDao, datumStreamRakeTaskDao, clientAccessTokenDao,
+				textEncryptor, Set.of(integrationService));
 
 		ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
-		biz.setValidator(factory.getValidator());
+		result.setValidator(factory.getValidator());
+		return result;
 	}
 
 	@Test
@@ -750,6 +759,270 @@ public class DaoUserCloudIntegrationsBizTests {
 		and.then(result)
 			.as("Result provided from DAO")
 			.isSameAs(conf)
+			;
+		// @formatter:on
+	}
+
+	private CloudIntegrationConfigurationInput integrationInput(String serviceIdentifier,
+			Map<String, Object> serviceProperties) {
+		final var input = new CloudIntegrationConfigurationInput();
+		input.setEnabled(true);
+		input.setName(randomString());
+		input.setServiceIdentifier(serviceIdentifier);
+		input.setServiceProperties(serviceProperties);
+		return input;
+	}
+
+	/**
+	 * Set up an existing integration.
+	 *
+	 * @param pk
+	 *        the integration ID
+	 * @param serviceProperties
+	 *        the service properties, with sensitive values encrypted
+	 */
+	private void givenIntegration(UserLongCompositePK pk, Map<String, Object> serviceProperties) {
+		given(integrationDao.get(pk)).willAnswer(_ -> {
+			final var conf = new CloudIntegrationConfiguration(pk, now(), randomString(),
+					TEST_SERVICE_ID);
+			conf.setServiceProps(new LinkedHashMap<>(serviceProperties));
+			return conf;
+		});
+		given(integrationDao.save(any())).willReturn(pk);
+	}
+
+	private Map<String, Object> savedIntegrationProperties() {
+		then(integrationDao).should().save(integrationCaptor.capture());
+		final CloudIntegrationConfiguration saved = integrationCaptor.getValue();
+		and.then(saved.getServiceProps()).as("Service properties saved").isNotNull();
+		return saved.getServiceProps();
+	}
+
+	@Test
+	public void integrationConfiguration_update_secretNotGiven() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String encryptedSecret = textEncryptor.encrypt(randomString());
+		givenIntegration(pk, Map.of("foo", "bar", "bim", "bam", TEST_SECURE_SETTING, encryptedSecret));
+
+		// WHEN
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, Map.of("foo", "new")));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Settings replaced, but secret that is not given is kept as it was")
+			.containsOnly(Map.entry("foo", "new"), Map.entry(TEST_SECURE_SETTING, encryptedSecret))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_noServiceProperties() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String encryptedSecret = textEncryptor.encrypt(randomString());
+		givenIntegration(pk, Map.of("foo", "bar", TEST_SECURE_SETTING, encryptedSecret));
+
+		// WHEN
+		final var input = new CloudIntegrationConfigurationInput();
+		input.setName(randomString());
+		input.setServiceIdentifier(TEST_SERVICE_ID);
+		biz.saveConfiguration(pk, input);
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Only the secret is kept")
+			.containsOnly(Map.entry(TEST_SECURE_SETTING, encryptedSecret))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_secretGivenAsDigest() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String encryptedSecret = textEncryptor.encrypt(randomString());
+		givenIntegration(pk, Map.of("foo", "bar", TEST_SECURE_SETTING, encryptedSecret));
+
+		// WHEN
+		// save what a client can get
+		final Map<String, Object> given = biz.configurationForId(pk, CloudIntegrationConfiguration.class)
+				.getServiceProps();
+		final CloudIntegrationConfiguration result = biz.saveConfiguration(pk,
+				integrationInput(TEST_SERVICE_ID, given));
+
+		// THEN
+		// @formatter:off
+		and.then(given)
+			.as("Secret given as digest")
+			.extractingByKey(TEST_SECURE_SETTING, as(STRING))
+			.startsWith("{SSHA-256}")
+			;
+		and.then(savedIntegrationProperties())
+			.as("Secret given as digest is kept as it was")
+			.containsOnly(Map.entry("foo", "bar"), Map.entry(TEST_SECURE_SETTING, encryptedSecret))
+			;
+		and.then(result.getServiceProps())
+			.as("Kept secret returned as digest")
+			.extractingByKey(TEST_SECURE_SETTING, as(STRING))
+			.startsWith("{SSHA-256}")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_newSecret() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String secret = randomString();
+		givenIntegration(pk, Map.of(TEST_SECURE_SETTING, textEncryptor.encrypt(randomString())));
+
+		// WHEN
+		biz.saveConfiguration(pk,
+				integrationInput(TEST_SERVICE_ID, Map.of(TEST_SECURE_SETTING, secret)));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.containsOnlyKeys(TEST_SECURE_SETTING)
+			.extractingByKey(TEST_SECURE_SETTING, as(STRING))
+			.as("New secret saved encrypted")
+			.startsWith(textEncryptor.getPrefix())
+			.satisfies(cipherText -> {
+				and.then(textEncryptor.decrypt(cipherText))
+					.as("Decrypted value is new secret")
+					.isEqualTo(secret)
+					;
+			})
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " " })
+	public void integrationConfiguration_update_removeSecret(String value) {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		givenIntegration(pk,
+				Map.of("foo", "bar", TEST_SECURE_SETTING, textEncryptor.encrypt(randomString())));
+
+		// WHEN
+		final Map<String, Object> given = new LinkedHashMap<>(Map.of("foo", "bar"));
+		given.put(TEST_SECURE_SETTING, value);
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, given));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Secret given without a value is removed")
+			.containsOnly(Map.entry("foo", "bar"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_otherService() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(integrationDao.get(pk)).willAnswer(_ -> {
+			final var conf = new CloudIntegrationConfiguration(pk, now(), randomString(),
+					TEST_SERVICE_ID_2);
+			conf.setServiceProps(
+					Map.of("foo", "bar", TEST_SECURE_SETTING, textEncryptor.encrypt(randomString())));
+			return conf;
+		});
+		given(integrationDao.save(any())).willReturn(pk);
+
+		// WHEN
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, Map.of("foo", "new")));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Secret of other service not kept")
+			.containsOnly(Map.entry("foo", "new"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_create_secretGivenAsDigest() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		givenIntegration(pk, Map.of("foo", "bar"));
+
+		// WHEN
+		biz.saveConfiguration(UserLongCompositePK.unassignedEntityIdKey(pk.getUserId()),
+				integrationInput(TEST_SERVICE_ID, Map.of("foo", "bar", TEST_SECURE_SETTING,
+						StringUtils.sha256Base64Value(randomString()))));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Digest is not saved as the secret")
+			.containsOnly(Map.entry("foo", "bar"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_accessTokenGivenAsDigest() {
+		// GIVEN
+		given(integrationService.getSettingSpecifiers())
+				.willReturn(List.of(new BasicTextFieldSettingSpecifier(OAUTH_CLIENT_ID_SETTING, null),
+						new BasicTextFieldSettingSpecifier(OAUTH_ACCESS_TOKEN_SETTING, null, true),
+						new BasicTextFieldSettingSpecifier(OAUTH_REFRESH_TOKEN_SETTING, null, true)));
+		biz = createBiz();
+
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final Map<String, Object> existing = Map.of(OAUTH_CLIENT_ID_SETTING, randomString(),
+				OAUTH_ACCESS_TOKEN_SETTING, textEncryptor.encrypt(TEST_ACCESS_TOKEN),
+				OAUTH_REFRESH_TOKEN_SETTING, textEncryptor.encrypt(TEST_REFRESH_TOKEN));
+		givenIntegration(pk, existing);
+
+		// WHEN
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID,
+				biz.configurationForId(pk, CloudIntegrationConfiguration.class).getServiceProps()));
+
+		// THEN
+		and.then(savedIntegrationProperties()).as("Tokens kept").isEqualTo(existing);
+
+		// the saved access token could have been refreshed since the tokens were given
+		then(clientAccessTokenDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void datumStreamConfiguration_update_secretNotGiven() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String encryptedSecret = textEncryptor.encrypt(randomString());
+		given(datumStreamDao.get(pk)).willAnswer(_ -> {
+			final var conf = new CloudDatumStreamConfiguration(pk, now(), randomString(),
+					TEST_SERVICE_ID, ObjectDatumKind.Node);
+			conf.setServiceProps(Map.of("foo", "bar", TEST_SECURE_SETTING, encryptedSecret));
+			return conf;
+		});
+		given(datumStreamDao.save(any())).willReturn(pk);
+
+		// WHEN
+		final var input = new CloudDatumStreamConfigurationInput();
+		input.setName(randomString());
+		input.setServiceIdentifier(TEST_SERVICE_ID);
+		input.setServiceProperties(new LinkedHashMap<>(Map.of("foo", "new")));
+		input.setKind(ObjectDatumKind.Node);
+		input.setObjectId(randomLong());
+		input.setSourceId(randomString());
+		biz.saveConfiguration(pk, input);
+
+		// THEN
+		// @formatter:off
+		then(datumStreamDao).should().save(datumStreamCaptor.capture());
+		and.then(datumStreamCaptor.getValue().getServiceProps())
+			.as("Settings replaced, but secret that is not given is kept as it was")
+			.containsOnly(Map.entry("foo", "new"), Map.entry(TEST_SECURE_SETTING, encryptedSecret))
 			;
 		// @formatter:on
 	}

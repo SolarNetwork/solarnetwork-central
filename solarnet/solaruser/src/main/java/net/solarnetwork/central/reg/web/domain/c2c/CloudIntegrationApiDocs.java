@@ -175,12 +175,25 @@ public final class CloudIntegrationApiDocs {
 	public static final String UPDATE_NOTE = """
 			The `enabled` status is not changed: that has a method of its own.""";
 
+	/**
+	 * A note about secret settings when a configuration is updated, in
+	 * Markdown.
+	 */
+	public static final String SECRET_UPDATE_NOTE = """
+			Settings that are left out are removed, except for secret ones, like passwords. A secret
+			setting keeps its value if it is left out, or given as the hash that responses have in its
+			place. It is removed if it is given as `null` or an empty text, or left out when the
+			`serviceIdentifier` is changed.""";
+
 	/** A description of merging service properties, in Markdown. */
 	public static final String MERGE_DESCRIPTION = """
-			What is not in the request is kept, also secret settings. The `mode` says what happens to
-			nested values: see [service properties merge
-			operation](""" + ApiDocs.WIKI_URL + """
-			Service-Properties#merge-operation). The response has all settings after the change.""";
+			What is not in the request is kept, also secret settings. So is a secret setting that is given
+			as the hash that responses have in its place. The `mode` says what happens to nested values:
+			see [service properties merge
+			operation]("""
+			+ ApiDocs.WIKI_URL
+			+ """
+					Service-Properties#merge-operation). The response has all settings after the change.""";
 
 	/** The description of the merge mode, in Markdown. */
 	public static final String MERGE_MODE = """

@@ -44,6 +44,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -74,6 +76,7 @@ import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
+import net.solarnetwork.util.StringUtils;
 
 /**
  * Test cases for the {@link DaoUserCloudIntegrationsBiz} class handling of
@@ -280,6 +283,30 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 			})
 			;
 		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@EnumSource(MergeMode.class)
+	public void integrationConfiguration_secretGivenAsDigest(MergeMode mergeMode) {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final CloudIntegrationConfiguration conf = new CloudIntegrationConfiguration(pk, now(),
+				randomString(), TEST_SERVICE_ID);
+
+		given(integrationDao.get(pk)).willReturn(conf);
+		given(integrationDao.mergeServiceProperties(eq(pk), eq(mergeMode), any()))
+				.willReturn(Map.of("foo", 1, TEST_SECURE_SETTING, "boom"));
+
+		// WHEN
+		final Map<String, Object> props = Map.of("foo", 1, TEST_SECURE_SETTING,
+				StringUtils.sha256Base64Value("boom"));
+		biz.mergeConfigurationServiceProperties(pk, mergeMode, props,
+				CloudIntegrationConfiguration.class);
+
+		// THEN
+		// the digest is not the secret, so it must not replace it
+		then(integrationDao).should().mergeServiceProperties(eq(pk), eq(mergeMode),
+				eq(Map.of("foo", 1)));
 	}
 
 	@Test

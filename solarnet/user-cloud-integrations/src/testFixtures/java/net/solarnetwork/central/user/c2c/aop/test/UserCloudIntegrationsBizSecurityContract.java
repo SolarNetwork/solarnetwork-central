@@ -179,8 +179,14 @@ public final class UserCloudIntegrationsBizSecurityContract {
 						a.userActor(), a.tokenActor(), a.nodeActor())
 					.given(streamExists)
 					.as("property of non-policy node")
-				.userWrite(biz -> biz.saveConfiguration(integrationId,
+				.allowing(biz -> biz.saveConfiguration(integrationId,
+						new CloudIntegrationConfigurationInput()),
+						unrestricted)
+					.as("existing integration")
+				.userWrite(biz -> biz.saveConfiguration(
+						UserLongCompositePK.unassignedEntityIdKey(a.userId()),
 						new CloudIntegrationConfigurationInput()))
+					.as("new integration")
 				.allowing(biz -> biz.saveConfiguration(datumStreamId,
 						datumStreamInput(a.privateNodeId())),
 						unrestricted)

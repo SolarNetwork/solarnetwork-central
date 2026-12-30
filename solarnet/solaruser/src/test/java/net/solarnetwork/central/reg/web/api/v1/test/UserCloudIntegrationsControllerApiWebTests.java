@@ -31,6 +31,7 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
@@ -43,6 +44,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
@@ -58,12 +61,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import com.jayway.jsonpath.JsonPath;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
+import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
+import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
 import net.solarnetwork.central.security.AuthenticatedUser;
@@ -93,8 +100,18 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 	private static final String INTEGRATION_SERVICE = "s10k.c2c.i9n.fixed";
 	private static final String DATUM_STREAM_SERVICE = "s10k.c2c.ds.fixed.interval";
 
+	/** A service with secret settings. */
+	private static final String SECRETS_INTEGRATION_SERVICE = "s10k.c2c.i9n.locus";
+
 	@Autowired
 	private MockMvc mvc;
+
+	@Autowired
+	private CloudIntegrationConfigurationDao integrationDao;
+
+	@Autowired
+	@Qualifier(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
+	private TextEncryptor encryptor;
 
 	private Long userId;
 	private Long nodeId;
@@ -280,6 +297,55 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 
 		// THEN
 		perform(GET, path, null).andExpect(jsonPath("$.data.enabled", is(enabled)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateIntegration_secretsKept(boolean secretsGivenAsDigest) throws Exception {
+		// GIVEN
+		final String password = randomString();
+		final String clientSecret = randomString();
+		final String id = create(INTEGRATIONS_PATH,
+				Map.of("name", "Test", "serviceIdentifier", SECRETS_INTEGRATION_SERVICE,
+						"serviceProperties",
+						Map.of("username", "user", "password", password, "partnerId", "123",
+								"oauthClientId", "client", "oauthClientSecret", clientSecret)));
+		final String path = INTEGRATIONS_PATH + "/" + id;
+
+		// WHEN
+		final Map<String, Object> props = JsonPath.read(
+				perform(GET, path, null).andReturn().getResponse().getContentAsString(),
+				"$.data.serviceProperties");
+		if ( !secretsGivenAsDigest ) {
+			props.keySet().removeAll(Set.of("password", "oauthClientSecret"));
+		}
+		props.put("username", "other");
+		final ResultActions result = perform(PUT, path, Map.of("name", "New name", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", props));
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.name", is("New name")))
+			.andExpect(jsonPath("$.data.serviceProperties.username", is("other")))
+			.andExpect(jsonPath("$.data.serviceProperties.password", startsWith("{SSHA-256}")))
+			.andExpect(jsonPath("$.data.serviceProperties.oauthClientSecret", startsWith("{SSHA-256}")))
+			;
+
+		final CloudIntegrationConfiguration saved = integrationDao
+				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
+		saved.unmaskSensitiveInformation(_ -> Set.of("password", "oauthClientSecret"), encryptor);
+		then(saved.getServiceProps())
+			.as("Settings replaced, and secrets kept")
+			.containsOnly(
+				Map.entry("username", "other"),
+				Map.entry("password", password),
+				Map.entry("partnerId", "123"),
+				Map.entry("oauthClientId", "client"),
+				Map.entry("oauthClientSecret", clientSecret))
+			;
+		// @formatter:on
 	}
 
 	@Test

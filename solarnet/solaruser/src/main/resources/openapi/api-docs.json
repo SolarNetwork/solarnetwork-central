@@ -31083,7 +31083,7 @@
       "patch" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Merge details of a datum stream mapping",
-        "description" : "Change some of the extra details, the `serviceProperties`, of a datum stream mapping.\nWhat is not in the request is kept, also secret settings. The `mode` says what happens to\nnested values: see [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Change some of the extra details, the `serviceProperties`, of a datum stream mapping.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping update service properties",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-update-service-properties"
@@ -35749,7 +35749,7 @@
       "put" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Update a cloud datum stream",
-        "description" : "Replace a cloud datum stream with the complete one given, with all of its settings.\nThe `enabled` status is not changed: that has a method of its own.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Replace a cloud datum stream with the complete one given, with all of its settings.\nThe `enabled` status is not changed: that has a method of its own.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nSettings that are left out are removed, except for secret ones, like passwords. A secret\nsetting keeps its value if it is left out, or given as the hash that responses have in its\nplace. It is removed if it is given as `null` or an empty text, or left out when the\n`serviceIdentifier` is changed.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-update"
@@ -37028,7 +37028,7 @@
       "patch" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Merge service settings of a cloud datum stream",
-        "description" : "Change some settings of the service, the `serviceProperties`, of a cloud datum\nstream.\nWhat is not in the request is kept, also secret settings. The `mode` says what happens to\nnested values: see [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Change some settings of the service, the `serviceProperties`, of a cloud datum\nstream.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream update service properties",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-update-service-properties"
@@ -38877,7 +38877,7 @@
       "put" : {
         "tags" : [ "cloud-integration" ],
         "summary" : "Update a cloud integration",
-        "description" : "Replace a cloud integration with the complete one given.\nThe `enabled` status is not changed: that has a method of its own.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nAll settings must be given, the secret ones too: a secret that is left out is\nremoved, and the hash of a secret from a response is saved as if it were the secret.\nTo change some settings only, use the method to merge settings.\n\nSecret settings, like passwords, are encrypted when they are saved. Responses only have a\nhash of them.",
+        "description" : "Replace a cloud integration with the complete one given.\nThe `enabled` status is not changed: that has a method of its own.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nSettings that are left out are removed, except for secret ones, like passwords. A secret\nsetting keeps its value if it is left out, or given as the hash that responses have in its\nplace. It is removed if it is given as `null` or an empty text, or left out when the\n`serviceIdentifier` is changed.\nTo change some settings only, use the method to merge settings.\n\nSecret settings, like passwords, are encrypted when they are saved. Responses only have a\nhash of them.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Integration update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-integration-update"
@@ -40171,7 +40171,7 @@
       "patch" : {
         "tags" : [ "cloud-integration" ],
         "summary" : "Merge settings of a cloud integration",
-        "description" : "Change some settings of the service of a cloud integration.\nWhat is not in the request is kept, also secret settings. The `mode` says what happens to\nnested values: see [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nSecret settings, like passwords, are encrypted when they are saved. Responses only have a\nhash of them.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
+        "description" : "Change some settings of the service of a cloud integration.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nSecret settings, like passwords, are encrypted when they are saved. Responses only have a\nhash of them.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Integration update service properties",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-integration-update-service-properties"

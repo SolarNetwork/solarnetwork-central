@@ -556,14 +556,13 @@ public class UserCloudIntegrationsController {
 			description = """
 					Replace a cloud integration with the complete one given.
 					""" + CloudIntegrationApiDocs.UPDATE_NOTE + "\n"
-							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + """
+							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + """
 
-
-					All settings must be given, the secret ones too: a secret that is left out is
-					removed, and the hash of a secret from a response is saved as if it were the secret.
 					To change some settings only, use the method to merge settings.
 
-					""" + CloudIntegrationApiDocs.SECRET_NOTE,
+					""" + CloudIntegrationApiDocs.SECRET_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Integration update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-integration-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1488,6 +1487,7 @@ public class UserCloudIntegrationsController {
 
 					A mapping that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update"))

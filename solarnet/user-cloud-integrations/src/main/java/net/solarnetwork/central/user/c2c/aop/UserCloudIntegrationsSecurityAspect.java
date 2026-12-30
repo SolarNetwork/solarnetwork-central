@@ -82,6 +82,7 @@ import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.AntPatternUtils;
 import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
 import net.solarnetwork.central.user.c2c.domain.CloudDatumStreamConfigurationInput;
+import net.solarnetwork.central.user.c2c.domain.CloudIntegrationConfigurationInput;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
@@ -844,6 +845,12 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 			// this just to make null analysis happy: requireUserWriteAccess() would
 			// have thrown exception if userKey was null
 			return;
+		}
+		if ( entity instanceof CloudIntegrationConfigurationInput
+				&& userKey instanceof UserLongCompositePK integrationId
+				&& integrationId.entityIdIsAssigned() ) {
+			// the same access as for any other change to an existing integration
+			writeEntityForUserKeyAndClassAccessCheck(integrationId, CloudIntegrationConfiguration.class);
 		}
 		if ( entity instanceof CloudDatumStreamConfigurationInput input
 				&& userKey instanceof UserLongCompositePK datumStreamId ) {
