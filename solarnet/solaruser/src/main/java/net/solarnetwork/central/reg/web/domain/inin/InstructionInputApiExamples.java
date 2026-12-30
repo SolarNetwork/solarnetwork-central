@@ -371,6 +371,13 @@ public final class InstructionInputApiExamples {
 			    {
 			      "nodeId": 123,
 			      "state": "Completed"
+			    },
+			    {
+			      "nodeId": 123,
+			      "state": "Declined",
+			      "resultParameters": {
+			        "message": "Unknown control."
+			      }
 			    }
 			  ]
 			}""";
@@ -387,14 +394,28 @@ public final class InstructionInputApiExamples {
 			        "state": "Completed",
 			        "parameters": [
 			          {
-			            "name": "/power/limit",
+			            "name": "/power/limit/1",
 			            "value": "1500"
 			          }
 			        ]
+			      },
+			      {
+			        "nodeId": 123,
+			        "topic": "SetControlParameter",
+			        "state": "Declined",
+			        "parameters": [
+			          {
+			            "name": "/power/limit/2",
+			            "value": "1500"
+			          }
+			        ],
+			        "resultParameters": {
+			          "message": "Unknown control."
+			        }
 			      }
 			    ],
-			    "response": "{\\"done\\":true}",
-			    "transformOutput": "{\\"topic\\":\\"SetControlParameter\\",\\"params\\":{\\"/power/limit\\":\\"1500\\"}}"
+			    "response": "{\\"done\\":false}",
+			    "transformOutput": "[{\\"topic\\":\\"SetControlParameter\\",\\"params\\":{\\"/power/limit/1\\":\\"1500\\"}},{\\"topic\\":\\"SetControlParameter\\",\\"params\\":{\\"/power/limit/2\\":\\"1500\\"}}]"
 			  }
 			}""";
 

@@ -114,6 +114,21 @@ public class UserInstructionInputControllerApiWebTests extends AbstractJUnit5Cen
 			""";
 
 	/**
+	 * A stylesheet that gives two instructions for the same node.
+	 */
+	private static final String SAME_NODE_REQUEST_XSLT = """
+			<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+				<xsl:output method="text"/>
+				<xsl:template match="/">
+					<xsl:text>[
+						{"topic":"A","nodeId":123,"params":{"foo":"1"}},
+						{"topic":"B","nodeId":123,"params":{"foo":"2"}}
+					]</xsl:text>
+				</xsl:template>
+			</xsl:stylesheet>
+			""";
+
+	/**
 	 * A stylesheet that gives the states of the instructions, and the
 	 * {@code foo} and {@code user-meta} parameters.
 	 */
@@ -178,10 +193,14 @@ public class UserInstructionInputControllerApiWebTests extends AbstractJUnit5Cen
 	}
 
 	private Map<String, Object> endpointInput() throws Exception {
+		return endpointInput(REQUEST_XSLT);
+	}
+
+	private Map<String, Object> endpointInput(String requestXslt) throws Exception {
 		final Number requestTransformId = create(REQUEST_TRANSFORMS_PATH,
 				Map.of("name", "Test", "serviceIdentifier",
 						"net.solarnetwork.central.inin.XsltRequestTransformService", "serviceProperties",
-						Map.of("xslt", REQUEST_XSLT)),
+						Map.of("xslt", requestXslt)),
 				"transformId");
 		final Number responseTransformId = create(RESPONSE_TRANSFORMS_PATH,
 				Map.of("name", "Test", "serviceIdentifier",
@@ -584,6 +603,75 @@ public class UserInstructionInputControllerApiWebTests extends AbstractJUnit5Cen
 			.andExpect(jsonPath("$.data.instructions[0].parameters[0].value", is("2")))
 			.andExpect(jsonPath("$.data.instructions[0].resultParameters.foo", is("bar")))
 			.andExpect(jsonPath("$.data.response", is("Completed")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void preview_sameNode() throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput(SAME_NODE_REQUEST_XSLT));
+
+		// WHEN
+		// @formatter:off
+		perform(POST, path, """
+				{"contentType":"application/json", "data":"{}", "instructionResults":[
+					{"nodeId":123, "state":"Completed", "resultParameters":{"bar":1}},
+					{"state":"Declined", "resultParameters":{"bar":2}}
+				]}
+				""")
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.instructions[*].topic", contains("A", "B")))
+			.andExpect(jsonPath("$.data.instructions[*].nodeId", contains(123, 123)))
+			.andExpect(jsonPath("$.data.instructions[*].parameters[*].value", contains("1", "2")))
+			.andExpect(jsonPath("$.data.instructions[*].state", contains("Completed", "Declined")))
+			.andExpect(jsonPath("$.data.instructions[*].resultParameters.bar", contains(1, 2)))
+			.andExpect(jsonPath("$.data.response", is("Completed Declined")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void preview_noResultForFirst() throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput(SAME_NODE_REQUEST_XSLT));
+
+		// THEN
+		for ( String none : List.of("null", "{}") ) {
+			// @formatter:off
+			perform(POST, path, """
+					{"contentType":"application/json", "data":"{}", "instructionResults":[
+						%s, {"state":"Completed"}
+					]}
+					""".formatted(none))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.message").doesNotExist())
+				.andExpect(jsonPath("$.data.instructions[*].state", contains("Unknown", "Completed")))
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void preview_resultForOtherNode() throws Exception {
+		// GIVEN
+		final String path = previewPath(endpointInput(SAME_NODE_REQUEST_XSLT));
+
+		// WHEN
+		// @formatter:off
+		perform(POST, path, Map.of("contentType", "application/json", "data", "{}",
+				"instructionResults", List.of(completed(123), completed(124))))
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message", is(
+					"instructionResults[1] is for node 124, but instructions[1] is for node 123.")))
+			.andExpect(jsonPath("$.data.instructions[*].topic", contains("A", "B")))
+			.andExpect(jsonPath("$.data.instructions[*].state", contains("Unknown", "Unknown")))
+			.andExpect(jsonPath("$.data.response").doesNotExist())
 			;
 		// @formatter:on
 	}

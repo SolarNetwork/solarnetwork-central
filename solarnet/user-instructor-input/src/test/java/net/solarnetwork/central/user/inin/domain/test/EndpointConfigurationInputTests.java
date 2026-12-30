@@ -39,6 +39,7 @@ import jakarta.validation.Validator;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.user.inin.domain.EndpointConfigurationInput;
+import net.solarnetwork.codec.jackson.JsonUtils;
 
 /**
  * Test cases for the {@link EndpointConfigurationInput} class.
@@ -58,6 +59,25 @@ public class EndpointConfigurationInputTests {
 		input.setRequestContentType(type);
 		input.setResponseContentType(type);
 		return input;
+	}
+
+	@Test
+	public void nodeIds_order() {
+		// GIVEN
+		final String json = """
+				{"nodeIds":[102,3,101,20,3]}""";
+
+		// WHEN
+		final EndpointConfigurationInput input = JsonUtils.getObjectFromJSON(json,
+				EndpointConfigurationInput.class);
+
+		// THEN
+		// @formatter:off
+		then(input.getNodeIds())
+			.as("Order of JSON kept, as preview results rely on that")
+			.containsExactly(102L, 3L, 101L, 20L)
+			;
+		// @formatter:on
 	}
 
 	@ParameterizedTest

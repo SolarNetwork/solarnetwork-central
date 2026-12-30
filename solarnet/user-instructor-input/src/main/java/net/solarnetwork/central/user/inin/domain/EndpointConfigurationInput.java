@@ -38,6 +38,7 @@ import net.solarnetwork.central.domain.validation.ValidContentType;
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration;
 import net.solarnetwork.util.StringUtils;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * DTO for instruction input endpoint configuration.
@@ -177,6 +178,7 @@ public class EndpointConfigurationInput
 	 * @param nodeIds
 	 *        the node IDs to set
 	 */
+	@JsonDeserialize(as = LinkedHashSet.class) // keep the order
 	public void setNodeIds(@Nullable Set<Long> nodeIds) {
 		this.nodeIds = (nodeIds != null ? new ArrayList<>(nodeIds) : null);
 	}

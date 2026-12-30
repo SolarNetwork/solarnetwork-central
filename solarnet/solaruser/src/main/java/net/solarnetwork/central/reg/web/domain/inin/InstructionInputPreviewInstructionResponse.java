@@ -81,7 +81,7 @@ public interface InstructionInputPreviewInstructionResponse {
 	 * @return the value
 	 */
 	@Schema(description = "The " + InstructionApiDocs.STATE_LINK
-			+ " that was provided for the node, or else `Unknown`.", example = "Completed")
+			+ " that was provided for the instruction, or else `Unknown`.", example = "Completed")
 	InstructionState getState();
 
 	/**
@@ -106,7 +106,7 @@ public interface InstructionInputPreviewInstructionResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The result parameters that were provided for the node, if any.")
+	@Schema(description = "The result parameters that were provided for the instruction, if any.")
 	Map<String, Object> getResultParameters();
 
 }

@@ -124,7 +124,8 @@ public final class InstructionInputApiDocs {
 			you provide in `instructionResults`.
 
 			The response is a `200` as well if a conversion fails: `message` then says what is
-			wrong.
+			wrong. That is so too for a result with another `nodeId` than its instruction, or more
+			results than instructions: the `instructions` then show what the results must be for.
 
 			If the endpoint has a `userMetadataPath`, the transforms get only the metadata that your
 			security token allows. A token that allows none of it gets a `403` response. Security

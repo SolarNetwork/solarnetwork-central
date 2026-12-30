@@ -1024,10 +1024,12 @@ public class UserInstructionInputController {
 					required = false) @Nullable Map<String, @Nullable Object> parameters,
 
 			@Schema(description = """
-					The results to give the response transform, one for each node. The instructions of any
-					other node have the state `Unknown`.""")
+					The results to give the response transform, one for each instruction. The first result
+					is for the first of the `instructions` in the response, and so on, so instructions for
+					the same node can have different results. An instruction without a result has the state
+					`Unknown`: use an empty object to leave one out.""")
 			@JsonProperty(value = "instructionResults",
-					required = false) @Nullable List<TransformInstructionResults> instructionResults) {
+					required = false) @Nullable List<@Nullable TransformInstructionResults> instructionResults) {
 	// @formatter:on
 
 		@SuppressWarnings("MixedMutabilityReturnType")
@@ -1079,7 +1081,7 @@ public class UserInstructionInputController {
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-preview"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					examples = @ExampleObject(name = "preview", summary = "A JSON message with a query parameter, and a completed instruction",
+					examples = @ExampleObject(name = "preview", summary = "A JSON message with a query parameter, and the results of two instructions",
 							value = InstructionInputApiExamples.PREVIEW_INPUT)))
 	@ApiResponse(responseCode = "200", description = "The result of the preview.",
 			useReturnTypeSchema = true,

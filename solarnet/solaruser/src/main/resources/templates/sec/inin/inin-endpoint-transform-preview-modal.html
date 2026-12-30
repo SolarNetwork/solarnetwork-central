@@ -53,6 +53,7 @@
 						<div class="mb-3">
 							<label for="inin-endpoint-preview-instruction-results" data-th-text="#{inin.endpoint.preview.instructionResults.label}" class="form-label">Instruction results</label>
 							<textarea class="form-control" id="inin-endpoint-preview-instruction-results" name="instructionResults"></textarea>
+							<span class="form-text" data-th-utext="#{inin.endpoint.preview.instructionResults.caption}">One result for each instruction, in the same order.</span>
 						</div>
 		 			</div>
 		 			<div class="col-8" id="inin-endpoint-preview-output-container">
@@ -64,12 +65,14 @@
 									<tr>
 										<th data-th-text="#{inin.endpoint.preview.output.instruction.created.label}">Timestamp</th>
 										<th data-th-text="#{inin.endpoint.preview.output.instruction.nodeId.label}">Node</th>
+										<th data-th-text="#{inin.endpoint.preview.output.instruction.topic.label}">Topic</th>
 										<th data-th-text="#{inin.endpoint.preview.output.instruction.state.label}">Source</th>
 										<th data-th-text="#{inin.endpoint.preview.output.instruction.parameters.label}">Parameters</th>
 									</tr>
 									<tr class="template">
 										<td data-tprop="created"></td>
 										<td data-tprop="nodeId"></td>
+										<td data-tprop="topic"></td>
 										<td data-tprop="state"></td>
 										<td class="small">
 											<div class="req-params hidden">
@@ -98,6 +101,7 @@
 									<tr>
 										<td data-tprop="created">2024-03-01 12:00:00Z</td>
 										<td data-tprop="nodeId">123</td>
+										<td data-tprop="topic">SetControlParameter</td>
 										<td data-tprop="state">meter/1</td>
 										<td class="small">
 											<div class="req-params">

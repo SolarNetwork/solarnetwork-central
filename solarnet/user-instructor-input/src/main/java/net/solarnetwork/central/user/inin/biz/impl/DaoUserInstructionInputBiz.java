@@ -39,8 +39,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -281,7 +279,8 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public TransformOutput previewTransform(UserUuidPK id, MimeType contentType, InputStream in,
-			MimeType outputType, Collection<TransformInstructionResults> instructionResults,
+			MimeType outputType,
+			@Nullable List<@Nullable TransformInstructionResults> instructionResults,
 			@Nullable Map<String, ?> parameters) throws IOException {
 		final EndpointConfiguration endpoint = requireNonNullObject(
 				endpointDao.get(requireNonNullArgument(id, "id")), id);
@@ -365,27 +364,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 
 				// handle response transform
 				if ( instructionResults != null && !instructionResults.isEmpty() ) {
-					Map<Long, TransformInstructionResults> nodeResults = instructionResults.stream()
-							.collect(Collectors.toMap(TransformInstructionResults::nodeId,
-									Function.identity()));
-					List<NodeInstruction> nodeInstructions = new ArrayList<>(8);
-					for ( NodeInstruction instr : instructions ) {
-						TransformInstructionResults xformResult = nodeResults.get(instr.getNodeId());
-						if ( xformResult != null ) {
-							NodeInstruction copy = instr.clone();
-							if ( xformResult.state() != null ) {
-								copy.getInstruction().setState(xformResult.state());
-							}
-							if ( xformResult.resultParameters() != null ) {
-								copy.getInstruction()
-										.setResultParameters(xformResult.resultParameters());
-							}
-							nodeInstructions.add(copy);
-						} else {
-							nodeInstructions.add(instr);
-						}
-					}
-					instructions = nodeInstructions;
+					instructions = instructionsWithResults(instructions, instructionResults);
 				}
 
 				params.put(TransformConstants.PARAM_TRANSFORM_ID, endpoint.getResponseTransformId());
@@ -406,6 +385,56 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		}
 
 		return new TransformOutput(instructions, output, xsltOutput.toString(), msg);
+	}
+
+	/**
+	 * Create copies of instructions with results.
+	 *
+	 * <p>
+	 * Each result is for the instruction at the same position.
+	 * </p>
+	 *
+	 * @param instructions
+	 *        the instructions
+	 * @param results
+	 *        the results
+	 * @return the copies
+	 * @throws IllegalArgumentException
+	 *         if a result is for another node than the instruction at its
+	 *         position, or there are more results than instructions
+	 */
+	private static List<NodeInstruction> instructionsWithResults(Iterable<NodeInstruction> instructions,
+			List<@Nullable TransformInstructionResults> results) {
+		final List<NodeInstruction> copies = new ArrayList<>(results.size());
+		for ( NodeInstruction instr : instructions ) {
+			final int idx = copies.size();
+			final TransformInstructionResults result = (idx < results.size() ? results.get(idx) : null);
+			final NodeInstruction copy = new NodeInstruction(instr);
+			if ( result != null ) {
+				if ( result.nodeId() != null && !result.nodeId().equals(instr.getNodeId()) ) {
+					throw new IllegalArgumentException(
+							"instructionResults[%d] is for node %d, but instructions[%d] %s.".formatted(
+									idx, result.nodeId(), idx,
+									instr.getNodeId() != null
+											? "is for node %d".formatted(instr.getNodeId())
+											: "does not have a node"));
+				}
+				if ( result.state() != null ) {
+					copy.getInstruction().setState(result.state());
+				}
+				if ( result.resultParameters() != null ) {
+					copy.getInstruction().setResultParameters(result.resultParameters());
+				}
+			}
+			copies.add(copy);
+		}
+		// without any instruction the output shows what is wrong already
+		if ( !copies.isEmpty() && results.size() > copies.size() ) {
+			throw new IllegalArgumentException(
+					"There are more instructionResults (%d) than instructions (%d)."
+							.formatted(results.size(), copies.size()));
+		}
+		return copies;
 	}
 
 	/**

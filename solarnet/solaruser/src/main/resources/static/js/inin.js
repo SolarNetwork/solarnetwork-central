@@ -748,9 +748,11 @@ function ininManagement() {
 				container.children().addClass('hidden');
 				if ( json && json.success === true ) {
 					
-					if (json.data && json.data.message) {
-						errorContainer.text(json.data.message).removeClass('hidden');
-					} else if (json.data && Array.isArray(json.data.instructions) && json.data.instructions.length > 0) {
+					const message = json.data && json.data.message;
+					if (message) {
+						errorContainer.text(message).removeClass('hidden');
+					}
+					if (json.data && Array.isArray(json.data.instructions) && json.data.instructions.length > 0) {
 						// provide empty node for display if none provided, to replace any
 						// previously shown values
 						for (let d of json.data.instructions) {
@@ -795,7 +797,7 @@ function ininManagement() {
 							$('#inin-endpoint-preview-output-response').text('');
 							respContainer.addClass('hidden');
 						}
-					} else {
+					} else if (!message) {
 						// TODO: i18n
 						let msg = 'No instructions generated.';
 						if (json.data.transformOutput) {

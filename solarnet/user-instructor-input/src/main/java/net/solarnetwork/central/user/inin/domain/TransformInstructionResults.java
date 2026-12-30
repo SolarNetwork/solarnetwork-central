@@ -28,29 +28,33 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
 
 /**
- * Transform instruction results for a single node ID.
+ * Transform instruction results for a single instruction.
  *
  * @param nodeId
- *        the ID of the node to provide the results for
+ *        the ID of the node of the instruction, or {@code null} to not verify
+ *        that
  * @param state
- *        the instruction state
+ *        the instruction state, or {@code null} to not change that
  * @param resultParameters
  *        the result parameters
  * @author matt
  * @version 1.1
  */
 @Schema(name = "InstructionInputPreviewInstructionResult",
-		description = "The result to use for the instructions of a node.")
+		description = "The result to use for an instruction.")
 public record TransformInstructionResults(
 // @formatter:off
-		@Schema(description = "The ID of the node.", example = "123")
-		Long nodeId,
+		@Schema(description = """
+				The ID of the node of the instruction. This is optional: if given, it must be the node of
+				the instruction at the same position.""", example = "123")
+		@Nullable Long nodeId,
 
 		@Schema(description = """
 				The instruction state: see [node instruction states](\
-				https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type).""",
+				https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type).
+				If left out, it is `Unknown`.""",
 				example = "Completed")
-		InstructionState state,
+		@Nullable InstructionState state,
 
 		@Schema(description = "The result parameters, as an object with any properties.",
 				example = "{\"watts\":1500}")

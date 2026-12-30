@@ -47,8 +47,9 @@ public interface InstructionInputPreviewResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The instructions that the data was converted to, with the results that were provided. Left out
-			if the conversion failed.""")
+			The instructions that the data was converted to, with the results that were provided for them.
+			The `instructionResults` of the request are in the same order. Left out if the conversion
+			failed.""")
 	List<InstructionInputPreviewInstructionResponse> getInstructions();
 
 	/**

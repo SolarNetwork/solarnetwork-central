@@ -25,9 +25,13 @@ package net.solarnetwork.central.user.inin.biz.impl.test;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
+import static java.util.Arrays.asList;
 import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.domain.InstructionStatus.InstructionState.Completed;
+import static net.solarnetwork.domain.InstructionStatus.InstructionState.Declined;
+import static net.solarnetwork.domain.InstructionStatus.InstructionState.Unknown;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.tuple;
@@ -55,13 +59,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,7 +111,9 @@ import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.user.inin.biz.impl.DaoUserInstructionInputBiz;
 import net.solarnetwork.central.user.inin.domain.CredentialConfigurationInput;
 import net.solarnetwork.central.user.inin.domain.EndpointConfigurationInput;
+import net.solarnetwork.central.user.inin.domain.TransformInstructionResults;
 import net.solarnetwork.central.user.inin.domain.TransformOutput;
+import net.solarnetwork.domain.InstructionStatus.InstructionState;
 import net.solarnetwork.service.PasswordEncoder;
 
 /**
@@ -442,6 +451,9 @@ public class DaoUserInstructionInputBizTests {
 	/** The call of the response transform service of a preview. */
 	private TransformCall responseCall;
 
+	/** The instructions the response transform service of a preview got. */
+	private Iterable<NodeInstruction> responseInstructions;
+
 	/**
 	 * Set up an endpoint to preview.
 	 *
@@ -482,10 +494,17 @@ public class DaoUserInstructionInputBizTests {
 		given(responseTransformService.getId()).willReturn(resXform.getServiceIdentifier());
 		given(responseTransformService.supportsOutputType(any())).willReturn(true);
 		lenient().doAnswer(inv -> {
+			responseInstructions = inv.getArgument(0);
 			responseCall = new TransformCall(inv.getArgument(1), new HashMap<>(inv.getArgument(3)));
 			inv.<OutputStream> getArgument(4).write(response);
 			return null;
 		}).when(responseTransformService).transformOutput(any(), any(), any(), any(), any());
+	}
+
+	private TransformOutput previewResults(@Nullable TransformInstructionResults... results)
+			throws IOException {
+		return biz.previewTransform(previewEndpoint.id(), APPLICATION_JSON,
+				new ByteArrayInputStream("{}".getBytes(UTF_8)), APPLICATION_JSON, asList(results), null);
 	}
 
 	private TransformOutput preview(MimeType contentType, MimeType outputType,
@@ -592,6 +611,172 @@ public class DaoUserInstructionInputBizTests {
 			.hasMessageContaining(InstructionInputEndpointBiz.PARAM_NODE_IDS)
 			;
 		// @formatter:on
+	}
+
+	private static TransformInstructionResults result(@Nullable Long nodeId,
+			@Nullable InstructionState state, @Nullable Integer value) {
+		return new TransformInstructionResults(nodeId, state, value != null ? Map.of("v", value) : null);
+	}
+
+	private static Tuple previewed(@Nullable Long nodeId, InstructionState state,
+			@Nullable Integer value) {
+		return tuple(nodeId, state, value != null ? Map.of("v", value) : null);
+	}
+
+	/**
+	 * Verify the instructions of a preview, and that the response transform got
+	 * the same.
+	 */
+	private void thenPreviewed(TransformOutput result, Tuple... expected) {
+		// @formatter:off
+		and.then(result.message())
+			.as("No error")
+			.isNull()
+			;
+		for ( Iterable<NodeInstruction> instructions : List.of(result.instructions(),
+				responseInstructions) ) {
+			and.then(instructions)
+				.as("Each result is for the instruction at the same position")
+				.extracting(NodeInstruction::getNodeId, i -> i.getInstruction().getState(),
+						i -> i.getInstruction().getResultParameters())
+				.containsExactly(expected)
+				;
+		}
+		// @formatter:on
+	}
+
+	/**
+	 * Verify the results of a preview are refused, showing the instructions
+	 * without any result.
+	 */
+	private void thenResultsRefused(TransformOutput result, String message, Long... nodeIds) {
+		// @formatter:off
+		and.then(result)
+			.as("Message says what is wrong")
+			.returns(message, from(TransformOutput::message))
+			.as("No response")
+			.returns(null, from(TransformOutput::response))
+			;
+		and.then(result.instructions())
+			.as("Instructions provided, to see what the results must be for")
+			.extracting(NodeInstruction::getNodeId, i -> i.getInstruction().getState(),
+					i -> i.getInstruction().getResultParameters())
+			.containsExactly(Arrays.stream(nodeIds).map(id -> previewed(id, Unknown, null))
+					.toArray(Tuple[]::new))
+			;
+		and.then(responseCall).as("Response transform not called").isNull();
+		// @formatter:on
+	}
+
+	@Test
+	public void previewTransform_results_sameNode() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(2L), instruction(1L)), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(1L, Completed, 10),
+				result(2L, Completed, 20), result(1L, Declined, 30));
+
+		// THEN
+		thenPreviewed(result, previewed(1L, Completed, 10), previewed(2L, Completed, 20),
+				previewed(1L, Declined, 30));
+	}
+
+	@Test
+	public void previewTransform_results_withoutNodeIds() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(1L)), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(null, Completed, 10),
+				result(null, Declined, null));
+
+		// THEN
+		thenPreviewed(result, previewed(1L, Completed, 10), previewed(1L, Declined, null));
+	}
+
+	@Test
+	public void previewTransform_results_nodesOfEndpoint() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(1L)), new byte[0]);
+		previewEndpoint.setNodeIds(new LinkedHashSet<>(List.of(3L, 2L)));
+
+		// WHEN
+		final TransformOutput result = previewResults(result(3L, Completed, 10),
+				result(2L, Completed, 20), result(3L, Declined, 30), result(2L, Declined, 40));
+
+		// THEN
+		thenPreviewed(result, previewed(3L, Completed, 10), previewed(2L, Completed, 20),
+				previewed(3L, Declined, 30), previewed(2L, Declined, 40));
+	}
+
+	@Test
+	public void previewTransform_results_someMissing() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(1L), instruction(1L), instruction(1L)),
+				new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(null, result(null, null, null),
+				result(1L, Completed, 30));
+
+		// THEN
+		thenPreviewed(result, previewed(1L, Unknown, null), previewed(1L, Unknown, null),
+				previewed(1L, Completed, 30), previewed(1L, Unknown, null));
+	}
+
+	@Test
+	public void previewTransform_results_noInstructions() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(1L, Completed, 10));
+
+		// THEN
+		thenPreviewed(result);
+	}
+
+	@Test
+	public void previewTransform_results_otherNode() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(2L)), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(1L, Completed, 10),
+				result(1L, Completed, 20));
+
+		// THEN
+		thenResultsRefused(result,
+				"instructionResults[1] is for node 1, but instructions[1] is for node 2.", 1L, 2L);
+	}
+
+	@Test
+	public void previewTransform_results_instructionWithoutNode() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(null)), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(1L, Completed, 10));
+
+		// THEN
+		thenResultsRefused(result,
+				"instructionResults[0] is for node 1, but instructions[0] does not have a node.",
+				(Long) null);
+	}
+
+	@Test
+	public void previewTransform_results_tooMany() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L), instruction(1L)), new byte[0]);
+
+		// WHEN
+		final TransformOutput result = previewResults(result(1L, Completed, 10),
+				result(1L, Completed, 20), result(1L, Completed, 30));
+
+		// THEN
+		thenResultsRefused(result, "There are more instructionResults (3) than instructions (2).", 1L,
+				1L);
 	}
 
 	@Test

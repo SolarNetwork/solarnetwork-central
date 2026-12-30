@@ -25,7 +25,7 @@ package net.solarnetwork.central.user.inin.biz;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
-import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -175,7 +175,11 @@ public interface UserInstructionInputBiz {
 	 * response transforms. The generated instructions are not executed or
 	 * persisted, just returned for inspection. The mock
 	 * {@code instructionResults} are provided as input to the response
-	 * transform.
+	 * transform. Each one is for the generated instruction at the same
+	 * position, so several instructions for the same node can have different
+	 * results. If a result is for another node than the instruction at its
+	 * position, or there are more results than instructions, the output has a
+	 * message about that, and the instructions without any result.
 	 * </p>
 	 *
 	 * <p>
@@ -195,7 +199,9 @@ public interface UserInstructionInputBiz {
 	 *        the accepted output type, to use if the endpoint does not have an
 	 *        explicit one
 	 * @param instructionResults
-	 *        instruction results to provide to the response transform
+	 *        instruction results to provide to the response transform, in the
+	 *        order of the generated instructions; can be shorter than those, or
+	 *        have {@code null} elements, for instructions without a result
 	 * @param parameters
 	 *        optional parameters to give the transforms, such as the query
 	 *        parameters of a posted message
@@ -204,6 +210,7 @@ public interface UserInstructionInputBiz {
 	 *         if an IO error occurs
 	 */
 	TransformOutput previewTransform(UserUuidPK id, MimeType contentType, InputStream in,
-			MimeType outputType, Collection<TransformInstructionResults> instructionResults,
+			MimeType outputType,
+			@Nullable List<@Nullable TransformInstructionResults> instructionResults,
 			@Nullable Map<String, ?> parameters) throws IOException;
 }

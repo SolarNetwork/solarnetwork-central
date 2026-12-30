@@ -49845,7 +49845,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Preview an endpoint",
-        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong.\n\nIf the endpoint has a `userMetadataPath`, the transforms get only the metadata that your\nsecurity token allows. A token that allows none of it gets a `403` response. Security\npolicies are not checked otherwise, so a preview can show instructions that a post would\nbe refused for.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Data that is longer or has any other type gets a `422` response. If the\nendpoint has a `requestContentType`, that is used instead of the content type given.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong. That is so too for a result with another `nodeId` than its instruction, or more\nresults than instructions: the `instructions` then show what the results must be for.\n\nIf the endpoint has a `userMetadataPath`, the transforms get only the metadata that your\nsecurity token allows. A token that allows none of it gets a `403` response. Security\npolicies are not checked otherwise, so a preview can show instructions that a post would\nbe refused for.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Data that is longer or has any other type gets a `422` response. If the\nendpoint has a `requestContentType`, that is used instead of the content type given.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint preview",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-preview"
@@ -49870,7 +49870,7 @@
               },
               "examples" : {
                 "preview" : {
-                  "summary" : "A JSON message with a query parameter, and a completed instruction",
+                  "summary" : "A JSON message with a query parameter, and the results of two instructions",
                   "description" : "preview",
                   "value" : {
                     "contentType" : "application/json",
@@ -49879,6 +49879,12 @@
                     "instructionResults" : [ {
                       "nodeId" : 123,
                       "state" : "Completed"
+                    }, {
+                      "nodeId" : 123,
+                      "state" : "Declined",
+                      "resultParameters" : {
+                        "message" : "Unknown control."
+                      }
                     } ]
                   }
                 }
@@ -50074,12 +50080,23 @@
                           "topic" : "SetControlParameter",
                           "state" : "Completed",
                           "parameters" : [ {
-                            "name" : "/power/limit",
+                            "name" : "/power/limit/1",
                             "value" : "1500"
                           } ]
+                        }, {
+                          "nodeId" : 123,
+                          "topic" : "SetControlParameter",
+                          "state" : "Declined",
+                          "parameters" : [ {
+                            "name" : "/power/limit/2",
+                            "value" : "1500"
+                          } ],
+                          "resultParameters" : {
+                            "message" : "Unknown control."
+                          }
                         } ],
-                        "response" : "{\"done\":true}",
-                        "transformOutput" : "{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit\":\"1500\"}}"
+                        "response" : "{\"done\":false}",
+                        "transformOutput" : "[{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit/1\":\"1500\"}},{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit/2\":\"1500\"}}]"
                       }
                     }
                   },
@@ -63842,7 +63859,7 @@
         "properties" : {
           "instructions" : {
             "type" : "array",
-            "description" : "The instructions that the data was converted to, with the results that were provided. Left out\nif the conversion failed.",
+            "description" : "The instructions that the data was converted to, with the results that were provided for them.\nThe `instructionResults` of the request are in the same order. Left out if the conversion\nfailed.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionInputPreviewInstruction"
             }
@@ -63893,7 +63910,7 @@
           },
           "instructionResults" : {
             "type" : "array",
-            "description" : "The results to give the response transform, one for each node. The instructions of any\nother node have the state `Unknown`.",
+            "description" : "The results to give the response transform, one for each instruction. The first result\nis for the first of the `instructions` in the response, and so on, so instructions for\nthe same node can have different results. An instruction without a result has the state\n`Unknown`: use an empty object to leave one out.",
             "items" : {
               "$ref" : "#/components/schemas/InstructionInputPreviewInstructionResult"
             }
@@ -63967,7 +63984,7 @@
           },
           "state" : {
             "type" : "string",
-            "description" : "The [instruction state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type) that was provided for the node, or else `Unknown`.",
+            "description" : "The [instruction state](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type) that was provided for the instruction, or else `Unknown`.",
             "enum" : [ "Unknown", "Queued", "Queuing", "Received", "Executing", "Declined", "Completed" ],
             "example" : "Completed"
           },
@@ -63986,23 +64003,23 @@
           "resultParameters" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "The result parameters that were provided for the node, if any."
+            "description" : "The result parameters that were provided for the instruction, if any."
           }
         }
       },
       "InstructionInputPreviewInstructionResult" : {
         "type" : "object",
-        "description" : "The result to use for the instructions of a node.",
+        "description" : "The result to use for an instruction.",
         "properties" : {
           "nodeId" : {
             "type" : "integer",
             "format" : "int64",
-            "description" : "The ID of the node.",
+            "description" : "The ID of the node of the instruction. This is optional: if given, it must be the node of\nthe instruction at the same position.",
             "example" : 123
           },
           "state" : {
             "type" : "string",
-            "description" : "The instruction state: see [node instruction states](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type).",
+            "description" : "The instruction state: see [node instruction states](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type).\nIf left out, it is `Unknown`.",
             "enum" : [ "Unknown", "Queued", "Queuing", "Received", "Executing", "Declined", "Completed" ],
             "example" : "Completed"
           },
