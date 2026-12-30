@@ -29,6 +29,7 @@ import static net.solarnetwork.domain.Result.success;
 import static org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder.fromMethodCall;
 import static org.springframework.web.servlet.mvc.method.annotation.MvcUriComponentsBuilder.on;
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.StreamSupport;
@@ -229,8 +230,9 @@ public class UserCloudIntegrationsOAuthController {
 	 * The
 	 * {@link #getOAuthCloudIntegrationAuthorizationInfo(Long, String, Locale)}
 	 * method must have been invoked before this method, to obtain the necessary
-	 * {@code state} value. The token details will also be automatically saved
-	 * on the integration.
+	 * {@code state} value. The token details are automatically saved on the
+	 * integration. The tokens themselves are not returned: like in all other
+	 * methods, only a hash of sensitive values is.
 	 * </p>
 	 *
 	 * @param integrationId
@@ -244,18 +246,19 @@ public class UserCloudIntegrationsOAuthController {
 	 *        SolarUser web application
 	 * @param locale
 	 *        the desired locale
-	 * @return the token details
+	 * @return the saved token details, with sensitive values hashed
 	 */
 	// @formatter:off
 	@Tag(name = CloudIntegrationApiDocs.INTEGRATION_TAG)
 	@Operation(operationId = "cloudIntegrationOauthTokenSave",
-			summary = "Get an access token",
+			summary = "Get and save an access token",
 			description = """
 					Get an access token from the cloud service, and save it in the settings of the cloud
 					integration. This is the last step of the OAuth authorization code flow. A `code` can
 					be used once.
 
-					The response has the settings that were saved, with the tokens as they are.
+					The response has the settings that were saved. The tokens are not given: a hash that
+					starts with `{SSHA-256}` shows that one is saved.
 					""" + CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n"
 							+ CloudIntegrationApiDocs.OAUTH_SUPPORT_NOTE + """
 
@@ -267,7 +270,7 @@ public class UserCloudIntegrationsOAuthController {
 	@ApiResponse(responseCode = "200", description = "The saved settings.", content = {
 			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CloudServicePropertiesResultResponse.class),
-					examples = @ExampleObject(name = "token", summary = "The tokens",
+					examples = @ExampleObject(name = "token", summary = "The saved tokens",
 							value = CloudIntegrationApiExamples.AUTHORIZATION_TOKEN)),
 			@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
 					schema = @Schema(implementation = CloudServicePropertiesResultResponse.class)) })
@@ -301,9 +304,16 @@ public class UserCloudIntegrationsOAuthController {
 
 		Map<String, ?> token = biz.fetchIntegrationAccessToken(id, params, locale);
 
-		biz.mergeConfigurationServiceProperties(id, token, CloudIntegrationConfiguration.class);
+		CloudIntegrationConfiguration saved = biz.mergeConfigurationServiceProperties(id, token,
+				CloudIntegrationConfiguration.class);
 
-		return success(token);
+		// return the saved settings, so sensitive values like the tokens are not exposed
+		Map<String, Object> result = new LinkedHashMap<>(token.size());
+		if ( saved.getServiceProperties() != null ) {
+			result.putAll(saved.getServiceProperties());
+			result.keySet().retainAll(token.keySet());
+		}
+		return success(result);
 	}
 
 }

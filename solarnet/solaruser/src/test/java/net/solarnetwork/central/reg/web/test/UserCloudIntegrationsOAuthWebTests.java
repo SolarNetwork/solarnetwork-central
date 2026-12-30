@@ -38,7 +38,9 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -267,19 +269,28 @@ public class UserCloudIntegrationsOAuthWebTests extends AbstractJUnit5CentralTra
 
 		// WHEN
 		// @formatter:off
-		mvc.perform(post("/api/v1/sec/user/c2c/oauth/integrations/{id}/auth-token",
-					integrationId.getEntityId())
+		final String response = mvc.perform(
+					post("/api/v1/sec/user/c2c/oauth/integrations/{id}/auth-token",
+							integrationId.getEntityId())
 				.queryParam("code", code)
 				.queryParam("state", state)
 				.with(authentication(user))
 				.with(csrf()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.success", is(true)))
-			.andExpect(jsonPath("$.data." + OAUTH_ACCESS_TOKEN_SETTING, is(accessToken)))
+			.andExpect(jsonPath("$.data", aMapWithSize(2)))
+			.andExpect(jsonPath("$.data." + OAUTH_ACCESS_TOKEN_SETTING, startsWith("{SSHA-256}")))
+			.andExpect(jsonPath("$.data." + OAUTH_REFRESH_TOKEN_SETTING, startsWith("{SSHA-256}")))
+			.andReturn().getResponse().getContentAsString()
+			;
+
+		// THEN
+		and.then(response)
+			.as("Tokens and client secret not given")
+			.doesNotContain(accessToken, refreshToken, clientSecret)
 			;
 		// @formatter:on
 
-		// THEN
 		thenTokenFetchedAndSaved(code, state);
 	}
 

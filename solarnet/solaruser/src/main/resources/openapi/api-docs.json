@@ -41272,8 +41272,8 @@
     "/user/c2c/oauth/integrations/{integrationId}/auth-token" : {
       "post" : {
         "tags" : [ "cloud-integration" ],
-        "summary" : "Get an access token",
-        "description" : "Get an access token from the cloud service, and save it in the settings of the cloud\nintegration. This is the last step of the OAuth authorization code flow. A `code` can\nbe used once.\n\nThe response has the settings that were saved, with the tokens as they are.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\nAn integration whose service does not use OAuth in this way gets a `404` response.\nAn error of the cloud service gets a `422` response.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
+        "summary" : "Get and save an access token",
+        "description" : "Get an access token from the cloud service, and save it in the settings of the cloud\nintegration. This is the last step of the OAuth authorization code flow. A `code` can\nbe used once.\n\nThe response has the settings that were saved. The tokens are not given: a hash that\nstarts with `{SSHA-256}` shows that one is saved.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\nAn integration whose service does not use OAuth in this way gets a `404` response.\nAn error of the cloud service gets a `422` response.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud integrations guide",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations"
@@ -41494,13 +41494,13 @@
                 },
                 "examples" : {
                   "token" : {
-                    "summary" : "The tokens",
+                    "summary" : "The saved tokens",
                     "description" : "token",
                     "value" : {
                       "success" : true,
                       "data" : {
-                        "oauthAccessToken" : "eyJhbGciOiJSUzI1NiJ9...",
-                        "oauthRefreshToken" : "eyJhbGciOiJIUzUxMiJ9..."
+                        "oauthAccessToken" : "{SSHA-256}ImOjS/0E6bVQhuPzX3dFln3boHpKBauNccSqFCvXWMd3nRMuMCtFug==",
+                        "oauthRefreshToken" : "{SSHA-256}YhbHd2y6j8EBQkr2lHtb6zgYdDroTYc24j31nrmoBzMwOrbQde9ddA=="
                       }
                     }
                   }

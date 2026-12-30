@@ -1000,13 +1000,13 @@ public final class CloudIntegrationApiExamples {
 			  }
 			}""";
 
-	/** An example of the OAuth tokens of an integration. */
+	/** An example of the saved OAuth tokens of an integration. */
 	public static final String AUTHORIZATION_TOKEN = """
 			{
 			  "success": true,
 			  "data": {
-			    "oauthAccessToken": "eyJhbGciOiJSUzI1NiJ9...",
-			    "oauthRefreshToken": "eyJhbGciOiJIUzUxMiJ9..."
+			    "oauthAccessToken": "{SSHA-256}ImOjS/0E6bVQhuPzX3dFln3boHpKBauNccSqFCvXWMd3nRMuMCtFug==",
+			    "oauthRefreshToken": "{SSHA-256}YhbHd2y6j8EBQkr2lHtb6zgYdDroTYc24j31nrmoBzMwOrbQde9ddA=="
 			  }
 			}""";
 
