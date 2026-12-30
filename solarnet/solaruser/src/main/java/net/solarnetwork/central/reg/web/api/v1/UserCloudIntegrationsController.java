@@ -557,7 +557,9 @@ public class UserCloudIntegrationsController {
 					Replace a cloud integration with the complete one given.
 					""" + CloudIntegrationApiDocs.UPDATE_NOTE + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + """
+							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.URL_CHANGE_NOTE + """
+
 
 					To change some settings only, use the method to merge settings.
 
@@ -606,6 +608,7 @@ public class UserCloudIntegrationsController {
 					Change some settings of the service of a cloud integration.
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.URL_CHANGE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.ACCESS_TOKEN_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,

@@ -69,6 +69,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -944,6 +945,50 @@ public class DaoUserCloudIntegrationsBizTests {
 		and.then(savedIntegrationProperties())
 			.as("Secret of other service not kept")
 			.containsOnly(Map.entry("foo", "new"))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "baseUrl,https://example.com", "authBaseUrl,https://example.com", "baseUrl," })
+	public void integrationConfiguration_update_otherUrl(String setting, String url) {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		givenIntegration(pk, Map.of("foo", "bar", setting, "https://cloud.example.com",
+				TEST_SECURE_SETTING, textEncryptor.encrypt(randomString())));
+
+		// WHEN
+		final Map<String, Object> given = new LinkedHashMap<>(
+				biz.configurationForId(pk, CloudIntegrationConfiguration.class).getServiceProps());
+		given.put(setting, url);
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, given));
+
+		// THEN
+		// @formatter:off
+		and.then(savedIntegrationProperties())
+			.as("Secret not kept, because it would be sent to another server")
+			.doesNotContainKey(TEST_SECURE_SETTING)
+			.containsEntry("foo", "bar")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void integrationConfiguration_update_otherUrl_secretGiven() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String secret = randomString();
+		givenIntegration(pk, Map.of(TEST_SECURE_SETTING, textEncryptor.encrypt(secret)));
+
+		// WHEN
+		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID,
+				Map.of("baseUrl", "https://example.com", TEST_SECURE_SETTING, secret)));
+
+		// THEN
+		// @formatter:off
+		and.then(textEncryptor.decrypt(savedIntegrationProperties().get(TEST_SECURE_SETTING).toString()))
+			.as("Secret that is given again is saved")
+			.isEqualTo(secret)
 			;
 		// @formatter:on
 	}

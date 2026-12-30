@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -157,6 +159,9 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 
 	@Captor
 	private ArgumentCaptor<ClientAccessTokenEntity> clientAccessTokenCaptor;
+
+	@Captor
+	private ArgumentCaptor<CloudIntegrationConfiguration> integrationCaptor;
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
 
@@ -307,6 +312,42 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 		// the digest is not the secret, so it must not replace it
 		then(integrationDao).should().mergeServiceProperties(eq(pk), eq(mergeMode),
 				eq(Map.of("foo", 1)));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "baseUrl,https://example.com,true", "authBaseUrl,https://example.com,true",
+			"baseUrl,https://cloud.example.com,false", "foo,https://example.com,false" })
+	public void integrationConfiguration_url(String setting, String value, boolean secretRemoved) {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final CloudIntegrationConfiguration conf = new CloudIntegrationConfiguration(pk, now(),
+				randomString(), TEST_SERVICE_ID);
+		conf.setServiceProps(Map.of("baseUrl", "https://cloud.example.com", TEST_SECURE_SETTING,
+				textEncryptor.encrypt("boom")));
+
+		given(integrationDao.get(pk)).willReturn(conf);
+		given(integrationDao.mergeServiceProperties(eq(pk), eq(MergeMode.Simple), any()))
+				.willReturn(Map.of());
+
+		// WHEN
+		biz.mergeConfigurationServiceProperties(pk, MergeMode.Simple,
+				Map.of(setting, value, TEST_SECURE_SETTING, StringUtils.sha256Base64Value("boom")),
+				CloudIntegrationConfiguration.class);
+
+		// THEN
+		// @formatter:off
+		if ( secretRemoved ) {
+			then(integrationDao).should().save(integrationCaptor.capture());
+			and.then(integrationCaptor.getValue().getServiceProps())
+				.as("Secret removed from the saved integration before the merge")
+				.containsOnly(Map.entry("baseUrl", "https://cloud.example.com"))
+				;
+		} else {
+			then(integrationDao).should(never()).save(any());
+		}
+		then(integrationDao).should().mergeServiceProperties(eq(pk), eq(MergeMode.Simple),
+				eq(Map.of(setting, value)));
+		// @formatter:on
 	}
 
 	@Test

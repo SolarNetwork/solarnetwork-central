@@ -257,7 +257,9 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 
 	@ParameterizedTest
 	@CsvSource({ "password=p2,true", "username=u2,true", "oauthClientId=c2,true",
-			"oauthClientSecret=s2,true", "password=-,true", "partnerId=1,false", "password=p,false" })
+			"oauthClientSecret=s2,true", "password=-,true", "partnerId=1,false", "password=p,false",
+			// the login is for the server it was made with, also if the password is given again
+			"baseUrl=https://example.com,true", "baseUrl=https://example.com;password=p,true" })
 	public void updateIntegration_password(String changes, boolean deleted) {
 		for ( boolean merge : new boolean[] { false, true } ) {
 			// GIVEN
@@ -274,7 +276,8 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 	private static final String REFRESH_TOKEN_LOGIN = "oauthClientId=c;oauthClientSecret=s;oauthAccessToken=a;oauthRefreshToken=r";
 
 	@ParameterizedTest
-	@CsvSource({ "oauthClientId=c2,true", "oauthRefreshToken=-,true",
+	@CsvSource({ "oauthClientId=c2,true", "oauthRefreshToken=-,true", "baseUrl=https://example.com,true",
+			"authBaseUrl=https://example.com,true",
 			// the saved login has the only valid refresh token, and can be used with a new client secret
 			"oauthClientSecret=s2,false", "apiKey=1,false" })
 	public void updateIntegration_refreshToken(String changes, boolean deleted) {
@@ -307,14 +310,15 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 		thenIntegrationAccessTokensDeleted(true);
 	}
 
-	@Test
-	public void updateIntegration_newClientAndTokens() {
+	@ParameterizedTest
+	@CsvSource({ "oauthClientId=c2;oauthAccessToken=a2;oauthRefreshToken=r2,c2",
+			"baseUrl=https://example.com;oauthAccessToken=a2;oauthRefreshToken=r2,c" })
+	public void updateIntegration_newTokens(String changes, String clientId) {
 		// GIVEN
 		lenient().when(clientAccessTokenDao.save(any())).thenReturn(null);
 
 		// WHEN
-		updateIntegration(true, SERVICE_ID, settings(REFRESH_TOKEN_LOGIN),
-				settings("oauthClientId=c2;oauthAccessToken=a2;oauthRefreshToken=r2"));
+		updateIntegration(true, SERVICE_ID, settings(REFRESH_TOKEN_LOGIN), settings(changes));
 
 		// THEN
 		// @formatter:off
@@ -323,8 +327,10 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 				integration(Map.of()).systemIdentifier());
 		then(clientAccessTokenDao).should(ordered).save(accessTokenCaptor.capture());
 		and.then(accessTokenCaptor.getValue())
-			.as("Tokens saved with the new client ID, which later requests look for")
-			.returns("c2", from(ClientAccessTokenEntity::getPrincipalName))
+			.as("Tokens saved with the client ID that later requests look for")
+			.returns(clientId, from(ClientAccessTokenEntity::getPrincipalName))
+			.as("New access token saved")
+			.returns("a2", from(ClientAccessTokenEntity::getAccessTokenValue))
 			;
 		// @formatter:on
 	}

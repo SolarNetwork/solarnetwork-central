@@ -520,6 +520,83 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 				.andExpect(jsonPath("$.data.results[0]", onlyDocumentedProperties));
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateIntegration_otherUrl(boolean merge) throws Exception {
+		// GIVEN
+		final Map<String, Object> props = Map.of("username", "user", "password", "password",
+				"oauthClientId", "client", "oauthClientSecret", "secret");
+		final Map<String, Object> input = new HashMap<>(Map.of("name", "Test", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", props));
+		final String id = create(INTEGRATIONS_PATH, input);
+		final String path = INTEGRATIONS_PATH + "/" + id;
+		saveLogin(userId + ":c2c-i9n:" + id, "user");
+
+		// WHEN
+		// give a new URL, and the client secret but not the password
+		final Map<String, Object> changes = Map.of("baseUrl", "https://example.com", "oauthClientSecret",
+				"secret");
+		if ( merge ) {
+			perform(PATCH, path + "/serviceProperties", changes).andExpect(status().isOk());
+		} else {
+			input.put("serviceProperties", Map.of("username", "user", "oauthClientId", "client",
+					"baseUrl", "https://example.com", "oauthClientSecret", "secret"));
+			perform(PUT, path, input).andExpect(status().isOk());
+		}
+
+		// THEN
+		// @formatter:off
+		perform(GET, path, null)
+			.andExpect(jsonPath("$.data.serviceProperties.username", is("user")))
+			.andExpect(jsonPath("$.data.serviceProperties.baseUrl", is("https://example.com")))
+			.andExpect(jsonPath("$.data.serviceProperties.oauthClientSecret", startsWith("{SSHA-256}")))
+			.andExpect(jsonPath("$.data.serviceProperties.password").doesNotHaveJsonPath())
+			;
+		final CloudIntegrationConfiguration saved = integrationDao
+				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
+		then(saved.hasServiceProperty("password"))
+			.as("Password removed, so it can not be sent to the new URL")
+			.isFalse()
+			;
+		then(savedLogins())
+			.as("Saved login deleted, so it can not be sent to the new URL")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateIntegration_otherUrlAndSecrets(boolean merge) throws Exception {
+		// GIVEN
+		final Map<String, Object> props = new HashMap<>(Map.of("username", "user", "password",
+				"password", "oauthClientId", "client", "oauthClientSecret", "secret"));
+		final Map<String, Object> input = new HashMap<>(Map.of("name", "Test", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", props));
+		final String id = create(INTEGRATIONS_PATH, input);
+		final String path = INTEGRATIONS_PATH + "/" + id;
+
+		// WHEN
+		// the same password as before, and a new client secret
+		final Map<String, Object> changes = Map.of("baseUrl", "https://example.com", "password",
+				"password", "oauthClientSecret", "new secret");
+		props.putAll(changes);
+		final ResultActions result = (merge ? perform(PATCH, path + "/serviceProperties", changes)
+				: perform(PUT, path, input));
+
+		// THEN
+		// @formatter:off
+		result.andExpect(status().isOk());
+		final CloudIntegrationConfiguration saved = integrationDao
+				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
+		saved.unmaskSensitiveInformation(_ -> Set.of("password", "oauthClientSecret"), encryptor);
+		then(saved.getServiceProps())
+			.as("URL and secrets given in the same request are all saved")
+			.containsExactlyInAnyOrderEntriesOf(props)
+			;
+		// @formatter:on
+	}
+
 	private void saveLogin(String registrationId, String principalName) {
 		jdbcTemplate.update("""
 				INSERT INTO solarnet.oauth2_authorized_client (user_id, client_registration_id

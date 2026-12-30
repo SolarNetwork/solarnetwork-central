@@ -26,6 +26,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
 import static java.util.Comparator.comparing;
 import static java.util.stream.Collectors.toUnmodifiableMap;
+import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.AUTHORIZATION_BASE_URL_SETTING;
+import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.BASE_URL_SETTING;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_ACCESS_TOKEN_SETTING;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_CLIENT_ID_SETTING;
 import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.OAUTH_CLIENT_SECRET_SETTING;
@@ -142,6 +144,13 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	/** The {@code defaultDatumStreamSettings} default value. */
 	public static final CloudDatumStreamSettings DEFAULT_DATUM_STREAM_SETTINGS = new BasicCloudDatumStreamSettings(
 			true, false);
+
+	/**
+	 * The service properties with a URL that requests to the cloud service,
+	 * along with its credentials, are sent to.
+	 */
+	private static final Set<String> CLOUD_SERVICE_URL_SETTINGS = Set.of(BASE_URL_SETTING,
+			AUTHORIZATION_BASE_URL_SETTING);
 
 	/** The start of the digest a client gets in place of a sensitive value. */
 	private static final String SENSITIVE_VALUE_DIGEST_PREFIX = "{SSHA-256}";
@@ -410,8 +419,9 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	 * Clients never get sensitive values, only a digest of them. So if an
 	 * existing configuration is updated, the sensitive properties that are not
 	 * given, or given as a digest, must keep the values they have, as long as
-	 * the service stays the same. A digest is never saved as the value.
-	 * Sensitive properties given as {@code null} or a blank value are removed.
+	 * the service stays the same, and no URL they are sent to is changed. A
+	 * digest is never saved as the value. Sensitive properties given as
+	 * {@code null} or a blank value are removed.
 	 * </p>
 	 *
 	 * @param config
@@ -438,7 +448,9 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		final Map<String, Object> result = new LinkedHashMap<>(secureKeys.size());
 		if ( existingConfig instanceof BaseIdentifiableUserModifiableEntity<?, ?> existing
 				&& existing.getServiceProps() != null
-				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier()) ) {
+				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier())
+				&& !(config instanceof CloudIntegrationConfiguration
+						&& cloudServiceUrlChanged(existing.getServiceProps(), props)) ) {
 			for ( Entry<String, Object> e : existing.getServiceProps().entrySet() ) {
 				if ( e.getValue() != null && secureKeys.contains(e.getKey())
 						&& !props.containsKey(e.getKey()) ) {
@@ -454,6 +466,68 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Test if a URL that requests to the cloud service are sent to is changed.
+	 *
+	 * <p>
+	 * The saved credentials must not be used after such a change, unless they
+	 * are given again: otherwise anyone who can change the integration could
+	 * have credentials they do not know sent to a server of their own.
+	 * </p>
+	 *
+	 * @param existing
+	 *        the existing service properties
+	 * @param updated
+	 *        the service properties after the change
+	 * @return {@code true} if a URL is changed
+	 */
+	private static boolean cloudServiceUrlChanged(Map<String, ?> existing, Map<String, ?> updated) {
+		for ( String key : CLOUD_SERVICE_URL_SETTINGS ) {
+			if ( !Objects.equals(nonEmptyString(getMapString(key, existing)),
+					nonEmptyString(getMapString(key, updated))) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Remove the saved sensitive properties of an integration that are not
+	 * given again, if a URL they are sent to is about to be changed.
+	 *
+	 * <p>
+	 * They are removed from the saved integration, because a merge of service
+	 * properties can only add or replace properties.
+	 * </p>
+	 *
+	 * @param integration
+	 *        the existing integration
+	 * @param givenProperties
+	 *        the service properties that are going to be merged
+	 * @param secureKeys
+	 *        the keys of the sensitive properties
+	 */
+	private void removeSensitivePropertiesForUrlChange(CloudIntegrationConfiguration integration,
+			Map<String, Object> givenProperties, Set<String> secureKeys) {
+		final Map<String, Object> existingProps = integration.getServiceProps();
+		if ( existingProps == null ) {
+			return;
+		}
+		final Map<String, Object> updatedProps = new HashMap<>(existingProps);
+		updatedProps.putAll(givenProperties);
+		if ( !cloudServiceUrlChanged(existingProps, updatedProps) ) {
+			return;
+		}
+		final Map<String, Object> keptProps = new LinkedHashMap<>(existingProps);
+		if ( keptProps.keySet()
+				.removeIf(key -> secureKeys.contains(key) && !givenProperties.containsKey(key)) ) {
+			final CloudIntegrationConfiguration update = integration.copyWithId(integration.id());
+			update.setModified(clock.instant());
+			update.setServiceProps(keptProps);
+			integrationDao.save(update);
+		}
 	}
 
 	/**
@@ -547,11 +621,12 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 			@Nullable Object updatedConfig) {
 		if ( existingConfig instanceof CloudIntegrationConfiguration existing
 				&& updatedConfig instanceof CloudIntegrationConfiguration updated ) {
-			final var before = IntegrationCredentials.forProperties(existing.getServiceIdentifier(),
-					decryptedServiceProperties(existing));
-			final var after = IntegrationCredentials.forProperties(updated.getServiceIdentifier(),
-					decryptedServiceProperties(updated));
-			if ( before.accessTokensOutdatedBy(after) ) {
+			final Map<String, ?> before = decryptedServiceProperties(existing);
+			final Map<String, ?> after = decryptedServiceProperties(updated);
+			if ( cloudServiceUrlChanged(before, after)
+					|| IntegrationCredentials.forProperties(existing.getServiceIdentifier(), before)
+							.accessTokensOutdatedBy(IntegrationCredentials
+									.forProperties(updated.getServiceIdentifier(), after)) ) {
 				deleteAccessTokens(existing);
 			}
 		} else if ( existingConfig instanceof CloudDatumStreamConfiguration existing
@@ -781,6 +856,10 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		// a digest is not the sensitive value, so keep the existing one
 		final Map<String, Object> givenProperties = withoutSensitiveDigests(serviceProperties,
 				secureKeys);
+
+		if ( config instanceof CloudIntegrationConfiguration integration && secureKeys != null ) {
+			removeSensitivePropertiesForUrlChange(integration, givenProperties, secureKeys);
+		}
 
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
