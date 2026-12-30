@@ -621,6 +621,11 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 			throw new ValidationException(msg, errors, ms);
 		}
 
+		if ( queryPeriod != SmaPeriod.Recent ) {
+			// check before resolving the query plan, as that can call the cloud service
+			requireDateRange(requireNonNullArgument(filter, "filter"));
+		}
+
 		final Map<String, String> sourceIdMap = ds.servicePropertyStringMap(SOURCE_ID_MAP_SETTING);
 		final Map<String, Map<String, Interval>> systemDeviceOperationalRanges = resolve2LevelOperationalRanges(
 				ds, DEVICE_VALUE_REF_PATTERN);
@@ -628,12 +633,10 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 		final QueryPlan plan = resolveQueryPlan(integration, ds, sourceIdMap, valueProps);
 
 		final Instant filterStartDate = (queryPeriod != SmaPeriod.Recent
-				? requireNonNullArgument(requireNonNullArgument(filter, "filter").getStartDate(),
-						"filter.startDate")
+				? requireNonNullArgument(filter, "filter").startDate()
 				: clock.instant());
 		final Instant filterEndDate = (queryPeriod != SmaPeriod.Recent
-				? requireNonNullArgument(requireNonNullArgument(filter, "filter").getEndDate(),
-						"filter.startDate")
+				? requireNonNullArgument(filter, "filter").endDate()
 				: filterStartDate.plus(1, DAYS));
 
 		final Instant startDate = FiveMinute.tickStart(filterStartDate, UTC);

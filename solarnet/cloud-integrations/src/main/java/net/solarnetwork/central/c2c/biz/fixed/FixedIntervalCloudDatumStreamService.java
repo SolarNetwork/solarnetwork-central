@@ -70,7 +70,7 @@ import net.solarnetwork.util.StringUtils;
  * regular intervals.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class FixedIntervalCloudDatumStreamService extends BaseCloudDatumStreamService {
 
@@ -181,10 +181,9 @@ public class FixedIntervalCloudDatumStreamService extends BaseCloudDatumStreamSe
 			final ZoneId zone = resolveTimeZone(ds, TIME_ZONE_SETTING, filter.getParameters());
 			final FixedGranularity granularity = resolveGranularity(ds, filter.getParameters());
 
-			final Instant filterStartDate = requireNonNullArgument(filter.getStartDate(),
-					"filter.startDate");
-			final Instant filterEndDate = requireNonNullArgument(filter.getEndDate(),
-					"filter.startDate");
+			requireDateRange(filter);
+			final Instant filterStartDate = filter.startDate();
+			final Instant filterEndDate = filter.endDate();
 
 			final Instant startDate = granularity.tickStart(filterStartDate, zone);
 			Instant endDate = granularity.tickStart(filterEndDate, zone);

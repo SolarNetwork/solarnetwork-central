@@ -84,7 +84,7 @@ import tools.jackson.databind.JsonNode;
  * irradiance API.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDatumStreamService {
 
@@ -233,10 +233,9 @@ public class SolcastIrradianceCloudDatumStreamService extends BaseSolcastCloudDa
 					ds.serviceProperty(LONGITUDE_SETTING, String.class),
 					"datumStream.serviceProperties.lon");
 
-			final Instant filterStartDate = requireNonNullArgument(filter.getStartDate(),
-					"filter.startDate");
-			final Instant filterEndDate = requireNonNullArgument(filter.getEndDate(),
-					"filter.startDate");
+			requireDateRange(filter);
+			final Instant filterStartDate = filter.startDate();
+			final Instant filterEndDate = filter.endDate();
 
 			final Duration resolution = resolveResolution(ds);
 

@@ -122,7 +122,7 @@ import tools.jackson.databind.JsonNode;
  * however.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStreamService {
 
@@ -318,10 +318,9 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 					ds.serviceProperty(DEVICE_ID_FILTER, String.class),
 					"datumStream.serviceProperties.deviceId");
 
-			final Instant filterStartDate = requireNonNullArgument(filter.getStartDate(),
-					"filter.startDate");
-			final Instant filterEndDate = requireNonNullArgument(filter.getEndDate(),
-					"filter.startDate");
+			requireDateRange(filter);
+			final Instant filterStartDate = filter.startDate();
+			final Instant filterEndDate = filter.endDate();
 
 			final Duration granularity = resolveGranularity(ds);
 

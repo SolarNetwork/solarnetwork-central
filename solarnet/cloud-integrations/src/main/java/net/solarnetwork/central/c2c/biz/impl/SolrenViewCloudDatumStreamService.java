@@ -428,12 +428,11 @@ public class SolrenViewCloudDatumStreamService extends BaseRestClientCloudDatumS
 
 			final SolrenViewGranularity granularity = resolveGranularity(ds, null);
 
+			requireDateRange(filter);
 			Instant startDate = Clock
-					.tick(Clock.fixed(filter.getStartDate(), UTC), granularity.getTickDuration())
-					.instant();
+					.tick(Clock.fixed(filter.startDate(), UTC), granularity.getTickDuration()).instant();
 			Instant endDate = Clock
-					.tick(Clock.fixed(filter.getEndDate(), UTC), granularity.getTickDuration())
-					.instant();
+					.tick(Clock.fixed(filter.endDate(), UTC), granularity.getTickDuration()).instant();
 
 			if ( granularity == SolrenViewGranularity.Month ) {
 				startDate = startDate.with(TemporalAdjusters.firstDayOfMonth());

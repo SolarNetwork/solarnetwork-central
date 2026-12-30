@@ -620,10 +620,9 @@ public class SolarEdgeV2CloudDatumStreamService extends BaseRestClientCloudDatum
 				throw new ValidationException(msg, errors, ms);
 			}
 
-			final Instant filterStartDate = requireNonNullArgument(filter.getStartDate(),
-					"filter.startDate");
-			final Instant filterEndDate = requireNonNullArgument(filter.getEndDate(),
-					"filter.startDate");
+			requireDateRange(filter);
+			final Instant filterStartDate = filter.startDate();
+			final Instant filterEndDate = filter.endDate();
 
 			final SolarEdgeResolution resolution = resolveResolution(ds, filter.getParameters());
 

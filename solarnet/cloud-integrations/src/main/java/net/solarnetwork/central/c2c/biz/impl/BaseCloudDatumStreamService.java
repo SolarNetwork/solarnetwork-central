@@ -86,6 +86,7 @@ import net.solarnetwork.central.c2c.domain.BasicQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.http.HttpOperations;
@@ -451,6 +452,31 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 
 		return handler.doWithDatumStreamIntegration(ms, datumStream, mapping, integration, valueProps,
 				exprProps);
+	}
+
+	/**
+	 * Require a query to have both a start and an end date.
+	 *
+	 * @param filter
+	 *        the query filter
+	 * @throws ValidationException
+	 *         if a date is missing; has an error for each missing date
+	 * @since 2.8
+	 */
+	protected final void requireDateRange(CloudDatumStreamQueryFilter filter) {
+		if ( filter.hasDateRange() ) {
+			return;
+		}
+		final Errors errors = new BindException(filter, "filter");
+		if ( !filter.hasStartDate() ) {
+			errors.rejectValue("startDate", "error.filter.startDateRequired",
+					"The start date is required.");
+		}
+		if ( !filter.hasEndDate() ) {
+			errors.rejectValue("endDate", "error.filter.endDateRequired", "The end date is required.");
+		}
+		throw new ValidationException("The start and end dates are required.", errors,
+				getMessageSource());
 	}
 
 	/**

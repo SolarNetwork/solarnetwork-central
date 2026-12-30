@@ -806,10 +806,9 @@ public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStre
 							DEFAULT_DEVICE_REPORTING_MAXIMUM_LAG),
 					"Maximum lag");
 
-			final Instant filterStartDate = requireNonNullArgument(filter.getStartDate(),
-					"filter.startDate");
-			final Instant filterEndDate = requireNonNullArgument(filter.getEndDate(),
-					"filter.startDate");
+			requireDateRange(filter);
+			final Instant filterStartDate = filter.startDate();
+			final Instant filterEndDate = filter.endDate();
 
 			BasicQueryFilter nextQueryFilter = null;
 

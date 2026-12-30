@@ -1873,10 +1873,10 @@ public class UserCloudIntegrationsController {
 					Get data from the cloud service for a range of dates, as the datum they would be
 					saved as. Nothing is saved.
 
-					Most services need both dates. Some cloud services give data for a short range only:
-					`usedQueryFilter` has the dates that were used, and `nextQueryFilter` the ones to get
-					the next part with. Services with `arbitraryDateRangesSupported` set to `false`
-					ignore the dates.
+					Most services need both dates: a request without one of them gets a `422` response.
+					Some cloud services give data for a short range only: `usedQueryFilter` has the dates
+					that were used, and `nextQueryFilter` the ones to get the next part with. Services
+					with `arbitraryDateRangesSupported` set to `false` ignore the dates.
 					""" + CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n" + """
 					If the security policy of the token is limited to some nodes, it must allow the node
 					of the datum stream, or the response is a `403`. If it is limited to some sources,

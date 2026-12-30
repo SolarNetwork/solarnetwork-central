@@ -466,6 +466,30 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			endDate=2026-12-02   | The start date is required.
+			startDate=2026-12-01 | The end date is required.
+			''                   | The start date is required. The end date is required.
+			""")
+	public void listDatum_datesRequired(String query, String message) throws Exception {
+		// GIVEN
+		final String id = create(DATUM_STREAMS_PATH, datumStreamInput());
+
+		// WHEN
+		final ResultActions result = perform(GET, DATUM_STREAMS_PATH + "/" + id + "/datum?" + query,
+				null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is(message)))
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void enableControl_onlyOne() throws Exception {
 		// GIVEN
