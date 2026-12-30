@@ -23,18 +23,25 @@
 package net.solarnetwork.central.user.c2c.domain;
 
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.c2c.domain.UserSettingsEntity;
 
 /**
  * DTO for user settings entity.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "CloudIntegrationSettingsInput",
+		description = "Cloud integration settings of an account to save.")
 public class UserSettingsEntityInput {
 
+	@Schema(description = "`true` to save the collected datum in SolarNetwork.", defaultValue = "true",
+			example = "true")
 	private boolean publishToSolarIn = true;
 
+	@Schema(description = "`true` to publish the collected datum to SolarFlux.", defaultValue = "false",
+			example = "true")
 	private boolean publishToSolarFlux = false;
 
 	/**

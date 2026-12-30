@@ -34,17 +34,33 @@ import java.util.Map;
 import java.util.stream.StreamSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.ExternalDocumentation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterStyle;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.domain.HttpRequestInfo;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudIntegrationApiDocs;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudIntegrationApiExamples;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudIntegrationFindParameters;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudServicePropertiesResultResponse;
 import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
 import net.solarnetwork.dao.BasicFilterResults;
@@ -56,7 +72,7 @@ import net.solarnetwork.settings.KeyedSettingSpecifier;
  * Web service API for cloud integrations OAuth management.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Profile(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
 @GlobalExceptionRestController
@@ -97,9 +113,29 @@ public class UserCloudIntegrationsOAuthController {
 	 * configuration.
 	 *
 	 * @param filter
-	 *        the pagination criteria
+	 *        the search criteria
 	 * @return the results
 	 */
+	// @formatter:off
+	@Tag(name = CloudIntegrationApiDocs.INTEGRATION_TAG)
+	@Operation(operationId = "cloudIntegrationOauthList",
+			summary = "List cloud integrations that need authorization",
+			description = """
+					List the cloud integrations of the account whose service needs an OAuth access token,
+					that match optional search criteria, sorted by ID. The `serviceIdentifiers` criteria
+					have no effect here.""",
+			externalDocs = @ExternalDocumentation(description = "Cloud integrations guide",
+					url = UserApiDocs.CLOUD_INTEGRATIONS_GUIDE_URL),
+			parameters = {
+					@Parameter(name = "filter", description = "The search criteria.",
+							schema = @Schema(implementation = CloudIntegrationFindParameters.class),
+							style = ParameterStyle.FORM, explode = Explode.TRUE) })
+	@ApiResponse(responseCode = "200", description = "The matching cloud integrations.",
+			useReturnTypeSchema = true,
+			content = @Content(
+					examples = @ExampleObject(name = "list", summary = "One cloud integration",
+							value = CloudIntegrationApiExamples.INTEGRATION_LIST)))
+	// @formatter:on
 	@RequestMapping(value = "/integrations", method = RequestMethod.GET)
 	public Result<FilterResults<CloudIntegrationConfiguration, UserLongCompositePK>> listOauthCloudIntegrationConfigurations(
 			BasicFilter filter) {
@@ -129,18 +165,46 @@ public class UserCloudIntegrationsOAuthController {
 	 * Generate authorization information for an integration.
 	 *
 	 * @param integrationId
-	 *        the integration ID
+	 *        the ID of the cloud integration
 	 * @param redirectUri
-	 *        an optional redirect URL to use; if not provided an internal URI
-	 *        will be used
+	 *        the redirect URL to use, or {@code null} for the page of the
+	 *        SolarUser web application
 	 * @param locale
-	 *        the desired locale for messages
+	 *        the desired locale
 	 * @return the information
 	 */
+	// @formatter:off
+	@Tag(name = CloudIntegrationApiDocs.INTEGRATION_TAG)
+	@Operation(operationId = "cloudIntegrationOauthAuthorizationView",
+			summary = "Get an authorization request",
+			description = """
+					Get the URL to open in a web browser, for a user of the cloud service to allow
+					SolarNetwork to use it. This is the first step of the OAuth authorization code flow.
+					After the user allowed access, the cloud service opens the redirect URL with a `code`
+					and the `state`: use them in the method to get an access token.
+
+					Each request makes a new `state`, and the one before can not be used any more.
+					""" + CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n"
+							+ CloudIntegrationApiDocs.OAUTH_SUPPORT_NOTE,
+			externalDocs = @ExternalDocumentation(description = "Cloud integrations guide",
+					url = UserApiDocs.CLOUD_INTEGRATIONS_GUIDE_URL))
+	@ApiResponse(responseCode = "200", description = "The authorization request.",
+			useReturnTypeSchema = true,
+			content = @Content(
+					examples = @ExampleObject(name = "request", summary = "An authorization request",
+							value = CloudIntegrationApiExamples.AUTHORIZATION_REQUEST)))
+	// @formatter:on
 	@RequestMapping(value = "/integrations/{integrationId}/auth-info", method = RequestMethod.GET)
 	public Result<HttpRequestInfo> getOAuthCloudIntegrationAuthorizationInfo(
-			@PathVariable Long integrationId,
-			@RequestParam(value = "redirect_uri", required = false) String redirectUri, Locale locale) {
+			@Parameter(description = "The ID of the cloud integration.",
+					example = "1") @PathVariable Long integrationId,
+			@Parameter(description = """
+					The URL the cloud service opens in the web browser after the user allowed access. It
+					must be registered with the cloud service. The page of the SolarUser web application
+					is used if this is left out.""",
+					example = "https://example.com/callback") @RequestParam(value = "redirect_uri",
+							required = false) String redirectUri,
+			Locale locale) {
 		final UserCloudIntegrationsBiz biz = biz();
 
 		var id = new UserLongCompositePK(getCurrentActorUserId(), integrationId);
@@ -166,27 +230,62 @@ public class UserCloudIntegrationsOAuthController {
 	 * {@link #getOAuthCloudIntegrationAuthorizationInfo(Long, String, Locale)}
 	 * method must have been invoked before this method, to obtain the necessary
 	 * {@code state} value. The token details will also be automatically saved
-	 * on the
+	 * on the integration.
 	 * </p>
 	 *
 	 * @param integrationId
-	 *        the ID of the integration to get
+	 *        the ID of the cloud integration
 	 * @param code
 	 *        the code value returned from the OAuth authorization provider
 	 * @param state
-	 *        the state value returned from a previous call to
-	 *        {@link #getOAuthCloudIntegrationAuthorizationInfo(Long, String, Locale)}
+	 *        the state value of the authorization request
 	 * @param redirectUri
-	 *        the same value passed to the previous call to
-	 *        {@link #getOAuthCloudIntegrationAuthorizationInfo(Long, String, Locale)}
+	 *        the redirect URL to use, or {@code null} for the page of the
+	 *        SolarUser web application
 	 * @param locale
-	 *        the desired locale for messages
+	 *        the desired locale
 	 * @return the token details
 	 */
+	// @formatter:off
+	@Tag(name = CloudIntegrationApiDocs.INTEGRATION_TAG)
+	@Operation(operationId = "cloudIntegrationOauthTokenSave",
+			summary = "Get an access token",
+			description = """
+					Get an access token from the cloud service, and save it in the settings of the cloud
+					integration. This is the last step of the OAuth authorization code flow. A `code` can
+					be used once.
+
+					The response has the settings that were saved, with the tokens as they are.
+					""" + CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n"
+							+ CloudIntegrationApiDocs.OAUTH_SUPPORT_NOTE + """
+
+					An error of the cloud service gets a `422` response.
+
+					""" + CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
+			externalDocs = @ExternalDocumentation(description = "Cloud integrations guide",
+					url = UserApiDocs.CLOUD_INTEGRATIONS_GUIDE_URL))
+	@ApiResponse(responseCode = "200", description = "The saved settings.", content = {
+			@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = CloudServicePropertiesResultResponse.class),
+					examples = @ExampleObject(name = "token", summary = "The tokens",
+							value = CloudIntegrationApiExamples.AUTHORIZATION_TOKEN)),
+			@Content(mediaType = MediaType.APPLICATION_CBOR_VALUE,
+					schema = @Schema(implementation = CloudServicePropertiesResultResponse.class)) })
+	// @formatter:on
 	@RequestMapping(value = "/integrations/{integrationId}/auth-token", method = RequestMethod.POST)
-	public Result<Map<String, ?>> getOAuthTokenForAuthCode(@PathVariable Long integrationId,
-			@RequestParam("code") String code, @RequestParam("state") String state,
-			@RequestParam(name = "redirect_uri", required = false) String redirectUri, Locale locale) {
+	public Result<Map<String, ?>> getOAuthTokenForAuthCode(
+			@Parameter(description = "The ID of the cloud integration.",
+					example = "1") @PathVariable Long integrationId,
+			@Parameter(
+					description = "The `code` query parameter the cloud service added to the redirect URL.",
+					example = "abc123") @RequestParam("code") String code,
+			@Parameter(
+					description = "The `state` query parameter the cloud service added to the redirect URL.",
+					example = "1,w74ATBWaLtbCKZW") @RequestParam("state") String state,
+			@Parameter(description = "The same value as in the request for the authorization request.",
+					example = "https://example.com/callback") @RequestParam(name = "redirect_uri",
+							required = false) String redirectUri,
+			Locale locale) {
 		final UserCloudIntegrationsBiz biz = biz();
 
 		var id = new UserLongCompositePK(getCurrentActorUserId(), integrationId);

@@ -33,6 +33,7 @@ import static net.solarnetwork.central.c2c.domain.CloudDatumStreamValueType.Refe
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Completed;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Queued;
 import static net.solarnetwork.central.domain.BasicClaimableJobState.Unknown;
+import static net.solarnetwork.central.test.CommonTestUtils.RNG;
 import static net.solarnetwork.central.test.CommonTestUtils.randomBoolean;
 import static net.solarnetwork.central.test.CommonTestUtils.randomDecimal;
 import static net.solarnetwork.central.test.CommonTestUtils.randomInt;
@@ -969,7 +970,7 @@ public class DaoUserCloudIntegrationsBizTests {
 		input.setPropertyName(randomString());
 		input.setValueReference(randomString());
 		input.setMultiplier(randomDecimal());
-		input.setScale(randomInt());
+		input.setScale(RNG.nextInt(10));
 		CloudDatumStreamPropertyConfiguration result = biz.saveConfiguration(pk, input);
 
 		// THEN

@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.domain;
 
+import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -36,7 +37,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @version 1.0
  */
 @Schema(name = "SettingSpecifier", description = "A setting of a service.")
-@JsonPropertyOrder({ "key", "type", "defaultValue", "secureTextEntry", "trueValue", "falseValue" })
+@JsonPropertyOrder({ "key", "type", "defaultValue", "secureTextEntry", "trueValue", "falseValue",
+		"valueTitles" })
 public interface SettingSpecifierResponse {
 
 	/**
@@ -91,5 +93,15 @@ public interface SettingSpecifierResponse {
 	@Schema(description = "The value that turns a toggle off. Only toggles have this.",
 			example = "false")
 	Object getFalseValue();
+
+	/**
+	 * Get the choices.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The values to choose from, with the name of each. Only settings with a choice have
+			this.""", example = "{\"FiveMinute\":\"FiveMinute\",\"Hour\":\"Hour\"}")
+	Map<String, String> getValueTitles();
 
 }

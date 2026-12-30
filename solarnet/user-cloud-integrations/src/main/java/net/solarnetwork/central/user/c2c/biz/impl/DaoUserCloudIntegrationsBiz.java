@@ -104,6 +104,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 import net.solarnetwork.central.domain.UserStringStringCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.ExceptionUtils;
@@ -578,16 +579,15 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 
 		// then insert properties
 		final Instant now = now();
-		final var result = new ArrayList<CloudDatumStreamPropertyConfiguration>(inputs.size());
 		int idx = 0;
 		for ( var input : inputs ) {
 			validateInput(input);
 			var config = input.toEntity(new UserLongIntegerCompositePK(datumStreamMappingId.getUserId(),
 					datumStreamMappingId.getEntityId(), idx++), now);
 			datumStreamPropertyDao.save(config);
-			result.add(config);
 		}
-		return result;
+		return List.copyOf(datumStreamPropertyDao.findAll(datumStreamMappingId.getUserId(),
+				datumStreamMappingId.getEntityId(), null));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -608,15 +608,24 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 				filter.setIntegrationId(pk.getEntityId());
 			} else if ( CloudDatumStreamConfiguration.class.isAssignableFrom(configurationClass) ) {
 				filter.setDatumStreamId(pk.getEntityId());
+			} else if ( CloudControlConfiguration.class.isAssignableFrom(configurationClass) ) {
+				filter.setCloudControlId(pk.getEntityId());
 			}
 		} else if ( id instanceof UserLongIntegerCompositePK pk
 				&& CloudDatumStreamPropertyConfiguration.class.isAssignableFrom(configurationClass) ) {
-			filter.setDatumStreamId(pk.getGroupId());
-			filter.setIndex(pk.getEntityId());
+			if ( pk.groupIdIsAssigned() ) {
+				filter.setDatumStreamMappingId(pk.getGroupId());
+				if ( pk.entityIdIsAssigned() ) {
+					filter.setIndex(pk.getEntityId());
+				}
+			}
 		}
 
 		UserModifiableEnabledStatusDao<CloudIntegrationsFilter> dao = statusDao(configurationClass);
-		dao.updateEnabledStatus(id.getUserId(), filter, enabled);
+		final int updated = dao.updateEnabledStatus(id.getUserId(), filter, enabled);
+		if ( updated < 1 && id.allKeyComponentsAreAssigned() ) {
+			throw new AuthorizationException(AuthorizationException.Reason.UNKNOWN_OBJECT, id);
+		}
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -768,9 +777,8 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
-	public @Nullable CloudDatumStreamPollTaskEntity updateDatumStreamPollTaskState(
-			UserLongCompositePK id, BasicClaimableJobState desiredState,
-			BasicClaimableJobState @Nullable... expectedStates) {
+	public CloudDatumStreamPollTaskEntity updateDatumStreamPollTaskState(UserLongCompositePK id,
+			BasicClaimableJobState desiredState, BasicClaimableJobState @Nullable... expectedStates) {
 		requireNonNullArgument(id, "id");
 		requireNonNullArgument(desiredState, "desiredState");
 		if ( !id.allKeyComponentsAreAssigned() ) {
@@ -782,7 +790,7 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 				|| desiredState == BasicClaimableJobState.Completed ) {
 			datumStreamPollTaskDao.updateTaskState(id, desiredState, expectedStates);
 		}
-		return datumStreamPollTaskDao.get(id);
+		return requireNonNullObject(datumStreamPollTaskDao.get(id), id);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -841,9 +849,8 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
-	public @Nullable CloudDatumStreamRakeTaskEntity updateDatumStreamRakeTaskState(
-			UserLongCompositePK id, BasicClaimableJobState desiredState,
-			BasicClaimableJobState @Nullable... expectedStates) {
+	public CloudDatumStreamRakeTaskEntity updateDatumStreamRakeTaskState(UserLongCompositePK id,
+			BasicClaimableJobState desiredState, BasicClaimableJobState @Nullable... expectedStates) {
 		requireNonNullArgument(id, "id");
 		requireNonNullArgument(desiredState, "desiredState");
 		if ( !id.allKeyComponentsAreAssigned() ) {
@@ -854,7 +861,7 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 				|| desiredState == BasicClaimableJobState.Completed ) {
 			datumStreamRakeTaskDao.updateTaskState(id, desiredState, expectedStates);
 		}
-		return datumStreamRakeTaskDao.get(id);
+		return requireNonNullObject(datumStreamRakeTaskDao.get(id), id);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

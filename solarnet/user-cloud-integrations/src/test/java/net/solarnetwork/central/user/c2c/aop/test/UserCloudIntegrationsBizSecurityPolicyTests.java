@@ -813,9 +813,10 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 			.isThrownBy(() -> biz.saveDatumStreamRakeTask(unknown, rakeTaskInput(aPolicyStream)))
 			.returns(AuthorizationException.Reason.UNKNOWN_OBJECT, AuthorizationException::getReason)
 			;
-		then(biz.updateDatumStreamRakeTaskState(unknown, BasicClaimableJobState.Completed))
-			.as("No rake task to stop")
-			.isNull()
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Stopping a rake task that does not exist is an unknown object")
+			.isThrownBy(() -> biz.updateDatumStreamRakeTaskState(unknown, BasicClaimableJobState.Completed))
+			.returns(AuthorizationException.Reason.UNKNOWN_OBJECT, AuthorizationException::getReason)
 			;
 		// @formatter:on
 	}

@@ -63,7 +63,7 @@ import net.solarnetwork.service.ServiceConfiguration;
  * Service API for SolarUser cloud integrations support.
  *
  * @author matt
- * @version 1.9
+ * @version 1.10
  */
 public interface UserCloudIntegrationsBiz {
 
@@ -260,6 +260,8 @@ public interface UserCloudIntegrationsBiz {
 	 *        the enabled status to set
 	 * @param configurationClass
 	 *        the configuration type to update
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if {@code id} is for a single configuration that does not exist
 	 */
 	<C extends CloudIntegrationsConfigurationEntity<C, K>, K extends UserRelatedCompositeKey<K>> void updateConfigurationEnabled(
 			K id, boolean enabled, Class<C> configurationClass);
@@ -385,9 +387,10 @@ public interface UserCloudIntegrationsBiz {
 	 *        a set of states that must include the task's current state in
 	 *        order to change it to {@code desiredState}, or {@code null} if the
 	 *        current state of the task does not matter
-	 * @return the resulting task, or {@code null} if no such task exists
+	 * @return the resulting task, never {@code null}
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if no such task exists
 	 */
-	@Nullable
 	CloudDatumStreamPollTaskEntity updateDatumStreamPollTaskState(UserLongCompositePK id,
 			BasicClaimableJobState desiredState, BasicClaimableJobState @Nullable... expectedStates);
 
@@ -450,10 +453,11 @@ public interface UserCloudIntegrationsBiz {
 	 *        a set of states that must include the task's current state in
 	 *        order to change it to {@code desiredState}, or {@code null} if the
 	 *        current state of the task does not matter
-	 * @return the resulting task, or {@code null} if no such task exists
+	 * @return the resulting task, never {@code null}
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if no such task exists
 	 * @since 1.5
 	 */
-	@Nullable
 	CloudDatumStreamRakeTaskEntity updateDatumStreamRakeTaskState(UserLongCompositePK id,
 			BasicClaimableJobState desiredState, BasicClaimableJobState @Nullable... expectedStates);
 

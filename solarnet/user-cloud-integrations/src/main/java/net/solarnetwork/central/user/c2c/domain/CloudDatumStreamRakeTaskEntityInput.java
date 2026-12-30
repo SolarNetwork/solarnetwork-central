@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.c2c.domain;
 
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamIdRelated;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
@@ -32,12 +33,15 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for cloud datum stream rake task entity.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
+@Schema(name = "CloudDatumStreamRakeTaskInput",
+		description = "A task that compares saved data with a cloud service to save.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamRakeTaskEntityInput extends CloudDatumStreamRakeTaskEntityBaseInput
 		implements CloudDatumStreamIdRelated {
 
+	@Schema(description = "The ID of the cloud datum stream to compare the data of.", example = "1")
 	@NotNull
 	private @Nullable Long datumStreamId;
 

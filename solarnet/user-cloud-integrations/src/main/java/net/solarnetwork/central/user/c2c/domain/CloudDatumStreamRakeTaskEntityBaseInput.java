@@ -30,6 +30,7 @@ import java.time.Period;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
@@ -43,27 +44,50 @@ import net.solarnetwork.central.domain.validation.StartStopClaimableJobState;
  * DTO for cloud datum stream rake task entity without a datum stream ID.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
+@Schema(name = "CloudDatumStreamRakeTaskItemInput",
+		description = "A task that compares saved data with a cloud service to save.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamRakeTaskEntityBaseInput implements CloudDatumStreamRelated {
 
+	@Schema(description = """
+			The state to set: `q` (queued) to start the task, or `c` (completed) to stop it.
+			The names `Queued` and `Completed` work as well.""", allowableValues = { "q", "c" },
+			example = "q")
 	@NotNull
 	@StartStopClaimableJobState
 	private @Nullable BasicClaimableJobState state;
 
+	@Schema(description = """
+			The date the task will next run, once it is queued, as an ISO 8601 date, like
+			`2026-12-31 05:00:00Z`, or a number of milliseconds since the epoch.""", type = "string",
+			format = "", example = "2026-12-31 05:00:00Z")
 	@NotNull
 	private @Nullable Instant executeAt;
 
+	@Schema(description = """
+			How far back in time to compare the data, as an [ISO 8601
+			period](https://en.wikipedia.org/wiki/ISO_8601#Durations) of years, months, weeks, and
+			days, like `P1D` for one day.""", type = "string", example = "P1D")
 	@NotNull
 	@PositiveTemporalAmount
 	private @Nullable Period offset;
 
+	@Schema(description = "A message to save with the task, such as why it was stopped.",
+			example = "Stopped for maintenance.")
 	@Size(max = 4096)
 	private @Nullable String message;
 
+	@Schema(description = """
+			Extra details about the task to save with it. The next execution of the task can replace
+			them.""", example = "{\"because\":\"of maintenance\"}")
 	private @Nullable Map<String, Object> serviceProperties;
 
+	@Schema(description = """
+			Only change the task if it is in one of these states: `q` (queued), `p` (claimed), `e`
+			(executing), or `c` (completed). In any other state the task is not changed.
+			This has no effect on new tasks.""", example = "[\"q\"]")
 	private @Nullable Set<BasicClaimableJobState> requiredStates;
 
 	/**

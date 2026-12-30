@@ -43,6 +43,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.Conventions;
+import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataRetrievalFailureException;
@@ -62,6 +63,7 @@ import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -611,7 +613,7 @@ public final class WebServiceControllerSupport {
 				}
 				continue;
 			}
-			final String name = result.getMethodParameter().getParameterName();
+			final String name = errorLocation(result);
 			for ( MessageSourceResolvable error : result.getResolvableErrors() ) {
 				final String msg = (messageSource != null ? messageSource.getMessage(error, locale)
 						: error.getDefaultMessage());
@@ -620,6 +622,22 @@ public final class WebServiceControllerSupport {
 			}
 		}
 		return error("VAL.00004", !buf.isEmpty() ? buf.toString() : "Validation error", details);
+	}
+
+	/**
+	 * Get the location of the errors of a handler method parameter.
+	 *
+	 * @param result
+	 *        the validation result
+	 * @return the location: the name of the parameter, or for an item of a list
+	 *         request body its index, like {@code [1]}
+	 */
+	private static @Nullable String errorLocation(ParameterValidationResult result) {
+		final MethodParameter param = result.getMethodParameter();
+		if ( result.getContainerIndex() != null && param.hasParameterAnnotation(RequestBody.class) ) {
+			return "[" + result.getContainerIndex() + "]";
+		}
+		return param.getParameterName();
 	}
 
 	/**

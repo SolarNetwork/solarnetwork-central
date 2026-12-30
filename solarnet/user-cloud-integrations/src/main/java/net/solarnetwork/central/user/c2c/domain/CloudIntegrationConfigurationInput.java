@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.c2c.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.dao.BaseUserRelatedStdIdentifiableConfigurationInput;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -32,8 +33,10 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for cloud integration configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "CloudIntegrationInput",
+		description = "A connection to an external cloud service to save.")
 public class CloudIntegrationConfigurationInput extends
 		BaseUserRelatedStdIdentifiableConfigurationInput<CloudIntegrationConfiguration, UserLongCompositePK>
 		implements

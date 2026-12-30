@@ -24,6 +24,7 @@ package net.solarnetwork.central.dao;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -37,22 +38,28 @@ import net.solarnetwork.central.domain.UserRelatedCompositeKey;
  * @param <K>
  *        the key type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public abstract class BaseUserRelatedStdIdentifiableConfigurationInput<C extends BaseIdentifiableUserModifiableEntity<C, K>, K extends UserRelatedCompositeKey<K>>
 		extends BaseUserRelatedStdInput<C, K> {
 
+	@Schema(description = "A display name.", example = "My configuration")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = """
+			The service to use, as the `id` of one of the available services.""")
 	@NotNull
 	@NotBlank
 	@Size(max = 128)
 	private @Nullable String serviceIdentifier;
 
+	@Schema(description = """
+			The settings of the service, by their keys. The available services list the settings that
+			each has.""")
 	private @Nullable Map<String, Object> serviceProperties;
 
 	/**

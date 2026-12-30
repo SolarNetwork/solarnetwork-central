@@ -26,6 +26,9 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -40,8 +43,10 @@ import net.solarnetwork.domain.datum.DatumSamplesType;
  * DTO for cloud datum stream property configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
+@Schema(name = "CloudDatumStreamPropertyInput",
+		description = "A mapping of a cloud data value to a datum property to save.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamPropertyConfigurationInput extends
 		BaseUserRelatedStdInput<CloudDatumStreamPropertyConfiguration, UserLongIntegerCompositePK>
@@ -49,24 +54,43 @@ public class CloudDatumStreamPropertyConfigurationInput extends
 		CloudIntegrationsConfigurationInput<CloudDatumStreamPropertyConfiguration, UserLongIntegerCompositePK>,
 		CloudDatumStreamMappingRelated {
 
+	@Schema(description = """
+			The type of the datum property: `i` (instantaneous), `a` (accumulating), `s` (status), or
+			`t` (tag).""", type = "string", allowableValues = { "i", "a", "s", "t" }, example = "i")
 	@NotNull
 	private @Nullable DatumSamplesType propertyType;
 
+	@Schema(description = "The name of the datum property.", example = "watts")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String propertyName;
 
+	@Schema(description = """
+			What `valueReference` is: `r` for a reference to a cloud data value, or `s` for an
+			expression.""", type = "string", allowableValues = { "r", "s" }, defaultValue = "r",
+			example = "r")
 	@NotNull
 	private @Nullable CloudDatumStreamValueType valueType = CloudDatumStreamValueType.Reference;
 
+	@Schema(description = """
+			The `reference` of a cloud data value, or an expression. A reference can have
+			placeholders, like `{siteId}`, that the `placeholders` setting of the datum stream gives
+			the values of. Some services support `*` as a wildcard for a part of a reference.""",
+			example = "/{siteId}/{componentId}/W/W_avg")
 	@NotNull
 	@NotBlank
 	@Size(max = 4096)
 	private @Nullable String valueReference;
 
+	@Schema(description = "A number to multiply the values with.", example = "0.001")
 	private @Nullable BigDecimal multiplier;
 
+	@Schema(description = """
+			The number of decimal places to round the values to. They are not rounded if this is
+			left out, or is less than `0`.""", example = "3")
+	@Min(Short.MIN_VALUE)
+	@Max(Short.MAX_VALUE)
 	private @Nullable Integer scale;
 
 	/**

@@ -491,15 +491,26 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	/**
+	 * The handler methods that read any request parameter by themselves,
+	 * because the names depend on another service.
+	 */
+	private static final Set<String> ANY_PARAMETER_HANDLERS = Set.of("listCloudControlDataValues",
+			"listCloudDatumStreamDataValues");
+
+	/**
 	 * Test if a request parameter binds to a handler method argument.
 	 *
 	 * <p>
 	 * A parameter binds when the handler has a {@code @RequestParam} of that
 	 * name, or a command object argument with a writable property of that path,
-	 * as Spring's data binder would set it.
+	 * as Spring's data binder would set it. The {@link #ANY_PARAMETER_HANDLERS}
+	 * bind all parameters.
 	 * </p>
 	 */
 	private static boolean binds(HandlerMethod handler, String name) {
+		if ( ANY_PARAMETER_HANDLERS.contains(handler.getMethod().getName()) ) {
+			return true;
+		}
 		for ( MethodParameter p : handler.getMethodParameters() ) {
 			RequestParam rp = p.getParameterAnnotation(RequestParam.class);
 			if ( rp != null ) {

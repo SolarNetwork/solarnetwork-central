@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.c2c.domain;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
@@ -41,6 +42,8 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * @author matt
  * @version 1.4
  */
+@Schema(name = "CloudDatumStreamInput",
+		description = "A datum stream to collect from a cloud service to save.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamConfigurationInput extends
 		BaseUserRelatedStdIdentifiableConfigurationInput<CloudDatumStreamConfiguration, UserLongCompositePK>
@@ -48,16 +51,33 @@ public class CloudDatumStreamConfigurationInput extends
 		CloudIntegrationsConfigurationInput<CloudDatumStreamConfiguration, UserLongCompositePK>,
 		ObjectDatumIdRelated {
 
+	@Schema(description = """
+			The ID of the datum stream mapping to use. The datum stream does not collect any data
+			without one.""", example = "1")
 	private @Nullable Long datumStreamMappingId;
 
+	@Schema(description = """
+			How often to collect data, as a number of seconds, like `300`, or a cron expression
+			with 6 fields, like `0 0/15 * * * *`. Leave it out for services that do not need
+			polling.""", example = "300")
+	@Size(max = 64)
 	@ValidSchedule
 	private @Nullable String schedule;
 
+	@Schema(description = """
+			The kind of datum stream to save the data in: `n` for a node, or `l` for a location.""",
+			type = "string", allowableValues = { "n", "l" }, example = "n")
 	@NotNull
 	private @Nullable ObjectDatumKind kind;
 
+	@Schema(description = """
+			The node ID, or location ID, of the datum stream to save the data in. A node must
+			belong to the account.""", example = "123")
 	private @Nullable Long objectId;
 
+	@Schema(description = """
+			The source ID of the datum stream to save the data in. The service can use it in other
+			ways: see the page of the service.""", example = "/INV/1")
 	@Size(max = 256)
 	private @Nullable String sourceId;
 

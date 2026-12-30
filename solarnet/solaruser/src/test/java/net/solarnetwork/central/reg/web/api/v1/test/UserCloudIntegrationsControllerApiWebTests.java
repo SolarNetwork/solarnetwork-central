@@ -1,0 +1,471 @@
+/* ==================================================================
+ * UserCloudIntegrationsControllerApiWebTests.java - 31/12/2026 7:30:00 am
+ *
+ * Copyright 2026 SolarNetwork.net Dev Team
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ * 02111-1307 USA
+ * ==================================================================
+ */
+
+package net.solarnetwork.central.reg.web.api.v1.test;
+
+import static net.solarnetwork.central.reg.config.WebSecurityConfig.CLOUD_INTEGRATIONS_AUTHORITY;
+import static net.solarnetwork.central.test.CommonDbTestUtils.insertUserNode;
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
+import static org.assertj.core.api.BDDAssertions.then;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import com.jayway.jsonpath.JsonPath;
+import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
+import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
+import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
+import net.solarnetwork.central.security.AuthenticatedUser;
+import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+
+/**
+ * Web API level tests for the {@link UserCloudIntegrationsController} and
+ * {@link UserCloudIntegrationsControlsController} classes, for what applies to
+ * all types of cloud integration configurations.
+ *
+ * @author matt
+ * @version 1.0
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
+public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5CentralTransactionalTest {
+
+	private static final String BASE_PATH = "/api/v1/sec/user/c2c";
+	private static final String INTEGRATIONS_PATH = BASE_PATH + "/integrations";
+	private static final String MAPPINGS_PATH = BASE_PATH + "/datum-stream-mappings";
+	private static final String DATUM_STREAMS_PATH = BASE_PATH + "/datum-streams";
+	private static final String POLL_TASKS_PATH = BASE_PATH + "/datum-stream-poll-tasks";
+	private static final String RAKE_TASKS_PATH = BASE_PATH + "/datum-stream-rake-tasks";
+	private static final String CONTROLS_PATH = BASE_PATH + "/controls";
+
+	private static final String INTEGRATION_SERVICE = "s10k.c2c.i9n.fixed";
+	private static final String DATUM_STREAM_SERVICE = "s10k.c2c.ds.fixed.interval";
+
+	@Autowired
+	private MockMvc mvc;
+
+	private Long userId;
+	private Long nodeId;
+	private Authentication user;
+
+	@BeforeEach
+	public void setup() {
+		setupTestLocation();
+		useNewAccount();
+	}
+
+	private void useNewAccount() {
+		userId = randomLong();
+		nodeId = randomLong();
+		final String email = randomString() + "@localhost";
+		setupTestUser(userId, email);
+		setupTestNode(nodeId);
+		insertUserNode(jdbcTemplate, userId, nodeId, true);
+		var principal = new AuthenticatedUser(
+				new User(email, "password",
+						AuthorityUtils.createAuthorityList("ROLE_USER", CLOUD_INTEGRATIONS_AUTHORITY)),
+				userId, "Tester", false);
+		user = new UsernamePasswordAuthenticationToken(principal, "password",
+				principal.getAuthorities());
+	}
+
+	private ResultActions perform(HttpMethod method, String path, @Nullable Object body)
+			throws Exception {
+		// @formatter:off
+		final MockHttpServletRequestBuilder req = request(method, path)
+				.accept(MediaType.APPLICATION_JSON)
+				.with(authentication(user))
+				.with(csrf())
+				;
+		// @formatter:on
+		if ( body != null ) {
+			req.contentType(MediaType.APPLICATION_JSON)
+					.content(body instanceof String s ? s : getJSONString(body, null));
+		}
+		return mvc.perform(req);
+	}
+
+	private String create(String path, Map<String, ?> body) throws Exception {
+		final Number id = JsonPath.read(perform(POST, path, body).andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString(), "$.data.configId");
+		return id.toString();
+	}
+
+	private String createIntegration() throws Exception {
+		return create(INTEGRATIONS_PATH,
+				Map.of("name", "Test", "serviceIdentifier", INTEGRATION_SERVICE, "enabled", true));
+	}
+
+	private String createMapping() throws Exception {
+		return create(MAPPINGS_PATH, Map.of("name", "Test", "integrationId", createIntegration()));
+	}
+
+	private Map<String, Object> datumStreamInput() throws Exception {
+		return new HashMap<>(Map.of("name", "Test", "serviceIdentifier", DATUM_STREAM_SERVICE, "enabled",
+				true, "datumStreamMappingId", createMapping(), "kind", "n", "objectId", nodeId,
+				"sourceId", "test/1"));
+	}
+
+	private Map<String, Object> controlInput(String controlId) throws Exception {
+		return Map.of("name", controlId, "serviceIdentifier", "test", "enabled", true, "integrationId",
+				createIntegration(), "nodeId", nodeId, "controlId", controlId, "controlReference",
+				"/a/b");
+	}
+
+	private static Map<String, Object> propertyInput(String name) {
+		return new HashMap<>(Map.of("enabled", true, "propertyType", "i", "propertyName", name,
+				"valueReference", "1"));
+	}
+
+	private static Map<String, Object> rakeTaskInput() {
+		return new HashMap<>(Map.of("state", "q", "executeAt", "2030-01-01 00:00:00Z", "offset", "P1D"));
+	}
+
+	private static void thenSuccess(ResultActions result) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.success", is(true)))
+			;
+		// @formatter:on
+	}
+
+	private static void thenUnknownObject(ResultActions result) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+		// @formatter:on
+	}
+
+	private static void thenInvalid(ResultActions result, String location, String message)
+			throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.message", is(message)))
+			.andExpect(jsonPath("$.errors.length()", is(1)))
+			.andExpect(jsonPath("$.errors[0].location", is(location)))
+			.andExpect(jsonPath("$.errors[0].message", is(message)))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			POST, /integrations/{id}/enabled/true
+			POST, /datum-streams/{id}/enabled/true
+			POST, /datum-stream-mappings/{id}/properties/0/enabled/true
+			POST, /controls/{id}/enabled/true
+			GET,  /datum-stream-rake-tasks/{id}
+			""")
+	public void unknown(HttpMethod method, String path) throws Exception {
+		// WHEN
+		final ResultActions result = perform(method,
+				BASE_PATH + path.replace("{id}", randomLong().toString()), null);
+
+		// THEN
+		thenUnknownObject(result);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { POLL_TASKS_PATH, RAKE_TASKS_PATH })
+	public void updateTaskState_unknown(String path) throws Exception {
+		// WHEN
+		final ResultActions result = perform(POST, path + "/" + randomLong() + "/state",
+				Map.of("state", "q"));
+
+		// THEN
+		thenUnknownObject(result);
+	}
+
+	@Test
+	public void enableIntegration_otherAccount() throws Exception {
+		// GIVEN
+		final String id = createIntegration();
+		useNewAccount();
+
+		// WHEN
+		final ResultActions result = perform(POST, INTEGRATIONS_PATH + "/" + id + "/enabled/false",
+				null);
+
+		// THEN
+		thenUnknownObject(result);
+		// @formatter:off
+		then(jdbcTemplate.queryForObject("SELECT enabled FROM solardin.cin_integration WHERE id = ?",
+				Boolean.class, Long.valueOf(id)))
+			.as("Integration of the other account not changed")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void enableIntegration(boolean enabled) throws Exception {
+		// GIVEN
+		final String path = INTEGRATIONS_PATH + "/" + createIntegration();
+
+		// WHEN
+		thenSuccess(perform(POST, path + "/enabled/" + enabled, null));
+
+		// THEN
+		perform(GET, path, null).andExpect(jsonPath("$.data.enabled", is(enabled)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void enableDatumStream(boolean enabled) throws Exception {
+		// GIVEN
+		final String path = DATUM_STREAMS_PATH + "/" + create(DATUM_STREAMS_PATH, datumStreamInput());
+
+		// WHEN
+		thenSuccess(perform(POST, path + "/enabled/" + enabled, null));
+
+		// THEN
+		perform(GET, path, null).andExpect(jsonPath("$.data.enabled", is(enabled)));
+	}
+
+	@Test
+	public void enableControl_onlyOne() throws Exception {
+		// GIVEN
+		final String id = create(CONTROLS_PATH, controlInput("test/1"));
+		final String otherId = create(CONTROLS_PATH, controlInput("test/2"));
+
+		// WHEN
+		thenSuccess(perform(POST, CONTROLS_PATH + "/" + id + "/enabled/false", null));
+
+		// THEN
+		perform(GET, CONTROLS_PATH + "/" + id, null).andExpect(jsonPath("$.data.enabled", is(false)));
+		perform(GET, CONTROLS_PATH + "/" + otherId, null)
+				.andExpect(jsonPath("$.data.enabled", is(true)));
+	}
+
+	@Test
+	public void enableProperty_onlyOne() throws Exception {
+		// GIVEN
+		final String path = MAPPINGS_PATH + "/" + createMapping() + "/properties";
+		perform(POST, path, List.of(propertyInput("a"), propertyInput("b"))).andExpect(status().isOk());
+
+		final String otherPath = MAPPINGS_PATH + "/" + createMapping() + "/properties";
+		perform(POST, otherPath, List.of(propertyInput("a"), propertyInput("b")))
+				.andExpect(status().isOk());
+
+		// WHEN
+		thenSuccess(perform(POST, path + "/1/enabled/false", null));
+
+		// THEN
+		perform(GET, path + "/0", null).andExpect(jsonPath("$.data.enabled", is(true)));
+		perform(GET, path + "/1", null).andExpect(jsonPath("$.data.enabled", is(false)));
+		perform(GET, otherPath + "/1", null).andExpect(jsonPath("$.data.enabled", is(true)));
+	}
+
+	@Test
+	public void replaceProperties_resultAsSaved() throws Exception {
+		// GIVEN
+		final String path = MAPPINGS_PATH + "/" + createMapping() + "/properties";
+
+		// WHEN
+		final String result = perform(POST, path, List.of(propertyInput("a"), propertyInput("b")))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+		// THEN
+		final String saved = perform(GET, path, null).andReturn().getResponse().getContentAsString();
+		// @formatter:off
+		then(JsonPath.<List<?>>read(result, "$.data"))
+			.as("Saved properties returned as they are when read back")
+			.hasSize(2)
+			.isEqualTo(JsonPath.<List<?>>read(saved, "$.data.results"))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void replaceProperties_nullItem() throws Exception {
+		// WHEN
+		final ResultActions result = perform(POST, MAPPINGS_PATH + "/" + createMapping() + "/properties",
+				Arrays.asList(propertyInput("a"), null));
+
+		// THEN
+		thenInvalid(result, "[1]", "Datum Stream Properties must not be empty.");
+	}
+
+	@Test
+	public void replaceProperties_invalidItem() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = propertyInput("b");
+		input.remove("propertyType");
+
+		// WHEN
+		final ResultActions result = perform(POST, MAPPINGS_PATH + "/" + createMapping() + "/properties",
+				List.of(propertyInput("a"), input));
+
+		// THEN
+		thenInvalid(result, "[1].propertyType", "The Datum Stream Property property type is required.");
+	}
+
+	@Test
+	public void replaceRakeTasks_nullItem() throws Exception {
+		// GIVEN
+		final String id = create(DATUM_STREAMS_PATH, datumStreamInput());
+
+		// WHEN
+		final ResultActions result = perform(POST, RAKE_TASKS_PATH + "/" + id + "/tasks",
+				Arrays.asList(rakeTaskInput(), null));
+
+		// THEN
+		thenInvalid(result, "[1]", "Rake Tasks must not be empty.");
+	}
+
+	@Test
+	public void replaceRakeTasks_invalidItem() throws Exception {
+		// GIVEN
+		final String id = create(DATUM_STREAMS_PATH, datumStreamInput());
+		final Map<String, Object> input = rakeTaskInput();
+		input.remove("state");
+
+		// WHEN
+		final ResultActions result = perform(POST, RAKE_TASKS_PATH + "/" + id + "/tasks",
+				List.of(rakeTaskInput(), input));
+
+		// THEN
+		thenInvalid(result, "[1].state", "The Rake Task state is required.");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			-1    | The Datum Stream Property index must be at least 0.
+			32768 | The Datum Stream Property index must be no more than 32,767.
+			""")
+	public void saveProperty_indexOutOfRange(int index, String message) throws Exception {
+		// WHEN
+		final ResultActions result = perform(PUT,
+				MAPPINGS_PATH + "/" + createMapping() + "/properties/" + index, propertyInput("a"));
+
+		// THEN
+		thenInvalid(result, "index", message);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			-32769 | The Datum Stream Property scale must be at least -32,768.
+			32768  | The Datum Stream Property scale must be no more than 32,767.
+			""")
+	public void saveProperty_scaleOutOfRange(int scale, String message) throws Exception {
+		// GIVEN
+		final Map<String, Object> input = propertyInput("a");
+		input.put("scale", scale);
+
+		// WHEN
+		final ResultActions result = perform(PUT,
+				MAPPINGS_PATH + "/" + createMapping() + "/properties/0", input);
+
+		// THEN
+		thenInvalid(result, "scale", message);
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			0     | -32768
+			32767 | 32767
+			""")
+	public void saveProperty_rangeLimits(int index, int scale) throws Exception {
+		// GIVEN
+		final Map<String, Object> input = propertyInput("a");
+		input.put("scale", scale);
+
+		// WHEN
+		perform(PUT, MAPPINGS_PATH + "/" + createMapping() + "/properties/" + index, input)
+
+				// THEN
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data.index", is(index)))
+				.andExpect(jsonPath("$.data.scale", is(scale)));
+	}
+
+	@Test
+	public void saveDatumStream_scheduleTooLong() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = datumStreamInput();
+		// valid, but longer than what can be stored
+		input.put("schedule", "0 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42 * * * *");
+
+		// WHEN
+		final ResultActions result = perform(POST, DATUM_STREAMS_PATH, input);
+
+		// THEN
+		thenInvalid(result, "schedule",
+				"The Datum Stream schedule must be no more than 64 characters long.");
+	}
+
+	@Test
+	public void saveMapping_enabledIgnored() throws Exception {
+		// WHEN
+		// @formatter:off
+		perform(POST, MAPPINGS_PATH,
+				Map.of("name", "Test", "integrationId", createIntegration(), "enabled", true))
+
+		// THEN
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.name", is("Test")))
+			.andExpect(jsonPath("$.data", not(hasKey("enabled"))))
+			;
+		// @formatter:on
+	}
+
+}

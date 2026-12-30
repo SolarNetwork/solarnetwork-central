@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.c2c.domain;
 
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRelated;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamSettingsEntity;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -31,14 +32,20 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for datum stream settings entity.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
+@Schema(name = "CloudDatumStreamSettingsInput",
+		description = "Settings of a cloud datum stream to save.")
 public class CloudDatumStreamSettingsEntityInput implements
 		CloudIntegrationsConfigurationInput<CloudDatumStreamSettingsEntity, UserLongCompositePK>,
 		CloudDatumStreamRelated {
 
+	@Schema(description = "`true` to save the collected datum in SolarNetwork.", defaultValue = "true",
+			example = "true")
 	private boolean publishToSolarIn = true;
 
+	@Schema(description = "`true` to publish the collected datum to SolarFlux.", defaultValue = "false",
+			example = "true")
 	private boolean publishToSolarFlux = false;
 
 	@Override

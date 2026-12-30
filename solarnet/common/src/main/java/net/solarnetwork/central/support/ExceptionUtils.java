@@ -25,6 +25,7 @@ package net.solarnetwork.central.support;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -170,7 +171,7 @@ public final class ExceptionUtils {
 				if ( error.contains(ConstraintViolation.class) ) {
 					violation = error.unwrap(ConstraintViolation.class);
 				}
-				String location = (violation != null ? violation.getPropertyPath().toString()
+				String location = (violation != null ? violationLocation(violation.getPropertyPath())
 						: error.getField());
 				String violationCode = (violation != null
 						? violation.getConstraintDescriptor().getAnnotation().annotationType()
@@ -182,6 +183,38 @@ public final class ExceptionUtils {
 			}
 		}
 		return Result.error(code, message, details);
+	}
+
+	/**
+	 * Get the location of a constraint violation.
+	 *
+	 * <p>
+	 * The path of a violation in a method argument starts with the names of the
+	 * method and its parameter, like {@code save.inputs[1].name}. Those names
+	 * mean nothing to a client, so they are left out, giving {@code [1].name}.
+	 * </p>
+	 *
+	 * @param path
+	 *        the path of the violation
+	 * @return the location
+	 */
+	private static String violationLocation(Path path) {
+		final String location = path.toString();
+		final Iterator<Path.Node> itr = path.iterator();
+		final Path.Node method = (itr.hasNext() ? itr.next() : null);
+		if ( method == null || method.getKind() != ElementKind.METHOD || !itr.hasNext() ) {
+			return location;
+		}
+		final String param = itr.next().getName();
+		final String prefix = method.getName() + '.' + param;
+		if ( !location.startsWith(prefix) ) {
+			return location;
+		}
+		final String result = location.substring(prefix.length());
+		if ( result.isEmpty() ) {
+			return param;
+		}
+		return (result.startsWith(".") ? result.substring(1) : result);
 	}
 
 	/**

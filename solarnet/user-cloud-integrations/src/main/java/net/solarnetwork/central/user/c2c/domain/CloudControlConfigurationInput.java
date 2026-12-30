@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.c2c.domain;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -38,25 +39,33 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for cloud control configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
+@Schema(name = "CloudControlInput", description = "A control of a cloud device to save.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudControlConfigurationInput extends
 		BaseUserRelatedStdIdentifiableConfigurationInput<CloudControlConfiguration, UserLongCompositePK>
 		implements CloudIntegrationsConfigurationInput<CloudControlConfiguration, UserLongCompositePK>,
 		NodeIdRelated {
 
+	@Schema(description = "The ID of the cloud integration to use.", example = "1")
 	@NotNull
 	private @Nullable Long integrationId;
 
+	@Schema(description = "The ID of the node that the control is for. It must belong to the account.",
+			example = "123")
 	@NotNull
 	private @Nullable Long nodeId;
 
+	@Schema(description = "The control ID, to use in instructions for the node.",
+			example = "/power/limit/1")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String controlId;
 
+	@Schema(description = "The `reference` of a control data value, for the device to control.",
+			example = "/S1/D1/SetControlParameter")
 	@NotNull
 	@NotBlank
 	@Size(max = 4096)

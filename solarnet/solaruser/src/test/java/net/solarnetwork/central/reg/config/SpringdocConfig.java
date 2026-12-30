@@ -46,6 +46,18 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDataValue;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamPollTaskEntity;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSettings;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamSettingsEntity;
+import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.c2c.domain.UserSettingsEntity;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
 import net.solarnetwork.central.datum.domain.GeneralLocationDatumMetadataFilterMatch;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumAuxiliary;
@@ -63,6 +75,7 @@ import net.solarnetwork.central.din.domain.CredentialConfiguration;
 import net.solarnetwork.central.din.domain.EndpointAuthConfiguration;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
 import net.solarnetwork.central.din.domain.TransformConfiguration;
+import net.solarnetwork.central.domain.HttpRequestInfo;
 import net.solarnetwork.central.domain.LocationRequest;
 import net.solarnetwork.central.domain.LocationRequestInfo;
 import net.solarnetwork.central.domain.ObjectDatumStreamMetadataId;
@@ -93,6 +106,9 @@ import net.solarnetwork.central.reg.web.api.v1.NodeInstructionController;
 import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.NodesController;
 import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
+import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
+import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
+import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsOAuthController;
 import net.solarnetwork.central.reg.web.api.v1.UserDatumInputController;
 import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
@@ -117,6 +133,20 @@ import net.solarnetwork.central.reg.web.domain.billing.ConsolidatedInvoicePrevie
 import net.solarnetwork.central.reg.web.domain.billing.CostTiersResponse;
 import net.solarnetwork.central.reg.web.domain.billing.InvoicePreviewStatusResponse;
 import net.solarnetwork.central.reg.web.domain.billing.InvoiceResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudAuthorizationRequestResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudControlResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDataValueResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumResultsResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamDefaultSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamMappingResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamPollTaskResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamPropertyResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamRakeTaskResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudDatumStreamSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudIntegrationResponse;
+import net.solarnetwork.central.reg.web.domain.c2c.CloudIntegrationSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.datum.DatumAuxiliaryResponse;
 import net.solarnetwork.central.reg.web.domain.datum.DatumInsightStatisticsResponse;
 import net.solarnetwork.central.reg.web.domain.datum.StaleAggregateDatumResponse;
@@ -207,6 +237,7 @@ import net.solarnetwork.central.web.support.IterableModelConverter;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
 
@@ -271,8 +302,9 @@ public class SpringdocConfig {
 			DatumMetadataController.class, DatumStreamAliasController.class,
 			DatumStreamMetadataController.class, LocationMetadataController.class,
 			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
-			NodesController.class, UserAuthTokenController.class, UserDatumInputController.class,
-			UserEventController.class, UserFluxSettingsController.class,
+			NodesController.class, UserAuthTokenController.class, UserCloudIntegrationsController.class,
+			UserCloudIntegrationsControlsController.class, UserCloudIntegrationsOAuthController.class,
+			UserDatumInputController.class, UserEventController.class, UserFluxSettingsController.class,
 			UserInstructionInputController.class, UserMetadataController.class,
 			UserNodeInstructionsController.class, UserSecretsController.class);
 
@@ -293,6 +325,8 @@ public class SpringdocConfig {
 			"/api/v1/sec/datum/maint/agg/mark-stale", "/api/v1/sec/datum/maint/agg/stale",
 			"/api/v1/sec/datum/stream/meta/node", "/api/v1/sec/datum/stream/meta/node/{streamId}",
 			"/api/v1/sec/location/meta/query", "/api/v1/sec/location/meta",
+			"/api/v1/sec/user/c2c/integrations/{integrationId}/datum-data-values",
+			"/api/v1/sec/user/c2c/integrations/{integrationId}/data-values",
 			"/api/v1/sec/user/meta", "/api/v1/sec/users/meta");
 	// @formatter:on
 
@@ -357,6 +391,20 @@ public class SpringdocConfig {
 				InstructionInputEndpointAuthorizationResponse.class),
 			entry(net.solarnetwork.central.user.inin.domain.TransformOutput.class,
 				InstructionInputPreviewResponse.class),
+			entry(CloudIntegrationConfiguration.class, CloudIntegrationResponse.class),
+			entry(CloudDatumStreamMappingConfiguration.class, CloudDatumStreamMappingResponse.class),
+			entry(CloudDatumStreamPropertyConfiguration.class, CloudDatumStreamPropertyResponse.class),
+			entry(CloudDatumStreamConfiguration.class, CloudDatumStreamResponse.class),
+			entry(CloudDatumStreamSettings.class, CloudDatumStreamDefaultSettingsResponse.class),
+			entry(CloudDatumStreamSettingsEntity.class, CloudDatumStreamSettingsResponse.class),
+			entry(UserSettingsEntity.class, CloudIntegrationSettingsResponse.class),
+			entry(CloudDatumStreamPollTaskEntity.class, CloudDatumStreamPollTaskResponse.class),
+			entry(CloudDatumStreamRakeTaskEntity.class, CloudDatumStreamRakeTaskResponse.class),
+			entry(CloudControlConfiguration.class, CloudControlResponse.class),
+			entry(CloudDataValue.class, CloudDataValueResponse.class),
+			entry(CloudDatumStreamQueryResult.class, CloudDatumResultsResponse.class),
+			entry(Datum.class, CloudDatumResponse.class),
+			entry(HttpRequestInfo.class, CloudAuthorizationRequestResponse.class),
 			entry(DatumImportReceipt.class, DatumImportReceiptResponse.class),
 			entry(GeneralNodeDatumComponents.class, DatumImportPreviewDatumResponse.class),
 			entry(LocalizedServiceInfo.class, LocalizedServiceInfoResponse.class),

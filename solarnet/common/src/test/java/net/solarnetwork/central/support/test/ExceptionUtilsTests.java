@@ -22,10 +22,18 @@
 
 package net.solarnetwork.central.support.test;
 
+import static jakarta.validation.ElementKind.METHOD;
+import static jakarta.validation.ElementKind.PARAMETER;
+import static jakarta.validation.ElementKind.PROPERTY;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -38,6 +46,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ElementKind;
+import jakarta.validation.Path;
+import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.domain.Secret;
 import net.solarnetwork.central.support.ExceptionUtils;
 import net.solarnetwork.domain.Result;
@@ -189,6 +201,96 @@ public class ExceptionUtilsTests {
 			.returns(expected, from(ErrorDetail::getRejectedValue))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * A property path like the ones of a validation provider.
+	 *
+	 * @param nodes
+	 *        the nodes
+	 * @param value
+	 *        the string value
+	 */
+	private record TestPath(List<Node> nodes, String value) implements Path {
+
+		@Override
+		public Iterator<Node> iterator() {
+			return nodes.iterator();
+		}
+
+		@Override
+		public String toString() {
+			return value;
+		}
+
+	}
+
+	private static TestPath testPath(String value, Object... kindsAndNames) {
+		final List<Path.Node> nodes = new ArrayList<>();
+		for ( int i = 0; i < kindsAndNames.length; i += 2 ) {
+			final Path.Node node = mock(Path.Node.class);
+			given(node.getKind()).willReturn((ElementKind) kindsAndNames[i]);
+			given(node.getName()).willReturn((String) kindsAndNames[i + 1]);
+			nodes.add(node);
+		}
+		return new TestPath(nodes, value);
+	}
+
+	private static Stream<Arguments> violationLocations() {
+		// @formatter:off
+		return Stream.of(
+				arguments(testPath("name", PROPERTY, "name"), "name"),
+				arguments(testPath("list[1].name", PROPERTY, "list", PROPERTY, "name"),
+						"list[1].name"),
+				// a method parameter
+				arguments(testPath("save.input.name", METHOD, "save", PARAMETER, "input", PROPERTY,
+						"name"), "name"),
+				arguments(testPath("save.input.list[1].name", METHOD, "save", PARAMETER, "input",
+						PROPERTY, "list", PROPERTY, "name"), "list[1].name"),
+				arguments(testPath("save.input[1].name", METHOD, "save", PARAMETER, "input", PROPERTY,
+						"name"), "[1].name"),
+				// the parameter itself
+				arguments(testPath("save.input", METHOD, "save", PARAMETER, "input"), "input")
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("violationLocations")
+	public void violationLocation(Path path, String expected) {
+		// GIVEN
+		final ConstraintViolation<?> violation = mock(RETURNS_DEEP_STUBS);
+		given(violation.getPropertyPath()).willReturn(path);
+		given(violation.getConstraintDescriptor().getAnnotation()).willAnswer(
+				_ -> NotNullExample.class.getDeclaredFields()[0].getAnnotation(NotNull.class));
+
+		final var error = new FieldError("input", "name", null, false, null, null, "Bad value.");
+		error.wrap(violation);
+		final var errors = new BeanPropertyBindingResult(new Object(), "input");
+		errors.addError(error);
+
+		// WHEN
+		final Result<Void> result = ExceptionUtils.generateErrorsResult(errors, "TEST", Locale.ENGLISH,
+				new StaticMessageSource());
+
+		// THEN
+		// @formatter:off
+		then(result.getErrors())
+			.as("Error provided")
+			.singleElement()
+			.as("Location is the path in the input, without the names of the method and its parameter")
+			.returns(expected, from(ErrorDetail::getLocation))
+			.as("Code is the name of the constraint")
+			.returns("NotNull", from(ErrorDetail::getCode))
+			;
+		// @formatter:on
+	}
+
+	private static final class NotNullExample {
+
+		@NotNull
+		private String name;
+
 	}
 
 	@Test

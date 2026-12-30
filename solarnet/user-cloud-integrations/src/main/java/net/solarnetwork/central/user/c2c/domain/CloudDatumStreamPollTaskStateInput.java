@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.c2c.domain;
 
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.validation.StartStopClaimableJobState;
@@ -32,15 +33,24 @@ import net.solarnetwork.central.domain.validation.StartStopClaimableJobState;
  * DTO for cloud datum stream poll task state.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "CloudDatumStreamPollTaskStateInput", description = "A state to set on a task.")
 @SuppressWarnings("MultipleNullnessAnnotations")
 public class CloudDatumStreamPollTaskStateInput {
 
+	@Schema(description = """
+			The state to set: `q` (queued) to start the task, or `c` (completed) to stop it.
+			The names `Queued` and `Completed` work as well.""", allowableValues = { "q", "c" },
+			example = "q")
 	@NotNull
 	@StartStopClaimableJobState
 	private @Nullable BasicClaimableJobState state;
 
+	@Schema(description = """
+			Only change the task if it is in one of these states: `q` (queued), `p` (claimed), `e`
+			(executing), or `c` (completed). In any other state the task is not changed.""",
+			example = "[\"q\"]")
 	private @Nullable Set<BasicClaimableJobState> requiredStates;
 
 	/**
