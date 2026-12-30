@@ -879,6 +879,33 @@ public class DaoUserInstructionInputBizTests {
 	}
 
 	@Test
+	public void previewTransform_inputTypeNotSupported() {
+		// GIVEN
+		final var endpoint = new EndpointConfiguration(new UserUuidPK(randomLong(), randomUUID()), now(),
+				randomString());
+		endpoint.setRequestTransformId(randomLong());
+		endpoint.setResponseTransformId(randomLong());
+		previewEndpoint = endpoint;
+
+		given(endpointDao.get(any())).willReturn(endpoint);
+		given(requestTransformDao.get(any())).willReturn(new RequestTransformConfiguration(randomLong(),
+				randomLong(), now(), randomString(), "request"));
+		given(responseTransformDao.get(any())).willReturn(new ResponseTransformConfiguration(
+				randomLong(), randomLong(), now(), randomString(), "response"));
+		given(requestTransformService.getId()).willReturn("request");
+		given(requestTransformService.supportsInput(any(), any())).willReturn(false);
+
+		// THEN
+		// @formatter:off
+		and.thenIllegalArgumentException()
+			.as("Data type that is not supported is refused")
+			.isThrownBy(() -> preview(TEXT_PLAIN, APPLICATION_JSON, null))
+			.withMessage("Request transform service request does not support input type text/plain.")
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void previewTransform_userMetadata() throws Exception {
 		// GIVEN
 		givenPreviewEndpoint(List.of(), new byte[0]);

@@ -261,8 +261,8 @@ public class DaoInstructionInputEndpointBiz
 
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
-			String msg = "Transform service %s does not support input type %s with %s."
-					.formatted(xformServiceId, contentType, in.getClass().getSimpleName());
+			String msg = "Transform service %s does not support input type %s.".formatted(xformServiceId,
+					contentType);
 			addUserEvent(userEventAppenderBiz, userId,
 					importErrorEvent(msg, endpoint, xform, null, contentType, null, parameters));
 			throw new IllegalArgumentException(msg);

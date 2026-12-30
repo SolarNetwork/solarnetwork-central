@@ -64,7 +64,7 @@ import tools.jackson.databind.ObjectMapper;
  * </p>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class XsltResponseTransformService extends BaseXsltService implements ResponseTransformService {
 
@@ -121,7 +121,7 @@ public class XsltResponseTransformService extends BaseXsltService implements Res
 
 	@Override
 	public String getDisplayName() {
-		return "XSLT Request Transform Service";
+		return "XSLT Response Transform Service";
 	}
 
 	@Override

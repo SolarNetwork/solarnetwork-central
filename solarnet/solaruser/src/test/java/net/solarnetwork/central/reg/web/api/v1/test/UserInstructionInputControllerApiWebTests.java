@@ -32,7 +32,6 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
@@ -510,9 +509,9 @@ public class UserInstructionInputControllerApiWebTests extends AbstractJUnit5Cen
 
 		// THEN
 			.andExpect(status().isUnprocessableContent())
-			.andExpect(jsonPath("$.message", startsWith("Illegal argument: Request transform service "
+			.andExpect(jsonPath("$.message", is("Illegal argument: Request transform service "
 					+ "net.solarnetwork.central.inin.XsltRequestTransformService does not support "
-					+ "input type text/plain")))
+					+ "input type text/plain.")))
 			;
 		// @formatter:on
 	}

@@ -1445,6 +1445,34 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		// @formatter:on
 	}
 
+	@Test
+	public void inputInstruction_contentTypeNotSupported() throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenEndpoint(randomLong());
+		given(requestXformService.supportsInput(any(), eq(MediaType.APPLICATION_JSON)))
+				.willReturn(false);
+		final String expected = "Transform service %s does not support input type application/json."
+				.formatted(requestXformServiceId);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> importInstructions(endpoint, null))
+			.as("Content type refused")
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage(expected)
+			;
+
+		// THEN
+		then(instructor).shouldHaveNoInteractions();
+		then(userEventAppender).should().addEvent(eq(endpoint.getUserId()), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue())
+			.as("Error event added for the user")
+			.returns(new String[] {INSTRUCTION_TAG, ININ_TAG, ERROR_TAG}, from(LogEventInfo::getTags))
+			.returns(expected, from(LogEventInfo::getMessage))
+			;
+		// @formatter:on
+	}
+
 	private static List<Arguments> inputNodeIds() {
 		// @formatter:off
 		return List.of(

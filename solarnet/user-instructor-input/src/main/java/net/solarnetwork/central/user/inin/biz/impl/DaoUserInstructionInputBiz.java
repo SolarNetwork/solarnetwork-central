@@ -309,8 +309,8 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		if ( !reqXformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
 			throw new IllegalArgumentException(
-					"Request transform service %s does not support input type %s with %s."
-							.formatted(reqXformServiceId, contentType, in.getClass().getSimpleName()));
+					"Request transform service %s does not support input type %s."
+							.formatted(reqXformServiceId, contentType));
 		}
 
 		final String resXformServiceId = requireNonNullArgument(resXform.getServiceIdentifier(),

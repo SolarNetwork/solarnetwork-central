@@ -715,13 +715,11 @@ function ininManagement() {
 				, inputData = form.elements.inputData.value
 				, inputType = form.elements.inputType.value
 				, queryParams = form.elements.queryParams.value
-				, instrResults = form.elements.instructionResults.value
+				, instrResults = form.elements.instructionResults
 				, respContainer = container.find('.response-container')
 				, errorContainer = container.find('.error-container')
 				;
 				
-			submitBtn.prop('disabled', true);
-			
 			const url = encodeURI(SolarReg.replaceTemplateParameters(decodeURI(form.action), config));
 			
 			const reqBody = {
@@ -731,9 +729,17 @@ function ininManagement() {
 			if (queryParams) {
 				reqBody.query = queryParams;
 			}
-			if (instrResults) {
-				reqBody.instructionResults = JSON.parse(instrResults);
+			if (instrResults.value.trim()) {
+				try {
+					reqBody.instructionResults = JSON.parse(instrResults.value);
+				} catch (e) {
+					container.children().addClass('hidden');
+					errorContainer.text(instrResults.dataset.invalidMessage).removeClass('hidden');
+					return false;
+				}
 			}
+			
+			submitBtn.prop('disabled', true);
 			
 			$.ajax({
 				type: 'POST',
@@ -753,11 +759,14 @@ function ininManagement() {
 						errorContainer.text(message).removeClass('hidden');
 					}
 					if (json.data && Array.isArray(json.data.instructions) && json.data.instructions.length > 0) {
-						// provide empty node for display if none provided, to replace any
+						// provide empty date and node for display if none provided, to replace any
 						// previously shown values
 						for (let d of json.data.instructions) {
-							if (d.nodeIds === undefined) {
-								d.nodeIds = '';
+							if (d.instructionDate === undefined) {
+								d.instructionDate = '';
+							}
+							if (d.nodeId === undefined) {
+								d.nodeId = '';
 							}
 						}
 						// render instructions
