@@ -655,8 +655,8 @@ public class UserCloudIntegrationsController {
 	@Operation(operationId = "cloudIntegrationEnable",
 			summary = "Enable or disable a cloud integration",
 			description = """
-					Enable or disable a cloud integration. The poll and rake tasks of its enabled datum
-					streams
+					Enable or disable a cloud integration. The controls of a disabled one do not get
+					instructions. The poll and rake tasks of its enabled datum streams
 					""" + CloudIntegrationApiDocs.DISABLE_NOTE + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,

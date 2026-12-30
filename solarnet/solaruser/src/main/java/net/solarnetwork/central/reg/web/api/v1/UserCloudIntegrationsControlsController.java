@@ -426,7 +426,9 @@ public class UserCloudIntegrationsControlsController {
 	@Operation(operationId = "cloudControlEnable",
 			summary = "Enable or disable a cloud control",
 			description = """
-					Enable or disable a cloud control.
+					Enable or disable a cloud control. A disabled control does not get instructions:
+					they are given to the node instead, as if there were no cloud control. The same
+					goes for the controls of a disabled cloud integration.
 					""" + CloudIntegrationApiDocs.UNKNOWN_CONTROL_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud integrations guide",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_GUIDE_URL))

@@ -28066,7 +28066,7 @@
       "post" : {
         "tags" : [ "cloud-control" ],
         "summary" : "Enable or disable a cloud control",
-        "description" : "Enable or disable a cloud control.\nA control that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Enable or disable a cloud control. A disabled control does not get instructions:\nthey are given to the node instead, as if there were no cloud control. The same\ngoes for the controls of a disabled cloud integration.\nA control that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud integrations guide",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations"
@@ -40023,7 +40023,7 @@
       "post" : {
         "tags" : [ "cloud-integration" ],
         "summary" : "Enable or disable a cloud integration",
-        "description" : "Enable or disable a cloud integration. The poll and rake tasks of its enabled datum\nstreams\nare stopped when it is disabled. When it is enabled they are all started again, also\nthose that were stopped for another reason.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
+        "description" : "Enable or disable a cloud integration. The controls of a disabled one do not get\ninstructions. The poll and rake tasks of its enabled datum streams\nare stopped when it is disabled. When it is enabled they are all started again, also\nthose that were stopped for another reason.\nAn integration that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy is limited to some nodes or sources gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Integration update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-integration-update-enabled"

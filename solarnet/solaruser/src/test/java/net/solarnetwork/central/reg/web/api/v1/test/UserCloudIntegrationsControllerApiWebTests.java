@@ -577,6 +577,41 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "true,true,Completed", "false,true,Queued", "true,false,Queued" })
+	public void controlInstruction(boolean controlEnabled, boolean integrationEnabled, String state)
+			throws Exception {
+		// GIVEN
+		final String integrationId = create(INTEGRATIONS_PATH, Map.of("name", "Test",
+				"serviceIdentifier", "s10k.c2c.i9n.mock", "enabled", integrationEnabled));
+		create(CONTROLS_PATH,
+				Map.of("name", "Switch", "serviceIdentifier", "s10k.c2c.ctrl.mock", "enabled",
+						controlEnabled, "integrationId", integrationId, "nodeId", nodeId, "controlId",
+						"switch/1", "controlReference", "/S1/D1/SetControlParameter"));
+
+		// WHEN
+		// @formatter:off
+		mvc.perform(request(POST, "/api/v1/sec/instr/add/SetControlParameter")
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("nodeId", nodeId.toString())
+				.param("parameters[0].name", "switch/1")
+				.param("parameters[0].value", "1")
+				.accept(MediaType.APPLICATION_JSON)
+				.with(authentication(user))
+				.with(csrf()))
+			.andExpect(status().isOk())
+			;
+
+		// THEN
+		then(jdbcTemplate.queryForList("""
+				SELECT deliver_state::text FROM solarnet.sn_node_instruction WHERE node_id = ?
+				""", String.class, nodeId))
+			.as("Mock service completes instruction, unless disabled: then it is left for the node")
+			.containsExactly(state)
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void enableControl_onlyOne() throws Exception {
 		// GIVEN

@@ -45,6 +45,7 @@ import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudControlService;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.support.CloudControlInstructionQueueHook;
 import net.solarnetwork.central.common.http.CachableRequestEntity;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
@@ -63,7 +64,7 @@ import net.solarnetwork.util.StatTracker;
  * Cloud integrations general configuration.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -196,12 +197,12 @@ public class CloudIntegrationsConfig implements SolarNetCloudIntegrationsConfigu
 	@ConditionalOnBean(value = CloudControlService.class)
 	public CloudControlInstructionQueueHook cloudIntegrationsInstructionQueueHook(
 			UserEventAppenderBiz userEventAppenderBiz, SolarNodeOwnershipDao nodeOwneshipDao,
-			CloudControlConfigurationDao controlDao, NodeInstructionDao nodeInstructionDao,
-			Collection<CloudControlService> controlServices) {
+			CloudIntegrationConfigurationDao integrationDao, CloudControlConfigurationDao controlDao,
+			NodeInstructionDao nodeInstructionDao, Collection<CloudControlService> controlServices) {
 		var stats = new StatTracker("CloudControlInstructions", null,
 				LoggerFactory.getLogger("net.solarnetwork.central.c2c.CloudControlInstructions"), 200);
-		var hook = new CloudControlInstructionQueueHook(stats, nodeOwneshipDao, controlDao,
-				nodeInstructionDao, controlServices);
+		var hook = new CloudControlInstructionQueueHook(stats, nodeOwneshipDao, integrationDao,
+				controlDao, nodeInstructionDao, controlServices);
 		hook.setUserEventAppenderBiz(userEventAppenderBiz);
 		return hook;
 	}

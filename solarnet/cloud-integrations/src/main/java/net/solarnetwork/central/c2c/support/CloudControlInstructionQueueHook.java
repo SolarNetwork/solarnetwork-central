@@ -44,11 +44,14 @@ import net.solarnetwork.central.c2c.biz.CloudControlService;
 import net.solarnetwork.central.c2c.biz.CommonInstructionTopic;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsUserEvents;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.domain.SolarNodeOwnership;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.instructor.dao.NodeInstructionDao;
 import net.solarnetwork.central.instructor.dao.NodeInstructionQueueHook;
 import net.solarnetwork.central.instructor.domain.Instruction;
@@ -67,10 +70,12 @@ import net.solarnetwork.util.StatTracker;
  * <p>
  * When {@link #willQueueNodeInstruction(NodeInstruction)} is called, if the
  * instruction's state is {@code Queued} still and the given {@code topic} is
- * supported by <i>some</li> {@link CloudControlService}, then if a matching
+ * supported by <i>some</i> {@link CloudControlService}, then if a matching
  * {@link CloudControlConfiguration} can be found based on the node ID, topic,
  * and optional control ID, a new instruction whose state has been changed to
- * {@code Queuing} will be returned.
+ * {@code Queuing} will be returned. A control that is disabled, or whose
+ * integration is disabled, is not used: the instruction is then queued for the
+ * node, as if there were no such control.
  * </p>
  *
  * <p>
@@ -80,7 +85,7 @@ import net.solarnetwork.util.StatTracker;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class CloudControlInstructionQueueHook extends BasicIdentifiable
 		implements NodeInstructionQueueHook, CloudIntegrationsUserEvents {
@@ -95,6 +100,7 @@ public class CloudControlInstructionQueueHook extends BasicIdentifiable
 
 	private final StatTracker stats;
 	private final SolarNodeOwnershipDao nodeOwneshipDao;
+	private final CloudIntegrationConfigurationDao integrationDao;
 	private final CloudControlConfigurationDao controlDao;
 	private final NodeInstructionDao nodeInstructionDao;
 	private final Map<String, CloudControlService> controlServices;
@@ -108,19 +114,24 @@ public class CloudControlInstructionQueueHook extends BasicIdentifiable
 	 *        the stats to use
 	 * @param nodeOwneshipDao
 	 *        the node ownership DAO to use
+	 * @param integrationDao
+	 *        the integration DAO to use
 	 * @param controlDao
 	 *        the control DAO to use
 	 * @param nodeInstructionDao
 	 *        the node instruction DAO
+	 * @param controlServices
+	 *        the control services
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public CloudControlInstructionQueueHook(StatTracker stats, SolarNodeOwnershipDao nodeOwneshipDao,
-			CloudControlConfigurationDao controlDao, NodeInstructionDao nodeInstructionDao,
-			Collection<CloudControlService> controlServices) {
+			CloudIntegrationConfigurationDao integrationDao, CloudControlConfigurationDao controlDao,
+			NodeInstructionDao nodeInstructionDao, Collection<CloudControlService> controlServices) {
 		super();
 		this.stats = requireNonNullArgument(stats, "stats");
 		this.nodeOwneshipDao = requireNonNullArgument(nodeOwneshipDao, "nodeOwneshipDao");
+		this.integrationDao = requireNonNullArgument(integrationDao, "integrationDao");
 		this.controlDao = requireNonNullArgument(controlDao, "controlDao");
 		this.nodeInstructionDao = requireNonNullArgument(nodeInstructionDao, "nodeInstructionDao");
 		setDisplayName("CloudControl Instruction Publisher");
@@ -174,16 +185,19 @@ public class CloudControlInstructionQueueHook extends BasicIdentifiable
 			return instruction;
 		}
 
-		// find all cloud controls for this user + node + (optional) control ID, use first match
+		// find all enabled cloud controls for this user + node + (optional) control ID, use first
+		// match whose integration is enabled as well
 		final var filter = new BasicFilter();
 		filter.setUserId(nodeOwner.getUserId());
 		filter.setNodeId(nodeId);
 		filter.setControlIds(findControlIds(topic, instruction.getInstruction()));
+		filter.setEnabled(true);
 		final var controls = controlDao.findFiltered(filter);
 		for ( CloudControlConfiguration control : controls ) {
 			final String serviceId = control.getServiceIdentifier();
 			final CloudControlService service = controlServices.get(serviceId);
-			if ( service != null && service.supportedTopics().contains(topic) ) {
+			if ( service != null && service.supportedTopics().contains(topic)
+					&& isIntegrationEnabled(control) ) {
 				final Map<String, Object> eventData = new HashMap<>(4);
 				eventData.put(CONFIG_ID_DATA_KEY, control.getConfigId());
 				eventData.put(INTEGRATION_ID_DATA_KEY, control.getIntegrationId());
@@ -192,6 +206,15 @@ public class CloudControlInstructionQueueHook extends BasicIdentifiable
 		}
 
 		return instruction;
+	}
+
+	private boolean isIntegrationEnabled(CloudControlConfiguration control) {
+		if ( control.getIntegrationId() == null ) {
+			return false;
+		}
+		final CloudIntegrationConfiguration integration = integrationDao
+				.get(new UserLongCompositePK(control.getUserId(), control.getIntegrationId()));
+		return (integration != null && integration.isEnabled());
 	}
 
 	@Override

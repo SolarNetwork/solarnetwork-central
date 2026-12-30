@@ -62,7 +62,9 @@ import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.c2c.biz.CloudControlService;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudControlFilter;
+import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.domain.CloudControlConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationsUserEvents;
 import net.solarnetwork.central.c2c.support.CloudControlInstructionCountStat;
 import net.solarnetwork.central.c2c.support.CloudControlInstructionQueueHook;
@@ -99,6 +101,9 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 	private SolarNodeOwnershipDao nodeOwnershipDao;
 
 	@Mock
+	private CloudIntegrationConfigurationDao integrationDao;
+
+	@Mock
 	private CloudControlConfigurationDao controlDao;
 
 	@Mock
@@ -130,7 +135,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 				.thenReturn(new LinkedHashSet<>(List.of(SetControlParameter.name(), OTHER_TOPIC)));
 
 		stats = new StatTracker("CloudControl", null, log, 1);
-		hook = new CloudControlInstructionQueueHook(stats, nodeOwnershipDao, controlDao,
+		hook = new CloudControlInstructionQueueHook(stats, nodeOwnershipDao, integrationDao, controlDao,
 				nodeInstructionDao, List.of(controlService));
 		hook.setUserEventAppenderBiz(userEventAppenderBiz);
 	}
@@ -239,7 +244,9 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 			.as("Instruction node ID passed in control filter")
 			.returns(new Long[] { owner.getNodeId() }, CloudControlFilter::getNodeIds)
 			.as("Control ID extracted from SetControlParameter parameter key")
-			.returns(new String[] { controlId }, CloudControlFilter::getControlIds);
+			.returns(new String[] { controlId }, CloudControlFilter::getControlIds)
+			.as("Only enabled controls looked for")
+			.returns(true, CloudControlFilter::getEnabled)
 			;
 
 		then(userEventAppenderBiz).shouldHaveNoInteractions();
@@ -289,6 +296,73 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		return control;
 	}
 
+	private void givenIntegration(CloudControlConfiguration control, boolean enabled) {
+		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(
+				control.getUserId(), control.getIntegrationId(), now(), randomString(), randomString());
+		integration.setEnabled(enabled);
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+	}
+
+	private NodeInstruction setControlParameter(SolarNodeOwnership owner,
+			CloudControlConfiguration control) {
+		final NodeInstruction instruction = new NodeInstruction(SetControlParameter.name(), now(),
+				owner.getNodeId());
+		instruction.getInstruction().setState(Queued);
+		instruction.getInstruction().setParams(Map.of(control.getControlId(), randomString()));
+		return instruction;
+	}
+
+	@Test
+	public void inspect_disabledIntegration() {
+		// GIVEN
+		final SolarNodeOwnership owner = randomOwnership();
+		given(nodeOwnershipDao.ownershipForNodeId(owner.getNodeId())).willReturn(owner);
+
+		final CloudControlConfiguration control = newControl(owner);
+		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, false);
+
+		// WHEN
+		final NodeInstruction instruction = setControlParameter(owner, control);
+		final NodeInstruction result = hook.willQueueNodeInstruction(instruction);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Control of disabled integration not used")
+			.isSameAs(instruction)
+			;
+		and.then(result.getInstruction())
+			.as("Instruction status unchanged, so it is queued for the node")
+			.returns(Queued, from(Instruction::getState))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void inspect_disabledIntegration_otherControl() {
+		// GIVEN
+		final SolarNodeOwnership owner = randomOwnership();
+		given(nodeOwnershipDao.ownershipForNodeId(owner.getNodeId())).willReturn(owner);
+
+		final CloudControlConfiguration control1 = newControl(owner);
+		final CloudControlConfiguration control2 = newControl(owner);
+		given(controlDao.findFiltered(any()))
+				.willReturn(new BasicFilterResults<>(List.of(control1, control2)));
+		givenIntegration(control1, false);
+		givenIntegration(control2, true);
+
+		final Long instructionId = randomLong();
+
+		// WHEN
+		final NodeInstruction result = hook
+				.willQueueNodeInstruction(setControlParameter(owner, control2));
+		hook.didQueueNodeInstruction(result, instructionId);
+
+		// THEN
+		then(controlService).should().executeInstruction(control2.getId(), result);
+	}
+
 	@Test
 	public void inspect_SetControlParameter() {
 		// GIVEN
@@ -300,6 +374,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		// look up control
 		final CloudControlConfiguration control = newControl(owner);
 		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, true);
 
 		// WHEN
 		final String controlValue = randomString();
@@ -321,7 +396,9 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 			.as("Instruction node ID passed in control filter")
 			.returns(new Long[] { owner.getNodeId() }, CloudControlFilter::getNodeIds)
 			.as("Control ID extracted from SetControlParameter parameter key")
-			.returns(new String[] { control.getControlId() }, CloudControlFilter::getControlIds);
+			.returns(new String[] { control.getControlId() }, CloudControlFilter::getControlIds)
+			.as("Only enabled controls looked for")
+			.returns(true, CloudControlFilter::getEnabled)
 			;
 
 		then(userEventAppenderBiz).shouldHaveNoInteractions();
@@ -398,6 +475,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		// look up control
 		final CloudControlConfiguration control = newControl(owner);
 		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, true);
 
 		final String controlValue = randomString();
 		final NodeInstruction instruction = new NodeInstruction(SetControlParameter.name(), now(),
@@ -473,6 +551,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		// look up control
 		final CloudControlConfiguration control = newControl(owner);
 		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, true);
 
 		final String controlValue = randomString();
 		final NodeInstruction instruction = new NodeInstruction(SetControlParameter.name(), now(),
@@ -533,6 +612,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		// look up control
 		final CloudControlConfiguration control = newControl(owner);
 		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, true);
 
 		final String controlValue = randomString();
 		final NodeInstruction instruction = new NodeInstruction(SetControlParameter.name(), now(),
@@ -593,6 +673,7 @@ public class CloudControlInstructionQueueHookTests implements CloudIntegrationsU
 		// look up control
 		final CloudControlConfiguration control = newControl(owner);
 		given(controlDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(control)));
+		givenIntegration(control, true);
 
 		final String controlValue = randomString();
 		final NodeInstruction instruction = new NodeInstruction(SetControlParameter.name(), now(),
