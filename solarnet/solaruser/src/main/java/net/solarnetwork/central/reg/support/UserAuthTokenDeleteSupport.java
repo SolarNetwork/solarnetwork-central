@@ -26,8 +26,12 @@ import static java.util.stream.Collectors.joining;
 import static net.solarnetwork.domain.Result.error;
 import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +39,10 @@ import org.springframework.stereotype.Component;
 import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
 import net.solarnetwork.central.user.biz.UserBiz;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
+import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 import net.solarnetwork.domain.Result;
 
 /**
@@ -53,11 +61,15 @@ public class UserAuthTokenDeleteSupport {
 	 */
 	public static final String TOKEN_IN_USE_CODE = "DAO.00105";
 
-	/** The maximum number of endpoints to name in an error message. */
-	private static final int MAX_ENDPOINT_NAMES = 10;
+	/** The maximum number of names of each kind to list in an error message. */
+	private static final int MAX_NAMES = 10;
+
+	private static final String IN_USE_MESSAGE_KEY = "auth-tokens.delete.error.inUse";
 
 	private final UserBiz userBiz;
 	private final EndpointConfigurationDao endpointDao;
+	private final UserDatumExportConfigurationDao exportDao;
+	private final ExpireUserDataConfigurationDao expireDao;
 	private final MessageSource messageSource;
 
 	/**
@@ -67,16 +79,23 @@ public class UserAuthTokenDeleteSupport {
 	 *        the user service
 	 * @param endpointDao
 	 *        the datum input endpoint DAO
+	 * @param exportDao
+	 *        the datum export DAO
+	 * @param expireDao
+	 *        the datum expire policy DAO
 	 * @param messageSource
 	 *        the message source
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
 	public UserAuthTokenDeleteSupport(UserBiz userBiz, EndpointConfigurationDao endpointDao,
+			UserDatumExportConfigurationDao exportDao, ExpireUserDataConfigurationDao expireDao,
 			MessageSource messageSource) {
 		super();
 		this.userBiz = requireNonNullArgument(userBiz, "userBiz");
 		this.endpointDao = requireNonNullArgument(endpointDao, "endpointDao");
+		this.exportDao = requireNonNullArgument(exportDao, "exportDao");
+		this.expireDao = requireNonNullArgument(expireDao, "expireDao");
 		this.messageSource = requireNonNullArgument(messageSource, "messageSource");
 	}
 
@@ -84,9 +103,9 @@ public class UserAuthTokenDeleteSupport {
 	 * Delete a security token.
 	 *
 	 * <p>
-	 * The token of a datum input endpoint can not be deleted, because the
-	 * endpoint would refuse all posts without it. The response names the
-	 * endpoints then. They are looked up only after the delete is refused by
+	 * The token of a datum input endpoint, datum export, or datum expire policy
+	 * can not be deleted, because they stop working without it. The response
+	 * names them then. They are looked up only after the delete is refused by
 	 * the database, so an actor that is not allowed to delete the token gets no
 	 * information about it.
 	 * </p>
@@ -104,19 +123,36 @@ public class UserAuthTokenDeleteSupport {
 			userBiz.deleteUserAuthToken(userId, tokenId);
 			return ResponseEntity.ok(success());
 		} catch ( DataIntegrityViolationException e ) {
-			final List<String> names = endpointDao.findAll(userId, null).stream()
-					.filter(endpoint -> tokenId.equals(endpoint.getTokenId()))
-					.map(EndpointConfiguration::getName).sorted().toList();
-			if ( names.isEmpty() ) {
+			final var uses = new ArrayList<String>(3);
+			addUse(uses, "endpoints", endpointDao.findAll(userId, null), tokenId,
+					EndpointConfiguration::getTokenId, EndpointConfiguration::getName, locale);
+			addUse(uses, "exports", exportDao.findConfigurationsForUser(userId), tokenId,
+					UserDatumExportConfiguration::getTokenId, UserDatumExportConfiguration::getName,
+					locale);
+			addUse(uses, "expirePolicies", expireDao.findConfigurationsForUser(userId), tokenId,
+					ExpireUserDataConfiguration::getTokenId, ExpireUserDataConfiguration::getName,
+					locale);
+			if ( uses.isEmpty() ) {
 				throw e;
 			}
-			String list = names.stream().limit(MAX_ENDPOINT_NAMES).collect(joining(", "));
-			if ( names.size() > MAX_ENDPOINT_NAMES ) {
-				list += ", \u2026";
-			}
 			return ResponseEntity.unprocessableContent().body(error(TOKEN_IN_USE_CODE, messageSource
-					.getMessage("auth-tokens.delete.error.endpoints", new Object[] { list }, locale)));
+					.getMessage(IN_USE_MESSAGE_KEY, new Object[] { String.join("; ", uses) }, locale)));
 		}
+	}
+
+	private <T> void addUse(List<String> uses, String kind, Collection<T> configurations, String tokenId,
+			Function<T, @Nullable String> tokenIdFn, Function<T, String> nameFn, Locale locale) {
+		final List<String> names = configurations.stream()
+				.filter(conf -> tokenId.equals(tokenIdFn.apply(conf))).map(nameFn).sorted().toList();
+		if ( names.isEmpty() ) {
+			return;
+		}
+		String list = names.stream().limit(MAX_NAMES).collect(joining(", "));
+		if ( names.size() > MAX_NAMES ) {
+			list += ", \u2026";
+		}
+		uses.add(messageSource.getMessage(IN_USE_MESSAGE_KEY + "." + kind, new Object[] { list },
+				locale));
 	}
 
 }

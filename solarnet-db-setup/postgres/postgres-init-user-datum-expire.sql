@@ -3,7 +3,7 @@ CREATE SEQUENCE solaruser.user_expire_seq;
 /**
  * Datum expire policies, where `auth_token` holds the ID of the security token that last saved
  * the policy, if any. The datum deleted by the policy are restricted to what the security policy
- * of that token allows at the time they are deleted.
+ * of that token allows at the time they are deleted, and the token can not be deleted.
  */
 CREATE TABLE solaruser.user_expire_data_conf (
 	id				BIGINT NOT NULL DEFAULT nextval('solaruser.user_expire_seq'),
@@ -19,7 +19,10 @@ CREATE TABLE solaruser.user_expire_data_conf (
 	CONSTRAINT user_expire_data_conf_pkey PRIMARY KEY (id),
 	CONSTRAINT user_expire_data_conf_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
-		ON UPDATE NO ACTION ON DELETE CASCADE
+		ON UPDATE NO ACTION ON DELETE CASCADE,
+	CONSTRAINT user_expire_data_conf_token_fk FOREIGN KEY (auth_token)
+		REFERENCES solaruser.user_auth_token (auth_token) MATCH SIMPLE
+		ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 
 /* Add index on user_id so we can show all entities for user. */

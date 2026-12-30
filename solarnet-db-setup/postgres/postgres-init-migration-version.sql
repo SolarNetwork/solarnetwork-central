@@ -4,4 +4,4 @@
  * ============================================================================
  */
 
-SELECT svalue FROM solarcommon.db_migration_set_tag('20261230_C');
+SELECT svalue FROM solarcommon.db_migration_set_tag('20261230_D');

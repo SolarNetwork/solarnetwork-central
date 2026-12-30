@@ -213,10 +213,11 @@ public class UserExportBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 	}
 
 	private TestActor newRestrictedTokenActor() {
-		return TestActor.token("other restricted token",
-				a.newToken(SecurityTokenType.User,
-						BasicSecurityPolicy.builder().withNodeIds(Set.of(a.otherPrivateNodeId()))
-								.withSourceIds(Set.of(a.sourceIds().getFirst())).build()));
+		final TestToken token = a.newToken(SecurityTokenType.User,
+				BasicSecurityPolicy.builder().withNodeIds(Set.of(a.otherPrivateNodeId()))
+						.withSourceIds(Set.of(a.sourceIds().getFirst())).build());
+		token.insert(jdbcTemplate);
+		return TestActor.token("other restricted token", token);
 	}
 
 	private static void thenDenied(String description, Runnable action) {
@@ -298,6 +299,7 @@ public class UserExportBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		final Long id = saveAs(a.restrictedTokenActor(), kind);
 		final TestToken token = a.newToken(SecurityTokenType.User, BasicSecurityPolicy.builder()
 				.withNotAfter(Instant.now().plusSeconds(3600)).withRefreshAllowed(false).build());
+		token.insert(jdbcTemplate);
 
 		// WHEN
 		TestActor.token("time token", token).become();

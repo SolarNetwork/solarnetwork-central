@@ -38,6 +38,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import net.solarnetwork.central.common.dao.jdbc.JdbcSolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
@@ -347,9 +348,10 @@ public class UserExpireBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 		final String[] sourceIds = new String[] { sourceId() };
 		final var byUser = given(null, nodeIds, sourceIds);
 		final var byToken = given(a.userToken().tokenId(), nodeIds, sourceIds);
-		final var byOtherRestrictedToken = given(
-				a.newToken(SecurityTokenType.User, a.restrictedUserToken().policy()).tokenId(), nodeIds,
-				sourceIds);
+		final TestToken otherToken = a.newToken(SecurityTokenType.User,
+				a.restrictedUserToken().policy());
+		otherToken.insert(jdbcTemplate);
+		final var byOtherRestrictedToken = given(otherToken.tokenId(), nodeIds, sourceIds);
 		final var others = List.of(byUser, byToken, byOtherRestrictedToken);
 		a.restrictedTokenActor().become();
 
@@ -515,16 +517,18 @@ public class UserExpireBizSecurityPolicyTests extends AbstractMyBatisUserDaoTest
 	}
 
 	@Test
-	public void execute_tokenDeleted() {
+	public void deleteToken_inUse() {
 		// GIVEN
 		final TestToken token = becomeToken(null);
-		final Long id = biz.saveConfiguration(config(EntityConstants.UNASSIGNED_LONG_ID, null, null));
-
-		// WHEN
-		tokenDao.delete(tokenDao.get(token.tokenId()));
+		biz.saveConfiguration(config(EntityConstants.UNASSIGNED_LONG_ID, null, null));
 
 		// THEN
-		thenNothingDeleted(configDao.get(id, a.userId()));
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Token of a policy can not be deleted, as the policy would delete nothing without it")
+			.isThrownBy(() -> tokenDao.delete(tokenDao.get(token.tokenId())))
+			;
+		// @formatter:on
 	}
 
 	@Test

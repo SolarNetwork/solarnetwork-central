@@ -29,10 +29,12 @@ import static java.util.UUID.randomUUID;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toList;
 import static net.solarnetwork.central.domain.EntityConstants.UNASSIGNED_LONG_ID;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
 import static net.solarnetwork.util.NumberUtils.decimalArray;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -62,6 +64,7 @@ import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import net.solarnetwork.central.datum.domain.AggregateGeneralNodeDatumFilter;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.domain.DatumRecordCounts;
@@ -75,6 +78,9 @@ import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.datum.v2.domain.StaleAggregateDatum;
 import net.solarnetwork.central.datum.v2.domain.StaleAuditDatum;
+import net.solarnetwork.central.security.SecurityTokenStatus;
+import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.central.user.datum.expire.dao.mybatis.MyBatisExpireUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
 import net.solarnetwork.central.user.domain.User;
@@ -96,7 +102,6 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 	private static final String TEST_SERVICE_IDENT = "test.ident";
 	private static final int TEST_EXPIRE_DAYS = 35; // 5 weeks
 	private static final String TEST_SOURCE_ID = "test.source";
-	private static final String TEST_TOKEN_ID = "abcdefghij0123456789";
 
 	private MyBatisExpireUserDataConfigurationDao confDao;
 
@@ -241,12 +246,13 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 	@Test
 	public void tokenId() {
 		// GIVEN
+		final String tokenId = insertToken();
 		storeNew();
 		final ExpireUserDataConfiguration conf = confDao.get(this.conf.getId(), this.user.getId());
 		final String oldTokenId = conf.getTokenId();
 
 		// WHEN
-		conf.setTokenId(TEST_TOKEN_ID);
+		conf.setTokenId(tokenId);
 		confDao.save(conf);
 		final ExpireUserDataConfiguration withToken = confDao.get(conf.getId(), user.getId());
 
@@ -256,7 +262,7 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 
 		final var created = new ExpireUserDataConfiguration(UNASSIGNED_LONG_ID, user.id(), now(),
 				TEST_NAME, TEST_SERVICE_IDENT);
-		created.setTokenId(TEST_TOKEN_ID);
+		created.setTokenId(tokenId);
 		final ExpireUserDataConfiguration createdWithToken = confDao.get(confDao.save(created),
 				user.getId());
 
@@ -264,11 +270,11 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 		// @formatter:off
 		then(oldTokenId).as("Created without token").isNull();
 		then(withToken).as("Token updated")
-			.returns(TEST_TOKEN_ID, from(ExpireUserDataConfiguration::getTokenId));
+			.returns(tokenId, from(ExpireUserDataConfiguration::getTokenId));
 		then(withoutToken).as("Token removed")
 			.returns(null, from(ExpireUserDataConfiguration::getTokenId));
 		then(createdWithToken).as("Created with token")
-			.returns(TEST_TOKEN_ID, from(ExpireUserDataConfiguration::getTokenId));
+			.returns(tokenId, from(ExpireUserDataConfiguration::getTokenId));
 		// @formatter:on
 	}
 
@@ -853,6 +859,68 @@ public class MyBatisExpireUserDataConfigurationDaoTests extends AbstractMyBatisU
 				ObjectDatumKind.Node, nodeId, sourceId, new String[] { "watts" }, null, null);
 		DatumDbUtils.insertObjectDatumStreamMetadata(log, jdbcTemplate, singleton(meta));
 		return meta.getStreamId();
+	}
+
+	private String insertToken() {
+		final String tokenId = randomString(20);
+		CommonDbTestUtils.insertSecurityToken(jdbcTemplate, tokenId, randomString(), user.getId(),
+				SecurityTokenStatus.Active, SecurityTokenType.User, null);
+		return tokenId;
+	}
+
+	private int deleteToken(String tokenId) {
+		return jdbcTemplate.update("DELETE FROM solaruser.user_auth_token WHERE auth_token = ?",
+				tokenId);
+	}
+
+	private ExpireUserDataConfiguration createWithToken(String tokenId) {
+		final var conf = new ExpireUserDataConfiguration(UNASSIGNED_LONG_ID, user.id(), now(), TEST_NAME,
+				TEST_SERVICE_IDENT);
+		conf.setTokenId(tokenId);
+		return confDao.get(confDao.save(conf), user.getId());
+	}
+
+	@Test
+	public void deleteToken_inUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		createWithToken(tokenId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Token that is used can not be deleted")
+			.isThrownBy(() -> deleteToken(tokenId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_notInUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		final ExpireUserDataConfiguration conf = createWithToken(tokenId);
+
+		// WHEN
+		conf.setTokenId(null);
+		confDao.save(conf);
+
+		// THEN
+		then(deleteToken(tokenId)).as("Token can be deleted when it is not used").isOne();
+	}
+
+	@Test
+	public void deleteUser_tokenInUse() {
+		// GIVEN
+		createWithToken(insertToken());
+		jdbcTemplate.update("DELETE FROM solaruser.user_node WHERE user_id = ?", user.getId());
+
+		// WHEN
+		final int count = jdbcTemplate.update("DELETE FROM solaruser.user_user WHERE id = ?",
+				user.getId());
+
+		// THEN
+		then(count).as("Account deleted with its tokens and configurations").isOne();
 	}
 
 }

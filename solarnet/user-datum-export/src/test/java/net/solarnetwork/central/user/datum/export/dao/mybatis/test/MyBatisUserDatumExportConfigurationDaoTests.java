@@ -27,6 +27,7 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
@@ -47,10 +48,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import net.solarnetwork.central.datum.domain.DatumFilterCommand;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.SecurityTokenStatus;
+import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.central.user.datum.export.dao.mybatis.MyBatisUserDataConfigurationDao;
 import net.solarnetwork.central.user.datum.export.dao.mybatis.MyBatisUserDatumExportConfigurationDao;
 import net.solarnetwork.central.user.datum.export.dao.mybatis.MyBatisUserDestinationConfigurationDao;
@@ -188,7 +193,7 @@ public class MyBatisUserDatumExportConfigurationDaoTests extends AbstractMyBatis
 		UserDatumExportConfiguration conf = new UserDatumExportConfiguration(
 				unassignedEntityIdKey(this.user.getId()), MS_CLOCK.instant(), TEST_NAME,
 				ScheduleType.Weekly, 2, MS_CLOCK.instant());
-		conf.setTokenId(randomString());
+		conf.setTokenId(insertToken());
 
 		UserLongCompositePK id = dao.save(conf);
 		assertThat("Primary key assigned", id, notNullValue());
@@ -508,6 +513,68 @@ public class MyBatisUserDatumExportConfigurationDaoTests extends AbstractMyBatis
 
 		// THEN
 		then(result).as("An export without all its own configurations is not executed").isEmpty();
+	}
+
+	private String insertToken() {
+		final String tokenId = randomString(20);
+		CommonDbTestUtils.insertSecurityToken(jdbcTemplate, tokenId, randomString(), user.getId(),
+				SecurityTokenStatus.Active, SecurityTokenType.User, null);
+		return tokenId;
+	}
+
+	private int deleteToken(String tokenId) {
+		return jdbcTemplate.update("DELETE FROM solaruser.user_auth_token WHERE auth_token = ?",
+				tokenId);
+	}
+
+	private UserDatumExportConfiguration createWithToken(String tokenId) {
+		final var conf = new UserDatumExportConfiguration(unassignedEntityIdKey(user.getId()),
+				MS_CLOCK.instant(), TEST_NAME, ScheduleType.Weekly, 2, MS_CLOCK.instant());
+		conf.setUserDataConfiguration(addDataConf());
+		conf.setTokenId(tokenId);
+		return dao.get(dao.save(conf), user.getId());
+	}
+
+	@Test
+	public void deleteToken_inUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		createWithToken(tokenId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Token that is used can not be deleted")
+			.isThrownBy(() -> deleteToken(tokenId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_notInUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		final UserDatumExportConfiguration conf = createWithToken(tokenId);
+
+		// WHEN
+		conf.setTokenId(null);
+		dao.save(conf);
+
+		// THEN
+		then(deleteToken(tokenId)).as("Token can be deleted when it is not used").isOne();
+	}
+
+	@Test
+	public void deleteUser_tokenInUse() {
+		// GIVEN
+		createWithToken(insertToken());
+
+		// WHEN
+		final int count = jdbcTemplate.update("DELETE FROM solaruser.user_user WHERE id = ?",
+				user.getId());
+
+		// THEN
+		then(count).as("Account deleted with its tokens and configurations").isOne();
 	}
 
 }

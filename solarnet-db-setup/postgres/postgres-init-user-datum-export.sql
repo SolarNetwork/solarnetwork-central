@@ -61,7 +61,7 @@ CREATE INDEX user_export_outp_conf_user_idx ON solaruser.user_export_outp_conf (
 /**
  * Datum export configurations, where `auth_token` holds the ID of the security token that last
  * saved the configuration, if any. The exported datum are restricted to what the security policy
- * of that token allows at the time they are exported.
+ * of that token allows at the time they are exported, and the token can not be deleted.
  */
 CREATE TABLE solaruser.user_export_datum_conf (
 	id				BIGINT NOT NULL DEFAULT nextval('solaruser.user_export_seq'),
@@ -87,6 +87,9 @@ CREATE TABLE solaruser.user_export_datum_conf (
 		ON UPDATE NO ACTION ON DELETE NO ACTION,
 	CONSTRAINT user_export_datum_conf_outp_fk FOREIGN KEY (outp_conf_id)
 		REFERENCES solaruser.user_export_outp_conf (id) MATCH SIMPLE
+		ON UPDATE NO ACTION ON DELETE NO ACTION,
+	CONSTRAINT user_export_datum_conf_token_fk FOREIGN KEY (auth_token)
+		REFERENCES solaruser.user_auth_token (auth_token) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 

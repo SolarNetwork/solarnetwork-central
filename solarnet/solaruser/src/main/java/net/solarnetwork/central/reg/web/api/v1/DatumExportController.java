@@ -386,7 +386,8 @@ public class DatumExportController {
 					+ "\n\n" + """
 					An export includes only the datum that the security policy of the token it was last
 					saved with allows, with its `nodeIds` and `sourceIds` as they are when the export runs.
-					An export that was last saved in the SolarUser web application is not limited."""
+					The token cannot be deleted while the export uses it. An export that was last saved in
+					the SolarUser web application is not limited."""
 					+ " " + ExportApiDocs.TOKEN_ACCESS_NOTE
 					+ "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",

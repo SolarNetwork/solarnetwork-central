@@ -45,12 +45,18 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.reg.support.UserAuthTokenDeleteSupport;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.user.biz.UserBiz;
+import net.solarnetwork.central.user.datum.expire.dao.ExpireUserDataConfigurationDao;
+import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfiguration;
+import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
+import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 import net.solarnetwork.domain.Result;
 
 /**
@@ -69,6 +75,12 @@ public class UserAuthTokenDeleteSupportTests {
 	@Mock
 	private EndpointConfigurationDao endpointDao;
 
+	@Mock
+	private UserDatumExportConfigurationDao exportDao;
+
+	@Mock
+	private ExpireUserDataConfigurationDao expireDao;
+
 	private Long userId;
 	private String tokenId;
 	private UserAuthTokenDeleteSupport support;
@@ -80,11 +92,26 @@ public class UserAuthTokenDeleteSupportTests {
 		final var messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasename("messages");
 		messageSource.setDefaultEncoding("UTF-8");
-		support = new UserAuthTokenDeleteSupport(userBiz, endpointDao, messageSource);
+		support = new UserAuthTokenDeleteSupport(userBiz, endpointDao, exportDao, expireDao,
+				messageSource);
 	}
 
 	private EndpointConfiguration endpoint(String name, @Nullable String tokenId) {
 		final var conf = new EndpointConfiguration(userId, UUID.randomUUID(), Instant.now(), name);
+		conf.setTokenId(tokenId);
+		return conf;
+	}
+
+	private UserDatumExportConfiguration export(String name, @Nullable String tokenId) {
+		final var conf = new UserDatumExportConfiguration(new UserLongCompositePK(userId, randomLong()),
+				Instant.now(), name, ScheduleType.Daily, 0, Instant.now());
+		conf.setTokenId(tokenId);
+		return conf;
+	}
+
+	private ExpireUserDataConfiguration expirePolicy(String name, @Nullable String tokenId) {
+		final var conf = new ExpireUserDataConfiguration(randomLong(), userId, Instant.now(), name,
+				"test");
 		conf.setTokenId(tokenId);
 		return conf;
 	}
@@ -116,6 +143,10 @@ public class UserAuthTokenDeleteSupportTests {
 				.deleteUserAuthToken(userId, tokenId);
 		given(endpointDao.findAll(userId, null)).willReturn(List.of(endpoint("Solar {0} <b>", tokenId),
 				endpoint("Web", null), endpoint("Other", randomString(20)), endpoint("Meter", tokenId)));
+		given(exportDao.findConfigurationsForUser(userId)).willReturn(
+				List.of(export("Weekly", tokenId), export("Web", null), export("Daily", tokenId)));
+		given(expireDao.findConfigurationsForUser(userId))
+				.willReturn(List.of(expirePolicy("Web", null), expirePolicy("Old raw data", tokenId)));
 
 		// WHEN
 		final ResponseEntity<Result<Object>> result = support.deleteToken(userId, tokenId,
@@ -132,10 +163,11 @@ public class UserAuthTokenDeleteSupportTests {
 			.returns("DAO.00105", from(Result::getCode))
 			.extracting(Result::getMessage)
 			.asString()
-			.as("Endpoints saved with the token named, sorted")
-			.contains(": Meter, Solar {0} <b>.")
-			.as("Other endpoints not named")
-			.doesNotContain("Web,", "Other")
+			.as("Everything saved with the token named, sorted")
+			.contains(": datum input endpoints (Meter, Solar {0} <b>); datum exports (Daily, Weekly); "
+					+ "datum expire policies (Old raw data).")
+			.as("Others not named")
+			.doesNotContain("Web", "Other")
 			;
 		// @formatter:on
 	}
@@ -158,7 +190,8 @@ public class UserAuthTokenDeleteSupportTests {
 			.extracting(Result::getMessage)
 			.asString()
 			.as("First 10 endpoints named")
-			.contains(": E01, E02, E03, E04, E05, E06, E07, E08, E09, E10, \u2026")
+			.contains(": datum input endpoints "
+					+ "(E01, E02, E03, E04, E05, E06, E07, E08, E09, E10, \u2026).")
 			.doesNotContain("E11")
 			;
 		// @formatter:on
@@ -174,7 +207,7 @@ public class UserAuthTokenDeleteSupportTests {
 		// THEN
 		// @formatter:off
 		and.thenThrownBy(() -> support.deleteToken(userId, tokenId, Locale.ENGLISH))
-			.as("Error not caused by an endpoint thrown as it is")
+			.as("Error not caused by a use of the token thrown as it is")
 			.isSameAs(error)
 			;
 		// @formatter:on

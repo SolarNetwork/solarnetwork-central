@@ -26,19 +26,21 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.insertSecurityToke
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -56,8 +58,8 @@ import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.CommonDbTestUtils;
 
 /**
- * Web tests for deleting security tokens that datum input endpoints were saved
- * with.
+ * Web tests for deleting security tokens that datum input endpoints, datum
+ * exports, and datum expire policies were saved with.
  *
  * <p>
  * These tests are not transactional, because the database refuses the delete,
@@ -79,6 +81,38 @@ public class UserAuthTokenDeleteWebTests {
 
 		/** The web page. */
 		Page;
+	}
+
+	/** The things that need the token they were saved with. */
+	private enum Use {
+
+		/** A datum input endpoint. */
+		Endpoint("datum input endpoints", """
+				INSERT INTO solardin.din_endpoint (user_id,cname,auth_token,id)
+				VALUES (?,?,?,gen_random_uuid())
+				"""),
+
+		/** A datum export. */
+		Export(
+				"datum exports",
+				"""
+						INSERT INTO solaruser.user_export_datum_conf (user_id,cname,auth_token,delay_mins,schedule)
+						VALUES (?,?,?,0,'d')
+						"""),
+
+		/** A datum expire policy. */
+		ExpirePolicy("datum expire policies", """
+				INSERT INTO solaruser.user_expire_data_conf (user_id,cname,auth_token,sident,expire_days)
+				VALUES (?,?,?,'test',1)
+				""");
+
+		private final String title;
+		private final String insertSql;
+
+		private Use(String title, String insertSql) {
+			this.title = title;
+			this.insertSql = insertSql;
+		}
 	}
 
 	@Autowired
@@ -105,10 +139,8 @@ public class UserAuthTokenDeleteWebTests {
 		jdbcOps.update("DELETE FROM solaruser.user_user WHERE id = ?", userId);
 	}
 
-	private void insertEndpoint(String name, @Nullable String tokenId) {
-		jdbcOps.update(
-				"INSERT INTO solardin.din_endpoint (user_id,id,cname,auth_token) VALUES (?,?,?,?)",
-				userId, UUID.randomUUID(), name, tokenId);
+	private void insert(Use use, String name, @Nullable String tokenId) {
+		jdbcOps.update(use.insertSql, userId, name, tokenId);
 	}
 
 	private Stream<String> tokenIds() {
@@ -136,32 +168,56 @@ public class UserAuthTokenDeleteWebTests {
 		// @formatter:on
 	}
 
-	@ParameterizedTest
-	@EnumSource(Kind.class)
-	public void inUse(Kind kind) throws Exception {
-		// GIVEN
-		insertEndpoint("Power meter", tokenId);
-		insertEndpoint("Saved by hand", null);
+	private static Stream<Arguments> kindsAndUses() {
+		return Stream.of(Kind.values())
+				.flatMap(kind -> Stream.of(Use.values()).map(use -> arguments(kind, use)));
+	}
 
-		// WHEN
+	private void thenDeleteRefused(Kind kind, String uses) throws Exception {
 		// @formatter:off
 		mvc.perform(deleteRequest(kind))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.success").value(false))
 			.andExpect(jsonPath("$.code").value("DAO.00105"))
-			.andExpect(jsonPath("$.message").value(containsString(": Power meter.")))
+			.andExpect(jsonPath("$.message").value(containsString(": " + uses + ".")))
 			;
 		// @formatter:on
+		then(tokenIds()).as("Token not deleted").containsExactly(tokenId);
+	}
+
+	@ParameterizedTest
+	@MethodSource("kindsAndUses")
+	public void inUse(Kind kind, Use use) throws Exception {
+		// GIVEN
+		insert(use, "Test", tokenId);
+		insert(use, "Saved by hand", null);
 
 		// THEN
-		then(tokenIds()).as("Token not deleted").containsExactly(tokenId);
+		thenDeleteRefused(kind, use.title + " (Test)");
+	}
+
+	@ParameterizedTest
+	@EnumSource(Kind.class)
+	public void inUse_byAll(Kind kind) throws Exception {
+		// GIVEN
+		for ( Use use : Use.values() ) {
+			insert(use, use.name() + " 2", tokenId);
+			insert(use, use.name() + " 1", tokenId);
+		}
+
+		// THEN
+		thenDeleteRefused(kind,
+				"datum input endpoints (Endpoint 1, Endpoint 2); datum exports (Export 1, Export 2); "
+						+ "datum expire policies (ExpirePolicy 1, ExpirePolicy 2)");
 	}
 
 	@ParameterizedTest
 	@EnumSource(Kind.class)
 	public void notInUse(Kind kind) throws Exception {
 		// GIVEN
-		insertEndpoint("Saved by hand", null);
+		for ( Use use : Use.values() ) {
+			insert(use, "Saved by hand", null);
+		}
 
 		// WHEN
 		// @formatter:off
