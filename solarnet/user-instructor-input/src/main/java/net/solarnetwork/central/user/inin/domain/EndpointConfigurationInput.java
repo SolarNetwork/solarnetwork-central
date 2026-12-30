@@ -60,8 +60,10 @@ public class EndpointConfigurationInput
 	@Schema(description = """
 			The IDs of the nodes to give the instructions to. Each instruction that the request
 			transform makes is given to all of them, whatever node ID the transform gives. If left out,
-			the transform must give the node ID of each instruction. The nodes must be the account's:
-			this is not checked here, but posts for any other node are refused.""", example = "[123]")
+			the client can choose them with the `nodeIds` query parameter of the posted request, a
+			comma-delimited list. Without that the transform must give the node ID of each instruction.
+			The nodes must be the account's: this is not checked here, but posts for any other node
+			are refused.""", example = "[123]")
 	private @Nullable List<@NotNull Long> nodeIds;
 
 	@Schema(description = """
@@ -154,8 +156,13 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Get the default node IDs to use, if the associated transform does not
-	 * provide any.
+	 * Get the IDs of the nodes to give each instruction to, instead of the node
+	 * the associated request transform provides.
+	 *
+	 * <p>
+	 * If not set, then a {@code nodeIds} parameter of the posted request is
+	 * used, if there is one.
+	 * </p>
 	 *
 	 * @return the node IDs
 	 */
@@ -164,8 +171,8 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Set the default node IDs to use, if the associated transform does not
-	 * provide any.
+	 * Set the IDs of the nodes to give each instruction to, instead of the node
+	 * the associated request transform provides.
 	 *
 	 * @param nodeIds
 	 *        the node IDs to set

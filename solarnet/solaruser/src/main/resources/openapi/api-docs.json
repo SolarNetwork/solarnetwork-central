@@ -63734,7 +63734,7 @@
           },
           "nodeIds" : {
             "type" : "array",
-            "description" : "The IDs of the nodes to give the instructions to. Each instruction that the request\ntransform makes is given to all of them, whatever node ID the transform gives. If left out,\nthe transform must give the node ID of each instruction. The nodes must be the account's:\nthis is not checked here, but posts for any other node are refused.",
+            "description" : "The IDs of the nodes to give the instructions to. Each instruction that the request\ntransform makes is given to all of them, whatever node ID the transform gives. If left out,\nthe client can choose them with the `nodeIds` query parameter of the posted request, a\ncomma-delimited list. Without that the transform must give the node ID of each instruction.\nThe nodes must be the account's: this is not checked here, but posts for any other node\nare refused.",
             "example" : [ 123 ],
             "items" : {
               "type" : "integer",
@@ -63880,7 +63880,7 @@
           },
           "query" : {
             "type" : "string",
-            "description" : "The query parameters of the posted request, as they would be added to the URL.",
+            "description" : "The query parameters of the posted request, as they would be added to the URL. If the\nendpoint has no nodes, a `nodeIds` that is not a comma-delimited list of node IDs gets\na `422` response.",
             "example" : "model=A1"
           },
           "parameters" : {

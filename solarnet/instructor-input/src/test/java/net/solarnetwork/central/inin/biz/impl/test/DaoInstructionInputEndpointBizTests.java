@@ -32,6 +32,7 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,6 +41,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.never;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -62,8 +64,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -82,6 +86,7 @@ import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserMetadataFilter;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.inin.biz.InstructionInputEndpointBiz;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.biz.TransformConstants;
@@ -162,6 +167,9 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 
 	@Captor
 	private ArgumentCaptor<UserMetadataFilter> userMetadataFilterCaptor;
+
+	@Captor
+	private ArgumentCaptor<Long> nodeIdCaptor;
 
 	private String requestXformServiceId;
 	private String responseXformServiceId;
@@ -1057,12 +1065,20 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 	 * Create an endpoint that was saved with a token.
 	 */
 	private EndpointConfiguration givenEndpointWithToken(Long userId) {
+		final EndpointConfiguration endpoint = givenEndpoint(userId);
+		endpoint.setTokenId(TOKEN_ID);
+		return endpoint;
+	}
+
+	/**
+	 * Create an endpoint that was not saved with a token.
+	 */
+	private EndpointConfiguration givenEndpoint(Long userId) {
 		final var transform = new RequestTransformConfiguration(userId, randomLong(), now(),
 				randomString(), requestXformServiceId);
 		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), randomString());
 		endpoint.setRequestTransformId(transform.getTransformId());
 		givenResponseTransform(endpoint);
-		endpoint.setTokenId(TOKEN_ID);
 		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
 		lenient().when(requestTransformDao.get(transform.id())).thenReturn(transform);
 		lenient().when(requestXformService.supportsInput(any(), any())).thenReturn(true);
@@ -1084,17 +1100,27 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 	}
 
 	private List<NodeInstruction> importWithToken(EndpointConfiguration endpoint) throws IOException {
+		return importInstructions(endpoint, null);
+	}
+
+	private List<NodeInstruction> importInstructions(EndpointConfiguration endpoint,
+			@Nullable Map<String, String> parameters) throws IOException {
 		return service.importInstructions(endpoint.getUserId(), endpoint.getEndpointId(),
 				MediaType.APPLICATION_JSON, new ByteArrayInputStream(new byte[] { 1 }),
-				MediaType.APPLICATION_JSON, null);
+				MediaType.APPLICATION_JSON, parameters);
+	}
+
+	private void thenImportDenied(EndpointConfiguration endpoint) {
+		thenImportDenied(endpoint, null);
 	}
 
 	/**
 	 * Verify a post is denied, without giving any instruction.
 	 */
-	private void thenImportDenied(EndpointConfiguration endpoint) {
+	private void thenImportDenied(EndpointConfiguration endpoint,
+			@Nullable Map<String, String> parameters) {
 		// @formatter:off
-		and.thenThrownBy(() -> importWithToken(endpoint))
+		and.thenThrownBy(() -> importInstructions(endpoint, parameters))
 			.as("Denied")
 			.asInstanceOf(type(AuthorizationException.class))
 			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
@@ -1157,6 +1183,19 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 
 		// THEN
 		thenImportDenied(endpoint);
+	}
+
+	@Test
+	public void token_nodeOfParameterOutsidePolicy() throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(token(userId, nodePolicy(1L)));
+		givenNodes(userId, 1L, 2L);
+		givenTransformOutput(1L);
+
+		// THEN
+		thenImportDenied(endpoint, Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, "1,2"));
 	}
 
 	/** Kinds of tokens that do not allow anything. */
@@ -1404,6 +1443,112 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 			.isEqualTo(AuthorizationException.Reason.UNKNOWN_OBJECT)
 			;
 		// @formatter:on
+	}
+
+	private static List<Arguments> inputNodeIds() {
+		// @formatter:off
+		return List.of(
+				  arguments("transform", null, null, asList(1L, 2L), List.of(1L, 2L))
+				, arguments("transform, blank parameter", null, " ", asList(1L, 2L), List.of(1L, 2L))
+				, arguments("endpoint", Set.of(3L), null, asList(1L), List.of(3L))
+				, arguments("endpoint, not parameter", Set.of(3L), "4,5", asList(1L), List.of(3L))
+				, arguments("endpoint, invalid parameter", Set.of(3L), "a", asList(1L), List.of(3L))
+				, arguments("parameter, not transform", null, "4,5", asList(1L), List.of(4L, 5L))
+				, arguments("parameter, without nodes in endpoint", Set.of(), "4,5", asList(1L),
+						List.of(4L, 5L))
+				, arguments("parameter, transform gives none", null, "4,5", asList((Long) null),
+						List.of(4L, 5L))
+				, arguments("parameter, one node", null, "4", asList((Long) null), List.of(4L))
+				, arguments("parameter, with spaces and a duplicate", null, " 4 , 5,4 ", asList(1L),
+						List.of(4L, 5L))
+				, arguments("parameter, many instructions", null, "4,5", asList(1L, 2L),
+						List.of(4L, 5L, 4L, 5L))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("inputNodeIds")
+	public void inputInstruction_nodeIds(String description, @Nullable Set<Long> endpointNodeIds,
+			@Nullable String parameter, List<@Nullable Long> transformNodeIds, List<Long> expected)
+			throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenEndpoint(randomLong());
+		endpoint.setNodeIds(endpointNodeIds);
+		givenNodes(endpoint.getUserId(), 1L, 2L, 3L, 4L, 5L);
+		givenTransformOutput(transformNodeIds.toArray(Long[]::new));
+
+		// WHEN
+		final List<NodeInstruction> result = importInstructions(endpoint,
+				parameter != null ? Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, parameter)
+						: null);
+
+		// THEN
+		then(instructor).should(times(expected.size())).queueInstruction(nodeIdCaptor.capture(), any());
+		// @formatter:off
+		and.then(nodeIdCaptor.getAllValues())
+			.as("Instructions given to nodes of %s", description)
+			.isEqualTo(expected)
+			;
+		and.then(result)
+			.as("Instructions for nodes of %s returned", description)
+			.extracting(NodeInstruction::getNodeId)
+			.isEqualTo(expected)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "a", "4,a", "4,,5", "4 5", "4.5", "4;5", "*" })
+	public void inputInstruction_nodeIds_notValid(String parameter) throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenEndpoint(randomLong());
+		givenNodes(endpoint.getUserId(), 1L, 4L, 5L);
+		givenTransformOutput(1L);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> importInstructions(endpoint,
+				Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, parameter)))
+			.as("Refused, instead of giving the instruction to other nodes than asked for")
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining(InstructionInputEndpointBiz.PARAM_NODE_IDS)
+			;
+
+		// THEN
+		then(instructor).shouldHaveNoInteractions();
+		then(userEventAppender).should().addEvent(eq(endpoint.getUserId()), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue())
+			.as("Error event added for the user")
+			.returns(new String[] {INSTRUCTION_TAG, ININ_TAG, ERROR_TAG}, from(LogEventInfo::getTags))
+			.extracting(LogEventInfo::getMessage, STRING)
+			.as("Event names the parameter")
+			.contains(InstructionInputEndpointBiz.PARAM_NODE_IDS)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void inputInstruction_nodeIds_otherAccount() throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenEndpoint(randomLong());
+		givenNodes(endpoint.getUserId(), 1L, 4L);
+		givenNodes(randomLong(), 5L);
+		givenTransformOutput(1L);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> importInstructions(endpoint,
+				Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, "4,5")))
+			.as("Node of another account denied")
+			.asInstanceOf(type(AuthorizationException.class))
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			.returns(5L, from(AuthorizationException::getId))
+			;
+		// @formatter:on
+
+		// THEN
+		then(instructor).shouldHaveNoInteractions();
 	}
 
 }

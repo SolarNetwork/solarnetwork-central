@@ -268,6 +268,15 @@ public class DaoInstructionInputEndpointBiz
 			throw new IllegalArgumentException(msg);
 		}
 
+		final Set<Long> nodeIds;
+		try {
+			nodeIds = InstructionInputEndpointBiz.instructionNodeIds(endpoint, parameters);
+		} catch ( IllegalArgumentException e ) {
+			addUserEvent(userEventAppenderBiz, userId, importErrorEvent(e.getMessage(), endpoint, xform,
+					null, contentType, null, parameters));
+			throw e;
+		}
+
 		var params = new HashMap<String, Object>(8);
 		if ( parameters != null ) {
 			params.putAll(parameters);
@@ -300,11 +309,11 @@ public class DaoInstructionInputEndpointBiz
 			}
 		}
 
-		// apply endpoint node IDs if configured
-		if ( endpoint.getNodeIds() != null && !endpoint.getNodeIds().isEmpty() ) {
+		// apply node IDs of endpoint or parameter, if available
+		if ( !nodeIds.isEmpty() ) {
 			List<NodeInstruction> nodeInstructions = new ArrayList<>(8);
 			for ( NodeInstruction instr : instructions ) {
-				for ( Long nodeId : endpoint.getNodeIds() ) {
+				for ( Long nodeId : nodeIds ) {
 					if ( nodeId.equals(instr.getNodeId()) ) {
 						nodeInstructions.add(instr);
 					} else {

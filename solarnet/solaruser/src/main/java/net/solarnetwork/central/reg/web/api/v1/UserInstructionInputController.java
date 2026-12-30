@@ -1010,7 +1010,9 @@ public class UserInstructionInputController {
 			@JsonProperty("data") @Nullable String data,
 
 			@Schema(description = """
-					The query parameters of the posted request, as they would be added to the URL.""",
+					The query parameters of the posted request, as they would be added to the URL. If the
+					endpoint has no nodes, a `nodeIds` that is not a comma-delimited list of node IDs gets
+					a `422` response.""",
 					example = "model=A1")
 			@JsonProperty("query") @Nullable String query,
 

@@ -41,6 +41,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.never;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.springframework.util.MimeTypeUtils.APPLICATION_JSON;
 import static org.springframework.util.MimeTypeUtils.APPLICATION_JSON_VALUE;
 import static org.springframework.util.MimeTypeUtils.APPLICATION_OCTET_STREAM;
@@ -471,18 +472,20 @@ public class DaoUserInstructionInputBizTests {
 
 		given(requestTransformService.getId()).willReturn(reqXform.getServiceIdentifier());
 		given(requestTransformService.supportsInput(any(), any())).willReturn(true);
-		given(requestTransformService.transformInput(any(), any(), any(), any())).willAnswer(inv -> {
-			requestCall = new TransformCall(inv.getArgument(1), new HashMap<>(inv.getArgument(3)));
-			return instructions;
-		});
+		lenient().when(requestTransformService.transformInput(any(), any(), any(), any()))
+				.thenAnswer(inv -> {
+					requestCall = new TransformCall(inv.getArgument(1),
+							new HashMap<>(inv.getArgument(3)));
+					return instructions;
+				});
 
 		given(responseTransformService.getId()).willReturn(resXform.getServiceIdentifier());
 		given(responseTransformService.supportsOutputType(any())).willReturn(true);
-		willAnswer(inv -> {
+		lenient().doAnswer(inv -> {
 			responseCall = new TransformCall(inv.getArgument(1), new HashMap<>(inv.getArgument(3)));
 			inv.<OutputStream> getArgument(4).write(response);
 			return null;
-		}).given(responseTransformService).transformOutput(any(), any(), any(), any(), any());
+		}).when(responseTransformService).transformOutput(any(), any(), any(), any(), any());
 	}
 
 	private TransformOutput preview(MimeType contentType, MimeType outputType,
@@ -538,9 +541,15 @@ public class DaoUserInstructionInputBizTests {
 	private static List<Arguments> previewNodeIds() {
 		// @formatter:off
 		return List.of(
-				  arguments("node of transform used", null, List.of(1L))
-				, arguments("node of transform used, without nodes in endpoint", Set.of(), List.of(1L))
-				, arguments("nodes of endpoint used", Set.of(2L, 3L), List.of(2L, 3L))
+				  arguments("transform", null, null, List.of(1L))
+				, arguments("transform, without nodes in endpoint", Set.of(), null, List.of(1L))
+				, arguments("transform, blank parameter", null, " ", List.of(1L))
+				, arguments("endpoint", Set.of(2L, 3L), null, List.of(2L, 3L))
+				, arguments("endpoint, not parameter", Set.of(2L, 3L), "4,5", List.of(2L, 3L))
+				, arguments("endpoint, invalid parameter", Set.of(2L, 3L), "a", List.of(2L, 3L))
+				, arguments("parameter", null, "4,5", List.of(4L, 5L))
+				, arguments("parameter, without nodes in endpoint", Set.of(), "4,5", List.of(4L, 5L))
+				, arguments("parameter, a number", null, 4, List.of(4L))
 				);
 		// @formatter:on
 	}
@@ -548,21 +557,39 @@ public class DaoUserInstructionInputBizTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("previewNodeIds")
 	public void previewTransform_nodeIds(String description, @Nullable Set<Long> endpointNodeIds,
-			List<Long> expected) throws Exception {
+			@Nullable Object parameter, List<Long> expected) throws Exception {
 		// GIVEN
 		givenPreviewEndpoint(List.of(instruction(1L)), new byte[0]);
 		previewEndpoint.setNodeIds(endpointNodeIds);
 
 		// WHEN
 		final TransformOutput result = preview(APPLICATION_JSON, APPLICATION_JSON,
-				Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, "4,5"));
+				parameter != null ? Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, parameter)
+						: null);
 
 		// THEN
 		// @formatter:off
 		and.then(result.instructions())
-			.as("Same nodes as for a posted message: %s", description)
+			.as("Same nodes as for a posted message, of %s", description)
 			.extracting(NodeInstruction::getNodeId)
 			.containsExactlyInAnyOrderElementsOf(expected)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "a", "4,a", "4,,5" })
+	public void previewTransform_nodeIds_notValid(String parameter) throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L)), new byte[0]);
+
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> preview(APPLICATION_JSON, APPLICATION_JSON,
+				Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, parameter)))
+			.as("Refused, as for a posted message")
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining(InstructionInputEndpointBiz.PARAM_NODE_IDS)
 			;
 		// @formatter:on
 	}

@@ -59,6 +59,7 @@ import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.inin.biz.InstructionInputEndpointBiz;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.biz.TransformConstants;
@@ -329,7 +330,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 							.formatted(resXformServiceId, outputType));
 		}
 
-		final Set<Long> nodeIds = endpoint.getNodeIds();
+		final Set<Long> nodeIds = InstructionInputEndpointBiz.instructionNodeIds(endpoint, parameters);
 		final String userMetadata = userMetadata(endpoint);
 
 		var xsltOutput = new StringBuilder();
@@ -352,7 +353,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 			}
 			instructions = reqXformService.transformInput(in, contentType, reqXform, params);
 			if ( instructions != null ) {
-				if ( nodeIds != null && !nodeIds.isEmpty() ) {
+				if ( !nodeIds.isEmpty() ) {
 					List<NodeInstruction> nodeInstructions = new ArrayList<>(8);
 					for ( NodeInstruction instr : instructions ) {
 						for ( Long nodeId : nodeIds ) {

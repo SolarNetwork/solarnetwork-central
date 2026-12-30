@@ -258,7 +258,7 @@ CREATE TABLE solardin.inin_res_xform (
  * @column modified			the modification date
  * @column enabled			a flag to mark the configuration as enabled for use by application or not
  * @column cname			friendly name
- * @column node_ids			the node IDs to use, if the transform does not provide one
+ * @column node_ids			the node IDs to use for all instructions, instead of the one the transform provides
  * @column req_xform_id		the inin_req_xform ID to use
  * @column res_xform_id		the inin_res_xform ID to use
  * @column max_exec_secs	maximum seconds to wait for results

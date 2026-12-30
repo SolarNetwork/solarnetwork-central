@@ -22,14 +22,18 @@
 
 package net.solarnetwork.central.inin.biz;
 
+import static net.solarnetwork.util.StringUtils.commaDelimitedStringToSet;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.MimeType;
+import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 
 /**
@@ -40,8 +44,59 @@ import net.solarnetwork.central.instructor.domain.NodeInstruction;
  */
 public interface InstructionInputEndpointBiz {
 
-	/** A node IDs parameter name. */
+	/**
+	 * A node IDs parameter name, for a comma-delimited list of the nodes to
+	 * give the instructions to.
+	 *
+	 * @see #instructionNodeIds(EndpointConfiguration, Map)
+	 */
 	String PARAM_NODE_IDS = "nodeIds";
+
+	/**
+	 * Get the IDs of the nodes to give each instruction to, instead of the node
+	 * the request transform provides.
+	 *
+	 * <p>
+	 * These are the node IDs of the endpoint. Only if it does not have any,
+	 * they are those of the {@link #PARAM_NODE_IDS} parameter. A parameter that
+	 * is not valid is refused, not ignored, because the instructions would be
+	 * given to other nodes than asked for.
+	 * </p>
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @param parameters
+	 *        the parameters
+	 * @return the node IDs, or an empty set to use those of the transform
+	 * @throws IllegalArgumentException
+	 *         if the parameter is used, and is not a comma-delimited list of
+	 *         node IDs
+	 * @since 2.0
+	 */
+	static Set<Long> instructionNodeIds(EndpointConfiguration endpoint,
+			@Nullable Map<String, ?> parameters) {
+		final Set<Long> endpointNodeIds = endpoint.getNodeIds();
+		if ( endpointNodeIds != null && !endpointNodeIds.isEmpty() ) {
+			return endpointNodeIds;
+		}
+		final Object param = (parameters != null ? parameters.get(PARAM_NODE_IDS) : null);
+		final Set<String> values = (param != null ? commaDelimitedStringToSet(param.toString()) : null);
+		if ( values == null ) {
+			return Set.of();
+		}
+		final Set<Long> result = new LinkedHashSet<>(values.size());
+		for ( String value : values ) {
+			try {
+				result.add(Long.valueOf(value));
+			} catch ( NumberFormatException e ) {
+				throw new IllegalArgumentException(
+						"The %s parameter must be a comma-delimited list of node IDs."
+								.formatted(PARAM_NODE_IDS),
+						e);
+			}
+		}
+		return result;
+	}
 
 	/**
 	 * Import instructions, submitting them for execution.
@@ -65,12 +120,14 @@ public interface InstructionInputEndpointBiz {
 	 *        {@link #generateResponse(Long, UUID, List, MimeType, OutputStream, Map)}
 	 *        will be called with
 	 * @param parameters
-	 *        optional parameters, such as {@link #PARAM_NODE_IDS}
+	 *        optional parameters, such as {@link #PARAM_NODE_IDS}, that is used
+	 *        only if the endpoint does not have any node IDs
 	 * @return the collection of instructions successfully imported
 	 * @throws IOException
 	 *         if any IO error occurs
 	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
+	 *         if any argument is {@code null}, or the {@link #PARAM_NODE_IDS}
+	 *         parameter is used and not valid
 	 */
 	List<NodeInstruction> importInstructions(Long userId, UUID endpointId, MimeType contentType,
 			InputStream in, MimeType outputType, @Nullable Map<String, String> parameters)

@@ -217,7 +217,13 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	}
 
 	/**
-	 * Get the node ID set.
+	 * Get the IDs of the nodes to give each instruction to, instead of the node
+	 * the associated request transform provides.
+	 *
+	 * <p>
+	 * If not set, then a {@code nodeIds} parameter of the posted request is
+	 * used, if there is one.
+	 * </p>
 	 *
 	 * @return the node IDs
 	 */
@@ -226,7 +232,8 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	}
 
 	/**
-	 * Set the node ID set.
+	 * Set the IDs of the nodes to give each instruction to, instead of the node
+	 * the associated request transform provides.
 	 *
 	 * @param nodeIds
 	 *        the node IDs to set
