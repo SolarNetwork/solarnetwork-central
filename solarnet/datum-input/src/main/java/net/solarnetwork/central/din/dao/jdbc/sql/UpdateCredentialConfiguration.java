@@ -37,6 +37,11 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 /**
  * Support for UPDATE {@link CredentialConfiguration} entities.
  *
+ * <p>
+ * If the entity does not have a password then the existing password is not
+ * changed.
+ * </p>
+ *
  * @author matt
  * @version 1.1
  */
@@ -47,7 +52,7 @@ public final class UpdateCredentialConfiguration implements PreparedStatementCre
 			SET modified = ?
 				, enabled = ?
 				, username = ?
-				, password = ?
+				, password = COALESCE(?, password)
 				, expires = ?
 				, auth_token = ?
 			WHERE user_id = ? AND id = ?

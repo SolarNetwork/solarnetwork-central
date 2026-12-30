@@ -27697,7 +27697,7 @@
       "put" : {
         "tags" : [ "datum-input" ],
         "summary" : "Update a credential",
-        "description" : "Replace a credential with the complete one given, including the password.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
+        "description" : "Replace a credential with the complete one given. Without a `password` the saved one is\nkept.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Credential update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DIN-API#credential-update"
@@ -46282,7 +46282,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Update a credential",
-        "description" : "Replace a credential with the complete one given, including the password.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\nA username that the account already has gets a `422` response, with the code `DAO.00101`.\nSo does an OAuth username that any account has.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
+        "description" : "Replace a credential with the complete one given. Without a `password` the saved one is\nkept, or removed with `oauth`.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\nA username that the account already has gets a `422` response, with the code `DAO.00101`.\nSo does an OAuth username that any account has.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Credential update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#credential-update"
@@ -61305,10 +61305,11 @@
           "password" : {
             "type" : "string",
             "format" : "password",
-            "description" : "The password. SolarNetwork stores only a digest of it, so an update always needs the\npassword as well.",
+            "description" : "The password, which can not be only white space. A new credential must have one. If it is\nleft out of an update, or empty, the saved password is kept.",
             "example" : "Secret.123",
             "maxLength" : 64,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "^(\\s*\\S[\\s\\S]*)?$"
           },
           "expires" : {
             "type" : "string",
@@ -61316,7 +61317,7 @@
             "example" : "2027-12-31 00:00:00Z"
           }
         },
-        "required" : [ "password", "username" ]
+        "required" : [ "username" ]
       },
       "DatumInputCredentialPagedListResult" : {
         "type" : "object",
@@ -63413,10 +63414,11 @@
           "password" : {
             "type" : "string",
             "format" : "password",
-            "description" : "The password. SolarNetwork stores only a digest of it, so an update always needs the\npassword as well. It is not used with `oauth`.",
+            "description" : "The password, which can not be only white space. Without `oauth`, a credential must have\none. If it is left out of an update, or empty, the saved password is kept. With `oauth` it\nis not used, and any saved password is removed.",
             "example" : "Secret.123",
             "maxLength" : 64,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "^(\\s*\\S[\\s\\S]*)?$"
           },
           "expires" : {
             "type" : "string",

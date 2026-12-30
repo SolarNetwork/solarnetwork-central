@@ -289,7 +289,8 @@ public class UserDatumInputController {
 	@Operation(operationId = "datumInputCredentialUpdate",
 			summary = "Update a credential",
 			description = """
-					Replace a credential with the complete one given, including the password.
+					Replace a credential with the complete one given. Without a `password` the saved one is
+					kept.
 					""" + DatumInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n\n"
 					+ DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update",

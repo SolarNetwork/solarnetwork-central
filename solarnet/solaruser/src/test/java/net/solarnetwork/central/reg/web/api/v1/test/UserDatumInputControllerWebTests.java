@@ -641,4 +641,102 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 		}
 	}
 
+	private @Nullable String savedPassword(Number credentialId) {
+		return jdbcTemplate.queryForObject("SELECT password FROM solardin.din_credential WHERE id = ?",
+				String.class, credentialId);
+	}
+
+	private static void thenPasswordRequired(ResultActions result) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("The Credential password is required.")))
+			;
+		// @formatter:on
+	}
+
+	private static void thenPasswordOnlyWhitespace(ResultActions result) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].location", contains("password")))
+			.andExpect(jsonPath("$.message",
+					is("The Credential password must not be only white space.")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void createCredential_noPassword() throws Exception {
+		thenPasswordRequired(perform(POST, CREDENTIALS_PATH, Map.of("username", "a")));
+		thenPasswordRequired(perform(POST, CREDENTIALS_PATH, Map.of("username", "a", "password", "")));
+	}
+
+	@Test
+	public void saveCredential_passwordOnlyWhitespace() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = new HashMap<>(Map.of("username", "a", "password", "b"));
+		final Number id = create(CREDENTIALS_PATH, input, "credentialId");
+		final String password = savedPassword(id);
+
+		// WHEN
+		input.put("password", " ");
+		thenPasswordOnlyWhitespace(perform(PUT, CREDENTIALS_PATH + "/" + id, input));
+		thenPasswordOnlyWhitespace(
+				perform(POST, CREDENTIALS_PATH, Map.of("username", "c", "password", " ")));
+
+		// THEN
+		// @formatter:off
+		then(savedPassword(id))
+			.as("Password not changed")
+			.isEqualTo(password)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateCredential_noPassword() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = new HashMap<>(Map.of("username", "a", "password", "b"));
+		final Number id = create(CREDENTIALS_PATH, input, "credentialId");
+		final String path = CREDENTIALS_PATH + "/" + id;
+		final String password = savedPassword(id);
+
+		// WHEN
+		input.put("username", "a2");
+		input.remove("password");
+		perform(PUT, path, input).andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.username", is("a2")));
+		final String passwordAfterMissing = savedPassword(id);
+
+		input.put("password", "");
+		perform(PUT, path, input).andExpect(status().isOk());
+		final String passwordAfterEmpty = savedPassword(id);
+
+		input.put("password", "c");
+		perform(PUT, path, input).andExpect(status().isOk());
+		final String passwordAfterChange = savedPassword(id);
+
+		// THEN
+		// @formatter:off
+		then(password)
+			.as("Password saved")
+			.isNotNull()
+			.as("Saved password kept if not provided")
+			.isEqualTo(passwordAfterMissing)
+			.as("Saved password kept if empty")
+			.isEqualTo(passwordAfterEmpty)
+			.as("New password replaces the saved one")
+			.isNotEqualTo(passwordAfterChange)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void updateCredential_noPassword_unknown() throws Exception {
+		thenUnknownObject(perform(PUT, CREDENTIALS_PATH + "/" + randomLong(), Map.of("username", "a")));
+	}
+
 }

@@ -336,7 +336,8 @@ public class UserInstructionInputController {
 	@Operation(operationId = "instructionInputCredentialUpdate",
 			summary = "Update a credential",
 			description = """
-					Replace a credential with the complete one given, including the password.
+					Replace a credential with the complete one given. Without a `password` the saved one is
+					kept, or removed with `oauth`.
 					""" + InstructionInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n"
 					+ InstructionInputApiDocs.CREDENTIAL_SAVE_NOTE + "\n\n" + InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update",

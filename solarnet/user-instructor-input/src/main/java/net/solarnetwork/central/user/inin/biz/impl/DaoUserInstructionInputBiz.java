@@ -44,7 +44,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MimeType;
+import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.Errors;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import net.solarnetwork.central.ValidationException;
@@ -238,10 +240,8 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 			}
 		}
 
-		if ( passwordEncoder != null && config instanceof CredentialConfiguration c ) {
-			if ( !passwordEncoder.isPasswordEncrypted(c.getPassword()) ) {
-				c.setPassword(passwordEncoder.encode(c.getPassword()));
-			}
+		if ( config instanceof CredentialConfiguration c ) {
+			preparePassword(c, input);
 		}
 
 		@SuppressWarnings("unchecked")
@@ -431,6 +431,43 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Prepare the password of a credential to save.
+	 *
+	 * <p>
+	 * A password is encoded. Without one, the DAO keeps the existing password
+	 * of the credential, so there must be one. An OAuth credential does not use
+	 * a password, so it is saved without one.
+	 * </p>
+	 *
+	 * @param credential
+	 *        the credential to save
+	 * @param input
+	 *        the input the credential is from
+	 * @throws ValidationException
+	 *         if the credential needs a password
+	 */
+	private void preparePassword(final CredentialConfiguration credential, final Object input) {
+		if ( credential.isOauth() ) {
+			credential.setPassword(null);
+			return;
+		}
+		if ( credential.getPassword() == null ) {
+			final UserLongCompositePK id = credential.id();
+			final CredentialConfiguration existing = (id.entityIdIsAssigned()
+					? requireNonNullObject(credentialDao.get(id), id)
+					: null);
+			if ( existing == null || existing.getPassword() == null ) {
+				final Errors errors = new BindException(input, "credentialConfigurationInput");
+				errors.rejectValue("password", "NotNull", "The password is required.");
+				throw new ValidationException(errors);
+			}
+		} else if ( passwordEncoder != null
+				&& !passwordEncoder.isPasswordEncrypted(credential.getPassword()) ) {
+			credential.setPassword(passwordEncoder.encode(credential.getPassword()));
+		}
 	}
 
 	private void validateInput(final @Nullable Object input) {

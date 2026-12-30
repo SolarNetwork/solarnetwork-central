@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.din.domain.CredentialConfiguration;
 import net.solarnetwork.central.domain.Secret;
@@ -55,11 +56,11 @@ public class CredentialConfigurationInput
 	private @Nullable String username;
 
 	@Schema(description = """
-			The password. SolarNetwork stores only a digest of it, so an update always needs the
-			password as well.""", format = "password", example = "Secret.123")
-	@NotNull
-	@NotBlank
+			The password, which can not be only white space. A new credential must have one. If it is
+			left out of an update, or empty, the saved password is kept.""", format = "password",
+			example = "Secret.123")
 	@Size(max = 64)
+	@Pattern(regexp = "^(\\s*\\S[\\s\\S]*)?$")
 	@Secret
 	private @Nullable String password;
 
@@ -134,10 +135,11 @@ public class CredentialConfigurationInput
 	 * Set the password.
 	 *
 	 * @param password
-	 *        the password to set
+	 *        the password to set, or {@code null} to keep the existing password
+	 *        of a credential; an empty value will be normalized to {@code null}
 	 */
 	public final void setPassword(@Nullable String password) {
-		this.password = password;
+		this.password = (password != null && password.isEmpty() ? null : password);
 	}
 
 	/**

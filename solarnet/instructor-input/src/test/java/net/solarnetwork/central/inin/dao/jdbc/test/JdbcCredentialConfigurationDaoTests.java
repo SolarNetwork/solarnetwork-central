@@ -503,4 +503,51 @@ public class JdbcCredentialConfigurationDaoTests extends AbstractJUnit5JdbcDaoTe
 		// @formatter:on
 	}
 
+	@Test
+	public void update_noPassword() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		CredentialConfiguration conf = last.copyWithId(last.getId());
+		conf.setUsername(randomString());
+		conf.setPassword(null);
+		conf.setOauth(false);
+
+		CredentialConfiguration updated = dao.get(dao.save(conf));
+
+		// THEN
+		// @formatter:off
+		then(updated)
+			.as("Other property updated")
+			.returns(conf.getUsername(), from(CredentialConfiguration::getUsername))
+			.as("Saved password kept")
+			.returns(last.getPassword(), from(CredentialConfiguration::getPassword))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void update_oauth_noPassword() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		CredentialConfiguration conf = last.copyWithId(last.getId());
+		conf.setPassword(null);
+		conf.setOauth(true);
+
+		CredentialConfiguration updated = dao.get(dao.save(conf));
+
+		// THEN
+		// @formatter:off
+		then(updated)
+			.as("OAuth updated")
+			.returns(true, from(CredentialConfiguration::isOauth))
+			.as("Saved password removed, as OAuth does not use it")
+			.returns(null, from(CredentialConfiguration::getPassword))
+			;
+		// @formatter:on
+	}
+
 }

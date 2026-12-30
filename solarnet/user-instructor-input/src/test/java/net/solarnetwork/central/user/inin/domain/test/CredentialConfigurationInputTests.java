@@ -133,4 +133,61 @@ public class CredentialConfigurationInputTests {
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = "")
+	public void password_none(@Nullable String password) {
+		// GIVEN
+		final CredentialConfigurationInput input = inputWithExpires(null);
+		input.setPassword(password);
+
+		// THEN
+		// @formatter:off
+		then(violations(input))
+			.as("No password is valid, as an update keeps the saved one")
+			.isEmpty()
+			;
+		then(toEntity(input))
+			.as("No password provided")
+			.returns(null, from(CredentialConfiguration::getPassword))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { " ", "   ", "\t", " \n " })
+	public void password_onlyWhitespace(String password) {
+		// GIVEN
+		final CredentialConfigurationInput input = inputWithExpires(null);
+		input.setPassword(password);
+
+		// THEN
+		// @formatter:off
+		then(violations(input))
+			.as("Only white space refused")
+			.containsExactly("password")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "a", " a ", "a b", "a\nb" })
+	public void password(String password) {
+		// GIVEN
+		final CredentialConfigurationInput input = inputWithExpires(null);
+		input.setPassword(password);
+
+		// THEN
+		// @formatter:off
+		then(violations(input))
+			.as("Password is valid")
+			.isEmpty()
+			;
+		then(toEntity(input))
+			.as("Password unchanged")
+			.returns(password, from(CredentialConfiguration::getPassword))
+			;
+		// @formatter:on
+	}
+
 }

@@ -31,6 +31,7 @@ import static net.solarnetwork.domain.datum.GeneralDatum.nodeDatum;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -56,11 +57,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.MimeType;
+import org.springframework.validation.FieldError;
+import net.solarnetwork.central.ValidationException;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import net.solarnetwork.central.din.biz.DatumInputEndpointBiz;
@@ -935,6 +939,112 @@ public class DaoUserDatumInputBizTests {
 				new ByteArrayInputStream(new byte[0]), null))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessage("Transform service %s does not support input type text/plain.", serviceId)
+			;
+		// @formatter:on
+	}
+
+	private static CredentialConfigurationInput credentialInput(@Nullable String password) {
+		final CredentialConfigurationInput input = new CredentialConfigurationInput();
+		input.setUsername(randomString());
+		input.setPassword(password);
+		return input;
+	}
+
+	private void thenPasswordRequired(UserLongCompositePK id, CredentialConfigurationInput input) {
+		// @formatter:off
+		and.thenThrownBy(() -> biz.saveConfiguration(id, input))
+			.as("Credential without a password refused")
+			.asInstanceOf(type(ValidationException.class))
+			.extracting(e -> e.getErrors().getFieldErrors(), list(FieldError.class))
+			.as("Password is required")
+			.extracting(FieldError::getObjectName, FieldError::getField, FieldError::getCode)
+			.containsExactly(tuple("credentialConfigurationInput", "password", "NotNull"))
+			;
+		// @formatter:on
+		then(credentialDao).should(never()).save(any());
+	}
+
+	private CredentialConfiguration thenCredentialSaved() {
+		then(credentialDao).should().save(credentialCaptor.capture());
+		return credentialCaptor.getValue();
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	public void credentialConfigurationSave_create_noPassword(@Nullable String password) {
+		thenPasswordRequired(UserLongCompositePK.unassignedEntityIdKey(randomLong()),
+				credentialInput(password));
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	public void credentialConfigurationSave_update_noPassword(@Nullable String password) {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final CredentialConfiguration conf = new CredentialConfiguration(pk, now(), randomString());
+		conf.setPassword(randomString());
+		given(credentialDao.get(pk)).willReturn(conf);
+		given(credentialDao.save(any(CredentialConfiguration.class))).willReturn(pk);
+
+		final CredentialConfigurationInput input = credentialInput(password);
+
+		// WHEN
+		biz.saveConfiguration(pk, input);
+
+		// THEN
+		// @formatter:off
+		and.then(thenCredentialSaved())
+			.as("Username from input")
+			.returns(input.getUsername(), from(CredentialConfiguration::getUsername))
+			.as("No password given to DAO, so that the saved one is kept")
+			.returns(null, from(CredentialConfiguration::getPassword))
+			;
+		then(passwordEncoder).shouldHaveNoInteractions();
+		// @formatter:on
+	}
+
+	@Test
+	public void credentialConfigurationSave_update_noPassword_noneSaved() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(credentialDao.get(pk)).willReturn(new CredentialConfiguration(pk, now(), randomString()));
+
+		// THEN
+		thenPasswordRequired(pk, credentialInput(null));
+	}
+
+	@Test
+	public void credentialConfigurationSave_update_noPassword_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(credentialDao.get(pk)).willReturn(null);
+
+		// WHEN
+		thenUnknownObject(() -> biz.saveConfiguration(pk, credentialInput(null)));
+
+		// THEN
+		then(credentialDao).should(never()).save(any());
+	}
+
+	@Test
+	public void credentialConfigurationSave_update_password() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(credentialDao.save(any(CredentialConfiguration.class))).willReturn(pk);
+		given(credentialDao.get(pk)).willReturn(new CredentialConfiguration(pk, now(), randomString()));
+
+		final CredentialConfigurationInput input = credentialInput(randomString());
+		final String encodedPassword = randomString();
+		given(passwordEncoder.encode(input.getPassword())).willReturn(encodedPassword);
+
+		// WHEN
+		biz.saveConfiguration(pk, input);
+
+		// THEN
+		// @formatter:off
+		and.then(thenCredentialSaved())
+			.as("New password encoded")
+			.returns(encodedPassword, from(CredentialConfiguration::getPassword))
 			;
 		// @formatter:on
 	}

@@ -244,8 +244,23 @@ function dinManagement() {
 		$('#din-credential-edit-modal').modal('show');
 	});
 
+	/**
+	 * Set up the password field of the credential form.
+	 *
+	 * A saved password is kept if the field is left empty, so only a new credential requires one.
+	 *
+	 * @this {HTMLFormElement} the modal form
+	 */
+	function setupCredentialPasswordField() {
+		const field = this.elements.password
+			, hasPassword = !!SolarReg.Templates.findContextItem(this);
+		field.required = !hasPassword;
+		field.placeholder = (hasPassword ? field.dataset.keepPlaceholder : '');
+	}
+
 	// ***** Credential edit
 	$('#din-credential-edit-modal').on('show.bs.modal', modalEditFormShowSetup)
+		.on('show.bs.modal', setupCredentialPasswordField)
 		.on('submit', function credentialEditModalFormSubmit(event) {
 			return modalEditFormSubmit(event, renderCredentialConfigs);
 		})

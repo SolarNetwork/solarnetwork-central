@@ -31,8 +31,13 @@ import net.solarnetwork.dao.FilterableDao;
 /**
  * DAO API for {@link CredentialConfiguration} entities.
  *
+ * <p>
+ * Saving an existing entity without a password does not change its password,
+ * except for an OAuth credential, whose existing password is removed.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface CredentialConfigurationDao
 		extends GenericCompositeKey2Dao<CredentialConfiguration, UserLongCompositePK, Long, Long>,

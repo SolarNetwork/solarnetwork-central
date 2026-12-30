@@ -37,6 +37,11 @@ import net.solarnetwork.central.inin.domain.CredentialConfiguration;
 /**
  * Support for UPDATE {@link CredentialConfiguration} entities.
  *
+ * <p>
+ * If the entity does not have a password then the existing password is not
+ * changed, except for an OAuth credential, whose existing password is removed.
+ * </p>
+ *
  * @author matt
  * @version 1.1
  */
@@ -47,7 +52,7 @@ public final class UpdateCredentialConfiguration implements PreparedStatementCre
 			SET modified = ?
 				, enabled = ?
 				, username = ?
-				, password = ?
+				, password = COALESCE(?, CASE WHEN ? THEN NULL ELSE password END)
 				, expires = ?
 				, oauth = ?
 				, auth_token = ?
@@ -92,6 +97,7 @@ public final class UpdateCredentialConfiguration implements PreparedStatementCre
 		stmt.setBoolean(++p, entity.isEnabled());
 		stmt.setString(++p, entity.getUsername());
 		stmt.setString(++p, entity.getPassword());
+		stmt.setBoolean(++p, entity.isOauth());
 
 		Timestamp expires = entity.getExpires() != null ? Timestamp.from(entity.getExpires()) : null;
 		stmt.setTimestamp(++p, expires);

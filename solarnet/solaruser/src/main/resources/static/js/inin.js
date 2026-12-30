@@ -263,14 +263,36 @@ function ininManagement() {
 		$('#inin-credential-edit-modal').modal('show');
 	});
 
+	/**
+	 * Set up the password field of the credential form.
+	 *
+	 * A saved password is kept if the field is left empty, so only a credential without one requires
+	 * it. OAuth credentials do not use a password.
+	 *
+	 * @this {HTMLFormElement} the modal form
+	 */
+	function setupCredentialPasswordField() {
+		const field = this.elements.password
+			, config = SolarReg.Templates.findContextItem(this)
+			, oauth = (this.elements.oauth.value === 'true')
+			, hasPassword = !!(config && !config.oauth);
+		field.required = !(oauth || hasPassword);
+		field.placeholder = (hasPassword && !oauth ? field.dataset.keepPlaceholder : '');
+	}
+
 	// ***** Credential edit
 	$('#inin-credential-edit-modal').on('show.bs.modal', modalEditFormShowSetup)
+		.on('show.bs.modal', setupCredentialPasswordField)
 		.on('submit', function credentialEditModalFormSubmit(event) {
 			return modalEditFormSubmit(event, renderCredentialConfigs);
 		})
 		.on('hidden.bs.modal', modalEditFormHiddenCleanup)
 		.find('button.toggle').each(function() {
 			SolarReg.Settings.setupSettingToggleButton($(this), false);
+		}).end()
+		.find('button[name=oauth]').on('click', function() {
+			// after the toggle handler, so the button has its new value
+			setupCredentialPasswordField.call(this.form);
 		});
 
 	/* ============================
