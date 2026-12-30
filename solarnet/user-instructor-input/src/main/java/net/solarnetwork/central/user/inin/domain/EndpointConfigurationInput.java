@@ -34,6 +34,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.domain.validation.ValidContentType;
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration;
 import net.solarnetwork.util.StringUtils;
@@ -92,13 +93,16 @@ public class EndpointConfigurationInput
 			request is. If left out, or empty, that of the request is used.""",
 			example = "application/json")
 	@Size(max = 96)
+	@ValidContentType
 	private @Nullable String requestContentType;
 
 	@Schema(description = """
 			The content type to ask the response transform for, whatever the `Accept` header of the
-			posted request is. If left out, that of the request is used. The `Content-Type` of the
-			response is always the `Accept` header of the request.""", example = "application/json")
+			posted request is. If left out, or empty, that of the request is used. The `Content-Type`
+			of the response is always the `Accept` header of the request.""",
+			example = "application/json")
 	@Size(max = 96)
+	@ValidContentType
 	private @Nullable String responseContentType;
 
 	/**
@@ -340,6 +344,9 @@ public class EndpointConfigurationInput
 	 * @since 1.2
 	 */
 	public final void setResponseContentType(@Nullable String responseContentType) {
+		if ( responseContentType != null && responseContentType.isBlank() ) {
+			responseContentType = null;
+		}
 		this.responseContentType = responseContentType;
 	}
 

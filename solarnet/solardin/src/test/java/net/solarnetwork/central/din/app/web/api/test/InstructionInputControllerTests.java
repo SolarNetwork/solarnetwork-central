@@ -72,7 +72,7 @@ import net.solarnetwork.io.ProvidedOutputStream;
  * Test cases for the {@link InstructionInputController}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -131,7 +131,7 @@ public class InstructionInputControllerTests {
 		// import instruction
 		final ByteArrayInputStream in = new ByteArrayInputStream(new byte[] { 1, 2, 3 });
 		given(inputBiz.importInstructions(eq(userId), eq(endpointId), eq(MediaType.APPLICATION_JSON),
-				any(), eq(emptyMap()))).willReturn(instrs);
+				any(), any(), eq(emptyMap()))).willReturn(instrs);
 
 		// process instruction response
 		inputBiz.generateResponse(eq(userId), eq(endpointId), eq(instrs), eq(MediaType.APPLICATION_JSON),
@@ -148,7 +148,7 @@ public class InstructionInputControllerTests {
 		// THEN
 		// @formatter:off
 		then(inputBiz).should().importInstructions(eq(userId), eq(endpointId), eq(MediaType.APPLICATION_JSON), requestInputStreamCaptor.capture(),
-				eq(emptyMap()));
+				eq(MimeType.valueOf(accept)), eq(emptyMap()));
 		and.then(requestInputStreamCaptor.getValue())
 			.as("Is size-limited input stream")
 			.asInstanceOf(type(BoundedInputStream.class))
@@ -210,7 +210,7 @@ public class InstructionInputControllerTests {
 		// import instruction
 		final ByteArrayInputStream in = new ByteArrayInputStream(new byte[] { 1, 2, 3 });
 		given(inputBiz.importInstructions(eq(userId), eq(endpointId), eq(MediaType.APPLICATION_JSON),
-				any(), eq(emptyMap()))).willReturn(instrs);
+				any(), any(), eq(emptyMap()))).willReturn(instrs);
 
 		// process instruction response
 		inputBiz.generateResponse(eq(userId), eq(endpointId), eq(instrs), eq(MediaType.APPLICATION_JSON),
@@ -227,7 +227,7 @@ public class InstructionInputControllerTests {
 		// THEN
 		// @formatter:off
 		then(inputBiz).should().importInstructions(eq(userId), eq(endpointId), eq(MediaType.APPLICATION_JSON), requestInputStreamCaptor.capture(),
-				eq(emptyMap()));
+				eq(MimeType.valueOf(accept)), eq(emptyMap()));
 		and.then(requestInputStreamCaptor.getValue())
 			.as("Is size-limited input stream")
 			.asInstanceOf(type(BoundedInputStream.class))

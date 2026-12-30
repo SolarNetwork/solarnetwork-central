@@ -279,6 +279,48 @@ public class UserInstructionInputControllerApiWebTests extends AbstractJUnit5Cen
 	}
 
 	@Test
+	public void saveEndpoint_contentTypes_empty() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		input.put("requestContentType", "");
+		input.put("responseContentType", "");
+
+		// WHEN
+		// @formatter:off
+		perform(POST, ENDPOINTS_PATH, input)
+
+		// THEN
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.requestContentType").doesNotExist())
+			.andExpect(jsonPath("$.data.responseContentType").doesNotExist())
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveEndpoint_contentTypes_notValid() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		input.put("requestContentType", "json");
+		input.put("responseContentType", "*/*");
+
+		// WHEN
+		// @formatter:off
+		perform(POST, ENDPOINTS_PATH, input)
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].location",
+					containsInAnyOrder("requestContentType", "responseContentType")))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(
+					"The Endpoint request content type is not a valid content type, such as application/json.",
+					"The Endpoint response content type is not a valid content type, such as application/json.")))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void enableCredential() throws Exception {
 		// GIVEN
 		final Number id = create(CREDENTIALS_PATH, Map.of("username", "a", "password", "b"),

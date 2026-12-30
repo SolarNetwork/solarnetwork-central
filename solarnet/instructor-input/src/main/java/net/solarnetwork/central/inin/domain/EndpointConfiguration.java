@@ -362,6 +362,9 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	 * @since 1.2
 	 */
 	public final void setResponseContentType(@Nullable String responseContentType) {
+		if ( responseContentType != null && responseContentType.isBlank() ) {
+			responseContentType = null;
+		}
 		this.responseContentType = responseContentType;
 	}
 

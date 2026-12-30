@@ -179,6 +179,18 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		service.setUserEventAppenderBiz(userEventAppender);
 	}
 
+	/**
+	 * Give an endpoint a response transform, that supports any content type.
+	 */
+	private ResponseTransformConfiguration givenResponseTransform(EndpointConfiguration endpoint) {
+		final var transform = new ResponseTransformConfiguration(endpoint.getUserId(), randomLong(),
+				now(), randomString(), responseXformServiceId);
+		endpoint.setResponseTransformId(transform.getTransformId());
+		lenient().when(responseTransformDao.get(transform.id())).thenReturn(transform);
+		lenient().when(responseXformService.supportsOutputType(any())).thenReturn(true);
+		return transform;
+	}
+
 	@Test
 	public void inputInstruction() throws IOException {
 		// GIVEN
@@ -191,6 +203,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), "");
 		endpoint.setNodeIds(Set.of(nodeId));
 		endpoint.setRequestTransformId(transform.getTransformId());
+		givenResponseTransform(endpoint);
 
 		// load transform configuration
 		given(endpointDao.get(new UserUuidPK(userId, endpoint.getEndpointId()))).willReturn(endpoint);
@@ -220,7 +233,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		// WHEN
 		Map<String, String> params = Map.of("foo", "bar", "bim", "bam");
 		Collection<NodeInstruction> result = service.importInstructions(userId, endpoint.getEndpointId(),
-				type, in, params);
+				type, in, MediaType.APPLICATION_JSON, params);
 
 		// THEN
 		// @formatter:off
@@ -292,6 +305,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), "");
 		endpoint.setNodeIds(Set.of(nodeId));
 		endpoint.setRequestTransformId(transform.getTransformId());
+		givenResponseTransform(endpoint);
 		endpoint.setUserMetadataPath("/pm/foo");
 
 		// load transform configuration
@@ -329,7 +343,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		// WHEN
 		Map<String, String> params = Map.of("foo", "bar", "bim", "bam");
 		Collection<NodeInstruction> result = service.importInstructions(userId, endpoint.getEndpointId(),
-				type, in, params);
+				type, in, MediaType.APPLICATION_JSON, params);
 
 		// THEN
 		// @formatter:off
@@ -667,6 +681,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), "");
 		endpoint.setNodeIds(Set.of(nodeId));
 		endpoint.setRequestTransformId(transform.getTransformId());
+		givenResponseTransform(endpoint);
 		endpoint.setRequestContentType("foo/bar");
 
 		// load transform configuration
@@ -698,7 +713,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		// post application/json type but use endpoint foo/bar type
 		Map<String, String> params = Map.of("foo", "bar", "bim", "bam");
 		Collection<NodeInstruction> result = service.importInstructions(userId, endpoint.getEndpointId(),
-				MediaType.APPLICATION_JSON, in, params);
+				MediaType.APPLICATION_JSON, in, MediaType.APPLICATION_JSON, params);
 
 		// THEN
 		// @formatter:off
@@ -1045,6 +1060,7 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 				randomString(), requestXformServiceId);
 		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), randomString());
 		endpoint.setRequestTransformId(transform.getTransformId());
+		givenResponseTransform(endpoint);
 		endpoint.setTokenId(TOKEN_ID);
 		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
 		lenient().when(requestTransformDao.get(transform.id())).thenReturn(transform);
@@ -1068,7 +1084,8 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 
 	private List<NodeInstruction> importWithToken(EndpointConfiguration endpoint) throws IOException {
 		return service.importInstructions(endpoint.getUserId(), endpoint.getEndpointId(),
-				MediaType.APPLICATION_JSON, new ByteArrayInputStream(new byte[] { 1 }), null);
+				MediaType.APPLICATION_JSON, new ByteArrayInputStream(new byte[] { 1 }),
+				MediaType.APPLICATION_JSON, null);
 	}
 
 	/**
@@ -1274,6 +1291,82 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		// @formatter:on
 		then(userMetadataDao).shouldHaveNoInteractions();
 		then(responseXformService).should(never()).transformOutput(any(), any(), any(), any(), any());
+	}
+
+	/** Problems that prevent an endpoint from generating a response. */
+	private enum BadResponse {
+		/** The endpoint has no transform, because it was deleted. */
+		NoTransform,
+
+		/** The transform does not exist. */
+		UnknownTransform,
+
+		/** The service of the transform does not exist. */
+		UnknownService,
+
+		/** The response content type of the endpoint is not valid. */
+		InvalidType,
+
+		/** The service does not support the response content type. */
+		UnsupportedType;
+	}
+
+	@ParameterizedTest
+	@EnumSource(BadResponse.class)
+	public void inputInstruction_noResponsePossible(BadResponse kind) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setTokenId(null);
+		givenNodes(userId, 1L);
+		givenTransformOutput(1L);
+
+		switch (kind) {
+			case NoTransform -> endpoint.setResponseTransformId(null);
+			case UnknownTransform -> endpoint.setResponseTransformId(randomLong());
+			case UnknownService -> givenResponseTransform(endpoint).setServiceIdentifier("unknown");
+			case InvalidType -> endpoint.setResponseContentType("json");
+			case UnsupportedType -> given(
+					responseXformService.supportsOutputType(MediaType.APPLICATION_JSON))
+							.willReturn(false);
+		}
+
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> importWithToken(endpoint))
+			.as("Refused, as no response can be generated")
+			.isInstanceOf(switch (kind) {
+				case UnknownTransform, UnknownService -> AuthorizationException.class;
+				default -> IllegalArgumentException.class;
+			})
+			;
+		// @formatter:on
+		then(instructor).shouldHaveNoInteractions();
+		then(requestXformService).should(never()).transformInput(any(), any(), any(), any());
+	}
+
+	@Test
+	public void inputInstruction_responseContentType() throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setTokenId(null);
+		endpoint.setResponseContentType("foo/bar");
+		givenNodes(userId, 1L);
+		givenTransformOutput(1L);
+
+		// WHEN
+		final List<NodeInstruction> result = importWithToken(endpoint);
+
+		// THEN
+		// @formatter:off
+		then(responseXformService).should().supportsOutputType(MimeType.valueOf("foo/bar"));
+		then(responseXformService).should(never()).supportsOutputType(MediaType.APPLICATION_JSON);
+		and.then(result)
+			.as("Instruction queued")
+			.hasSize(1)
+			;
+		// @formatter:on
 	}
 
 }

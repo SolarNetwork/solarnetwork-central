@@ -221,7 +221,8 @@ public class DaoInstructionInputEndpointBiz
 
 	@Override
 	public List<NodeInstruction> importInstructions(Long userId, UUID endpointId, MimeType contentType,
-			InputStream in, @Nullable Map<String, String> parameters) throws IOException {
+			InputStream in, MimeType outputType, @Nullable Map<String, String> parameters)
+			throws IOException {
 		final UserUuidPK endpointPk = new UserUuidPK(requireNonNullArgument(userId, "userId"),
 				requireNonNullArgument(endpointId, "endpointId"));
 		final EndpointConfiguration endpoint = requireNonNullObject(endpointDao.get(endpointPk),
@@ -253,6 +254,10 @@ public class DaoInstructionInputEndpointBiz
 					endpoint, xform, null, contentType, null, parameters));
 			throw e;
 		}
+
+		// verify a response can be generated before queueing any instruction, because an instruction
+		// can not be taken back
+		responseSettings(endpoint, outputType, parameters);
 
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
@@ -359,27 +364,9 @@ public class DaoInstructionInputEndpointBiz
 		final EndpointConfiguration endpoint = requireNonNullObject(endpointDao.get(endpointPk),
 				endpointPk);
 
-		final UserLongCompositePK xformPk = new UserLongCompositePK(userId,
-				requireNonNullArgument(endpoint.getResponseTransformId(), "responseTransformId"));
-		final ResponseTransformConfiguration xform = requireNonNullObject(
-				responseTransformDao.get(xformPk), xformPk);
-
-		final String xformServiceId = requireNonNullArgument(xform.getServiceIdentifier(),
-				"transform.serviceIdentifier");
-		final ResponseTransformService xformService = requireNonNullObject(
-				responseTransformServices.get(xformServiceId), xformServiceId);
-
-		final MimeType resType = (endpoint.getResponseContentType() != null
-				? MimeType.valueOf(endpoint.getResponseContentType())
-				: outputType);
-
-		if ( !xformService.supportsOutputType(requireNonNullArgument(resType, "contentType")) ) {
-			String msg = "Transform service %s does not support output type %s."
-					.formatted(xformServiceId, resType);
-			addUserEvent(userEventAppenderBiz, userId,
-					importErrorEvent(msg, endpoint, null, xform, null, resType, parameters));
-			throw new IllegalArgumentException(msg);
-		}
+		final ResponseSettings settings = responseSettings(endpoint, outputType, parameters);
+		final ResponseTransformConfiguration xform = settings.transform();
+		final MimeType resType = settings.contentType();
 
 		// wait for results
 		final long delay = executionResultDelay.toMillis();
@@ -467,7 +454,7 @@ public class DaoInstructionInputEndpointBiz
 		}
 
 		try {
-			xformService.transformOutput(finalInstructions, resType, xform, params, out);
+			settings.service().transformOutput(finalInstructions, resType, xform, params, out);
 		} catch ( Exception e ) {
 			String msg = "Error executing transform: " + e.getMessage();
 			addUserEvent(userEventAppenderBiz, userId,
@@ -481,6 +468,63 @@ public class DaoInstructionInputEndpointBiz
 			}
 		}
 
+	}
+
+	/**
+	 * The settings to generate a response with.
+	 *
+	 * @param transform
+	 *        the transform
+	 * @param service
+	 *        the transform service
+	 * @param contentType
+	 *        the response content type
+	 */
+	private record ResponseSettings(ResponseTransformConfiguration transform,
+			ResponseTransformService service, MimeType contentType) {
+	}
+
+	/**
+	 * Get the settings to generate a response with.
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @param outputType
+	 *        the response content type to use if the endpoint does not have one
+	 * @param parameters
+	 *        the parameters
+	 * @return the settings
+	 * @throws IllegalArgumentException
+	 *         if the endpoint has no response transform, or the response
+	 *         content type is not valid or not supported by the transform
+	 *         service
+	 * @throws AuthorizationException
+	 *         if the transform or its service do not exist
+	 */
+	private ResponseSettings responseSettings(EndpointConfiguration endpoint, MimeType outputType,
+			@Nullable Map<String, String> parameters) {
+		final UserLongCompositePK xformPk = new UserLongCompositePK(endpoint.getUserId(),
+				requireNonNullArgument(endpoint.getResponseTransformId(), "responseTransformId"));
+		final ResponseTransformConfiguration xform = requireNonNullObject(
+				responseTransformDao.get(xformPk), xformPk);
+
+		final String xformServiceId = requireNonNullArgument(xform.getServiceIdentifier(),
+				"transform.serviceIdentifier");
+		final ResponseTransformService xformService = requireNonNullObject(
+				responseTransformServices.get(xformServiceId), xformServiceId);
+
+		final MimeType resType = (endpoint.getResponseContentType() != null
+				? MimeType.valueOf(endpoint.getResponseContentType())
+				: requireNonNullArgument(outputType, "outputType"));
+
+		if ( !xformService.supportsOutputType(resType) ) {
+			String msg = "Transform service %s does not support output type %s."
+					.formatted(xformServiceId, resType);
+			addUserEvent(userEventAppenderBiz, endpoint.getUserId(),
+					importErrorEvent(msg, endpoint, null, xform, null, resType, parameters));
+			throw new IllegalArgumentException(msg);
+		}
+		return new ResponseSettings(xform, xformService, resType);
 	}
 
 	private static boolean hasUserMetadataPath(EndpointConfiguration endpoint) {

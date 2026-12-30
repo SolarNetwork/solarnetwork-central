@@ -36,7 +36,7 @@ import net.solarnetwork.central.instructor.domain.NodeInstruction;
  * API for an instruction input endpoint service.
  *
  * @author matt
- * @version 1.0
+ * @version 2.0
  */
 public interface InstructionInputEndpointBiz {
 
@@ -46,6 +46,12 @@ public interface InstructionInputEndpointBiz {
 	/**
 	 * Import instructions, submitting them for execution.
 	 *
+	 * <p>
+	 * No instruction is submitted if the endpoint can not generate a response,
+	 * for example because it has no response transform, or that does not
+	 * support the response content type.
+	 * </p>
+	 *
 	 * @param userId
 	 *        the endpoint owner user ID
 	 * @param endpointId
@@ -54,6 +60,10 @@ public interface InstructionInputEndpointBiz {
 	 *        the data content type
 	 * @param in
 	 *        the data stream to import
+	 * @param outputType
+	 *        the response content type that
+	 *        {@link #generateResponse(Long, UUID, List, MimeType, OutputStream, Map)}
+	 *        will be called with
 	 * @param parameters
 	 *        optional parameters, such as {@link #PARAM_NODE_IDS}
 	 * @return the collection of instructions successfully imported
@@ -63,7 +73,8 @@ public interface InstructionInputEndpointBiz {
 	 *         if any argument is {@code null}
 	 */
 	List<NodeInstruction> importInstructions(Long userId, UUID endpointId, MimeType contentType,
-			InputStream in, @Nullable Map<String, String> parameters) throws IOException;
+			InputStream in, MimeType outputType, @Nullable Map<String, String> parameters)
+			throws IOException;
 
 	/**
 	 * Generate instructions response.

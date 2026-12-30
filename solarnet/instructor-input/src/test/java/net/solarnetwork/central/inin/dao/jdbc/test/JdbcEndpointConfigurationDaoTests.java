@@ -903,4 +903,26 @@ public class JdbcEndpointConfigurationDaoTests extends AbstractJUnit5JdbcDaoTest
 		then(dao.get(endpoint.id())).as("Account deleted with its tokens and endpoints").isNull();
 	}
 
+	@Test
+	public void contentTypes_storedBlank() {
+		// GIVEN
+		EndpointConfiguration conf = newEndpointConfiguration(userId, UUID.randomUUID(), randomString(),
+				new Long[] { randomLong() }, null, null);
+		dao.save(conf);
+		jdbcTemplate.update("UPDATE solardin.inin_endpoint SET req_type = '', res_type = ''");
+
+		// WHEN
+		EndpointConfiguration result = dao.get(conf.id());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Blank request content type is none")
+			.returns(null, from(EndpointConfiguration::getRequestContentType))
+			.as("Blank response content type is none")
+			.returns(null, from(EndpointConfiguration::getResponseContentType))
+			;
+		// @formatter:on
+	}
+
 }

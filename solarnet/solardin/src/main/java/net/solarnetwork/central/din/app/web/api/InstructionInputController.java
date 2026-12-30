@@ -54,7 +54,7 @@ import net.solarnetwork.util.ObjectUtils;
  * Instruction input controller.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @RestController("v1InstructionInputController")
 @RequestMapping("/api/v1/instr/endpoint/{endpointId}")
@@ -150,7 +150,7 @@ public class InstructionInputController {
 
 			// limit input size
 			var instructions = inputBiz.importInstructions(actor.getUserId(), endpointId, inputType,
-					maxSizeIn, params);
+					maxSizeIn, outputType, params);
 
 			inputBiz.generateResponse(actor.getUserId(), endpointId, instructions, outputType, out,
 					params);
