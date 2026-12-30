@@ -201,9 +201,29 @@ public class UserInstructionInputSecurityAspect extends AuthorizationSupport {
 		requireUserReadAccess(userKey != null ? userKey.getUserId() : null);
 	}
 
+	/**
+	 * Restrict what a token with a security policy can preview.
+	 *
+	 * <p>
+	 * The policy must allow some of the user metadata of the endpoint, if that
+	 * has any. The transforms get only the values the policy allows.
+	 * </p>
+	 *
+	 * @param userKey
+	 *        the key of the endpoint
+	 */
 	@Before(value = "previewTransform(userKey)", argNames = "userKey")
 	public void previewAccessCheck(UserIdRelated userKey) {
 		requireUserReadAccess(userKey != null ? userKey.getUserId() : null);
+		if ( SecurityUtils.policyIsUnrestricted(getActiveSecurityPolicy()) ) {
+			return;
+		}
+		if ( userKey instanceof UserUuidPK pk ) {
+			final EndpointConfiguration endpoint = endpointDao.get(pk);
+			if ( endpoint != null ) {
+				requireUserMetadataPathAccess(endpoint.getUserMetadataPath());
+			}
+		}
 	}
 
 	@Before(value = "updateConfigurationForUserKey(userKey)", argNames = "userKey")

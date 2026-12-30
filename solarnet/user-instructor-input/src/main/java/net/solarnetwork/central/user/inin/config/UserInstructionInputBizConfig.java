@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import jakarta.validation.Validator;
+import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.dao.CredentialConfigurationDao;
@@ -47,7 +48,7 @@ import net.solarnetwork.service.PasswordEncoder;
  * Configuration for User datum input services.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(INSTRUCTION_INPUT)
@@ -71,6 +72,9 @@ public class UserInstructionInputBizConfig {
 	private EndpointAuthConfigurationDao endpointAuthDao;
 
 	@Autowired
+	private UserMetadataDao userMetadataDao;
+
+	@Autowired
 	private Collection<RequestTransformService> requestTransformServices;
 
 	@Autowired
@@ -85,7 +89,7 @@ public class UserInstructionInputBizConfig {
 	@Bean
 	public DaoUserInstructionInputBiz userInstructionInputBiz() {
 		DaoUserInstructionInputBiz biz = new DaoUserInstructionInputBiz(credentialDao,
-				requestTransformDao, responseTransformDao, endpointDao, endpointAuthDao,
+				requestTransformDao, responseTransformDao, endpointDao, endpointAuthDao, userMetadataDao,
 				requestTransformServices, responseTransformServices);
 		biz.setValidator(validator);
 		biz.setPasswordEncoder(passwordEncoder);

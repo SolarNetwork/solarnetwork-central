@@ -31,7 +31,7 @@ import net.solarnetwork.central.instructor.domain.NodeInstruction;
  * @param instructions
  *        the generated instructions
  * @param response
- *        the generated response, Base64 encoded if binary
+ *        the generated response, Base64 encoded if it is not UTF-8 text
  * @param transformOutput
  *        any transform debug output
  * @param message

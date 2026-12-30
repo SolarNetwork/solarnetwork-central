@@ -28,12 +28,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,13 +51,14 @@ import org.springframework.validation.Errors;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.dao.BasicUserMetadataFilter;
+import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.dao.UserModifiableEnabledStatusDao;
 import net.solarnetwork.central.domain.CompositeKey;
 import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
-import net.solarnetwork.central.inin.biz.InstructionInputEndpointBiz;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.biz.TransformConstants;
@@ -83,9 +85,9 @@ import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.dao.FilterableDao;
 import net.solarnetwork.dao.GenericDao;
 import net.solarnetwork.domain.LocalizedServiceInfo;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.service.LocalizedServiceInfoProvider;
 import net.solarnetwork.service.PasswordEncoder;
-import net.solarnetwork.util.StringUtils;
 
 /**
  * DAO based implementation of {@link UserInstructionInputBiz}.
@@ -100,6 +102,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 	private final TransformConfigurationDao<ResponseTransformConfiguration> responseTransformDao;
 	private final EndpointConfigurationDao endpointDao;
 	private final EndpointAuthConfigurationDao endpointAuthDao;
+	private final UserMetadataDao userMetadataDao;
 	private final Collection<RequestTransformService> requestTransformServices;
 	private final Collection<ResponseTransformService> responseTransformServices;
 
@@ -119,6 +122,8 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 	 *        the endpoint DAO
 	 * @param endpointAuthDao
 	 *        the endpoint authorization DAO
+	 * @param userMetadataDao
+	 *        the user metadata DAO
 	 * @param requestTransformServices
 	 *        the request transform services
 	 * @param responseTransformServices
@@ -130,6 +135,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 			TransformConfigurationDao<RequestTransformConfiguration> requestTransformDao,
 			TransformConfigurationDao<ResponseTransformConfiguration> responseTransformDao,
 			EndpointConfigurationDao endpointDao, EndpointAuthConfigurationDao endpointAuthDao,
+			UserMetadataDao userMetadataDao,
 			Collection<RequestTransformService> requestTransformServices,
 			Collection<ResponseTransformService> responseTransformServices) {
 		super();
@@ -138,6 +144,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		this.responseTransformDao = requireNonNullArgument(responseTransformDao, "responseTransformDao");
 		this.endpointDao = requireNonNullArgument(endpointDao, "endpointDao");
 		this.endpointAuthDao = requireNonNullArgument(endpointAuthDao, "endpointAuthDao");
+		this.userMetadataDao = requireNonNullArgument(userMetadataDao, "userMetadataDao");
 		this.requestTransformServices = requireNonNullArgument(requestTransformServices,
 				"requestTransformServices");
 		this.responseTransformServices = requireNonNullArgument(responseTransformServices,
@@ -269,29 +276,6 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		dao.delete(pk);
 	}
 
-	private static @Nullable Set<Long> nodeIds(EndpointConfiguration endpoint,
-			@Nullable Map<String, ?> parameters) {
-		Set<Long> nodeIds = endpoint.getNodeIds();
-		if ( parameters != null && parameters.containsKey(InstructionInputEndpointBiz.PARAM_NODE_IDS) ) {
-			Object val = parameters.get(InstructionInputEndpointBiz.PARAM_NODE_IDS);
-			if ( val instanceof String s ) {
-				Set<String> vals = StringUtils.commaDelimitedStringToSet(s);
-				if ( vals != null && !vals.isEmpty() ) {
-					try {
-						Set<Long> ids = new LinkedHashSet<>(vals.size());
-						for ( String v : vals ) {
-							ids.add(Long.valueOf(v));
-						}
-						nodeIds = ids;
-					} catch ( IllegalArgumentException e ) {
-						// ignore
-					}
-				}
-			}
-		}
-		return nodeIds;
-	}
-
 	@SuppressWarnings("UnnecessaryStringBuilder")
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
@@ -317,6 +301,11 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		final RequestTransformService reqXformService = requireNonNullObject(
 				requestTransformService(reqXformServiceId), reqXformServiceId);
 
+		if ( endpoint.getRequestContentType() != null ) {
+			// force content type to endpoint configuration, as for posted messages
+			contentType = MimeType.valueOf(endpoint.getRequestContentType());
+		}
+
 		if ( !reqXformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
 			throw new IllegalArgumentException(
@@ -329,13 +318,19 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		final ResponseTransformService resXformService = requireNonNullObject(
 				responseTransformService(resXformServiceId), resXformServiceId);
 
+		if ( endpoint.getResponseContentType() != null ) {
+			// force content type to endpoint configuration, as for posted messages
+			outputType = MimeType.valueOf(endpoint.getResponseContentType());
+		}
+
 		if ( !resXformService.supportsOutputType(requireNonNullArgument(outputType, "outputType")) ) {
 			throw new IllegalArgumentException(
 					"Response transform service %s does not support output type %s."
-							.formatted(resXformServiceId, contentType));
+							.formatted(resXformServiceId, outputType));
 		}
 
-		Set<Long> nodeIds = nodeIds(endpoint, parameters);
+		final Set<Long> nodeIds = endpoint.getNodeIds();
+		final String userMetadata = userMetadata(endpoint);
 
 		var xsltOutput = new StringBuilder();
 		String output = null;
@@ -347,14 +342,17 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 				params.putAll(parameters);
 			}
 			params.put(TransformConstants.PARAM_USER_ID, id.getUserId());
-			params.put(TransformConstants.PARAM_ENDPOINT_ID, endpoint.getEndpointId());
+			params.put(TransformConstants.PARAM_ENDPOINT_ID, endpoint.getEndpointId().toString());
 			params.put(TransformConstants.PARAM_TRANSFORM_ID, endpoint.getRequestTransformId());
 			params.put(TransformConstants.PARAM_CONFIGURATION_CACHE_KEY, reqXform.ident());
 			params.put(TransformConstants.PARAM_DEBUG_OUTPUT, xsltOutput);
 			params.put(TransformConstants.PARAM_PREVIEW, true);
+			if ( userMetadata != null ) {
+				params.put(TransformConstants.PARAM_USER_METADATA_JSON, userMetadata);
+			}
 			instructions = reqXformService.transformInput(in, contentType, reqXform, params);
 			if ( instructions != null ) {
-				if ( nodeIds != null ) {
+				if ( nodeIds != null && !nodeIds.isEmpty() ) {
 					List<NodeInstruction> nodeInstructions = new ArrayList<>(8);
 					for ( NodeInstruction instr : instructions ) {
 						for ( Long nodeId : nodeIds ) {
@@ -393,13 +391,7 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 				params.put(TransformConstants.PARAM_CONFIGURATION_CACHE_KEY, resXform.ident());
 				ByteArrayOutputStream byos = new ByteArrayOutputStream();
 				resXformService.transformOutput(instructions, outputType, resXform, params, byos);
-
-				if ( TransformConstants.JSON_TYPE.isCompatibleWith(outputType)
-						|| "text".equals(outputType.getType()) ) {
-					output = byos.toString(StandardCharsets.UTF_8); // assumed UTF-8
-				} else {
-					output = Base64.getEncoder().encodeToString(byos.toByteArray());
-				}
+				output = textOrBase64(byos.toByteArray());
 			}
 		} catch ( Exception e ) {
 			Throwable root = e;
@@ -413,6 +405,41 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		}
 
 		return new TransformOutput(instructions, output, xsltOutput.toString(), msg);
+	}
+
+	/**
+	 * Get the user metadata to give the transforms of an endpoint in a preview.
+	 *
+	 * <p>
+	 * The metadata is restricted to what the active security token allows. If
+	 * that does not restrict user metadata, it is restricted to what the token
+	 * the endpoint was last saved with allows, as for posted messages.
+	 * </p>
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @return the metadata JSON, or {@code null} if there is none
+	 */
+	private @Nullable String userMetadata(EndpointConfiguration endpoint) {
+		final String path = endpoint.getUserMetadataPath();
+		if ( path == null || path.isBlank() ) {
+			return null;
+		}
+		final SecurityPolicy policy = SecurityUtils.getActiveSecurityPolicy();
+		final Set<String> paths = (policy != null ? policy.getUserMetadataPaths() : null);
+		final var filter = new BasicUserMetadataFilter();
+		filter.setUserId(endpoint.getUserId());
+		filter.setTokenId(paths != null && !paths.isEmpty() ? SecurityUtils.currentTokenId()
+				: endpoint.getTokenId());
+		return userMetadataDao.jsonMetadataAtPath(filter, path);
+	}
+
+	private static String textOrBase64(byte[] data) {
+		try {
+			return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data)).toString();
+		} catch ( CharacterCodingException e ) {
+			return Base64.getEncoder().encodeToString(data);
+		}
 	}
 
 	private @Nullable RequestTransformService requestTransformService(String serviceId) {

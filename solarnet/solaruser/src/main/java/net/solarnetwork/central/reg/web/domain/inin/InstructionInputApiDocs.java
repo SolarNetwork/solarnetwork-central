@@ -124,13 +124,18 @@ public final class InstructionInputApiDocs {
 			you provide in `instructionResults`.
 
 			The response is a `200` as well if a conversion fails: `message` then says what is
-			wrong. Security policies are not checked, so a preview can show instructions that a post
-			would be refused for.""";
+			wrong.
+
+			If the endpoint has a `userMetadataPath`, the transforms get only the metadata that your
+			security token allows. A token that allows none of it gets a `403` response. Security
+			policies are not checked otherwise, so a preview can show instructions that a post would
+			be refused for.""";
 
 	/** A note about the length and content types of the data, in Markdown. */
 	public static final String PREVIEW_DATA_NOTE = """
 			As for posted messages, the data can be up to 8 KB. The XSLT service converts data with the
 			content type `application/json`, `application/xml`, or `text/xml`, or one that ends with
-			`+json` or `+xml`. Any other type gets a `422` response.""";
+			`+json` or `+xml`. Data that is longer or has any other type gets a `422` response. If the
+			endpoint has a `requestContentType`, that is used instead of the content type given.""";
 
 }

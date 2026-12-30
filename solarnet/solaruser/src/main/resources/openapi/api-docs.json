@@ -49845,7 +49845,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Preview an endpoint",
-        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong. Security policies are not checked, so a preview can show instructions that a post\nwould be refused for.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Any other type gets a `422` response.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong.\n\nIf the endpoint has a `userMetadataPath`, the transforms get only the metadata that your\nsecurity token allows. A token that allows none of it gets a `403` response. Security\npolicies are not checked otherwise, so a preview can show instructions that a post would\nbe refused for.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Data that is longer or has any other type gets a `422` response. If the\nendpoint has a `requestContentType`, that is used instead of the content type given.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint preview",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-preview"
@@ -49870,11 +49870,12 @@
               },
               "examples" : {
                 "preview" : {
-                  "summary" : "A JSON message, and a completed instruction",
+                  "summary" : "A JSON message with a query parameter, and a completed instruction",
                   "description" : "preview",
                   "value" : {
                     "contentType" : "application/json",
                     "data" : "{\"watts\":1500}",
+                    "query" : "model=A1",
                     "instructionResults" : [ {
                       "nodeId" : 123,
                       "state" : "Completed"
@@ -63848,7 +63849,7 @@
           },
           "response" : {
             "type" : "string",
-            "description" : "The response that the response transform made. It is Base64 encoded unless `contentType` of the\nrequest was `application/json` or a text type, such as `text/xml`.",
+            "description" : "The response that the response transform made. It is Base64 encoded if it is not UTF-8 text.",
             "example" : "{\"done\":true}"
           },
           "transformOutput" : {
@@ -63879,13 +63880,13 @@
           },
           "query" : {
             "type" : "string",
-            "description" : "The query parameters of the posted request, as they would be added to the URL. At the\nmoment this has no effect.",
+            "description" : "The query parameters of the posted request, as they would be added to the URL.",
             "example" : "model=A1"
           },
           "parameters" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "Other parameters to give the transforms. At the moment this has no effect.",
+            "description" : "Other parameters to give the transforms. They replace query parameters with the same\nname.",
             "example" : {
               "model" : "A1"
             }
@@ -63951,7 +63952,7 @@
           "nodeId" : {
             "type" : "integer",
             "format" : "int64",
-            "description" : "The ID of the node, if the endpoint or the request transform gives one.",
+            "description" : "The ID of the node. Left out if neither the endpoint nor the request transform gives one: a\npost would then get a `422` response.",
             "example" : 123
           },
           "topic" : {

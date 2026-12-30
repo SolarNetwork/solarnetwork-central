@@ -22,12 +22,25 @@
 
 package net.solarnetwork.central.user.inin.aop.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
+import static org.assertj.core.api.BDDAssertions.entry;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.never;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.mock;
+import static org.springframework.util.MimeTypeUtils.APPLICATION_JSON;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +49,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.BDDMockito;
+import net.solarnetwork.central.common.dao.jdbc.JdbcUserMetadataDao;
+import net.solarnetwork.central.inin.biz.RequestTransformService;
+import net.solarnetwork.central.inin.biz.ResponseTransformService;
+import net.solarnetwork.central.inin.biz.TransformConstants;
 import net.solarnetwork.central.inin.dao.jdbc.JdbcCredentialConfigurationDao;
 import net.solarnetwork.central.inin.dao.jdbc.JdbcEndpointAuthConfigurationDao;
 import net.solarnetwork.central.inin.dao.jdbc.JdbcEndpointConfigurationDao;
@@ -53,6 +71,7 @@ import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
+import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestActor;
 import net.solarnetwork.central.test.tenant.TestTenant;
@@ -66,8 +85,10 @@ import net.solarnetwork.central.user.inin.domain.EndpointAuthConfigurationInput;
 import net.solarnetwork.central.user.inin.domain.EndpointConfigurationInput;
 import net.solarnetwork.central.user.inin.domain.TransformConfigurationInput.RequestTransformConfigurationInput;
 import net.solarnetwork.central.user.inin.domain.TransformConfigurationInput.ResponseTransformConfigurationInput;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 
 /**
  * Test cases for the security token policy restrictions of the
@@ -98,10 +119,16 @@ public class UserInstructionInputBizSecurityPolicyTests extends AbstractJUnit5Jd
 	private JdbcResponseTransformConfigurationDao responseTransformDao;
 	private JdbcEndpointConfigurationDao endpointDao;
 	private JdbcEndpointAuthConfigurationDao authDao;
+	private RequestTransformService requestTransformService;
+	private ResponseTransformService responseTransformService;
+
+	/** The user metadata each transform got in the last preview. */
+	private Map<String, @Nullable String> previewMetadata;
+
 	private UserInstructionInputBiz biz;
 
 	@BeforeEach
-	public void setup() {
+	public void setup() throws IOException {
 		final TestTenants tenants = new TestTenants();
 		a = tenants.a();
 		tenants.insert(jdbcTemplate);
@@ -112,8 +139,27 @@ public class UserInstructionInputBizSecurityPolicyTests extends AbstractJUnit5Jd
 		endpointDao = new JdbcEndpointConfigurationDao(jdbcTemplate);
 		authDao = new JdbcEndpointAuthConfigurationDao(jdbcTemplate);
 
-		biz = securedProxy((UserInstructionInputBiz) new DaoUserInstructionInputBiz(credentialDao,
-				requestTransformDao, responseTransformDao, endpointDao, authDao, List.of(), List.of()),
+		previewMetadata = new HashMap<>(2);
+		requestTransformService = mock(RequestTransformService.class);
+		given(requestTransformService.getId()).willReturn("test");
+		given(requestTransformService.supportsInput(any(), any())).willReturn(true);
+		given(requestTransformService.transformInput(any(), any(), any(), any())).willAnswer(inv -> {
+			previewMetadata.put("request", metadata(inv.getArgument(3)));
+			return List.of();
+		});
+		responseTransformService = mock(ResponseTransformService.class);
+		given(responseTransformService.getId()).willReturn("test");
+		given(responseTransformService.supportsOutputType(any())).willReturn(true);
+		willAnswer(inv -> {
+			previewMetadata.put("response", metadata(inv.getArgument(3)));
+			return null;
+		}).given(responseTransformService).transformOutput(any(), any(), any(), any(), any());
+
+		biz = securedProxy(
+				(UserInstructionInputBiz) new DaoUserInstructionInputBiz(credentialDao,
+						requestTransformDao, responseTransformDao, endpointDao, authDao,
+						new JdbcUserMetadataDao(jdbcTemplate), List.of(requestTransformService),
+						List.of(responseTransformService)),
 				new UserInstructionInputSecurityAspect(tenants.ownershipDao(), credentialDao,
 						requestTransformDao, responseTransformDao, endpointDao, authDao)).proxy();
 	}
@@ -442,6 +488,177 @@ public class UserInstructionInputBizSecurityPolicyTests extends AbstractJUnit5Jd
 		// THEN
 		then(saveEndpoint(null, null, "/pm/foo")).as("Any path allowed by a policy without paths")
 				.isNotNull();
+	}
+
+	private static SecurityPolicy metadataPolicy(String... paths) {
+		return BasicSecurityPolicy.builder().withUserMetadataPaths(Set.of(paths)).build();
+	}
+
+	/**
+	 * Save an endpoint that uses the {@code /pm/a} user metadata.
+	 */
+	private UUID saveMetadataEndpointAs(TestActor actor) {
+		actor.become();
+		return saveEndpoint(null, null, "/pm/a");
+	}
+
+	private void insertUserMetadata() {
+		final var meta = new GeneralDatumMetadata();
+		meta.putInfoValue("a", "x", 1);
+		meta.putInfoValue("a", "y", 2);
+		meta.putInfoValue("b", "z", 3);
+		CommonDbTestUtils.insertUserMetadata(jdbcTemplate, a.userId(), meta);
+	}
+
+	/**
+	 * Preview an endpoint.
+	 *
+	 * @return the user metadata that the transforms get
+	 */
+	private @Nullable Map<String, Object> previewMetadataAs(TestActor actor, UUID endpointId) {
+		previewMetadata.clear();
+		try {
+			actor.become();
+			biz.previewTransform(pk(endpointId), APPLICATION_JSON,
+					new ByteArrayInputStream("{}".getBytes(UTF_8)), APPLICATION_JSON, List.of(), null);
+		} catch ( IOException e ) {
+			throw new UncheckedIOException(e);
+		}
+		// @formatter:off
+		then(previewMetadata)
+			.as("Both transforms called")
+			.containsOnlyKeys("request", "response")
+			.as("Both transforms get the same metadata")
+			.containsEntry("response", previewMetadata.get("request"))
+			;
+		// @formatter:on
+		return JsonUtils.getStringMap(previewMetadata.get("request"));
+	}
+
+	private static @Nullable String metadata(Map<String, ?> parameters) {
+		return (String) parameters.get(TransformConstants.PARAM_USER_METADATA_JSON);
+	}
+
+	@Test
+	public void preview_userMetadata_savedByUser() {
+		// GIVEN
+		insertUserMetadata();
+		final UUID id = saveMetadataEndpointAs(a.userActor());
+
+		// THEN
+		// @formatter:off
+		then(previewMetadataAs(a.userActor(), id))
+			.as("User has access to all metadata at path of endpoint")
+			.containsOnly(entry("x", 1), entry("y", 2))
+			;
+		then(previewMetadataAs(a.tokenActor(), id))
+			.as("Token without policy has access to all metadata at path of endpoint")
+			.containsOnly(entry("x", 1), entry("y", 2))
+			;
+		then(previewMetadataAs(newRestrictedTokenActor(), id))
+			.as("Token restricted to nodes has access to all metadata at path of endpoint")
+			.containsOnly(entry("x", 1), entry("y", 2))
+			;
+		then(previewMetadataAs(tokenActor(metadataPolicy("/pm/a/x")), id))
+			.as("Metadata restricted to that of the token that asks for the preview")
+			.containsOnly(entry("x", 1))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void preview_userMetadata_savedByRestrictedToken() {
+		// GIVEN
+		insertUserMetadata();
+		final TestActor token = tokenActor(metadataPolicy("/pm/a/x"));
+		final UUID id = saveMetadataEndpointAs(token);
+
+		// THEN
+		// @formatter:off
+		then(previewMetadataAs(token, id))
+			.as("Metadata restricted to that of the token")
+			.containsOnly(entry("x", 1))
+			;
+		then(previewMetadataAs(a.userActor(), id))
+			.as("Metadata restricted to that of the token of the endpoint, as for posted messages")
+			.containsOnly(entry("x", 1))
+			;
+		then(previewMetadataAs(a.tokenActor(), id))
+			.as("Metadata restricted to that of the token of the endpoint, as for posted messages")
+			.containsOnly(entry("x", 1))
+			;
+		then(previewMetadataAs(tokenActor(metadataPolicy("/pm/a/y")), id))
+			.as("Metadata not allowed by the token that asks for the preview is never provided")
+			.isNotNull()
+			.doesNotContainKey("x")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void preview_userMetadata_savedByTokenWithoutMetadataPaths() {
+		// GIVEN
+		insertUserMetadata();
+
+		// THEN
+		for ( TestActor token : List.of(a.tokenActor(), newRestrictedTokenActor()) ) {
+			// @formatter:off
+			then(previewMetadataAs(a.userActor(), saveMetadataEndpointAs(token)))
+				.as("Metadata not restricted by the policy of the token of the endpoint")
+				.containsOnly(entry("x", 1), entry("y", 2))
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void preview_userMetadata_none() {
+		// GIVEN
+		final UUID id = saveMetadataEndpointAs(a.userActor());
+
+		// THEN
+		then(previewMetadataAs(a.userActor(), id)).as("Endpoint previewed without any metadata")
+				.isNull();
+	}
+
+	@Test
+	public void preview_userMetadata_denied() throws IOException {
+		// GIVEN
+		insertUserMetadata();
+		final UUID id = saveMetadataEndpointAs(a.userActor());
+
+		// THEN
+		thenDenied("Metadata path not allowed at all",
+				() -> previewMetadataAs(tokenActor(metadataPolicy("/pm/b/**")), id));
+		BDDMockito.then(requestTransformService).should(never()).transformInput(any(), any(), any(),
+				any());
+	}
+
+	@Test
+	public void preview_userMetadata_deniedPathNotUsed() {
+		// GIVEN
+		insertUserMetadata();
+		a.userActor().become();
+		final UUID id = saveEndpoint(null, null, null);
+
+		// THEN
+		then(previewMetadataAs(tokenActor(metadataPolicy("/pm/b/**")), id))
+				.as("Endpoint without metadata can be previewed with any policy").isNull();
+	}
+
+	@Test
+	public void preview_unknown() {
+		// GIVEN
+		final TestActor token = tokenActor(metadataPolicy("/pm/b/**"));
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Unknown endpoint can not be previewed")
+			.isThrownBy(() -> previewMetadataAs(token, UUID.randomUUID()))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
 	}
 
 	@Test

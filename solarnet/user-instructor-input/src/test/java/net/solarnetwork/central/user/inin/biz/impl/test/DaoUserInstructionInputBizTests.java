@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.inin.biz.impl.test;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.time.Instant.now;
 import static java.util.UUID.randomUUID;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,9 +41,20 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.never;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.springframework.util.MimeTypeUtils.APPLICATION_JSON;
+import static org.springframework.util.MimeTypeUtils.APPLICATION_JSON_VALUE;
+import static org.springframework.util.MimeTypeUtils.APPLICATION_OCTET_STREAM;
+import static org.springframework.util.MimeTypeUtils.APPLICATION_XML;
+import static org.springframework.util.MimeTypeUtils.TEXT_PLAIN;
+import static org.springframework.util.MimeTypeUtils.TEXT_PLAIN_VALUE;
+import static org.springframework.util.MimeTypeUtils.TEXT_XML;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +66,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -63,9 +78,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.MimeType;
 import org.springframework.validation.FieldError;
 import net.solarnetwork.central.ValidationException;
+import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserMetadataFilter;
 import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.inin.biz.InstructionInputEndpointBiz;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.biz.TransformConstants;
@@ -79,6 +97,7 @@ import net.solarnetwork.central.inin.domain.EndpointAuthConfiguration;
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
+import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.user.inin.biz.impl.DaoUserInstructionInputBiz;
@@ -113,6 +132,9 @@ public class DaoUserInstructionInputBizTests {
 	private EndpointAuthConfigurationDao endpointAuthDao;
 
 	@Mock
+	private UserMetadataDao userMetadataDao;
+
+	@Mock
 	private RequestTransformService requestTransformService;
 
 	@Mock
@@ -130,12 +152,15 @@ public class DaoUserInstructionInputBizTests {
 	@Captor
 	private ArgumentCaptor<EndpointConfiguration> endpointCaptor;
 
+	@Captor
+	private ArgumentCaptor<UserMetadataFilter> userMetadataFilterCaptor;
+
 	private DaoUserInstructionInputBiz biz;
 
 	@BeforeEach
 	public void setup() {
 		biz = new DaoUserInstructionInputBiz(credentialDao, requestTransformDao, responseTransformDao,
-				endpointDao, endpointAuthDao, Set.of(requestTransformService),
+				endpointDao, endpointAuthDao, userMetadataDao, Set.of(requestTransformService),
 				Set.of(responseTransformService));
 		biz.setPasswordEncoder(passwordEncoder);
 	}
@@ -394,6 +419,299 @@ public class DaoUserInstructionInputBizTests {
 			.containsEntry(TransformConstants.PARAM_TRANSFORM_ID, resTransformId)
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * A call of a transform service.
+	 *
+	 * @param type
+	 *        the content type
+	 * @param parameters
+	 *        the parameters, as they were when the service was called
+	 */
+	private record TransformCall(MimeType type, Map<String, Object> parameters) {
+	}
+
+	/** The endpoint of a preview. */
+	private EndpointConfiguration previewEndpoint;
+
+	/** The call of the request transform service of a preview. */
+	private TransformCall requestCall;
+
+	/** The call of the response transform service of a preview. */
+	private TransformCall responseCall;
+
+	/**
+	 * Set up an endpoint to preview.
+	 *
+	 * @param instructions
+	 *        the instructions the request transform gives
+	 * @param response
+	 *        the data the response transform gives
+	 */
+	private void givenPreviewEndpoint(List<NodeInstruction> instructions, byte[] response)
+			throws IOException {
+		final Long userId = randomLong();
+		final var endpoint = new EndpointConfiguration(new UserUuidPK(userId, randomUUID()), now(),
+				randomString());
+		endpoint.setRequestTransformId(randomLong());
+		endpoint.setResponseTransformId(randomLong());
+		previewEndpoint = endpoint;
+
+		final var reqXform = new RequestTransformConfiguration(
+				new UserLongCompositePK(userId, endpoint.getRequestTransformId()), now(), randomString(),
+				randomString());
+		final var resXform = new ResponseTransformConfiguration(
+				new UserLongCompositePK(userId, endpoint.getResponseTransformId()), now(),
+				randomString(), randomString());
+
+		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
+		given(requestTransformDao.get(reqXform.id())).willReturn(reqXform);
+		given(responseTransformDao.get(resXform.id())).willReturn(resXform);
+
+		given(requestTransformService.getId()).willReturn(reqXform.getServiceIdentifier());
+		given(requestTransformService.supportsInput(any(), any())).willReturn(true);
+		given(requestTransformService.transformInput(any(), any(), any(), any())).willAnswer(inv -> {
+			requestCall = new TransformCall(inv.getArgument(1), new HashMap<>(inv.getArgument(3)));
+			return instructions;
+		});
+
+		given(responseTransformService.getId()).willReturn(resXform.getServiceIdentifier());
+		given(responseTransformService.supportsOutputType(any())).willReturn(true);
+		willAnswer(inv -> {
+			responseCall = new TransformCall(inv.getArgument(1), new HashMap<>(inv.getArgument(3)));
+			inv.<OutputStream> getArgument(4).write(response);
+			return null;
+		}).given(responseTransformService).transformOutput(any(), any(), any(), any(), any());
+	}
+
+	private TransformOutput preview(MimeType contentType, MimeType outputType,
+			@Nullable Map<String, ?> parameters) throws IOException {
+		return biz.previewTransform(previewEndpoint.id(), contentType,
+				new ByteArrayInputStream("{}".getBytes(UTF_8)), outputType, List.of(), parameters);
+	}
+
+	private static NodeInstruction instruction(@Nullable Long nodeId) {
+		return new NodeInstruction(randomString(), now(), nodeId);
+	}
+
+	@Test
+	public void previewTransform_parameters() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+
+		// WHEN
+		preview(APPLICATION_JSON, APPLICATION_JSON,
+				Map.of("model", "A1", TransformConstants.PARAM_USER_ID, "1",
+						TransformConstants.PARAM_ENDPOINT_ID, "2", TransformConstants.PARAM_TRANSFORM_ID,
+						"3", TransformConstants.PARAM_PREVIEW, "false"));
+
+		// THEN
+		for ( TransformCall call : List.of(requestCall, responseCall) ) {
+			// @formatter:off
+			and.then(call.parameters())
+				.as("Parameter given to transform")
+				.containsEntry("model", "A1")
+				.as("Parameters can not replace those of the service")
+				.containsEntry(TransformConstants.PARAM_USER_ID, previewEndpoint.getUserId())
+				.containsEntry(TransformConstants.PARAM_PREVIEW, true)
+				.as("Endpoint ID is a string, as for posted messages")
+				.containsEntry(TransformConstants.PARAM_ENDPOINT_ID,
+						previewEndpoint.getEndpointId().toString())
+				;
+			// @formatter:on
+		}
+		// @formatter:off
+		and.then(requestCall.parameters())
+			.as("Request transform ID provided")
+			.containsEntry(TransformConstants.PARAM_TRANSFORM_ID,
+					previewEndpoint.getRequestTransformId())
+			;
+		and.then(responseCall.parameters())
+			.as("Response transform ID provided")
+			.containsEntry(TransformConstants.PARAM_TRANSFORM_ID,
+					previewEndpoint.getResponseTransformId())
+			;
+		// @formatter:on
+	}
+
+	private static List<Arguments> previewNodeIds() {
+		// @formatter:off
+		return List.of(
+				  arguments("node of transform used", null, List.of(1L))
+				, arguments("node of transform used, without nodes in endpoint", Set.of(), List.of(1L))
+				, arguments("nodes of endpoint used", Set.of(2L, 3L), List.of(2L, 3L))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("previewNodeIds")
+	public void previewTransform_nodeIds(String description, @Nullable Set<Long> endpointNodeIds,
+			List<Long> expected) throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(instruction(1L)), new byte[0]);
+		previewEndpoint.setNodeIds(endpointNodeIds);
+
+		// WHEN
+		final TransformOutput result = preview(APPLICATION_JSON, APPLICATION_JSON,
+				Map.of(InstructionInputEndpointBiz.PARAM_NODE_IDS, "4,5"));
+
+		// THEN
+		// @formatter:off
+		and.then(result.instructions())
+			.as("Same nodes as for a posted message: %s", description)
+			.extracting(NodeInstruction::getNodeId)
+			.containsExactlyInAnyOrderElementsOf(expected)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewTransform_contentTypes() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+
+		// WHEN
+		preview(TEXT_XML, APPLICATION_XML, null);
+
+		// THEN
+		then(requestTransformService).should().supportsInput(any(), eq(TEXT_XML));
+		then(responseTransformService).should().supportsOutputType(APPLICATION_XML);
+		and.then(requestCall.type()).as("Given type used for the message").isEqualTo(TEXT_XML);
+		and.then(responseCall.type()).as("Given type used for the response").isEqualTo(APPLICATION_XML);
+	}
+
+	@Test
+	public void previewTransform_contentTypes_ofEndpoint() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+		previewEndpoint.setRequestContentType(APPLICATION_JSON_VALUE);
+		previewEndpoint.setResponseContentType(TEXT_PLAIN_VALUE);
+
+		// WHEN
+		preview(TEXT_XML, APPLICATION_XML, null);
+
+		// THEN
+		then(requestTransformService).should().supportsInput(any(), eq(APPLICATION_JSON));
+		then(responseTransformService).should().supportsOutputType(TEXT_PLAIN);
+		and.then(requestCall.type()).as("Type of endpoint used for the message")
+				.isEqualTo(APPLICATION_JSON);
+		and.then(responseCall.type()).as("Type of endpoint used for the response").isEqualTo(TEXT_PLAIN);
+	}
+
+	private static List<Arguments> previewResponses() {
+		final byte[] text = "Zoë €".getBytes(UTF_8);
+		final byte[] binary = new byte[] { 0x1f, (byte) 0x8b, 0x08, 0x00 };
+		final byte[] latin = "Zoë".getBytes(ISO_8859_1);
+		final List<Arguments> result = new ArrayList<>();
+		for ( MimeType type : List.of(APPLICATION_JSON, APPLICATION_XML, TEXT_XML, TEXT_PLAIN,
+				APPLICATION_OCTET_STREAM) ) {
+			result.add(arguments("text", type, text, "Zoë €"));
+			result.add(arguments("nothing", type, new byte[0], ""));
+			result.add(arguments("binary", type, binary, "H4sIAA=="));
+			result.add(
+					arguments("other encoding", type, latin, Base64.getEncoder().encodeToString(latin)));
+		}
+		return result;
+	}
+
+	@ParameterizedTest(name = "{0} as {1}")
+	@MethodSource("previewResponses")
+	public void previewTransform_response(String description, MimeType type, byte[] response,
+			String expected) throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), response);
+
+		// WHEN
+		final TransformOutput result = preview(type, type, null);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("No error")
+			.returns(null, from(TransformOutput::message))
+			.as("Response is Base64 only if it is not UTF-8 text, whatever its type")
+			.returns(expected, from(TransformOutput::response))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewTransform_outputTypeNotSupported() {
+		// GIVEN
+		final var endpoint = new EndpointConfiguration(new UserUuidPK(randomLong(), randomUUID()), now(),
+				randomString());
+		endpoint.setRequestTransformId(randomLong());
+		endpoint.setResponseTransformId(randomLong());
+		previewEndpoint = endpoint;
+
+		given(endpointDao.get(any())).willReturn(endpoint);
+		given(requestTransformDao.get(any())).willReturn(new RequestTransformConfiguration(randomLong(),
+				randomLong(), now(), randomString(), "request"));
+		given(responseTransformDao.get(any())).willReturn(new ResponseTransformConfiguration(
+				randomLong(), randomLong(), now(), randomString(), "response"));
+		given(requestTransformService.getId()).willReturn("request");
+		given(requestTransformService.supportsInput(any(), any())).willReturn(true);
+		given(responseTransformService.getId()).willReturn("response");
+		given(responseTransformService.supportsOutputType(any())).willReturn(false);
+
+		// THEN
+		// @formatter:off
+		and.thenIllegalArgumentException()
+			.as("Response type that is not supported is refused")
+			.isThrownBy(() -> preview(APPLICATION_JSON, APPLICATION_XML, null))
+			.withMessage("Response transform service response does not support output type application/xml.")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewTransform_userMetadata() throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+		previewEndpoint.setUserMetadataPath("/pm/foo");
+
+		final String metadata = "{\"bar\":\"bam\"}";
+		given(userMetadataDao.jsonMetadataAtPath(any(), eq("/pm/foo"))).willReturn(metadata);
+
+		// WHEN
+		preview(APPLICATION_JSON, APPLICATION_JSON,
+				Map.of(TransformConstants.PARAM_USER_METADATA_JSON, "{}"));
+
+		// THEN
+		then(userMetadataDao).should().jsonMetadataAtPath(userMetadataFilterCaptor.capture(), any());
+		// @formatter:off
+		and.then(userMetadataFilterCaptor.getValue())
+			.as("Metadata of endpoint owner")
+			.returns(previewEndpoint.getUserId(), from(UserMetadataFilter::getUserId))
+			;
+		and.then(requestCall.parameters())
+			.as("Metadata given to request transform, and not replaced by parameters")
+			.containsEntry(TransformConstants.PARAM_USER_METADATA_JSON, metadata)
+			;
+		and.then(responseCall.parameters())
+			.as("Metadata given to response transform, and not replaced by parameters")
+			.containsEntry(TransformConstants.PARAM_USER_METADATA_JSON, metadata)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " " })
+	public void previewTransform_userMetadata_noPath(@Nullable String path) throws Exception {
+		// GIVEN
+		givenPreviewEndpoint(List.of(), new byte[0]);
+		previewEndpoint.setUserMetadataPath(path);
+
+		// WHEN
+		preview(APPLICATION_JSON, APPLICATION_JSON, null);
+
+		// THEN
+		then(userMetadataDao).shouldHaveNoInteractions();
+		and.then(requestCall.parameters()).as("No metadata given to transform")
+				.doesNotContainKey(TransformConstants.PARAM_USER_METADATA_JSON);
 	}
 
 	private static CredentialConfigurationInput credentialInput(@Nullable String password) {

@@ -48,6 +48,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.FileCopyUtils;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -1009,12 +1010,13 @@ public class UserInstructionInputController {
 			@JsonProperty("data") @Nullable String data,
 
 			@Schema(description = """
-					The query parameters of the posted request, as they would be added to the URL. At the
-					moment this has no effect.""", example = "model=A1")
+					The query parameters of the posted request, as they would be added to the URL.""",
+					example = "model=A1")
 			@JsonProperty("query") @Nullable String query,
 
 			@Schema(description = """
-					Other parameters to give the transforms. At the moment this has no effect.""",
+					Other parameters to give the transforms. They replace query parameters with the same
+					name.""",
 					example = "{\"model\":\"A1\"}")
 			@JsonProperty(value = "parameters",
 					required = false) @Nullable Map<String, @Nullable Object> parameters,
@@ -1075,7 +1077,7 @@ public class UserInstructionInputController {
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-preview"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					examples = @ExampleObject(name = "preview", summary = "A JSON message, and a completed instruction",
+					examples = @ExampleObject(name = "preview", summary = "A JSON message with a query parameter, and a completed instruction",
 							value = InstructionInputApiExamples.PREVIEW_INPUT)))
 	@ApiResponse(responseCode = "200", description = "The result of the preview.",
 			useReturnTypeSchema = true,
@@ -1096,9 +1098,12 @@ public class UserInstructionInputController {
 		MediaType mediaType = MediaType.parseMediaType(previewInput.contentType());
 		Charset encoding = (mediaType.getCharset() != null ? mediaType.getCharset()
 				: StandardCharsets.UTF_8);
-		InputStream input = maxUploadSizeExceededInputStream(
-				new ByteArrayInputStream(previewInput.data().getBytes(encoding)),
-				maxInstructionInputLength);
+		// read all data first, so data that is too long is an error like it is when posted to an
+		// endpoint, and not a transform message
+		InputStream input = new ByteArrayInputStream(
+				FileCopyUtils.copyToByteArray(maxUploadSizeExceededInputStream(
+						new ByteArrayInputStream(previewInput.data().getBytes(encoding)),
+						maxInstructionInputLength)));
 
 		Map<String, Object> parameters = null;
 		Map<String, String> queryParameters = previewInput.queryParameters();
@@ -1110,11 +1115,15 @@ public class UserInstructionInputController {
 			if ( parameters == null ) {
 				parameters = new HashMap<>(8);
 			}
-			parameters.putAll(previewInput.parameters());
+			for ( Entry<String, @Nullable Object> e : previewInput.parameters().entrySet() ) {
+				if ( e.getValue() != null ) {
+					parameters.put(e.getKey(), e.getValue());
+				}
+			}
 		}
 
 		var result = userInstructionInputBiz.previewTransform(id, mediaType, input, mediaType,
-				previewInput.instructionResults(), null);
+				previewInput.instructionResults(), parameters);
 
 		return success(result);
 	}

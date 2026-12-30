@@ -366,6 +366,7 @@ public final class InstructionInputApiExamples {
 			{
 			  "contentType": "application/json",
 			  "data": "{\\"watts\\":1500}",
+			  "query": "model=A1",
 			  "instructionResults": [
 			    {
 			      "nodeId": 123,

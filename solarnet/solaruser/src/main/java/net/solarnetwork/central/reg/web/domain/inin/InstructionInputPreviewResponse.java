@@ -57,8 +57,7 @@ public interface InstructionInputPreviewResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The response that the response transform made. It is Base64 encoded unless `contentType` of the
-			request was `application/json` or a text type, such as `text/xml`.""",
+			The response that the response transform made. It is Base64 encoded if it is not UTF-8 text.""",
 			example = "{\"done\":true}")
 	String getResponse();
 

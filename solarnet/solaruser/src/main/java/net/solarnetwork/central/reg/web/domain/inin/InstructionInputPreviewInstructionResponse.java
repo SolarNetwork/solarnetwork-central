@@ -52,8 +52,9 @@ public interface InstructionInputPreviewInstructionResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "The ID of the node, if the endpoint or the request transform gives one.",
-			example = "123")
+	@Schema(description = """
+			The ID of the node. Left out if neither the endpoint nor the request transform gives one: a
+			post would then get a `422` response.""", example = "123")
 	Long getNodeId();
 
 	/**

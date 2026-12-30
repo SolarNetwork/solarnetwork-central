@@ -178,18 +178,28 @@ public interface UserInstructionInputBiz {
 	 * transform.
 	 * </p>
 	 *
+	 * <p>
+	 * The transforms get the same parameters as for a posted message, including
+	 * the user metadata of the endpoint. That is restricted to what the active
+	 * security token allows.
+	 * </p>
+	 *
 	 * @param id
 	 *        the endpoint configuration ID to execute
 	 * @param contentType
-	 *        the data content type
+	 *        the data content type, to use if the endpoint does not have an
+	 *        explicit one
 	 * @param in
 	 *        the input data to transform
 	 * @param outputType
-	 *        the accepted output type
+	 *        the accepted output type, to use if the endpoint does not have an
+	 *        explicit one
 	 * @param instructionResults
 	 *        instruction results to provide to the response transform
 	 * @param parameters
-	 *        optional parameters
+	 *        optional parameters to give the transforms, such as the query
+	 *        parameters of a posted message
+	 * @return the transform output
 	 * @throws IOException
 	 *         if an IO error occurs
 	 */
