@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcOperations;
 
@@ -47,7 +48,7 @@ import org.springframework.jdbc.core.JdbcOperations;
  * Test cases for HTTP sessions, using the embedded servlet container.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 // use a separate persistent cache directory, as other test contexts lock the default one
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
@@ -56,8 +57,10 @@ public class HttpSessionTests {
 
 	private static final String SESSION_COOKIE_NAME = "SESSION";
 
-	@Value("${local.server.port}")
-	private int port;
+	// the local.server.port property is not used, because application events are
+	// delivered asynchronously, so it might not be set yet when a test starts
+	@Autowired
+	private WebServerApplicationContext webServerContext;
 
 	@Value("${server.servlet.context-path:}")
 	private String contextPath;
@@ -82,6 +85,7 @@ public class HttpSessionTests {
 	}
 
 	private SessionCookie loginPageSessionCookie() throws Exception {
+		final int port = webServerContext.getWebServer().getPort();
 		final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 		final HttpRequest req = HttpRequest
 				.newBuilder(URI.create("http://localhost:" + port + contextPath + "/login")).build();
