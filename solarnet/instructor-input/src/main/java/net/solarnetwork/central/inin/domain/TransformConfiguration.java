@@ -46,7 +46,7 @@ import net.solarnetwork.service.IdentifiableConfiguration;
  * @param <C>
  *        the transform configuration type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract sealed class TransformConfiguration<C extends TransformConfiguration<C>>
 		extends BaseUserModifiableEntity<C, UserLongCompositePK>
@@ -63,6 +63,8 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 	private @Nullable String servicePropsJson;
 
 	private @Nullable Map<String, Object> serviceProps;
+
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -117,7 +119,7 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 	 */
 	@JsonIgnoreProperties({ "id", "serviceProps" })
 	@JsonPropertyOrder({ "userId", "transformId", "created", "modified", "enabled", "name", "phase",
-			"serviceIdentifier", "serviceProperties" })
+			"serviceIdentifier", "serviceProperties", "tokenId" })
 	public static final class RequestTransformConfiguration
 			extends TransformConfiguration<RequestTransformConfiguration> {
 
@@ -179,7 +181,7 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 	 */
 	@JsonIgnoreProperties({ "id", "serviceProps" })
 	@JsonPropertyOrder({ "userId", "transformId", "created", "modified", "enabled", "name", "phase",
-			"serviceIdentifier", "serviceProperties" })
+			"serviceIdentifier", "serviceProperties", "tokenId" })
 	public static final class ResponseTransformConfiguration
 			extends TransformConfiguration<ResponseTransformConfiguration> {
 
@@ -242,6 +244,7 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 		entity.setName(name);
 		entity.setServiceIdentifier(serviceIdentifier);
 		entity.setServicePropsJson(servicePropsJson);
+		entity.setTokenId(tokenId);
 	}
 
 	@Override
@@ -255,6 +258,7 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 				&& Objects.equals(this.phase, o.getPhase())
 				&& Objects.equals(this.serviceIdentifier, o.getServiceIdentifier())
 				&& Objects.equals(this.servicePropsJson, o.getServicePropsJson())
+				&& Objects.equals(this.tokenId, o.getTokenId())
 				;
 		// @formatter:on
 	}
@@ -414,6 +418,27 @@ public abstract sealed class TransformConfiguration<C extends TransformConfigura
 	@Override
 	public final @Nullable Map<String, ?> getServiceProperties() {
 		return getServiceProps();
+	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }

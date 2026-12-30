@@ -47,10 +47,11 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
  * <li>password (TEXT)</li>
  * <li>expires (TIMESTAMP)</li>
  * <li>oauth (BOOLEAN)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class CredentialConfigurationRowMapper implements RowMapper<CredentialConfiguration> {
 
@@ -92,6 +93,7 @@ public class CredentialConfigurationRowMapper implements RowMapper<CredentialCon
 		conf.setPassword(rs.getString(++p));
 		conf.setExpires(CommonJdbcUtils.getTimestampInstant(rs, ++p));
 		conf.setOauth(rs.getBoolean(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 

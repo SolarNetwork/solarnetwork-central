@@ -39,12 +39,12 @@ import net.solarnetwork.central.domain.UserUuidPK;
  * Datum input endpoint configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @JsonIgnoreProperties({ "id" })
 @JsonPropertyOrder({ "userId", "endpointId", "created", "modified", "enabled", "name", "nodeIds",
 		"requestTransformId", "responseTransformId", "maxExecutionSeconds", "userMetadataPath",
-		"requestContentType", "responseContentType" })
+		"requestContentType", "responseContentType", "tokenId" })
 public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConfiguration, UserUuidPK>
 		implements InstructionInputConfigurationEntity<EndpointConfiguration, UserUuidPK> {
 
@@ -62,6 +62,7 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	private @Nullable String userMetadataPath;
 	private @Nullable String requestContentType;
 	private @Nullable String responseContentType;
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -116,6 +117,7 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 		entity.setUserMetadataPath(userMetadataPath);
 		entity.setRequestContentType(requestContentType);
 		entity.setResponseContentType(responseContentType);
+		entity.setTokenId(tokenId);
 	}
 
 	@Override
@@ -133,6 +135,7 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 				&& Objects.equals(this.userMetadataPath, o.userMetadataPath)
 				&& Objects.equals(requestContentType, o.requestContentType)
 				&& Objects.equals(responseContentType, o.responseContentType)
+				&& Objects.equals(this.tokenId, o.tokenId)
 				;
 		// @formatter:on
 	}
@@ -360,6 +363,27 @@ public class EndpointConfiguration extends BaseUserModifiableEntity<EndpointConf
 	 */
 	public final void setResponseContentType(@Nullable String responseContentType) {
 		this.responseContentType = responseContentType;
+	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.3
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }

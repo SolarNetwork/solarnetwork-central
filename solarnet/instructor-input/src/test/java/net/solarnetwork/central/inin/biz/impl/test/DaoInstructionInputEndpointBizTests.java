@@ -29,13 +29,17 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.never;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,24 +48,32 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.domain.BasicSolarNodeOwnership;
@@ -82,14 +94,21 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTrans
 import net.solarnetwork.central.instructor.biz.InstructorBiz;
 import net.solarnetwork.central.instructor.domain.Instruction;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
+import net.solarnetwork.central.security.AuthenticatedToken;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.security.SecurityToken;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
+import net.solarnetwork.domain.SecurityPolicy;
 
 /**
  * Test cases for the {@link DaoInstructionInputEndpointBiz} class.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -109,6 +128,9 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 
 	@Mock
 	private UserMetadataDao userMetadataDao;
+
+	@Mock
+	private SecurityTokenDao securityTokenDao;
 
 	@Mock
 	private RequestTransformService requestXformService;
@@ -150,9 +172,10 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 		given(requestXformService.getId()).willReturn(requestXformServiceId);
 		responseXformServiceId = randomString();
 		given(responseXformService.getId()).willReturn(responseXformServiceId);
-		service = new DaoInstructionInputEndpointBiz(new SimpleAsyncTaskExecutor(), instructor,
-				nodeOwnershipDao, endpointDao, requestTransformDao, responseTransformDao,
-				userMetadataDao, singleton(requestXformService), singleton(responseXformService));
+		service = new DaoInstructionInputEndpointBiz(InstantSource.system(),
+				new SimpleAsyncTaskExecutor(), instructor, nodeOwnershipDao, endpointDao,
+				requestTransformDao, responseTransformDao, userMetadataDao, securityTokenDao,
+				singleton(requestXformService), singleton(responseXformService));
 		service.setUserEventAppenderBiz(userEventAppender);
 	}
 
@@ -997,6 +1020,260 @@ public class DaoInstructionInputEndpointBizTests implements CentralInstructionIn
 			.returns(new String[] {INSTRUCTION_TAG, ININ_TAG, ERROR_TAG}, from(LogEventInfo::getTags))
 			;
 		// @formatter:on
+	}
+
+	private static final String TOKEN_ID = "test-token";
+
+	private static SecurityToken token(Long userId, @Nullable SecurityPolicy policy) {
+		return new AuthenticatedToken(new User(TOKEN_ID, "", List.of()), SecurityTokenType.User, userId,
+				policy);
+	}
+
+	private static SecurityPolicy nodePolicy(Long... nodeIds) {
+		return BasicSecurityPolicy.builder().withNodeIds(Set.of(nodeIds)).build();
+	}
+
+	private static SecurityPolicy metadataPolicy(String... paths) {
+		return BasicSecurityPolicy.builder().withUserMetadataPaths(Set.of(paths)).build();
+	}
+
+	/**
+	 * Create an endpoint that was saved with a token.
+	 */
+	private EndpointConfiguration givenEndpointWithToken(Long userId) {
+		final var transform = new RequestTransformConfiguration(userId, randomLong(), now(),
+				randomString(), requestXformServiceId);
+		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), randomString());
+		endpoint.setRequestTransformId(transform.getTransformId());
+		endpoint.setTokenId(TOKEN_ID);
+		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
+		lenient().when(requestTransformDao.get(transform.id())).thenReturn(transform);
+		lenient().when(requestXformService.supportsInput(any(), any())).thenReturn(true);
+		return endpoint;
+	}
+
+	private void givenNodes(Long userId, Long... nodeIds) {
+		for ( Long nodeId : nodeIds ) {
+			lenient().when(nodeOwnershipDao.ownershipForNodeId(nodeId)).thenReturn(
+					new BasicSolarNodeOwnership(nodeId, userId, "NZ", ZoneOffset.UTC, false, false));
+		}
+	}
+
+	private void givenTransformOutput(Long... nodeIds) throws IOException {
+		lenient().when(requestXformService.transformInput(any(), any(), any(), any())).thenReturn(
+				Arrays.stream(nodeIds).map(id -> new NodeInstruction("Test", now(), id)).toList());
+		lenient().when(instructor.queueInstruction(any(), any()))
+				.thenAnswer(invocation -> new NodeInstruction("Test", now(), invocation.getArgument(0)));
+	}
+
+	private List<NodeInstruction> importWithToken(EndpointConfiguration endpoint) throws IOException {
+		return service.importInstructions(endpoint.getUserId(), endpoint.getEndpointId(),
+				MediaType.APPLICATION_JSON, new ByteArrayInputStream(new byte[] { 1 }), null);
+	}
+
+	/**
+	 * Verify a post is denied, without giving any instruction.
+	 */
+	private void thenImportDenied(EndpointConfiguration endpoint) {
+		// @formatter:off
+		and.thenThrownBy(() -> importWithToken(endpoint))
+			.as("Denied")
+			.asInstanceOf(type(AuthorizationException.class))
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			.extracting(AuthorizationException::getMessage, STRING)
+			.as("Token not disclosed to the client")
+			.doesNotContain(TOKEN_ID)
+			;
+
+		then(instructor).shouldHaveNoInteractions();
+
+		then(userEventAppender).should().addEvent(eq(endpoint.getUserId()), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue())
+			.as("Error event added for the user")
+			.returns(new String[] {INSTRUCTION_TAG, ININ_TAG, ERROR_TAG}, from(LogEventInfo::getTags))
+			.extracting(LogEventInfo::getMessage, STRING)
+			.as("Event names the token")
+			.contains(TOKEN_ID)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void token_allowed(boolean restricted) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID))
+				.willReturn(token(userId, restricted ? nodePolicy(1L, 2L) : null));
+		givenNodes(userId, 1L, 2L);
+		givenTransformOutput(1L, 2L);
+
+		// WHEN
+		final List<NodeInstruction> result = importWithToken(endpoint);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Instructions for nodes that the policy allows queued")
+			.extracting(NodeInstruction::getNodeId)
+			.containsExactly(1L, 2L)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void token_nodeOutsidePolicy(boolean endpointNodes) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(token(userId, nodePolicy(1L)));
+		givenNodes(userId, 1L, 2L);
+		if ( endpointNodes ) {
+			endpoint.setNodeIds(Set.of(1L, 2L));
+			givenTransformOutput(1L);
+		} else {
+			givenTransformOutput(1L, 2L);
+		}
+
+		// THEN
+		thenImportDenied(endpoint);
+	}
+
+	/** Kinds of tokens that do not allow anything. */
+	private enum BadToken {
+		/** Deleted or disabled. */
+		NotActive,
+		Expired,
+		OtherUser,
+		DataToken;
+	}
+
+	private static @Nullable SecurityToken badToken(BadToken kind, Long userId) {
+		return switch (kind) {
+			case NotActive -> null;
+			case Expired -> token(userId,
+					BasicSecurityPolicy.builder().withNotAfter(Instant.now().minusSeconds(1)).build());
+			case OtherUser -> token(randomLong(), null);
+			case DataToken -> new AuthenticatedToken(new User(TOKEN_ID, "", List.of()),
+					SecurityTokenType.ReadNodeData, userId, null);
+		};
+	}
+
+	@ParameterizedTest
+	@EnumSource(BadToken.class)
+	public void token_notValid(BadToken kind) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setUserMetadataPath("/pm/foo");
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(badToken(kind, userId));
+		givenNodes(userId, 1L);
+		givenTransformOutput(1L);
+
+		// THEN
+		thenImportDenied(endpoint);
+		then(requestXformService).should(never()).transformInput(any(), any(), any(), any());
+		then(userMetadataDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void token_userMetadataPathOutsidePolicy() throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setUserMetadataPath("/pm/foo");
+		given(securityTokenDao.securityTokenForId(TOKEN_ID))
+				.willReturn(token(userId, metadataPolicy("/pm/bar/**")));
+		givenNodes(userId, 1L);
+		givenTransformOutput(1L);
+
+		// THEN
+		thenImportDenied(endpoint);
+		then(requestXformService).should(never()).transformInput(any(), any(), any(), any());
+		then(userMetadataDao).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void token_userMetadata(boolean restricted) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setUserMetadataPath("/pm/foo");
+		given(securityTokenDao.securityTokenForId(TOKEN_ID))
+				.willReturn(token(userId, restricted ? metadataPolicy("/pm/foo/a") : nodePolicy(1L)));
+		givenNodes(userId, 1L);
+		givenTransformOutput(1L);
+
+		// WHEN
+		importWithToken(endpoint);
+
+		// THEN
+		// @formatter:off
+		then(userMetadataDao).should().jsonMetadataAtPath(userMetadataFilterCaptor.capture(),
+				eq("/pm/foo"));
+		and.then(userMetadataFilterCaptor.getValue())
+			.as("Metadata of the account")
+			.returns(userId, from(UserMetadataFilter::getUserId))
+			.as("Restricted to the policy of the token, if that has metadata paths")
+			.returns(restricted ? TOKEN_ID : null, from(UserMetadataFilter::getTokenId))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Create an endpoint that was saved with a token, for generating a response
+	 * with user metadata.
+	 */
+	private EndpointConfiguration givenResponseEndpointWithToken() {
+		final EndpointConfiguration endpoint = givenResponseEndpoint(1);
+		endpoint.setTokenId(TOKEN_ID);
+		endpoint.setUserMetadataPath("/pm/foo");
+		return endpoint;
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void outputResult_token_userMetadata(boolean restricted) throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenResponseEndpointWithToken();
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(
+				token(endpoint.getUserId(), restricted ? metadataPolicy("/pm/foo/a") : nodePolicy(1L)));
+
+		// WHEN
+		generateResponse(endpoint, List.of());
+
+		// THEN
+		// @formatter:off
+		then(userMetadataDao).should().jsonMetadataAtPath(userMetadataFilterCaptor.capture(),
+				eq("/pm/foo"));
+		and.then(userMetadataFilterCaptor.getValue())
+			.as("Restricted to the policy of the token, if that has metadata paths")
+			.returns(restricted ? TOKEN_ID : null, from(UserMetadataFilter::getTokenId))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@EnumSource(BadToken.class)
+	public void outputResult_token_notValid(BadToken kind) throws IOException {
+		// GIVEN
+		final EndpointConfiguration endpoint = givenResponseEndpointWithToken();
+		given(securityTokenDao.securityTokenForId(TOKEN_ID))
+				.willReturn(badToken(kind, endpoint.getUserId()));
+
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> generateResponse(endpoint, List.of()))
+			.as("Denied")
+			.asInstanceOf(type(AuthorizationException.class))
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+		then(userMetadataDao).shouldHaveNoInteractions();
+		then(responseXformService).should(never()).transformOutput(any(), any(), any(), any(), any());
 	}
 
 }

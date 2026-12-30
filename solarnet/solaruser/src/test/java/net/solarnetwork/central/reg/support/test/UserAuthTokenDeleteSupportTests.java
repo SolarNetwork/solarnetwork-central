@@ -76,6 +76,9 @@ public class UserAuthTokenDeleteSupportTests {
 	private EndpointConfigurationDao endpointDao;
 
 	@Mock
+	private net.solarnetwork.central.inin.dao.EndpointConfigurationDao instructionEndpointDao;
+
+	@Mock
 	private UserDatumExportConfigurationDao exportDao;
 
 	@Mock
@@ -92,12 +95,20 @@ public class UserAuthTokenDeleteSupportTests {
 		final var messageSource = new ResourceBundleMessageSource();
 		messageSource.setBasename("messages");
 		messageSource.setDefaultEncoding("UTF-8");
-		support = new UserAuthTokenDeleteSupport(userBiz, endpointDao, exportDao, expireDao,
-				messageSource);
+		support = new UserAuthTokenDeleteSupport(userBiz, endpointDao, instructionEndpointDao, exportDao,
+				expireDao, messageSource);
 	}
 
 	private EndpointConfiguration endpoint(String name, @Nullable String tokenId) {
 		final var conf = new EndpointConfiguration(userId, UUID.randomUUID(), Instant.now(), name);
+		conf.setTokenId(tokenId);
+		return conf;
+	}
+
+	private net.solarnetwork.central.inin.domain.EndpointConfiguration instructionEndpoint(String name,
+			@Nullable String tokenId) {
+		final var conf = new net.solarnetwork.central.inin.domain.EndpointConfiguration(userId,
+				UUID.randomUUID(), Instant.now(), name);
 		conf.setTokenId(tokenId);
 		return conf;
 	}
@@ -143,6 +154,8 @@ public class UserAuthTokenDeleteSupportTests {
 				.deleteUserAuthToken(userId, tokenId);
 		given(endpointDao.findAll(userId, null)).willReturn(List.of(endpoint("Solar {0} <b>", tokenId),
 				endpoint("Web", null), endpoint("Other", randomString(20)), endpoint("Meter", tokenId)));
+		given(instructionEndpointDao.findAll(userId, null)).willReturn(
+				List.of(instructionEndpoint("Web", null), instructionEndpoint("Limit", tokenId)));
 		given(exportDao.findConfigurationsForUser(userId)).willReturn(
 				List.of(export("Weekly", tokenId), export("Web", null), export("Daily", tokenId)));
 		given(expireDao.findConfigurationsForUser(userId))
@@ -164,7 +177,8 @@ public class UserAuthTokenDeleteSupportTests {
 			.extracting(Result::getMessage)
 			.asString()
 			.as("Everything saved with the token named, sorted")
-			.contains(": datum input endpoints (Meter, Solar {0} <b>); datum exports (Daily, Weekly); "
+			.contains(": datum input endpoints (Meter, Solar {0} <b>); "
+					+ "instruction input endpoints (Limit); datum exports (Daily, Weekly); "
 					+ "datum expire policies (Old raw data).")
 			.as("Others not named")
 			.doesNotContain("Web", "Other")

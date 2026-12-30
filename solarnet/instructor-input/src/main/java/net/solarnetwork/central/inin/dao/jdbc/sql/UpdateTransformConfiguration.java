@@ -40,7 +40,7 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTrans
  * Support for UPDATE {@link TransformConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract sealed class UpdateTransformConfiguration<C extends TransformConfiguration<C>>
 		implements PreparedStatementCreator, SqlProvider
@@ -113,6 +113,7 @@ public abstract sealed class UpdateTransformConfiguration<C extends TransformCon
 				, cname = ?
 				, sident = ?
 				, sprops = ?::jsonb
+				, auth_token = ?
 			WHERE user_id = ? AND id = ?
 			""";
 
@@ -150,6 +151,7 @@ public abstract sealed class UpdateTransformConfiguration<C extends TransformCon
 		stmt.setString(++p, entity.getName());
 		stmt.setString(++p, entity.getServiceIdentifier());
 		stmt.setString(++p, entity.getServicePropsJson());
+		stmt.setString(++p, entity.getTokenId());
 
 		stmt.setObject(++p, id.getUserId());
 		stmt.setObject(++p, id.getEntityId());

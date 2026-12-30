@@ -169,6 +169,7 @@ CREATE TABLE solardin.din_endpoint_auth_cred (
  * @column password		the password
  * @column expires		the expiration date
  * @column oauth		the OAuth username mode
+ * @column auth_token	the ID of the security token that last saved the configuration, if any
  */
 CREATE TABLE solardin.inin_credential (
 	user_id			BIGINT NOT NULL,
@@ -180,6 +181,7 @@ CREATE TABLE solardin.inin_credential (
 	password		CHARACTER VARYING(64),
 	expires			TIMESTAMP WITH TIME ZONE,
 	oauth			BOOLEAN NOT NULL DEFAULT FALSE,
+	auth_token		TEXT,
 	CONSTRAINT inin_credential_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT inin_credential_username_unq UNIQUE (user_id, username),
 	CONSTRAINT inin_credential_user_fk FOREIGN KEY (user_id)
@@ -201,6 +203,7 @@ CREATE UNIQUE INDEX inin_credential_oauth_unq ON solardin.inin_credential (usern
  * @column cname		friendly name
  * @column sident		the transform service identifier
  * @column sprops		the transform service settings
+ * @column auth_token	the ID of the security token that last saved the configuration, if any
  */
 CREATE TABLE solardin.inin_req_xform (
 	user_id			BIGINT NOT NULL,
@@ -210,6 +213,7 @@ CREATE TABLE solardin.inin_req_xform (
 	cname			CHARACTER VARYING(64) NOT NULL,
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT inin_req_xform_pkey PRIMARY KEY (user_id, id),
 	CONSTRAINT inin_req_xform_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -227,6 +231,7 @@ CREATE TABLE solardin.inin_req_xform (
  * @column cname		friendly name
  * @column sident		the transform service identifier
  * @column sprops		the transform service settings
+ * @column auth_token	the ID of the security token that last saved the configuration, if any
  */
 CREATE TABLE solardin.inin_res_xform (
 	user_id			BIGINT NOT NULL,
@@ -236,6 +241,7 @@ CREATE TABLE solardin.inin_res_xform (
 	cname			CHARACTER VARYING(64) NOT NULL,
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT inin_res_xform_pkey PRIMARY KEY (user_id, id),
 	CONSTRAINT inin_res_xform_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -257,6 +263,10 @@ CREATE TABLE solardin.inin_res_xform (
  * @column res_xform_id		the inin_res_xform ID to use
  * @column max_exec_secs	maximum seconds to wait for results
  * @column user_meta_path	solaruser.user_meta metadata path
+ * @column auth_token		the ID of the security token that last saved the configuration, if any; posted
+ *							instructions and the user metadata are restricted to what the security policy
+ *							of that token allows at the time they are posted, and the token can not be
+ *							deleted
  */
 CREATE TABLE solardin.inin_endpoint (
 	user_id			BIGINT NOT NULL,
@@ -272,6 +282,7 @@ CREATE TABLE solardin.inin_endpoint (
 	user_meta_path	TEXT,
 	req_type		CHARACTER VARYING(96),
 	res_type		CHARACTER VARYING(96),
+	auth_token		TEXT,
 	CONSTRAINT inin_endpoint_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT inin_endpoint_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -281,7 +292,10 @@ CREATE TABLE solardin.inin_endpoint (
 		ON UPDATE NO ACTION ON DELETE SET NULL (req_xform_id),
 	CONSTRAINT inin_endpoint_res_xform_fk FOREIGN KEY (user_id, res_xform_id)
 		REFERENCES solardin.inin_res_xform (user_id, id) MATCH SIMPLE
-		ON UPDATE NO ACTION ON DELETE SET NULL (res_xform_id)
+		ON UPDATE NO ACTION ON DELETE SET NULL (res_xform_id),
+	CONSTRAINT inin_endpoint_token_fk FOREIGN KEY (auth_token)
+		REFERENCES solaruser.user_auth_token (auth_token) MATCH SIMPLE
+		ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 
 

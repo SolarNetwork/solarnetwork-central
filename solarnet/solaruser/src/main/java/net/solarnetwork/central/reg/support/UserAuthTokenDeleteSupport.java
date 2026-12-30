@@ -68,6 +68,7 @@ public class UserAuthTokenDeleteSupport {
 
 	private final UserBiz userBiz;
 	private final EndpointConfigurationDao endpointDao;
+	private final net.solarnetwork.central.inin.dao.EndpointConfigurationDao instructionEndpointDao;
 	private final UserDatumExportConfigurationDao exportDao;
 	private final ExpireUserDataConfigurationDao expireDao;
 	private final MessageSource messageSource;
@@ -79,6 +80,8 @@ public class UserAuthTokenDeleteSupport {
 	 *        the user service
 	 * @param endpointDao
 	 *        the datum input endpoint DAO
+	 * @param instructionEndpointDao
+	 *        the instruction input endpoint DAO
 	 * @param exportDao
 	 *        the datum export DAO
 	 * @param expireDao
@@ -89,11 +92,14 @@ public class UserAuthTokenDeleteSupport {
 	 *         if any argument is {@code null}
 	 */
 	public UserAuthTokenDeleteSupport(UserBiz userBiz, EndpointConfigurationDao endpointDao,
+			net.solarnetwork.central.inin.dao.EndpointConfigurationDao instructionEndpointDao,
 			UserDatumExportConfigurationDao exportDao, ExpireUserDataConfigurationDao expireDao,
 			MessageSource messageSource) {
 		super();
 		this.userBiz = requireNonNullArgument(userBiz, "userBiz");
 		this.endpointDao = requireNonNullArgument(endpointDao, "endpointDao");
+		this.instructionEndpointDao = requireNonNullArgument(instructionEndpointDao,
+				"instructionEndpointDao");
 		this.exportDao = requireNonNullArgument(exportDao, "exportDao");
 		this.expireDao = requireNonNullArgument(expireDao, "expireDao");
 		this.messageSource = requireNonNullArgument(messageSource, "messageSource");
@@ -103,11 +109,11 @@ public class UserAuthTokenDeleteSupport {
 	 * Delete a security token.
 	 *
 	 * <p>
-	 * The token of a datum input endpoint, datum export, or datum expire policy
-	 * can not be deleted, because they stop working without it. The response
-	 * names them then. They are looked up only after the delete is refused by
-	 * the database, so an actor that is not allowed to delete the token gets no
-	 * information about it.
+	 * The token of a datum input endpoint, instruction input endpoint, datum
+	 * export, or datum expire policy can not be deleted, because they stop
+	 * working without it. The response names them then. They are looked up only
+	 * after the delete is refused by the database, so an actor that is not
+	 * allowed to delete the token gets no information about it.
 	 * </p>
 	 *
 	 * @param userId
@@ -123,9 +129,12 @@ public class UserAuthTokenDeleteSupport {
 			userBiz.deleteUserAuthToken(userId, tokenId);
 			return ResponseEntity.ok(success());
 		} catch ( DataIntegrityViolationException e ) {
-			final var uses = new ArrayList<String>(3);
+			final var uses = new ArrayList<String>(4);
 			addUse(uses, "endpoints", endpointDao.findAll(userId, null), tokenId,
 					EndpointConfiguration::getTokenId, EndpointConfiguration::getName, locale);
+			addUse(uses, "instructionEndpoints", instructionEndpointDao.findAll(userId, null), tokenId,
+					net.solarnetwork.central.inin.domain.EndpointConfiguration::getTokenId,
+					net.solarnetwork.central.inin.domain.EndpointConfiguration::getName, locale);
 			addUse(uses, "exports", exportDao.findConfigurationsForUser(userId), tokenId,
 					UserDatumExportConfiguration::getTokenId, UserDatumExportConfiguration::getName,
 					locale);

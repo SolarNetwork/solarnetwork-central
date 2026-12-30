@@ -55,10 +55,11 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
  * <li>user_meta_path (TEXT)</li>
  * <li>req_type (TEXT)</li>
  * <li>res_type (TEXT)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class EndpointConfigurationRowMapper implements RowMapper<EndpointConfiguration> {
 
@@ -109,6 +110,7 @@ public class EndpointConfigurationRowMapper implements RowMapper<EndpointConfigu
 		conf.setUserMetadataPath(rs.getString(++p));
 		conf.setRequestContentType(rs.getString(++p));
 		conf.setResponseContentType(rs.getString(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 

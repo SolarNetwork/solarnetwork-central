@@ -27,7 +27,9 @@ import static net.solarnetwork.central.inin.dao.jdbc.test.InstructionInputJdbcTe
 import static net.solarnetwork.central.inin.dao.jdbc.test.InstructionInputJdbcTestUtils.newEndpointConfiguration;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import java.sql.Timestamp;
@@ -37,8 +39,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.inin.dao.BasicFilter;
 import net.solarnetwork.central.inin.dao.jdbc.JdbcEndpointConfigurationDao;
@@ -47,6 +51,8 @@ import net.solarnetwork.central.inin.dao.jdbc.JdbcTransformConfigurationDao.Jdbc
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
+import net.solarnetwork.central.security.SecurityTokenStatus;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.dao.Entity;
@@ -57,7 +63,7 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
  * Test cases for the {@link JdbcEndpointConfigurationDao} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcEndpointConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -790,6 +796,111 @@ public class JdbcEndpointConfigurationDaoTests extends AbstractJUnit5JdbcDaoTest
 
 			}
 		}
+	}
+
+	@Test
+	public void tokenId() {
+		// GIVEN
+		EndpointConfiguration conf = newEndpointConfiguration(userId, UUID.randomUUID(), randomString(),
+				new Long[] { randomLong() }, null, null);
+		conf.setTokenId(insertToken());
+
+		// WHEN
+		EndpointConfiguration created = dao.get(dao.create(userId, conf));
+
+		EndpointConfiguration update = created.copyWithId(created.id());
+		update.setTokenId(insertToken());
+		EndpointConfiguration updated = dao.get(dao.save(update));
+
+		update.setTokenId(null);
+		EndpointConfiguration removed = dao.get(dao.save(update));
+
+		// THEN
+		// @formatter:off
+		then(created)
+			.as("Token ID created")
+			.returns(conf.getTokenId(), from(EndpointConfiguration::getTokenId))
+			;
+		then(updated)
+			.as("Token ID updated")
+			.doesNotReturn(null, from(EndpointConfiguration::getTokenId))
+			.doesNotReturn(conf.getTokenId(), from(EndpointConfiguration::getTokenId))
+			;
+		then(removed)
+			.as("Token ID removed")
+			.returns(null, from(EndpointConfiguration::getTokenId))
+			;
+		// @formatter:on
+	}
+
+	private String insertToken() {
+		final String tokenId = randomString(20);
+		CommonDbTestUtils.insertSecurityToken(jdbcTemplate, tokenId, randomString(), userId,
+				SecurityTokenStatus.Active, SecurityTokenType.User, null);
+		return tokenId;
+	}
+
+	private int deleteToken(String tokenId) {
+		return jdbcTemplate.update("DELETE FROM solaruser.user_auth_token WHERE auth_token = ?",
+				tokenId);
+	}
+
+	private EndpointConfiguration createWithToken(String tokenId) {
+		EndpointConfiguration conf = newEndpointConfiguration(userId, UUID.randomUUID(), randomString(),
+				new Long[] { randomLong() }, null, null);
+		conf.setTokenId(tokenId);
+		return dao.get(dao.create(userId, conf));
+	}
+
+	@Test
+	public void token_unknown() {
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Endpoint can not be saved with a token that does not exist")
+			.isThrownBy(() -> createWithToken(randomString(20)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_inUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		createWithToken(tokenId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Token of an endpoint can not be deleted")
+			.isThrownBy(() -> deleteToken(tokenId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_notInUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		final EndpointConfiguration endpoint = createWithToken(tokenId);
+
+		// WHEN
+		endpoint.setTokenId(null);
+		dao.save(endpoint);
+
+		// THEN
+		then(deleteToken(tokenId)).as("Token can be deleted when no endpoint uses it").isOne();
+	}
+
+	@Test
+	public void deleteUser_tokenInUse() {
+		// GIVEN
+		final EndpointConfiguration endpoint = createWithToken(insertToken());
+
+		// WHEN
+		jdbcTemplate.update("DELETE FROM solaruser.user_user WHERE id = ?", userId);
+
+		// THEN
+		then(dao.get(endpoint.id())).as("Account deleted with its tokens and endpoints").isNull();
 	}
 
 }

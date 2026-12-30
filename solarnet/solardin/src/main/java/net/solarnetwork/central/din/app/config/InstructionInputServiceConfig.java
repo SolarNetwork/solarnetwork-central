@@ -23,13 +23,16 @@
 package net.solarnetwork.central.din.app.config;
 
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.CACHING;
+import java.time.InstantSource;
 import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.jdbc.core.JdbcOperations;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.common.dao.jdbc.JdbcSecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
@@ -45,7 +48,7 @@ import net.solarnetwork.central.instructor.biz.InstructorBiz;
  * Core instruction service configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Configuration(proxyBeanMethods = false)
 public class InstructionInputServiceConfig implements InstructionInputConfiguration {
@@ -85,10 +88,11 @@ public class InstructionInputServiceConfig implements InstructionInputConfigurat
 	private TaskExecutor taskExecutor;
 
 	@Bean
-	public DaoInstructionInputEndpointBiz instructionInputEndpointBiz() {
-		var biz = new DaoInstructionInputEndpointBiz(taskExecutor, instructor, nodeOwnershipDao,
-				endpointDao, requestTransformDao, responseTransformDao, userMetadataDao,
-				requestTransformServices, responseTransformServices);
+	public DaoInstructionInputEndpointBiz instructionInputEndpointBiz(JdbcOperations jdbcOperations) {
+		var biz = new DaoInstructionInputEndpointBiz(InstantSource.system(), taskExecutor, instructor,
+				nodeOwnershipDao, endpointDao, requestTransformDao, responseTransformDao,
+				userMetadataDao, new JdbcSecurityTokenDao(jdbcOperations), requestTransformServices,
+				responseTransformServices);
 		biz.setUserEventAppenderBiz(userEventAppenderBiz);
 		return biz;
 	}

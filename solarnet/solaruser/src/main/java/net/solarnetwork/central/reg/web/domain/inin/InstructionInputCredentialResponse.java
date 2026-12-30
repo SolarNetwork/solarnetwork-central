@@ -40,7 +40,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 		Credentials to post messages to endpoints with: a username and password, or an OAuth
 		client. The password is never given.""")
 @JsonPropertyOrder({ "userId", "credentialId", "created", "modified", "enabled", "username", "expires",
-		"oauth", "expired" })
+		"oauth", "expired", "tokenId" })
 public interface InstructionInputCredentialResponse {
 
 	/**
@@ -119,5 +119,14 @@ public interface InstructionInputCredentialResponse {
 	 */
 	@Schema(description = "`true` if the `expires` date has passed.", example = "false")
 	Boolean getExpired();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = InstructionInputApiDocs.TOKEN_ID,
+			example = InstructionInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

@@ -71,6 +71,7 @@ import net.solarnetwork.central.inin.domain.InstructionInputConfigurationEntity;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.ExceptionUtils;
 import net.solarnetwork.central.user.inin.biz.UserInstructionInputBiz;
 import net.solarnetwork.central.user.inin.domain.InstructionInputConfigurationInput;
@@ -224,6 +225,18 @@ public class DaoUserInstructionInputBiz implements UserInstructionInputBiz {
 		validateInput(input);
 
 		C config = input.toEntity(id);
+
+		// a token is removed when saved by a user without one
+		final String tokenId = SecurityUtils.currentTokenId();
+		switch (config) {
+			case CredentialConfiguration c -> c.setTokenId(tokenId);
+			case RequestTransformConfiguration c -> c.setTokenId(tokenId);
+			case ResponseTransformConfiguration c -> c.setTokenId(tokenId);
+			case EndpointConfiguration c -> c.setTokenId(tokenId);
+			default -> {
+				// not saved with a token
+			}
+		}
 
 		if ( passwordEncoder != null && config instanceof CredentialConfiguration c ) {
 			if ( !passwordEncoder.isPasswordEncrypted(c.getPassword()) ) {

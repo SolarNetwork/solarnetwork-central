@@ -41,7 +41,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * Caching implementation of {@link UserMetadataDao}.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity, Long, UserMetadataDao>
 		implements UserMetadataDao {
@@ -101,12 +101,15 @@ public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity
 	 * </p>
 	 * 
 	 * <p>
-	 * The returned key is a hex-encoded MD5 digest of the given path
-	 * concatenated with the filter token ID (if available). All strings are
-	 * treated as {@code UTF-8}.
+	 * The cache is not used with a token, because the result depends on the
+	 * security policy of the token, which can change at any time.
 	 * </p>
-	 * 
-	 * 
+	 *
+	 * <p>
+	 * The returned key is a hex-encoded MD5 digest of the given path, treated
+	 * as {@code UTF-8}.
+	 * </p>
+	 *
 	 * @param userId
 	 *        the user ID
 	 * @param filter
@@ -116,12 +119,9 @@ public class CachingUserMetadataDao extends CachingGenericDao<UserMetadataEntity
 	 */
 	private static @Nullable UserStringCompositePK cacheKey(Long userId, UserMetadataFilter filter,
 			String path) {
-		if ( !filter.hasSearchFilterCriteria() ) {
+		if ( !filter.hasSearchFilterCriteria() && !filter.hasTokenCriteria() ) {
 			var digest = DigestUtils.getMd5Digest();
 			digest.update(path.getBytes(UTF_8));
-			if ( filter.hasTokenCriteria() ) {
-				digest.update(filter.tokenId().getBytes(UTF_8));
-			}
 			return new UserStringCompositePK(userId, HexFormat.of().formatHex(digest.digest()));
 		}
 		return null;

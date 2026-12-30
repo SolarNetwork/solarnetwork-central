@@ -39,7 +39,7 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTrans
  * Support for INSERT {@link TransformConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract sealed class InsertTransformConfiguration<C extends TransformConfiguration<C>>
 		implements PreparedStatementCreator, SqlProvider
@@ -106,9 +106,9 @@ public abstract sealed class InsertTransformConfiguration<C extends TransformCon
 
 	private static final String SQL = """
 			INSERT INTO solardin.inin_%s_xform (
-				  created,modified,user_id,cname,sident,sprops
+				  created,modified,user_id,cname,sident,sprops,auth_token
 			)
-			VALUES (?,?,?,?,?,?::jsonb)
+			VALUES (?,?,?,?,?,?::jsonb,?)
 			""";
 
 	private final Long userId;
@@ -143,6 +143,7 @@ public abstract sealed class InsertTransformConfiguration<C extends TransformCon
 		stmt.setString(++p, entity.getName());
 		stmt.setString(++p, entity.getServiceIdentifier());
 		stmt.setString(++p, entity.getServicePropsJson());
+		stmt.setString(++p, entity.getTokenId());
 
 		return stmt;
 	}

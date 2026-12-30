@@ -22,7 +22,11 @@
 
 package net.solarnetwork.central.security;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.util.AntPathMatcher;
+import org.springframework.util.PathMatcher;
+import org.springframework.util.StringUtils;
 import net.solarnetwork.domain.SecurityPolicy;
 
 /**
@@ -63,6 +67,42 @@ public final class SecurityPolicyUtils {
 				&& policy.getMinLocationPrecision() == null && policy.getNodeIds() == null
 				&& policy.getNodeMetadataPaths() == null && policy.getSourceIds() == null
 				&& policy.getUserMetadataPaths() == null;
+	}
+
+	/**
+	 * Test if a policy might allow access to metadata at a path.
+	 *
+	 * <p>
+	 * A policy allows individual metadata values by their path. So this returns
+	 * {@code true} if a value at the path is allowed, and also if any values
+	 * within an object at the path are. The metadata must still be restricted
+	 * to the values the policy allows.
+	 * </p>
+	 *
+	 * @param patterns
+	 *        the metadata path patterns of the policy, or {@code null} or empty
+	 *        if all metadata is allowed
+	 * @param path
+	 *        the metadata path to test, such as {@code /pm/foo}; the leading
+	 *        slash is optional
+	 * @return {@code true} if any metadata at {@code path} might be allowed
+	 */
+	public static boolean metadataPathMayBeAllowed(@Nullable Set<String> patterns, String path) {
+		if ( patterns == null || patterns.isEmpty() ) {
+			return true;
+		}
+		final String p = "/" + StringUtils.trimLeadingCharacter(path, '/');
+		if ( p.endsWith("/") || p.contains("//") ) {
+			// the path matcher ignores empty path segments, but the database does not
+			return false;
+		}
+		final PathMatcher matcher = new AntPathMatcher();
+		for ( String pattern : patterns ) {
+			if ( matcher.match(pattern, p) || matcher.matchStart(pattern, p) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 }

@@ -19707,7 +19707,7 @@
       "delete" : {
         "tags" : [ "security-token" ],
         "summary" : "Delete a security token",
-        "description" : "Delete a security token. Deleting a token that does not exist also succeeds,\nbut a token of another account gets a `403` response.\n\nA token that a datum input endpoint, datum export, or datum expire policy was last saved\nwith cannot be deleted, because they would stop working without it. It gets a `422`\nresponse with the code `DAO.00105`, and the `message` names them. Save them in the\nSolarUser web application or with another token first.",
+        "description" : "Delete a security token. Deleting a token that does not exist also succeeds,\nbut a token of another account gets a `403` response.\n\nA token that a datum input endpoint, instruction input endpoint, datum export, or datum\nexpire policy was last saved with cannot be deleted, because they would stop working\nwithout it. It gets a `422` response with the code `DAO.00105`, and the `message` names\nthem. Save them in the SolarUser web application or with another token first.",
         "externalDocs" : {
           "description" : "Security token delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#security-token-delete"
@@ -45724,7 +45724,8 @@
                           "username" : "my-system",
                           "expires" : "2027-12-31 00:00:00Z",
                           "oauth" : false,
-                          "expired" : false
+                          "expired" : false,
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -45992,7 +45993,8 @@
                         "username" : "my-system",
                         "expires" : "2027-12-31 00:00:00Z",
                         "oauth" : false,
-                        "expired" : false
+                        "expired" : false,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   },
@@ -46009,7 +46011,8 @@
                         "enabled" : true,
                         "username" : "https://id.example.com/pool-abcxyz/abc123def467",
                         "oauth" : true,
-                        "expired" : false
+                        "expired" : false,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -46248,7 +46251,8 @@
                         "username" : "my-system",
                         "expires" : "2027-12-31 00:00:00Z",
                         "oauth" : false,
-                        "expired" : false
+                        "expired" : false,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -46278,7 +46282,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Update a credential",
-        "description" : "Replace a credential with the complete one given, including the password.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\nA username that the account already has gets a `422` response, with the code `DAO.00101`.\nSo does an OAuth username that any account has.",
+        "description" : "Replace a credential with the complete one given, including the password.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\nA username that the account already has gets a `422` response, with the code `DAO.00101`.\nSo does an OAuth username that any account has.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Credential update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#credential-update"
@@ -46516,7 +46520,8 @@
                         "username" : "my-system",
                         "expires" : "2027-12-31 00:00:00Z",
                         "oauth" : false,
-                        "expired" : false
+                        "expired" : false,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   },
@@ -46533,7 +46538,8 @@
                         "enabled" : true,
                         "username" : "https://id.example.com/pool-abcxyz/abc123def467",
                         "oauth" : true,
-                        "expired" : false
+                        "expired" : false,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -46563,7 +46569,7 @@
       "delete" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Delete a credential",
-        "description" : "Delete a credential, with its authorizations for endpoints. A credential that does not exist\nis ignored.",
+        "description" : "Delete a credential, with its authorizations for endpoints. A credential that does not exist\nis ignored.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Credential delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#credential-delete"
@@ -46791,7 +46797,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Enable or disable a credential",
-        "description" : "Enable or disable a credential, for all endpoints that it is authorized for.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Enable or disable a credential, for all endpoints that it is authorized for.\nA credential that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Credential update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#credential-update-enabled"
@@ -47276,7 +47282,8 @@
                           "nodeIds" : [ 123 ],
                           "requestTransformId" : 1,
                           "responseTransformId" : 1,
-                          "maxExecutionSeconds" : 10
+                          "maxExecutionSeconds" : 10,
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -47307,7 +47314,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Create an endpoint",
-        "description" : "Create an endpoint. Its ID is part of the URL to post messages to, that the [instruction\ninput guide](https://github.com/SolarNetwork/solarnetwork/wiki/Instruction-Input-Endpoint#posting-data) describes. To post messages to it, authorize a credential for it.\nThe instructions of a post are only given if all of their nodes belong to the account.\n\nA transform that the account does not have gets a `422` response, with the code\n`DAO.00105`.",
+        "description" : "Create an endpoint. Its ID is part of the URL to post messages to, that the [instruction\ninput guide](https://github.com/SolarNetwork/solarnetwork/wiki/Instruction-Input-Endpoint#posting-data) describes. To post messages to it, authorize a credential for it.\nThe instructions of a post are only given if all of their nodes belong to the account.\n\nA transform that the account does not have gets a `422` response, with the code\n`DAO.00105`.\n\nThe endpoint only gives instructions to the nodes that the security policy of the token it\nwas last saved with allows, at the time a message is posted. A post with an instruction for\nany other node is refused, and none of its instructions are given. The transforms only get\nthe user metadata that the policy allows. All posts are refused after the token is disabled\nor expired, and the token cannot be deleted. An endpoint that was last saved in the SolarUser\nweb application does not have these limits.\nA node in `nodeIds`, or a `userMetadataPath`, that the policy does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint create",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-create"
@@ -47538,7 +47545,8 @@
                         "nodeIds" : [ 123 ],
                         "requestTransformId" : 1,
                         "responseTransformId" : 1,
-                        "maxExecutionSeconds" : 10
+                        "maxExecutionSeconds" : 10,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -48076,7 +48084,8 @@
                         "nodeIds" : [ 123 ],
                         "requestTransformId" : 1,
                         "responseTransformId" : 1,
-                        "maxExecutionSeconds" : 10
+                        "maxExecutionSeconds" : 10,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -48106,7 +48115,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Update an endpoint",
-        "description" : "Replace the settings of an endpoint with the complete ones given. The ID does not change.\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe instructions of a post are only given if all of their nodes belong to the account.",
+        "description" : "Replace the settings of an endpoint with the complete ones given. The ID does not change.\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe instructions of a post are only given if all of their nodes belong to the account.\n\nThe endpoint only gives instructions to the nodes that the security policy of the token it\nwas last saved with allows, at the time a message is posted. A post with an instruction for\nany other node is refused, and none of its instructions are given. The transforms only get\nthe user metadata that the policy allows. All posts are refused after the token is disabled\nor expired, and the token cannot be deleted. An endpoint that was last saved in the SolarUser\nweb application does not have these limits.\nA node in `nodeIds`, or a `userMetadataPath`, that the policy does not allow gets a `403`\nresponse.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Endpoint update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-update"
@@ -48338,7 +48347,8 @@
                         "nodeIds" : [ 123 ],
                         "requestTransformId" : 1,
                         "responseTransformId" : 1,
-                        "maxExecutionSeconds" : 10
+                        "maxExecutionSeconds" : 10,
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -48368,7 +48378,7 @@
       "delete" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Delete an endpoint",
-        "description" : "Delete an endpoint, with its authorizations. An endpoint that does not exist is ignored. The\ninstructions that were posted to it are kept.",
+        "description" : "Delete an endpoint, with its authorizations. An endpoint that does not exist is ignored. The\ninstructions that were posted to it are kept.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Endpoint delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-delete"
@@ -48840,7 +48850,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Save an endpoint authorization",
-        "description" : "Authorize a credential to post messages to an endpoint, or update that authorization. An endpoint\ncan have any number of credentials, and a credential any number of endpoints. A post is only\naccepted if the endpoint, the credential, and the authorization are all enabled.\n\nAn endpoint or credential that the account does not have gets a `422` response, with the code\n`DAO.00105`.",
+        "description" : "Authorize a credential to post messages to an endpoint, or update that authorization. An endpoint\ncan have any number of credentials, and a credential any number of endpoints. A post is only\naccepted if the endpoint, the credential, and the authorization are all enabled.\n\nAn endpoint or credential that the account does not have gets a `422` response, with the code\n`DAO.00105`.\n\nA token whose security policy has any restriction can only change or delete authorizations\nof endpoints that were last saved with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint Authorization save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-authorization-save"
@@ -49113,7 +49123,7 @@
       "delete" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Delete an endpoint authorization",
-        "description" : "Delete the authorization of a credential for an endpoint. The endpoint and the credential are\nkept. An authorization that does not exist is ignored.",
+        "description" : "Delete the authorization of a credential for an endpoint. The endpoint and the credential are\nkept. An authorization that does not exist is ignored.\n\nA token whose security policy has any restriction can only change or delete authorizations\nof endpoints that were last saved with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint Authorization delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-authorization-delete"
@@ -49351,7 +49361,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Enable or disable an endpoint authorization",
-        "description" : "Enable or disable the authorization of a credential for an endpoint.\nAn authorization that does not exist gets a `403` response.",
+        "description" : "Enable or disable the authorization of a credential for an endpoint.\nAn authorization that does not exist gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete authorizations\nof endpoints that were last saved with the same token. Any other gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint Authorization update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-authorization-update-enabled"
@@ -49598,7 +49608,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Enable or disable an endpoint",
-        "description" : "Enable or disable an endpoint.\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Enable or disable an endpoint.\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Endpoint update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-update-enabled"
@@ -49835,7 +49845,7 @@
       "post" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Preview an endpoint",
-        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Any other type gets a `422` response.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Convert a message with the transforms of an endpoint, to see the instructions and the response\nthat it gives.\nThe transforms run as they would for a posted message, with a `preview` parameter that is\n`true`, but no node is given an instruction. The response transform gets the results that\nyou provide in `instructionResults`.\n\nThe response is a `200` as well if a conversion fails: `message` then says what is\nwrong. Security policies are not checked, so a preview can show instructions that a post\nwould be refused for.\n\nAs for posted messages, the data can be up to 8 KB. The XSLT service converts data with the\ncontent type `application/json`, `application/xml`, or `text/xml`, or one that ends with\n`+json` or `+xml`. Any other type gets a `422` response.\n\nAn endpoint that does not exist, or belongs to another account, gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Endpoint preview",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#endpoint-preview"
@@ -50353,7 +50363,8 @@
                           "serviceIdentifier" : "net.solarnetwork.central.inin.XsltRequestTransformService",
                           "serviceProperties" : {
                             "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit\":\"</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/map/number[@key='watts']\"/><xsl:text>\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -50615,7 +50626,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltRequestTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit\":\"</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/map/number[@key='watts']\"/><xsl:text>\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -50856,7 +50868,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltRequestTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit\":\"</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/map/number[@key='watts']\"/><xsl:text>\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -50886,7 +50899,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Update a request transform",
-        "description" : "Replace a request transform with the complete one given.\nA transform that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe transform service and its settings are not checked: use the preview method of an\nendpoint to find out if the transform works.",
+        "description" : "Replace a request transform with the complete one given.\nA transform that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe transform service and its settings are not checked: use the preview method of an\nendpoint to find out if the transform works.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Request Transform update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#request-transform-update"
@@ -51118,7 +51131,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltRequestTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"topic\":\"SetControlParameter\",\"params\":{\"/power/limit\":\"</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/map/number[@key='watts']\"/><xsl:text>\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -51148,7 +51162,7 @@
       "delete" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Delete a request transform",
-        "description" : "Delete a request transform.\nEndpoints that use it are kept, but their posts fail until they are saved with another\ntransform. A transform that does not exist is ignored.",
+        "description" : "Delete a request transform.\nEndpoints that use it are kept, but their posts fail until they are saved with another\ntransform. A transform that does not exist is ignored.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Request Transform delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#request-transform-delete"
@@ -51618,7 +51632,8 @@
                           "serviceIdentifier" : "net.solarnetwork.central.inin.XsltResponseTransformService",
                           "serviceProperties" : {
                             "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"done\":</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -51880,7 +51895,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltResponseTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"done\":</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -52121,7 +52137,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltResponseTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"done\":</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -52151,7 +52168,7 @@
       "put" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Update a response transform",
-        "description" : "Replace a response transform with the complete one given.\nA transform that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe transform service and its settings are not checked: use the preview method of an\nendpoint to find out if the transform works.",
+        "description" : "Replace a response transform with the complete one given.\nA transform that does not exist, or belongs to another account, gets a `403`\nresponse.\nThe transform service and its settings are not checked: use the preview method of an\nendpoint to find out if the transform works.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Response Transform update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#response-transform-update"
@@ -52383,7 +52400,8 @@
                         "serviceIdentifier" : "net.solarnetwork.central.inin.XsltResponseTransformService",
                         "serviceProperties" : {
                           "xslt" : "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" xpath-default-namespace=\"http://www.w3.org/2005/xpath-functions\"><xsl:output method=\"text\"/><xsl:param name=\"input-json\"/><xsl:template match=\"/\"><xsl:text>{\"done\":</xsl:text><xsl:value-of select=\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -52413,7 +52431,7 @@
       "delete" : {
         "tags" : [ "instruction-input" ],
         "summary" : "Delete a response transform",
-        "description" : "Delete a response transform.\nEndpoints that use it are kept, but their posts fail until they are saved with another\ntransform. A transform that does not exist is ignored.",
+        "description" : "Delete a response transform.\nEndpoints that use it are kept, but their posts fail until they are saved with another\ntransform. A transform that does not exist is ignored.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response. Such a token cannot change or delete its own credential or transform either while an\nendpoint that was not last saved with the same token uses it.",
         "externalDocs" : {
           "description" : "Response Transform delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-ININ-API#response-transform-delete"
@@ -63369,6 +63387,11 @@
             "type" : "boolean",
             "description" : "`true` if the `expires` date has passed.",
             "example" : false
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
@@ -63560,6 +63583,11 @@
             "type" : "string",
             "description" : "The content type to ask the response transform for, if the endpoint has one.",
             "example" : "application/json"
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the endpoint was last saved with, whose security policy limits\nthe instructions that can be posted. Left out if it was last saved in the SolarUser web\napplication.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
@@ -64038,6 +64066,11 @@
             "example" : {
               "xslt" : "<xsl:stylesheet version=..."
             }
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
@@ -64197,6 +64230,11 @@
             "example" : {
               "xslt" : "<xsl:stylesheet version=..."
             }
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the configuration was last saved with. Left out if it was last\nsaved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },

@@ -38,7 +38,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(name = "InstructionInputResponseTransform",
 		description = "A conversion of the results of instructions to a response, by a transform service.")
 @JsonPropertyOrder({ "userId", "transformId", "created", "modified", "enabled", "name", "phase",
-		"serviceIdentifier", "serviceProperties" })
+		"serviceIdentifier", "serviceProperties", "tokenId" })
 public interface InstructionInputResponseTransformResponse extends InstructionInputTransformResponse {
 
 	/**

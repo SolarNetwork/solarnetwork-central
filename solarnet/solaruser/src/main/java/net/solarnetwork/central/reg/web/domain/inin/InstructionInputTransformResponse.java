@@ -90,4 +90,13 @@ public interface InstructionInputTransformResponse {
 			example = "{\"xslt\":\"<xsl:stylesheet version=...\"}")
 	Map<String, Object> getServiceProperties();
 
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = InstructionInputApiDocs.TOKEN_ID,
+			example = InstructionInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
+
 }

@@ -53,7 +53,7 @@ import net.solarnetwork.central.dao.BasicUserMetadataFilter;
  * Test cases for the {@link SelectUserMetadataPath} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -137,7 +137,7 @@ public class SelectUserMetadataPathTests {
 	}
 
 	/**
-	 * User metadata joins the token view directly on the user ID. A join via
+	 * User metadata joins the token table directly on the user ID. A join via
 	 * {@code solaruser.user_node} would return nothing for a user who owns no
 	 * nodes, and duplicate rows for a user who owns several.
 	 */
@@ -156,14 +156,15 @@ public class SelectUserMetadataPathTests {
 		and.then(sql)
 			.as("The token policy is reached directly from the user ID, not through the node tables")
 			.doesNotContain("user_node")
-			.contains("INNER JOIN solaruser.user_auth_token_login t ON t.user_id = um.user_id")
+			.contains("INNER JOIN solaruser.user_auth_token t ON t.user_id = um.user_id")
 			;
 		// @formatter:on
 	}
 
 	/**
-	 * The {@code user_auth_token_login} view exposes the token secret as a
-	 * {@code password} column, which must never appear in metadata queries.
+	 * The token secret must never appear in metadata queries. The
+	 * {@code user_auth_token_login} view exposes it as a {@code password}
+	 * column, so an app that is not granted access to secrets can not use that.
 	 */
 	@Test
 	public void token_sql_neverSelectsPassword() {
@@ -179,6 +180,7 @@ public class SelectUserMetadataPathTests {
 		// @formatter:off
 		and.then(sql)
 			.as("Token secret is never selected")
+			.doesNotContain("user_auth_token_login")
 			.doesNotContain("password")
 			.doesNotContain("auth_secret")
 			;

@@ -49,7 +49,7 @@ import net.solarnetwork.central.user.inin.domain.TransformConfigurationInput.Req
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UserInstructionInputBizSecurityContract {
 
@@ -79,8 +79,11 @@ public final class UserInstructionInputBizSecurityContract {
 						RequestTransformConfiguration.class))
 				.userWrite(biz -> biz.saveConfiguration(transformId,
 						new RequestTransformConfigurationInput()))
-				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.privateNodeId())))
+				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.otherPrivateNodeId())))
 					.as("endpoint")
+				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.privateNodeId())))
+					.as("endpoint for a node outside the policy")
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.enableConfiguration(endpointId, true,
 						EndpointConfiguration.class))
 				.userWrite(biz -> biz.deleteConfiguration(endpointId, EndpointConfiguration.class))

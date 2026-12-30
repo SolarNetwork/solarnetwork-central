@@ -42,7 +42,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 		description = "A URL to post messages to, that are converted to instructions.")
 @JsonPropertyOrder({ "userId", "endpointId", "created", "modified", "enabled", "name", "nodeIds",
 		"requestTransformId", "responseTransformId", "maxExecutionSeconds", "userMetadataPath",
-		"requestContentType", "responseContentType" })
+		"requestContentType", "responseContentType", "tokenId" })
 public interface InstructionInputEndpointResponse {
 
 	/**
@@ -158,5 +158,16 @@ public interface InstructionInputEndpointResponse {
 	@Schema(description = "The content type to ask the response transform for, if the endpoint has one.",
 			example = "application/json")
 	String getResponseContentType();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The ID of the security token the endpoint was last saved with, whose security policy limits
+			the instructions that can be posted. Left out if it was last saved in the SolarUser web
+			application.""", example = InstructionInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

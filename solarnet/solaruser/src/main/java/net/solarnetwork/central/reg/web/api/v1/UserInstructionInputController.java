@@ -338,7 +338,7 @@ public class UserInstructionInputController {
 			description = """
 					Replace a credential with the complete one given, including the password.
 					""" + InstructionInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n"
-					+ InstructionInputApiDocs.CREDENTIAL_SAVE_NOTE,
+					+ InstructionInputApiDocs.CREDENTIAL_SAVE_NOTE + "\n\n" + InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#credential-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -380,7 +380,8 @@ public class UserInstructionInputController {
 			summary = "Enable or disable a credential",
 			description = """
 					Enable or disable a credential, for all endpoints that it is authorized for.
-					""" + InstructionInputApiDocs.UNKNOWN_CREDENTIAL_NOTE,
+					""" + InstructionInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n\n"
+					+ InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update enabled",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#credential-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The credential was updated.",
@@ -411,7 +412,9 @@ public class UserInstructionInputController {
 			summary = "Delete a credential",
 			description = """
 					Delete a credential, with its authorizations for endpoints. A credential that does not exist
-					is ignored.""",
+					is ignored.
+
+					""" + InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential delete",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#credential-delete"))
 	@ApiResponse(responseCode = "200", description = "The credential was deleted.",
@@ -544,7 +547,8 @@ public class UserInstructionInputController {
 			summary = "Update a request transform",
 			description = """
 					Replace a request transform with the complete one given.
-					""" + InstructionInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + InstructionInputApiDocs.TRANSFORM_SAVE_NOTE,
+					""" + InstructionInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + InstructionInputApiDocs.TRANSFORM_SAVE_NOTE + "\n\n"
+					+ InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Request Transform update",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#request-transform-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -578,7 +582,8 @@ public class UserInstructionInputController {
 			summary = "Delete a request transform",
 			description = """
 					Delete a request transform.
-					""" + InstructionInputApiDocs.TRANSFORM_DELETE_NOTE,
+					""" + InstructionInputApiDocs.TRANSFORM_DELETE_NOTE + "\n\n"
+					+ InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Request Transform delete",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#request-transform-delete"))
 	@ApiResponse(responseCode = "200", description = "The transform was deleted.",
@@ -711,7 +716,8 @@ public class UserInstructionInputController {
 			summary = "Update a response transform",
 			description = """
 					Replace a response transform with the complete one given.
-					""" + InstructionInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + InstructionInputApiDocs.TRANSFORM_SAVE_NOTE,
+					""" + InstructionInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + InstructionInputApiDocs.TRANSFORM_SAVE_NOTE + "\n\n"
+					+ InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Response Transform update",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#response-transform-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -745,7 +751,8 @@ public class UserInstructionInputController {
 			summary = "Delete a response transform",
 			description = """
 					Delete a response transform.
-					""" + InstructionInputApiDocs.TRANSFORM_DELETE_NOTE,
+					""" + InstructionInputApiDocs.TRANSFORM_DELETE_NOTE + "\n\n"
+					+ InstructionInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Response Transform delete",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#response-transform-delete"))
 	@ApiResponse(responseCode = "200", description = "The transform was deleted.",
@@ -811,7 +818,10 @@ public class UserInstructionInputController {
 
 
 					A transform that the account does not have gets a `422` response, with the code
-					`DAO.00105`.""",
+					`DAO.00105`.
+
+					""" + InstructionInputApiDocs.ENDPOINT_POLICY_NOTE + "\n"
+					+ InstructionInputApiDocs.ENDPOINT_NODES_METADATA_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint create",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -880,7 +890,9 @@ public class UserInstructionInputController {
 			description = """
 					Replace the settings of an endpoint with the complete ones given. The ID does not change.
 					""" + InstructionInputApiDocs.UNKNOWN_ENDPOINT_NOTE + "\n"
-					+ InstructionInputApiDocs.ENDPOINT_NODES_NOTE,
+					+ InstructionInputApiDocs.ENDPOINT_NODES_NOTE + "\n\n"
+					+ InstructionInputApiDocs.ENDPOINT_POLICY_NOTE + "\n"
+					+ InstructionInputApiDocs.ENDPOINT_NODES_METADATA_NOTE + "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint update",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -916,7 +928,8 @@ public class UserInstructionInputController {
 			summary = "Enable or disable an endpoint",
 			description = """
 					Enable or disable an endpoint.
-					""" + InstructionInputApiDocs.UNKNOWN_ENDPOINT_NOTE,
+					""" + InstructionInputApiDocs.UNKNOWN_ENDPOINT_NOTE + "\n\n"
+					+ UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint update enabled",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The endpoint was updated.",
@@ -947,7 +960,9 @@ public class UserInstructionInputController {
 			summary = "Delete an endpoint",
 			description = """
 					Delete an endpoint, with its authorizations. An endpoint that does not exist is ignored. The
-					instructions that were posted to it are kept.""",
+					instructions that were posted to it are kept.
+
+					""" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint delete",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-delete"))
 	@ApiResponse(responseCode = "200", description = "The endpoint was deleted.",
@@ -1155,7 +1170,9 @@ public class UserInstructionInputController {
 					accepted if the endpoint, the credential, and the authorization are all enabled.
 
 					An endpoint or credential that the account does not have gets a `422` response, with the code
-					`DAO.00105`.""",
+					`DAO.00105`.
+
+					""" + InstructionInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization save",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-authorization-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1235,7 +1252,8 @@ public class UserInstructionInputController {
 			summary = "Enable or disable an endpoint authorization",
 			description = """
 					Enable or disable the authorization of a credential for an endpoint.
-					""" + InstructionInputApiDocs.UNKNOWN_AUTHORIZATION_NOTE,
+					""" + InstructionInputApiDocs.UNKNOWN_AUTHORIZATION_NOTE + "\n\n"
+					+ InstructionInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization update enabled",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-authorization-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The authorization was updated.",
@@ -1272,7 +1290,9 @@ public class UserInstructionInputController {
 			summary = "Delete an endpoint authorization",
 			description = """
 					Delete the authorization of a credential for an endpoint. The endpoint and the credential are
-					kept. An authorization that does not exist is ignored.""",
+					kept. An authorization that does not exist is ignored.
+
+					""" + InstructionInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization delete",
 					url = UserApiDocs.INSTRUCTION_INPUT_API_URL + "#endpoint-authorization-delete"))
 	@ApiResponse(responseCode = "200", description = "The authorization was deleted.",

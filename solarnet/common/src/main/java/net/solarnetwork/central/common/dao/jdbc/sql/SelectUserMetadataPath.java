@@ -47,9 +47,18 @@ import net.solarnetwork.util.StringUtils;
  * <ol>
  * <li>jdata (TEXT)</li>
  * </ol>
- * 
+ *
+ * <p>
+ * With a token, the metadata is restricted to what the security policy of that
+ * token allows, and there is none if the token is not active. An app then needs
+ * access to the {@code auth_token}, {@code user_id}, {@code status}, and
+ * {@code jpolicy} columns of the {@code solaruser.user_auth_token} table. The
+ * {@code solaruser.user_auth_token_login} view is not used, because that has
+ * the token secrets.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class SelectUserMetadataPath implements PreparedStatementCreator, SqlProvider {
 
@@ -86,7 +95,7 @@ public class SelectUserMetadataPath implements PreparedStatementCreator, SqlProv
 
 		buf.append("FROM solaruser.user_meta um\n");
 		if ( filter.hasTokenCriteria() ) {
-			buf.append("INNER JOIN solaruser.user_auth_token_login t ON t.user_id = um.user_id\n");
+			buf.append("INNER JOIN solaruser.user_auth_token t ON t.user_id = um.user_id\n");
 		}
 	}
 
@@ -95,7 +104,7 @@ public class SelectUserMetadataPath implements PreparedStatementCreator, SqlProv
 		int idx = 0;
 		idx += whereOptimizedArrayContains(filter.getUserIds(), "um.user_id", where);
 		if ( filter.hasTokenCriteria() ) {
-			where.append("\tAND t.username = ?\n");
+			where.append("\tAND t.auth_token = ?::bpchar AND t.status = 'Active'\n");
 			// omit results whose metadata is restricted to nothing
 			where.append("\tAND ").append(SQL_PRUNED_JDATA).append(" IS NOT NULL\n");
 			idx++;

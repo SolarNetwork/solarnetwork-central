@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link CredentialConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectCredentialConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -88,6 +88,7 @@ public final class SelectCredentialConfiguration
 		buf.append("""
 				SELECT ic.user_id, ic.id, ic.created, ic.modified, ic.enabled
 					, ic.username, ic.password, ic.expires, ic.oauth
+					, ic.auth_token
 				FROM solardin.inin_credential ic
 				""");
 	}

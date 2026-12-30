@@ -26,17 +26,20 @@ import static net.solarnetwork.central.biz.UserEventAppenderBiz.addUserEvent;
 import static net.solarnetwork.central.domain.LogEventInfo.event;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -51,6 +54,7 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.BasicUserMetadataFilter;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.dao.UserMetadataDao;
 import net.solarnetwork.central.domain.LogEventInfo;
@@ -71,10 +75,13 @@ import net.solarnetwork.central.instructor.biz.InstructorBiz;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
-import net.solarnetwork.central.security.SecurityUtils;
+import net.solarnetwork.central.security.SecurityPolicyUtils;
+import net.solarnetwork.central.security.SecurityToken;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.domain.Identity;
 import net.solarnetwork.domain.InstructionStatus;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
+import net.solarnetwork.domain.SecurityPolicy;
 
 /**
  * DAO implementation of {@link InstructionInputEndpointBiz}.
@@ -105,6 +112,7 @@ public class DaoInstructionInputEndpointBiz
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
+	private final InstantSource clock;
 	private final TaskExecutor taskExecutor;
 	private final InstructorBiz instructor;
 	private final SolarNodeOwnershipDao nodeOwnershipDao;
@@ -112,6 +120,7 @@ public class DaoInstructionInputEndpointBiz
 	private final TransformConfigurationDao<RequestTransformConfiguration> requestTransformDao;
 	private final TransformConfigurationDao<ResponseTransformConfiguration> responseTransformDao;
 	private final UserMetadataDao userMetadataDao;
+	private final SecurityTokenDao securityTokenDao;
 	private final Map<String, RequestTransformService> requestTransformServices;
 	private final Map<String, ResponseTransformService> responseTransformServices;
 	private @Nullable UserEventAppenderBiz userEventAppenderBiz;
@@ -121,6 +130,8 @@ public class DaoInstructionInputEndpointBiz
 	/**
 	 * Constructor.
 	 *
+	 * @param clock
+	 *        the clock to use for the expiration of security tokens
 	 * @param taskExecutor
 	 *        the task executor to use
 	 * @param instructor
@@ -135,6 +146,8 @@ public class DaoInstructionInputEndpointBiz
 	 *        the response transform DAO
 	 * @param userMetadataDao
 	 *        the user metadata DAO
+	 * @param securityTokenDao
+	 *        the security token DAO, that must provide active tokens only
 	 * @param requestTransformServices
 	 *        the request transform services
 	 * @param responseTransformServices
@@ -142,14 +155,16 @@ public class DaoInstructionInputEndpointBiz
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DaoInstructionInputEndpointBiz(TaskExecutor taskExecutor, InstructorBiz instructor,
-			SolarNodeOwnershipDao nodeOwnershipDao, EndpointConfigurationDao endpointDao,
+	public DaoInstructionInputEndpointBiz(InstantSource clock, TaskExecutor taskExecutor,
+			InstructorBiz instructor, SolarNodeOwnershipDao nodeOwnershipDao,
+			EndpointConfigurationDao endpointDao,
 			TransformConfigurationDao<RequestTransformConfiguration> requestTransformDao,
 			TransformConfigurationDao<ResponseTransformConfiguration> responseTransformDao,
-			UserMetadataDao userMetadataDao,
+			UserMetadataDao userMetadataDao, SecurityTokenDao securityTokenDao,
 			Collection<RequestTransformService> requestTransformServices,
 			Collection<ResponseTransformService> responseTransformServices) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.taskExecutor = requireNonNullArgument(taskExecutor, "taskExecutor");
 		this.instructor = requireNonNullArgument(instructor, "instructor");
 		this.nodeOwnershipDao = requireNonNullArgument(nodeOwnershipDao, "nodeOwnershipDao");
@@ -157,6 +172,7 @@ public class DaoInstructionInputEndpointBiz
 		this.requestTransformDao = requireNonNullArgument(requestTransformDao, "requestTransformDao");
 		this.responseTransformDao = requireNonNullArgument(responseTransformDao, "responseTransformDao");
 		this.userMetadataDao = requireNonNullArgument(userMetadataDao, "userMetadataDao");
+		this.securityTokenDao = requireNonNullArgument(securityTokenDao, "securityTokenDao");
 		this.requestTransformServices = requireNonNullArgument(requestTransformServices,
 				"requestTransformServices").stream()
 						.collect(Collectors.toMap(Identity::getId, Function.identity()));
@@ -226,6 +242,18 @@ public class DaoInstructionInputEndpointBiz
 			contentType = MimeType.valueOf(endpoint.getRequestContentType());
 		}
 
+		final SecurityPolicy policy;
+		try {
+			policy = tokenPolicy(endpoint);
+			if ( hasUserMetadataPath(endpoint) ) {
+				verifyUserMetadataPath(policy, endpoint);
+			}
+		} catch ( AuthorizationException e ) {
+			addUserEvent(userEventAppenderBiz, userId, importErrorEvent(tokenDeniedMessage(endpoint, e),
+					endpoint, xform, null, contentType, null, parameters));
+			throw e;
+		}
+
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
 			String msg = "Transform service %s does not support input type %s with %s."
@@ -244,11 +272,8 @@ public class DaoInstructionInputEndpointBiz
 		params.put(TransformConstants.PARAM_TRANSFORM_ID, endpoint.getRequestTransformId());
 		params.put(TransformConstants.PARAM_CONFIGURATION_CACHE_KEY, xform.ident());
 
-		if ( endpoint.getUserMetadataPath() != null && !endpoint.getUserMetadataPath().isBlank() ) {
-			var filter = new BasicUserMetadataFilter();
-			filter.setUserId(userId);
-			filter.setTokenId(SecurityUtils.currentTokenId());
-			String meta = userMetadataDao.jsonMetadataAtPath(filter, endpoint.getUserMetadataPath());
+		if ( hasUserMetadataPath(endpoint) ) {
+			String meta = userMetadata(endpoint, policy);
 			if ( meta != null ) {
 				params.put(TransformConstants.PARAM_USER_METADATA_JSON, meta);
 			}
@@ -285,10 +310,19 @@ public class DaoInstructionInputEndpointBiz
 			instructions = nodeInstructions;
 		}
 
-		// verify ownership node is owner of endpoint
+		// verify all nodes before queueing any instruction, so nothing is queued from a denied
+		// request: the policy must allow the node, and its owner must be that of the endpoint
 		int instructionCount = 0;
 		for ( NodeInstruction instruction : instructions ) {
 			Long nodeId = requireNonNullArgument(instruction.getNodeId(), "nodeId");
+			try {
+				verifyNode(policy, endpoint, nodeId);
+			} catch ( AuthorizationException e ) {
+				addUserEvent(userEventAppenderBiz, userId,
+						importErrorEvent(tokenDeniedMessage(endpoint, e), endpoint, xform, null,
+								contentType, null, parameters));
+				throw e;
+			}
 			SolarNodeOwnership owner = requireNonNullObject(nodeOwnershipDao.ownershipForNodeId(nodeId),
 					nodeId);
 			if ( !userId.equals(owner.getUserId()) ) {
@@ -424,11 +458,9 @@ public class DaoInstructionInputEndpointBiz
 		params.put(TransformConstants.PARAM_TRANSFORM_ID, endpoint.getResponseTransformId());
 		params.put(TransformConstants.PARAM_CONFIGURATION_CACHE_KEY, xform.ident());
 
-		if ( endpoint.getUserMetadataPath() != null && !endpoint.getUserMetadataPath().isBlank() ) {
-			var filter = new BasicUserMetadataFilter();
-			filter.setUserId(userId);
-			filter.setTokenId(SecurityUtils.currentTokenId());
-			String meta = userMetadataDao.jsonMetadataAtPath(filter, endpoint.getUserMetadataPath());
+		if ( hasUserMetadataPath(endpoint) ) {
+			// the token or its policy might have changed while waiting for the results
+			String meta = userMetadata(endpoint, tokenPolicy(endpoint));
 			if ( meta != null ) {
 				params.put(TransformConstants.PARAM_USER_METADATA_JSON, meta);
 			}
@@ -449,6 +481,118 @@ public class DaoInstructionInputEndpointBiz
 			}
 		}
 
+	}
+
+	private static boolean hasUserMetadataPath(EndpointConfiguration endpoint) {
+		return (endpoint.getUserMetadataPath() != null && !endpoint.getUserMetadataPath().isBlank());
+	}
+
+	private static String tokenDeniedMessage(EndpointConfiguration endpoint, AuthorizationException e) {
+		return "Not allowed by security token %s that the endpoint was saved with: %s"
+				.formatted(endpoint.getTokenId(), e.getMessage());
+	}
+
+	/**
+	 * Get the current security policy of the token an endpoint was last saved
+	 * with.
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @return the policy, or {@code null} if the endpoint was not saved with a
+	 *         token or the token does not have any policy
+	 * @throws AuthorizationException
+	 *         if the token does not allow anything, because it does not exist
+	 *         any more, or is disabled or expired
+	 */
+	private @Nullable SecurityPolicy tokenPolicy(EndpointConfiguration endpoint) {
+		final String tokenId = endpoint.getTokenId();
+		if ( tokenId == null ) {
+			return null;
+		}
+		final SecurityToken token = securityTokenDao.securityTokenForId(tokenId);
+		final SecurityPolicy policy = (token != null ? token.getPolicy() : null);
+		if ( token == null || token.getTokenType() != SecurityTokenType.User
+				|| !endpoint.getUserId().equals(token.getUserId())
+				|| (policy != null && !policy.isValidAt(clock.instant())) ) {
+			log.warn("Access DENIED to endpoint {} saved with token {}; token not valid",
+					endpoint.getEndpointId(), tokenId);
+			// the token is not for the client that posts messages to know about
+			throw new AuthorizationException(Reason.ACCESS_DENIED, endpoint.getEndpointId());
+		}
+		return policy;
+	}
+
+	/**
+	 * Verify that a security policy allows giving instructions to a node.
+	 *
+	 * @param policy
+	 *        the policy, or {@code null} if not restricted
+	 * @param endpoint
+	 *        the endpoint
+	 * @param nodeId
+	 *        the node ID
+	 * @throws AuthorizationException
+	 *         if the policy does not allow the node
+	 */
+	private void verifyNode(@Nullable SecurityPolicy policy, EndpointConfiguration endpoint,
+			Long nodeId) {
+		final Set<Long> nodeIds = (policy != null ? policy.getNodeIds() : null);
+		if ( nodeIds != null && !nodeIds.isEmpty() && !nodeIds.contains(nodeId) ) {
+			log.warn("Access DENIED to node {} for endpoint {} saved with token {}; node not included",
+					nodeId, endpoint.getEndpointId(), endpoint.getTokenId());
+			throw new AuthorizationException(Reason.ACCESS_DENIED, nodeId);
+		}
+	}
+
+	/**
+	 * Verify that a security policy might allow the user metadata of an
+	 * endpoint.
+	 *
+	 * <p>
+	 * The transforms could make other instructions without the metadata they
+	 * expect, so a path that is not allowed at all is refused instead of
+	 * ignored.
+	 * </p>
+	 *
+	 * @param policy
+	 *        the policy, or {@code null} if not restricted
+	 * @param endpoint
+	 *        the endpoint
+	 * @throws AuthorizationException
+	 *         if the policy does not allow any metadata at the path
+	 */
+	private void verifyUserMetadataPath(@Nullable SecurityPolicy policy,
+			EndpointConfiguration endpoint) {
+		final String path = nonnull(endpoint.getUserMetadataPath(), "userMetadataPath");
+		if ( policy != null
+				&& !SecurityPolicyUtils.metadataPathMayBeAllowed(policy.getUserMetadataPaths(), path) ) {
+			log.warn(
+					"Access DENIED to user metadata {} for endpoint {} saved with token {}; path not included",
+					path, endpoint.getEndpointId(), endpoint.getTokenId());
+			throw new AuthorizationException(Reason.ACCESS_DENIED, path);
+		}
+	}
+
+	/**
+	 * Get the user metadata of an endpoint, restricted to what a security
+	 * policy allows.
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @param policy
+	 *        the policy, or {@code null} if not restricted
+	 * @return the metadata JSON, or {@code null} if there is none
+	 */
+	private @Nullable String userMetadata(EndpointConfiguration endpoint,
+			@Nullable SecurityPolicy policy) {
+		final Set<String> paths = (policy != null ? policy.getUserMetadataPaths() : null);
+		final var filter = new BasicUserMetadataFilter();
+		filter.setUserId(endpoint.getUserId());
+		if ( paths != null && !paths.isEmpty() ) {
+			filter.setTokenId(endpoint.getTokenId());
+		}
+		return userMetadataDao.jsonMetadataAtPath(filter,
+				nonnull(endpoint.getUserMetadataPath(), "userMetadataPath"));
 	}
 
 	/**

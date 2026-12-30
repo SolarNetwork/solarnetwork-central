@@ -37,15 +37,16 @@ import net.solarnetwork.central.inin.domain.CredentialConfiguration;
  * Support for INSERT {@link CredentialConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class InsertCredentialConfiguration implements PreparedStatementCreator, SqlProvider {
 
 	private static final String SQL = """
 			INSERT INTO solardin.inin_credential (
 				  created,modified,user_id,enabled,username,password,expires,oauth
+				, auth_token
 			)
-			VALUES (?,?,?,?,?,?,?,?)
+			VALUES (?,?,?,?,?,?,?,?,?)
 			""";
 
 	private final Long userId;
@@ -89,6 +90,7 @@ public final class InsertCredentialConfiguration implements PreparedStatementCre
 		stmt.setTimestamp(++p, expires);
 
 		stmt.setBoolean(++p, entity.isOauth());
+		stmt.setString(++p, entity.getTokenId());
 
 		return stmt;
 	}

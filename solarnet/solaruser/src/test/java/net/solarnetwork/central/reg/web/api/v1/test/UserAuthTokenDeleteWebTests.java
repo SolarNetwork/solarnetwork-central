@@ -58,8 +58,9 @@ import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.CommonDbTestUtils;
 
 /**
- * Web tests for deleting security tokens that datum input endpoints, datum
- * exports, and datum expire policies were saved with.
+ * Web tests for deleting security tokens that datum input endpoints,
+ * instruction input endpoints, datum exports, and datum expire policies were
+ * saved with.
  *
  * <p>
  * These tests are not transactional, because the database refuses the delete,
@@ -90,6 +91,12 @@ public class UserAuthTokenDeleteWebTests {
 		Endpoint("datum input endpoints", """
 				INSERT INTO solardin.din_endpoint (user_id,cname,auth_token,id)
 				VALUES (?,?,?,gen_random_uuid())
+				"""),
+
+		/** An instruction input endpoint. */
+		InstructionEndpoint("instruction input endpoints", """
+				INSERT INTO solardin.inin_endpoint (user_id,cname,auth_token,id,max_exec_secs)
+				VALUES (?,?,?,gen_random_uuid(),10)
 				"""),
 
 		/** A datum export. */
@@ -207,7 +214,9 @@ public class UserAuthTokenDeleteWebTests {
 
 		// THEN
 		thenDeleteRefused(kind,
-				"datum input endpoints (Endpoint 1, Endpoint 2); datum exports (Export 1, Export 2); "
+				"datum input endpoints (Endpoint 1, Endpoint 2); "
+						+ "instruction input endpoints (InstructionEndpoint 1, InstructionEndpoint 2); "
+						+ "datum exports (Export 1, Export 2); "
 						+ "datum expire policies (ExpirePolicy 1, ExpirePolicy 2)");
 	}
 

@@ -42,7 +42,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link TransformConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectTransformConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -115,6 +115,8 @@ public final class SelectTransformConfiguration
 		aliased(buf, "sident");
 		buf.append(", ");
 		aliased(buf, "sprops");
+		buf.append(", ");
+		aliased(buf, "auth_token");
 		buf.append("\nFROM solardin.inin_");
 		buf.append(phase == TransformPhase.Request ? "req" : "res");
 		buf.append("_xform ").append(alias).append('\n');

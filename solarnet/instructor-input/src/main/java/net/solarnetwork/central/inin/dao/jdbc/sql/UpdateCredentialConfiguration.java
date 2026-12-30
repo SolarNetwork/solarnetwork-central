@@ -38,7 +38,7 @@ import net.solarnetwork.central.inin.domain.CredentialConfiguration;
  * Support for UPDATE {@link CredentialConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpdateCredentialConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -50,6 +50,7 @@ public final class UpdateCredentialConfiguration implements PreparedStatementCre
 				, password = ?
 				, expires = ?
 				, oauth = ?
+				, auth_token = ?
 			WHERE user_id = ? AND id = ?
 			""";
 
@@ -96,6 +97,7 @@ public final class UpdateCredentialConfiguration implements PreparedStatementCre
 		stmt.setTimestamp(++p, expires);
 
 		stmt.setBoolean(++p, entity.isOauth());
+		stmt.setString(++p, entity.getTokenId());
 
 		stmt.setObject(++p, id.getUserId());
 		stmt.setObject(++p, id.getEntityId());

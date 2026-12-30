@@ -138,7 +138,8 @@ public final class InstructionInputApiExamples {
 			    "username": "my-system",
 			    "expires": "2027-12-31 00:00:00Z",
 			    "oauth": false,
-			    "expired": false
+			    "expired": false,
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -154,7 +155,8 @@ public final class InstructionInputApiExamples {
 			    "enabled": true,
 			    "username": "https://id.example.com/pool-abcxyz/abc123def467",
 			    "oauth": true,
-			    "expired": false
+			    "expired": false,
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -176,7 +178,8 @@ public final class InstructionInputApiExamples {
 			        "username": "my-system",
 			        "expires": "2027-12-31 00:00:00Z",
 			        "oauth": false,
-			        "expired": false
+			        "expired": false,
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -207,7 +210,8 @@ public final class InstructionInputApiExamples {
 			    "serviceIdentifier": "net.solarnetwork.central.inin.XsltRequestTransformService",
 			    "serviceProperties": {
 			      "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:text>{\\"topic\\":\\"SetControlParameter\\",\\"params\\":{\\"/power/limit\\":\\"</xsl:text><xsl:value-of select=\\"json-to-xml($input-json)/map/number[@key='watts']\\"/><xsl:text>\\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -231,7 +235,8 @@ public final class InstructionInputApiExamples {
 			        "serviceIdentifier": "net.solarnetwork.central.inin.XsltRequestTransformService",
 			        "serviceProperties": {
 			          "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:text>{\\"topic\\":\\"SetControlParameter\\",\\"params\\":{\\"/power/limit\\":\\"</xsl:text><xsl:value-of select=\\"json-to-xml($input-json)/map/number[@key='watts']\\"/><xsl:text>\\"}}</xsl:text></xsl:template></xsl:stylesheet>"
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -262,7 +267,8 @@ public final class InstructionInputApiExamples {
 			    "serviceIdentifier": "net.solarnetwork.central.inin.XsltResponseTransformService",
 			    "serviceProperties": {
 			      "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:text>{\\"done\\":</xsl:text><xsl:value-of select=\\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -286,7 +292,8 @@ public final class InstructionInputApiExamples {
 			        "serviceIdentifier": "net.solarnetwork.central.inin.XsltResponseTransformService",
 			        "serviceProperties": {
 			          "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:text>{\\"done\\":</xsl:text><xsl:value-of select=\\"json-to-xml($input-json)/array/map/string[@key='state'] = 'Completed'\\"/><xsl:text>}</xsl:text></xsl:template></xsl:stylesheet>"
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -321,7 +328,8 @@ public final class InstructionInputApiExamples {
 			    ],
 			    "requestTransformId": 1,
 			    "responseTransformId": 1,
-			    "maxExecutionSeconds": 10
+			    "maxExecutionSeconds": 10,
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -346,7 +354,8 @@ public final class InstructionInputApiExamples {
 			        ],
 			        "requestTransformId": 1,
 			        "responseTransformId": 1,
-			        "maxExecutionSeconds": 10
+			        "maxExecutionSeconds": 10,
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }

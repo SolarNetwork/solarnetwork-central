@@ -46,10 +46,11 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTrans
  * <li>cname (TEXT)</li>
  * <li>sident (TEXT)</li>
  * <li>sprops (JSON TEXT)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract sealed class TransformConfigurationRowMapper<C extends TransformConfiguration<C>>
 		implements RowMapper<C> {
@@ -138,6 +139,7 @@ public abstract sealed class TransformConfigurationRowMapper<C extends Transform
 		final C conf = newConfiguration(userId, entityId, ts, rs.getString(++p), rs.getString(++p));
 		conf.setModified(mod);
 		conf.setServicePropsJson(rs.getString(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 
