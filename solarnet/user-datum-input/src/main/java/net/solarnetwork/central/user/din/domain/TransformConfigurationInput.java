@@ -61,7 +61,8 @@ public class TransformConfigurationInput
 
 	@Schema(description = """
 			The settings of the transform service, by their keys. The list transform services method
-			gives the settings of each service. The XSLT service has these:
+			gives the settings of each service. The XSLT service converts JSON and XML data, and has
+			these:
 
 			- `xslt`: the stylesheet, up to XSLT version 3
 			- `cache-seconds`: how long to keep the compiled stylesheet, which rarely needs to be

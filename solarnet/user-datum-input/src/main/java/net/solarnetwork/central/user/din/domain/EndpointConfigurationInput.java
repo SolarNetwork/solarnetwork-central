@@ -88,7 +88,8 @@ public class EndpointConfigurationInput
 
 	@Schema(description = """
 			The content type to treat the posted data as, whatever the `Content-Type` of the posted
-			request is. If left out, or empty, that of the request is used.""",
+			request is. This is for systems that can not send the right one, but `text/plain` for
+			example, or none. If left out, or empty, that of the request is used.""",
 			example = "application/json")
 	@Size(max = 96)
 	private @Nullable String requestContentType;

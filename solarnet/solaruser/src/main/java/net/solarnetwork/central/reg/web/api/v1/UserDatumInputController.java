@@ -557,7 +557,8 @@ public class UserDatumInputController {
 			summary = "Preview a transform",
 			description = """
 					Convert some data with a transform, to see the datum that it gives.
-					""" + DatumInputApiDocs.PREVIEW_NOTE + "\n" + DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE,
+					""" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n" + DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n\n"
+					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Transform preview",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-preview"),
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -580,8 +581,7 @@ public class UserDatumInputController {
 					@ExampleObject(name = "error", summary = "Data that is not valid",
 							value = DatumInputApiExamples.PREVIEW_ERROR) }))
 	// @formatter:on
-	@RequestMapping(value = "/transforms/{transformId}/preview", method = RequestMethod.POST,
-			consumes = { MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_XML_VALUE })
+	@RequestMapping(value = "/transforms/{transformId}/preview", method = RequestMethod.POST)
 	public Result<TransformOutput> previewTransform(
 			@Parameter(description = "The ID of the transform to preview.",
 					example = "1") @PathVariable Long transformId,
@@ -616,8 +616,10 @@ public class UserDatumInputController {
 			description = """
 					Convert some data with a transform, to see the datum that it gives for an endpoint: with the
 					node and source ID of the endpoint, if it has them.
-					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n" + DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n"
-					+ "The same is true for the endpoint.",
+					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n"
+					+ DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n"
+					+ DatumInputApiDocs.ENDPOINT_CONTENT_TYPE_NOTE + "\n\n"
+					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\nThe same is true for the endpoint.",
 			externalDocs = @ExternalDocumentation(description = "Transform endpoint preview",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-endpoint-preview"),
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -641,8 +643,7 @@ public class UserDatumInputController {
 							value = DatumInputApiExamples.PREVIEW_ERROR) }))
 	// @formatter:on
 	@RequestMapping(value = "/transforms/{transformId}/preview/{endpointId}",
-			method = RequestMethod.POST,
-			consumes = { MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_XML_VALUE })
+			method = RequestMethod.POST)
 	public Result<TransformOutput> previewEndpointTransform(
 			@Parameter(description = "The ID of the transform to preview.",
 					example = "1") @PathVariable Long transformId,
@@ -751,8 +752,10 @@ public class UserDatumInputController {
 			description = """
 					Convert some data with a transform, to see the datum that it gives for an endpoint and the
 					query parameters of a posted request.
-					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n" + DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n"
-					+ "The same is true for the endpoint.",
+					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n"
+					+ DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n"
+					+ DatumInputApiDocs.ENDPOINT_CONTENT_TYPE_NOTE + "\n\n"
+					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\nThe same is true for the endpoint.",
 			externalDocs = @ExternalDocumentation(description = "Transform endpoint parameters preview",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-endpoint-parameters-preview"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(

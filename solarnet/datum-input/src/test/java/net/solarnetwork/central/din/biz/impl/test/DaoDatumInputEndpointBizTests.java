@@ -51,6 +51,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -91,7 +93,7 @@ import tools.jackson.core.JacksonException;
  * Test cases for the {@link DaoDatumInputEndpointBiz} class.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -1393,6 +1395,56 @@ public class DaoDatumInputEndpointBizTests implements CentralDinUserEvents {
 			;
 
 		then(fluxProcessor).shouldHaveNoInteractions();
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+	// @formatter:off
+			"application/json,         true",
+			"application/foo+json,     true",
+			"application/xml,          true",
+			"application/soap+xml,     true",
+			"text/plain,               true",
+			"application/octet-stream, false",
+	// @formatter:on
+	})
+	public void contentTypeNotSupported(String contentType, boolean text) {
+		// GIVEN
+		final Long userId = randomLong();
+		final var transform = new TransformConfiguration(userId, randomLong(), now(), randomString(),
+				xformServiceId);
+		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), randomString());
+		endpoint.setTransformId(transform.getTransformId());
+
+		given(endpointDao.get(new UserUuidPK(userId, endpoint.getEndpointId()))).willReturn(endpoint);
+		given(transformDao.get(new UserLongCompositePK(userId, transform.getTransformId())))
+				.willReturn(transform);
+
+		final MimeType type = MimeType.valueOf(contentType);
+		given(xformService.supportsInput(any(ByteArrayInputStream.class), eq(type))).willReturn(false);
+
+		final byte[] input = "Hello, world.".getBytes(StandardCharsets.UTF_8);
+
+		// WHEN
+		// @formatter:off
+		and.thenThrownBy(() -> service.importDatum(userId, endpoint.getEndpointId(), type,
+				new ByteArrayInputStream(input), null))
+			.as("Content type refused")
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("Transform service %s does not support input type %s.", xformServiceId, type)
+			;
+
+		// THEN
+		then(userEventAppender).should().addEvent(eq(userId), logEventCaptor.capture());
+		and.then(JsonUtils.getStringMap(logEventCaptor.getValue().getData()))
+			.as("Event data has content type")
+			.containsEntry(CONTENT_TYPE_DATA_KEY, contentType)
+			.as("Event data has text content as is, and other content as Base64")
+			.containsEntry(CONTENT_DATA_KEY, text
+					? "Hello, world."
+					: Base64.getEncoder().encodeToString(input))
+			;
 		// @formatter:on
 	}
 

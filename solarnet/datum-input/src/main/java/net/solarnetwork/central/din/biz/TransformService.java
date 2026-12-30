@@ -37,7 +37,7 @@ import net.solarnetwork.settings.SettingSpecifierProvider;
  * A service that can transform input data into datum instances.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface TransformService
 		extends Identity<String>, SettingSpecifierProvider, LocalizedServiceInfoProvider {
@@ -45,8 +45,29 @@ public interface TransformService
 	/** The JSON MIME type. */
 	MimeType JSON_TYPE = MimeType.valueOf("application/json");
 
+	/**
+	 * The {@literal application/*+json} MIME wildcard type.
+	 *
+	 * @since 1.2
+	 */
+	MimeType JSON_PLUS_TYPE = MimeType.valueOf("application/*+json");
+
 	/** The XML MIME type. */
 	MimeType XML_TYPE = MimeType.valueOf("text/xml");
+
+	/**
+	 * The {@literal application/xml} XML MIME type.
+	 *
+	 * @since 1.2
+	 */
+	MimeType APPLICATION_XML_TYPE = MimeType.valueOf("application/xml");
+
+	/**
+	 * The {@literal application/*+xml} MIME wildcard type.
+	 *
+	 * @since 1.2
+	 */
+	MimeType XML_PLUS_TYPE = MimeType.valueOf("application/*+xml");
 
 	/**
 	 * A parameter key for a transform instance cache key.
@@ -88,6 +109,33 @@ public interface TransformService
 	 * @since 1.1
 	 */
 	String PARAM_PREVIOUS_INPUT = "previous-input";
+
+	/**
+	 * Test if a content type is one of the JSON types.
+	 *
+	 * @param type
+	 *        the content type to test
+	 * @return {@literal true} if the type is {@link #JSON_TYPE} or
+	 *         {@link #JSON_PLUS_TYPE}
+	 * @since 1.2
+	 */
+	static boolean isJson(MimeType type) {
+		return JSON_TYPE.isCompatibleWith(type) || JSON_PLUS_TYPE.isCompatibleWith(type);
+	}
+
+	/**
+	 * Test if a content type is one of the XML types.
+	 *
+	 * @param type
+	 *        the content type to test
+	 * @return {@literal true} if the type is {@link #XML_TYPE},
+	 *         {@link #APPLICATION_XML_TYPE}, or {@link #XML_PLUS_TYPE}
+	 * @since 1.2
+	 */
+	static boolean isXml(MimeType type) {
+		return XML_TYPE.isCompatibleWith(type) || APPLICATION_XML_TYPE.isCompatibleWith(type)
+				|| XML_PLUS_TYPE.isCompatibleWith(type);
+	}
 
 	/**
 	 * Test if the service supports a given input object.

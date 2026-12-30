@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.din.biz.impl;
 
+import static net.solarnetwork.central.din.biz.TransformService.isJson;
+import static net.solarnetwork.central.din.biz.TransformService.isXml;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -72,7 +74,7 @@ import tools.jackson.databind.ObjectMapper;
  * </p>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class XsltTransformService extends BaseXsltService implements TransformService {
 
@@ -140,7 +142,7 @@ public class XsltTransformService extends BaseXsltService implements TransformSe
 
 	@Override
 	public boolean supportsInput(Object input, MimeType type) {
-		return input != null && (JSON_TYPE.isCompatibleWith(type) || XML_TYPE.isCompatibleWith(type));
+		return input != null && (isJson(type) || isXml(type));
 	}
 
 	@Override
@@ -172,7 +174,7 @@ public class XsltTransformService extends BaseXsltService implements TransformSe
 
 			// get XML input for XSLT transform
 			Source inputSource;
-			if ( JSON_TYPE.isCompatibleWith(type) ) {
+			if ( isJson(type) ) {
 				// pass JSON as input parameter
 				xform.setParameter(XSLT_PARAM_JSON, inputText);
 				inputSource = new DOMSource();

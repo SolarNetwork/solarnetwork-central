@@ -54,7 +54,7 @@ import net.solarnetwork.util.ObjectUtils;
  * Datum input controller.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 @RestController("v1DatumInputController")
 @RequestMapping("/api/v1/datum/endpoint/{endpointId}")
@@ -83,10 +83,17 @@ public class DatumInputController {
 	/**
 	 * Post one or more datum.
 	 *
+	 * <p>
+	 * Any content type is accepted here, or none, because the endpoint can have
+	 * a content type to use instead, and otherwise its transform service
+	 * decides which ones it supports.
+	 * </p>
+	 *
 	 * @param endpointId
 	 *        the endpoint ID to post to
 	 * @param contentType
-	 *        the data content type
+	 *        the data content type, or {@code null} to assume
+	 *        {@code application/octet-stream}
 	 * @param encoding
 	 *        the data encoding
 	 * @param in
@@ -95,21 +102,25 @@ public class DatumInputController {
 	 * @throws IOException
 	 *         if an IO error occurs
 	 */
-	@RequestMapping(value = "", method = RequestMethod.POST,
-			consumes = { MediaType.APPLICATION_JSON_VALUE, MediaType.TEXT_XML_VALUE })
+	@RequestMapping(value = "", method = RequestMethod.POST)
 	public ResponseEntity<Result<Collection<DatumId>>> postDatum(@PathVariable UUID endpointId,
-			@RequestHeader(value = "Content-Type", required = true) String contentType,
+			@RequestHeader(value = "Content-Type", required = false) @Nullable String contentType,
 			@RequestHeader(value = "Content-Encoding", required = false) @Nullable String encoding,
 			WebRequest req, InputStream in) throws IOException {
 		final SecurityEndpointCredential actor = SecurityUtils.getCurrentEndpointCredential();
 
-		final MediaType mediaType = MediaType.parseMediaType(contentType);
+		final MediaType mediaType = (contentType != null && !contentType.isBlank()
+				? MediaType.parseMediaType(contentType)
+				: MediaType.APPLICATION_OCTET_STREAM);
 
 		InputStream input = in;
 		if ( encoding != null && encoding.toLowerCase(Locale.ENGLISH).contains("gzip") ) {
 			input = new GZIPInputStream(in);
 		}
 
+		// form data must be read as any other data, so the parameters have to be only those of
+		// the URL: the servlet container does so because the input stream argument has been
+		// opened already
 		var params = new HashMap<String, String>(8);
 		for ( Iterator<String> itr = req.getParameterNames(); itr.hasNext(); ) {
 			var paramName = itr.next();

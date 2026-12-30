@@ -71,6 +71,17 @@ public final class DatumInputApiDocs {
 			The transform runs as it would for posted data, but no datum are saved. The response is a
 			`200` as well if the conversion fails: `message` then says what is wrong.""";
 
+	/** A note about the content types of the data, in Markdown. */
+	public static final String CONTENT_TYPE_NOTE = """
+			The XSLT service converts data with the content type `application/json`, `application/xml`,
+			or `text/xml`, or one that ends with `+json` or `+xml`. Data with any other gets a `422`
+			response.""";
+
+	/** A note about the content type of an endpoint, in Markdown. */
+	public static final String ENDPOINT_CONTENT_TYPE_NOTE = """
+			If the endpoint has a `requestContentType`, that is used instead of the content type
+			given.""";
+
 	/** A note about the transform used with an endpoint, in Markdown. */
 	public static final String PREVIEW_ENDPOINT_NOTE = """
 			The transform of the endpoint itself is not used, so any transform can be tried with its

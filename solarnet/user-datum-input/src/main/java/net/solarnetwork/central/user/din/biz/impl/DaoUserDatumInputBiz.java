@@ -304,6 +304,11 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 						endpointId)
 				: null);
 
+		if ( endpoint != null && endpoint.getRequestContentType() != null ) {
+			// force content type to endpoint configuration, as for posted data
+			contentType = MimeType.valueOf(endpoint.getRequestContentType());
+		}
+
 		final String xformServiceId = requireNonNullArgument(xform.getServiceIdentifier(),
 				"transform.serviceIdentifier");
 		final TransformService xformService = requireNonNullObject(transformService(xformServiceId),
@@ -311,9 +316,8 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
-			throw new IllegalArgumentException(
-					"Transform service %s does not support input type %s with %s."
-							.formatted(xformServiceId, contentType, in.getClass().getSimpleName()));
+			throw new IllegalArgumentException("Transform service %s does not support input type %s."
+					.formatted(xformServiceId, contentType));
 		}
 
 		Long nodeId = nodeId(endpoint, parameters);

@@ -40,6 +40,9 @@ import javax.xml.transform.Templates;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.util.MimeType;
 import net.sf.saxon.TransformerFactoryImpl;
 import net.solarnetwork.central.datum.v2.support.DatumJsonUtils;
 import net.solarnetwork.central.din.biz.TransformService;
@@ -58,7 +61,7 @@ import net.solarnetwork.util.ClassUtils;
  * Test cases for the {@link XsltTransformService} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class XsltTransformServiceTests {
 
@@ -750,6 +753,73 @@ public class XsltTransformServiceTests {
 		// @formatter:on
 
 		then(primaryCache).as("Templates not cached").isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "application/json", "application/json;charset=UTF-8",
+			"application/foo+json", "text/xml", "application/xml", "application/xml;charset=UTF-8",
+			"application/soap+xml" })
+	public void supportsInput(String contentType) {
+		// @formatter:off
+		then(service.supportsInput("", MimeType.valueOf(contentType)))
+			.as("JSON or XML content type supported")
+			.isTrue()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "text/plain", "application/octet-stream", "application/cbor",
+			"application/x-www-form-urlencoded", "application/foo+cbor", "text/html" })
+	public void supportsInput_notSupported(String contentType) {
+		// @formatter:off
+		then(service.supportsInput("", MimeType.valueOf(contentType)))
+			.as("Other content type not supported")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	private void thenFooTransformed(String input, String contentType, String xsltResource)
+			throws IOException {
+		// GIVEN
+		final BasicIdentifiableConfiguration conf = new BasicIdentifiableConfiguration();
+		conf.setServiceProps(singletonMap(XsltTransformService.SETTING_XSLT,
+				ClassUtils.getResourceAsString(xsltResource, getClass())));
+
+		// WHEN
+		Iterable<Datum> results = service.transform(input, MimeType.valueOf(contentType), conf, null);
+
+		// THEN
+		DatumSamples expectedSamples = new DatumSamples();
+		expectedSamples.putInstantaneousSampleValue("foo", 123);
+
+		// @formatter:off
+		then(results)
+			.as("Single datum produced")
+			.hasSize(1)
+			.element(0)
+			.extracting(Datum::asSampleOperations)
+			.as("Samples populated")
+			.isEqualTo(expectedSamples)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "application/foo+json", "application/geo+json;charset=UTF-8" })
+	public void jsonObject_otherType(String contentType) throws IOException {
+		thenFooTransformed("""
+				{"ts":"2024-02-22T12:00:00Z","props":{"foo":123}}
+				""", contentType, "test-xform-02.xsl");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "application/xml", "application/soap+xml" })
+	public void xmlObject_otherType(String contentType) throws IOException {
+		thenFooTransformed("""
+				<data ts="2024-02-22T12:00:00Z"><prop name="foo">123</prop></data>
+				""", contentType, "test-xform-01.xsl");
 	}
 
 }

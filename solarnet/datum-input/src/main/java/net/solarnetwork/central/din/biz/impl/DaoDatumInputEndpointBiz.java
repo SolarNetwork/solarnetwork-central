@@ -79,7 +79,7 @@ import net.solarnetwork.domain.datum.DatumId;
  * DAO implementation of {@link DatumInputEndpointBiz}.
  *
  * @author matt
- * @version 1.8
+ * @version 1.9
  */
 public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralDinUserEvents {
 
@@ -124,7 +124,6 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 				.collect(Collectors.toMap(Identity::getId, Function.identity()));
 	}
 
-	private static final MimeType JSON_TYPE = MimeType.valueOf("application/json");
 	private static final MimeType TEXT_TYPE = MimeType.valueOf("text/*");
 
 	private static LogEventInfo importErrorEvent(@Nullable String msg, EndpointConfiguration endpoint,
@@ -157,7 +156,8 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 			return null;
 		}
 		String value;
-		if ( JSON_TYPE.isCompatibleWith(contentType) || TEXT_TYPE.isCompatibleWith(contentType) ) {
+		if ( TransformService.isJson(contentType) || TransformService.isXml(contentType)
+				|| TEXT_TYPE.isCompatibleWith(contentType) ) {
 			value = new String(content, contentType.getCharset() != null ? contentType.getCharset()
 					: StandardCharsets.UTF_8);
 		} else {
@@ -196,8 +196,8 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
-			String msg = "Transform service %s does not support input type %s with %s."
-					.formatted(xformServiceId, contentType, in.getClass().getSimpleName());
+			String msg = "Transform service %s does not support input type %s.".formatted(xformServiceId,
+					contentType);
 			addUserEvent(userEventAppenderBiz, userId,
 					importErrorEvent(msg, endpoint, xform, contentType, inputData, null, parameters));
 			throw new IllegalArgumentException(msg);

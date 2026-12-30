@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.reg.web.api.v1.test;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static net.solarnetwork.central.reg.config.WebSecurityConfig.DATUM_INPUT_AUTHORITY;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
@@ -32,6 +33,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
@@ -51,6 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -467,6 +470,77 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 		// THEN
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.results", empty()))
+			;
+		// @formatter:on
+	}
+
+	private ResultActions postPreview(String path, String contentType) throws Exception {
+		// @formatter:off
+		return mvc.perform(request(POST, path)
+				.content("{}".getBytes(UTF_8))
+				.header(HttpHeaders.CONTENT_TYPE, contentType)
+				.accept(MediaType.APPLICATION_JSON)
+				.with(authentication(user))
+				.with(csrf())
+			);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "application/json", "application/foo+json" })
+	public void preview_contentType(String contentType) throws Exception {
+		// GIVEN
+		final Map<String, Object> endpoint = endpointInput();
+		final String path = TRANSFORMS_PATH + "/" + endpoint.get("transformId") + "/preview";
+		final String endpointId = create(ENDPOINTS_PATH, endpoint, "endpointId");
+
+		for ( String p : new String[] { path, path + "/" + endpointId } ) {
+			// WHEN
+			// @formatter:off
+			postPreview(p, contentType)
+
+			// THEN
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.message").doesNotExist())
+				.andExpect(jsonPath("$.data.datum[0].i.length", is(2)))
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void preview_contentTypeNotSupported() throws Exception {
+		// GIVEN
+		final String path = TRANSFORMS_PATH + "/" + createTransform() + "/preview";
+
+		// WHEN
+		// @formatter:off
+		postPreview(path, "text/plain")
+
+		// THEN
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message", startsWith("Illegal argument: Transform service "
+					+ "net.solarnetwork.central.din.XsltTransformService does not support input type "
+					+ "text/plain")))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void preview_contentTypeOfEndpoint() throws Exception {
+		// GIVEN
+		final Map<String, Object> endpoint = endpointInput();
+		endpoint.put("requestContentType", "application/json");
+
+		// WHEN
+		// @formatter:off
+		postPreview(TRANSFORMS_PATH + "/" + endpoint.get("transformId") + "/preview/"
+				+ create(ENDPOINTS_PATH, endpoint, "endpointId"), "text/plain")
+
+		// THEN
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.datum[0].i.length", is(2)))
 			;
 		// @formatter:on
 	}

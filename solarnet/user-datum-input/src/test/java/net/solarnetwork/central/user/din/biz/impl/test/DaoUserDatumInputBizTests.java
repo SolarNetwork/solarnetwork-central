@@ -879,4 +879,64 @@ public class DaoUserDatumInputBizTests {
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			# endpoint       , given           , expected
+			-                , application/json, application/json
+			application/json , text/plain      , application/json
+			application/json , application/json, application/json
+			""")
+	public void previewTransform_endpointContentType(@Nullable String endpointContentType,
+			String contentType, String expectedContentType) throws Exception {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserLongCompositePK xformPk = new UserLongCompositePK(userId, randomLong());
+		final String serviceId = randomString();
+		given(transformDao.get(xformPk))
+				.willReturn(new TransformConfiguration(xformPk, now(), randomString(), serviceId));
+
+		final UserUuidPK endpointPk = new UserUuidPK(userId, randomUUID());
+		final EndpointConfiguration endpoint = new EndpointConfiguration(endpointPk, now(),
+				randomString());
+		endpoint.setRequestContentType(endpointContentType);
+		given(endpointDao.get(endpointPk)).willReturn(endpoint);
+
+		final MimeType expectedType = MimeType.valueOf(expectedContentType);
+		given(transformService.getId()).willReturn(serviceId);
+		given(transformService.supportsInput(any(), eq(expectedType))).willReturn(true);
+		given(transformService.transform(any(), eq(expectedType), any(), any())).willReturn(List.of());
+
+		// WHEN
+		TransformOutput result = biz.previewTransform(xformPk, endpointPk.getUuid(),
+				MimeType.valueOf(contentType), new ByteArrayInputStream("{}".getBytes(UTF_8)), null);
+
+		// THEN
+		// @formatter:off
+		and.then(result.message())
+			.as("Content type of endpoint used, or else the given one")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewTransform_contentTypeNotSupported() {
+		// GIVEN
+		final UserLongCompositePK xformPk = new UserLongCompositePK(randomLong(), randomLong());
+		final String serviceId = randomString();
+		given(transformDao.get(xformPk))
+				.willReturn(new TransformConfiguration(xformPk, now(), randomString(), serviceId));
+		given(transformService.getId()).willReturn(serviceId);
+		given(transformService.supportsInput(any(), any())).willReturn(false);
+
+		// THEN
+		// @formatter:off
+		and.thenThrownBy(() -> biz.previewTransform(xformPk, null, MimeType.valueOf("text/plain"),
+				new ByteArrayInputStream(new byte[0]), null))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessage("Transform service %s does not support input type text/plain.", serviceId)
+			;
+		// @formatter:on
+	}
+
 }
