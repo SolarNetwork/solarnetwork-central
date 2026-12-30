@@ -222,6 +222,9 @@ public final class UserCloudIntegrationsBizSecurityContract {
 				.allowing(biz -> biz.mergeConfigurationServiceProperties(integrationId,
 						MergeMode.Simple, new HashMap<>(), CloudIntegrationConfiguration.class),
 						unrestricted)
+				.allowing(biz -> biz.fetchIntegrationAccessToken(integrationId, Map.of(),
+						Locale.ENGLISH),
+						unrestricted)
 				.allowing(biz -> biz.updateConfigurationEnabled(integrationId, true,
 						CloudIntegrationConfiguration.class),
 						unrestricted)

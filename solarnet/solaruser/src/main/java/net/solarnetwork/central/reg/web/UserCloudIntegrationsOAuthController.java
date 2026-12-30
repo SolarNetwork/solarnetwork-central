@@ -48,7 +48,7 @@ import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
  * Controller for Cloud Integrations OAuth UI.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @GlobalServiceController
 @RequestMapping("/u/sec/c2c/oauth")
@@ -142,9 +142,11 @@ public class UserCloudIntegrationsOAuthController {
 		final UserCloudIntegrationsBiz biz = biz();
 		final AuthorizationState state = requireNonNullObject(forStateValue(stateValue), stateValue);
 		var id = new UserLongCompositePK(getCurrentActorUserId(), state.integrationId());
-		var integration = biz.configurationForId(id, CloudIntegrationConfiguration.class);
 
 		if ( error != null || errorDesc != null ) {
+			// verify the integration exists
+			biz.configurationForId(id, CloudIntegrationConfiguration.class);
+
 			UriComponentsBuilder b = UriComponentsBuilder.fromPath("/u/sec/c2c/oauth")
 					.queryParam("integrationId", state.integrationId());
 			if ( error != null && errorDesc != null ) {
@@ -157,9 +159,6 @@ public class UserCloudIntegrationsOAuthController {
 			return new ModelAndView("redirect:" + b.build(false));
 		}
 
-		var service = requireNonNullObject(biz.integrationService(integration.getServiceIdentifier()),
-				integration.getServiceIdentifier());
-
 		var uri = (redirectUri != null ? URI.create(redirectUri)
 				: fromMethodCall(on(UserCloudIntegrationsOAuthController.class)
 						.handleOAuthAuthCode(request, Locale.getDefault())).buildAndExpand().toUri());
@@ -168,7 +167,7 @@ public class UserCloudIntegrationsOAuthController {
 				CloudIntegrationService.AUTHORIZATION_STATE_PARAM, stateValue,
 				CloudIntegrationService.REDIRECT_URI_PARAM, uri);
 
-		Map<String, ?> token = service.fetchAccessToken(integration, params, locale);
+		Map<String, ?> token = biz.fetchIntegrationAccessToken(id, params, locale);
 
 		biz.mergeConfigurationServiceProperties(id, token, CloudIntegrationConfiguration.class);
 

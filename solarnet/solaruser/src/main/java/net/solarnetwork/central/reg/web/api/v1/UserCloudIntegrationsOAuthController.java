@@ -289,10 +289,6 @@ public class UserCloudIntegrationsOAuthController {
 		final UserCloudIntegrationsBiz biz = biz();
 
 		var id = new UserLongCompositePK(getCurrentActorUserId(), integrationId);
-		var integration = biz.configurationForId(id, CloudIntegrationConfiguration.class);
-		var service = requireNonNullObject(biz.integrationService(integration.getServiceIdentifier()),
-				integration.getServiceIdentifier());
-
 		var uri = (redirectUri != null ? URI.create(redirectUri)
 				: fromMethodCall(
 						on(net.solarnetwork.central.reg.web.UserCloudIntegrationsOAuthController.class)
@@ -303,7 +299,7 @@ public class UserCloudIntegrationsOAuthController {
 				CloudIntegrationService.AUTHORIZATION_STATE_PARAM, state,
 				CloudIntegrationService.REDIRECT_URI_PARAM, uri);
 
-		Map<String, ?> token = service.fetchAccessToken(integration, params, locale);
+		Map<String, ?> token = biz.fetchIntegrationAccessToken(id, params, locale);
 
 		biz.mergeConfigurationServiceProperties(id, token, CloudIntegrationConfiguration.class);
 

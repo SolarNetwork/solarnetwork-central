@@ -29,6 +29,7 @@ import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -78,9 +79,6 @@ public class UserCloudIntegrationsOAuthControllerTests {
 	@Mock
 	private UserCloudIntegrationsBiz userCloudIntegrationsBiz;
 
-	@Mock
-	private CloudIntegrationService service1;
-
 	@Captor
 	private ArgumentCaptor<Map<String, ?>> paramsCaptor;
 
@@ -110,28 +108,18 @@ public class UserCloudIntegrationsOAuthControllerTests {
 		// GIVEN
 		final Long userId = randomLong();
 		final Long integrationId = randomLong();
-		final String serviceId = randomString();
 		final String code = randomString();
 		final AuthorizationState state = new AuthorizationState(integrationId, randomString());
 		final String stateValue = state.stateValue();
 		final Locale locale = Locale.getDefault();
 
 		final UserLongCompositePK integrationPk = new UserLongCompositePK(userId, integrationId);
-		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(
-				integrationPk, now(), randomString(), serviceId);
-
-		// look up integration
-		given(userCloudIntegrationsBiz.configurationForId(integrationPk,
-				CloudIntegrationConfiguration.class)).willReturn(integration);
-
-		// look up referenced service
-		given(userCloudIntegrationsBiz.integrationService(serviceId)).willReturn(service1);
 
 		// fetch token
 		Map<String, Object> tokenDetails = Map.of("access_token", randomString(), "refresh_token",
 				randomString());
-		given(service1.fetchAccessToken(same(integration), any(), same(locale)))
-				.willReturn((Map) tokenDetails);
+		given(userCloudIntegrationsBiz.fetchIntegrationAccessToken(eq(integrationPk), any(),
+				same(locale))).willReturn((Map) tokenDetails);
 
 		// WHEN
 		becomeUser(userId);
@@ -144,8 +132,10 @@ public class UserCloudIntegrationsOAuthControllerTests {
 		ModelAndView result = controller.handleOAuthAuthCode(new ServletWebRequest(request), locale);
 
 		// THEN
-		then(service1).should().fetchAccessToken(same(integration), paramsCaptor.capture(),
-				same(locale));
+		then(userCloudIntegrationsBiz).should().fetchIntegrationAccessToken(eq(integrationPk),
+				paramsCaptor.capture(), same(locale));
+		then(userCloudIntegrationsBiz).should().mergeConfigurationServiceProperties(integrationPk,
+				tokenDetails, CloudIntegrationConfiguration.class);
 
 		// @formatter:off
 		and.then(paramsCaptor.getValue())
@@ -178,7 +168,6 @@ public class UserCloudIntegrationsOAuthControllerTests {
 		// GIVEN
 		final Long userId = randomLong();
 		final Long integrationId = randomLong();
-		final String serviceId = randomString();
 		final String code = randomString();
 		final AuthorizationState state = new AuthorizationState(integrationId, randomString());
 		final String stateValue = state.stateValue();
@@ -186,21 +175,12 @@ public class UserCloudIntegrationsOAuthControllerTests {
 		final Locale locale = Locale.getDefault();
 
 		final UserLongCompositePK integrationPk = new UserLongCompositePK(userId, integrationId);
-		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(
-				integrationPk, now(), randomString(), serviceId);
-
-		// look up integration
-		given(userCloudIntegrationsBiz.configurationForId(integrationPk,
-				CloudIntegrationConfiguration.class)).willReturn(integration);
-
-		// look up referenced service
-		given(userCloudIntegrationsBiz.integrationService(serviceId)).willReturn(service1);
 
 		// fetch token
 		Map<String, Object> tokenDetails = Map.of("access_token", randomString(), "refresh_token",
 				randomString());
-		given(service1.fetchAccessToken(same(integration), any(), same(locale)))
-				.willReturn((Map) tokenDetails);
+		given(userCloudIntegrationsBiz.fetchIntegrationAccessToken(eq(integrationPk), any(),
+				same(locale))).willReturn((Map) tokenDetails);
 
 		// WHEN
 		becomeUser(userId);
@@ -212,8 +192,10 @@ public class UserCloudIntegrationsOAuthControllerTests {
 		ModelAndView result = controller.handleOAuthAuthCode(new ServletWebRequest(request), locale);
 
 		// THEN
-		then(service1).should().fetchAccessToken(same(integration), paramsCaptor.capture(),
-				same(locale));
+		then(userCloudIntegrationsBiz).should().fetchIntegrationAccessToken(eq(integrationPk),
+				paramsCaptor.capture(), same(locale));
+		then(userCloudIntegrationsBiz).should().mergeConfigurationServiceProperties(integrationPk,
+				tokenDetails, CloudIntegrationConfiguration.class);
 
 		// @formatter:off
 		and.then(paramsCaptor.getValue())

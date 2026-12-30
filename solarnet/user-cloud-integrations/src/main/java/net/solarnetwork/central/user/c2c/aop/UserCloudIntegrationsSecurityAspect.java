@@ -65,6 +65,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryResult;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRakeTaskEntity;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamRelated;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
+import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationIdRelated;
 import net.solarnetwork.central.common.dao.NodeCriteria;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao;
@@ -389,6 +390,17 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.mergeConfigurationServiceProperties(..)) && args(userKey,mode,serviceProperties,entityClass)")
 	public void mergeServicePropertiesForUserKey(UserIdRelated userKey, MergeMode mode,
 			Map<String, ?> serviceProperties, Class<?> entityClass) {
+	}
+
+	/**
+	 * Match methods that fetch an access token for an integration.
+	 *
+	 * @param integrationId
+	 *        the integration key
+	 * @since 1.5
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz.fetchIntegrationAccessToken(..)) && args(integrationId,..)")
+	public void fetchAccessTokenForIntegrationKey(UserLongCompositePK integrationId) {
 	}
 
 	/**
@@ -979,6 +991,23 @@ public class UserCloudIntegrationsSecurityAspect extends AuthorizationSupport {
 		} else if ( userKey instanceof UserLongIntegerCompositePK propertyId ) {
 			requirePolicyPropertyAccess(propertyId, this::requireDatumStreamMappingWriteAccess);
 		}
+	}
+
+	/**
+	 * Check access to fetch an access token.
+	 *
+	 * <p>
+	 * An authorization code can only be used once, so the same access is
+	 * required as to save the token.
+	 * </p>
+	 *
+	 * @param integrationId
+	 *        the integration key
+	 * @since 1.5
+	 */
+	@Before(value = "fetchAccessTokenForIntegrationKey(integrationId)", argNames = "integrationId")
+	public void fetchAccessTokenAccessCheck(UserLongCompositePK integrationId) {
+		writeEntityForUserKeyAndClassAccessCheck(integrationId, CloudIntegrationConfiguration.class);
 	}
 
 	@Before(value = "deleteEntityForUserId(userId)", argNames = "userId")

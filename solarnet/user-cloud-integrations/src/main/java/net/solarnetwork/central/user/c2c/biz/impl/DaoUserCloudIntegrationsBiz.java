@@ -746,6 +746,17 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	}
 
 	@Override
+	public Map<String, ?> fetchIntegrationAccessToken(UserLongCompositePK id, Map<String, ?> parameters,
+			Locale locale) {
+		requireNonNullArgument(parameters, "parameters");
+		final CloudIntegrationConfiguration conf = requireNonNullObject(
+				integrationDao.get(requireNonNullArgument(id, "id")), id);
+		final CloudIntegrationService service = requireNonNullObject(
+				integrationServices.get(conf.getServiceIdentifier()), conf.getServiceIdentifier());
+		return service.fetchAccessToken(conf, parameters, locale);
+	}
+
+	@Override
 	public Result<Void> validateIntegrationConfigurationForId(UserLongCompositePK id, Locale locale) {
 		final CloudIntegrationConfiguration conf = requireNonNullObject(
 				integrationDao.get(requireNonNullArgument(id, "id")), id);

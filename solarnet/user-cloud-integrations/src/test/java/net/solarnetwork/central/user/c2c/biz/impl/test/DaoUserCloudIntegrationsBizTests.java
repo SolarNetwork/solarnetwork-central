@@ -41,6 +41,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.as;
 import static org.assertj.core.api.BDDAssertions.catchThrowableOfType;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
@@ -105,6 +106,8 @@ import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.domain.UserStringStringCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
@@ -1556,6 +1559,75 @@ public class DaoUserCloudIntegrationsBizTests {
 		and.then(result)
 			.as("2nd DAO result returned")
 			.isSameAs(conf2)
+			;
+		// @formatter:on
+	}
+
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	@Test
+	public void fetchIntegrationAccessToken() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		final String secret = randomString();
+		final CloudIntegrationConfiguration conf = new CloudIntegrationConfiguration(pk, now(),
+				randomString(), TEST_SERVICE_ID);
+		conf.setServiceProps(Map.of("foo", "bar", TEST_SECURE_SETTING, textEncryptor.encrypt(secret)));
+		given(integrationDao.get(pk)).willReturn(conf);
+
+		final Map<String, ?> params = Map.of("code", randomString());
+		final Map<String, ?> token = Map.of("token", randomString());
+		given(integrationService.fetchAccessToken(any(), eq(params), eq(Locale.FRENCH)))
+				.willReturn((Map) token);
+
+		// WHEN
+		final Map<String, ?> result = biz.fetchIntegrationAccessToken(pk, params, Locale.FRENCH);
+
+		// THEN
+		// @formatter:off
+		then(integrationService).should().fetchAccessToken(integrationCaptor.capture(), any(), any());
+		and.then(integrationCaptor.getValue().getServiceProps())
+			.as("Integration provided to service as it is saved")
+			.isEqualTo(conf.getServiceProps())
+			.extractingByKey(TEST_SECURE_SETTING, as(STRING))
+			.as("Service can decrypt the sensitive value")
+			.satisfies(v -> and.then(textEncryptor.decrypt(v)).isEqualTo(secret))
+			;
+
+		and.then(result)
+			.as("Token of service returned")
+			.isSameAs(token)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void fetchIntegrationAccessToken_unknownIntegration() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		// THEN
+		// @formatter:off
+		and.thenExceptionOfType(AuthorizationException.class)
+			.as("Integration that does not exist is an unknown object")
+			.isThrownBy(() -> biz.fetchIntegrationAccessToken(pk, Map.of(), Locale.ENGLISH))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void fetchIntegrationAccessToken_unknownService() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+		given(integrationDao.get(pk)).willReturn(
+				new CloudIntegrationConfiguration(pk, now(), randomString(), randomString()));
+
+		// THEN
+		// @formatter:off
+		and.thenExceptionOfType(AuthorizationException.class)
+			.as("Service that does not exist is an unknown object")
+			.isThrownBy(() -> biz.fetchIntegrationAccessToken(pk, Map.of(), Locale.ENGLISH))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
 			;
 		// @formatter:on
 	}

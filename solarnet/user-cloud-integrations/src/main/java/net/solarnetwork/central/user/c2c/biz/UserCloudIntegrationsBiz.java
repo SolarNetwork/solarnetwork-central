@@ -247,6 +247,39 @@ public interface UserCloudIntegrationsBiz {
 			K id, MergeMode mode, Map<String, Object> serviceProperties, Class<C> configurationClass);
 
 	/**
+	 * Fetch an access token from the external service of an integration, after
+	 * an external authorization request, for example from an OAuth
+	 * authorization code flow redirect URI callback.
+	 *
+	 * <p>
+	 * The service is given the integration as it is saved, so that it can use
+	 * its credentials. The integration returned by
+	 * {@link #configurationForId(UserRelatedCompositeKey, Class)} does not have
+	 * those. The token is not saved: use
+	 * {@link #mergeConfigurationServiceProperties(UserRelatedCompositeKey, Map, Class)}
+	 * to save it.
+	 * </p>
+	 *
+	 * @param id
+	 *        the ID of the integration to fetch the token for
+	 * @param parameters
+	 *        the external authorization request parameters
+	 * @param locale
+	 *        the locale to use for error messages
+	 * @return map of integration service properties with the new token values
+	 * @throws net.solarnetwork.central.security.AuthorizationException
+	 *         if no such integration exists, or its service does not exist
+	 * @throws UnsupportedOperationException
+	 *         if external authorization requests are not supported by the
+	 *         service of the integration
+	 * @since 1.10
+	 * @see CloudIntegrationService#fetchAccessToken(CloudIntegrationConfiguration,
+	 *      Map, Locale)
+	 */
+	Map<String, ?> fetchIntegrationAccessToken(UserLongCompositePK id, Map<String, ?> parameters,
+			Locale locale);
+
+	/**
 	 * Update the enabled status of configurations, optionally filtered.
 	 *
 	 * @param <C>
