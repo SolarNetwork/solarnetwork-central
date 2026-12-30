@@ -70,6 +70,8 @@ import net.solarnetwork.central.domain.SolarLocation;
 import net.solarnetwork.central.domain.SolarNode;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.UserMetadataEntity;
+import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
+import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
 import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AccountController;
 import net.solarnetwork.central.reg.web.api.v1.AccountRegistrationController;
@@ -94,6 +96,7 @@ import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
 import net.solarnetwork.central.reg.web.api.v1.UserDatumInputController;
 import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
+import net.solarnetwork.central.reg.web.api.v1.UserInstructionInputController;
 import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
@@ -139,6 +142,12 @@ import net.solarnetwork.central.reg.web.domain.flux.FluxAggregatePublishSettings
 import net.solarnetwork.central.reg.web.domain.flux.FluxDefaultAggregatePublishSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.imp.DatumImportPreviewDatumResponse;
 import net.solarnetwork.central.reg.web.domain.imp.DatumImportReceiptResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputCredentialResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputEndpointAuthorizationResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputEndpointResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputPreviewResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputRequestTransformResponse;
+import net.solarnetwork.central.reg.web.domain.inin.InstructionInputResponseTransformResponse;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskInput;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskResponse;
 import net.solarnetwork.central.reg.web.domain.instruction.InstructionTaskSimulationResponse;
@@ -263,7 +272,8 @@ public class SpringdocConfig {
 			DatumStreamMetadataController.class, LocationMetadataController.class,
 			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
 			NodesController.class, UserAuthTokenController.class, UserDatumInputController.class,
-			UserEventController.class, UserFluxSettingsController.class, UserMetadataController.class,
+			UserEventController.class, UserFluxSettingsController.class,
+			UserInstructionInputController.class, UserMetadataController.class,
 			UserNodeInstructionsController.class, UserSecretsController.class);
 
 	/**
@@ -335,6 +345,18 @@ public class SpringdocConfig {
 			entry(EndpointConfiguration.class, DatumInputEndpointResponse.class),
 			entry(EndpointAuthConfiguration.class, DatumInputEndpointAuthorizationResponse.class),
 			entry(TransformOutput.class, DatumInputTransformPreviewResponse.class),
+			entry(net.solarnetwork.central.inin.domain.CredentialConfiguration.class,
+				InstructionInputCredentialResponse.class),
+			entry(RequestTransformConfiguration.class,
+				InstructionInputRequestTransformResponse.class),
+			entry(ResponseTransformConfiguration.class,
+				InstructionInputResponseTransformResponse.class),
+			entry(net.solarnetwork.central.inin.domain.EndpointConfiguration.class,
+				InstructionInputEndpointResponse.class),
+			entry(net.solarnetwork.central.inin.domain.EndpointAuthConfiguration.class,
+				InstructionInputEndpointAuthorizationResponse.class),
+			entry(net.solarnetwork.central.user.inin.domain.TransformOutput.class,
+				InstructionInputPreviewResponse.class),
 			entry(DatumImportReceipt.class, DatumImportReceiptResponse.class),
 			entry(GeneralNodeDatumComponents.class, DatumImportPreviewDatumResponse.class),
 			entry(LocalizedServiceInfo.class, LocalizedServiceInfoResponse.class),
@@ -409,6 +431,17 @@ public class SpringdocConfig {
 	@Bean
 	public IterableModelConverter iterableModelConverter() {
 		return new IterableModelConverter();
+	}
+
+	/**
+	 * Resolve generic types of the {@link #API_TYPES}, such as
+	 * {@code Result<T>}, with the API type as their argument.
+	 *
+	 * @return the converter
+	 */
+	@Bean
+	public ApiTypeModelConverter apiTypeModelConverter() {
+		return new ApiTypeModelConverter(API_TYPES);
 	}
 
 	/**

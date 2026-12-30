@@ -26,6 +26,8 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -35,29 +37,47 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransf
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
 
 /**
- * Base DTO for datum input transform configuration.
+ * Base DTO for instruction input transform configuration.
+ *
+ * <p>
+ * Transforms can not be disabled, so an {@code enabled} JSON property has no
+ * effect and is ignored.
+ * </p>
  *
  * @param <C>
  *        the configuration type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@JsonIgnoreProperties("enabled")
 public abstract sealed class TransformConfigurationInput<C extends TransformConfiguration<C>>
 		extends BaseInstructionInputConfigurationInput<C, UserLongCompositePK>
 		permits TransformConfigurationInput.RequestTransformConfigurationInput,
 		TransformConfigurationInput.ResponseTransformConfigurationInput {
 
+	@Schema(description = "A name for the transform.", example = "Set control")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = """
+			The transform service, as the `id` of one of the services of the list request transform
+			services method, or for a response transform the list response transform services
+			method.""")
 	@NotNull
 	@NotBlank
 	@Size(max = 128)
 	private @Nullable String serviceIdentifier;
 
+	@Schema(description = """
+			The settings of the transform service, by their keys. The methods that list the services
+			give the settings of each. The XSLT services have these:
+
+			- `xslt`: the stylesheet, up to XSLT version 3
+			- `cache-seconds`: how long to keep the compiled stylesheet, which rarely needs to be
+			  set""", example = "{\"xslt\":\"<xsl:stylesheet version=...\"}")
 	private @Nullable Map<String, Object> serviceProperties;
 
 	/**
@@ -77,8 +97,10 @@ public abstract sealed class TransformConfigurationInput<C extends TransformConf
 	}
 
 	/**
-	 * DTO for datum input request transform configuration.
+	 * DTO for instruction input request transform configuration.
 	 */
+	@Schema(name = "InstructionInputRequestTransformInput",
+			description = "A conversion of posted messages to instructions, by a transform service.")
 	public static final class RequestTransformConfigurationInput
 			extends TransformConfigurationInput<RequestTransformConfiguration> {
 
@@ -101,8 +123,10 @@ public abstract sealed class TransformConfigurationInput<C extends TransformConf
 	}
 
 	/**
-	 * DTO for datum input response transform configuration.
+	 * DTO for instruction input response transform configuration.
 	 */
+	@Schema(name = "InstructionInputResponseTransformInput",
+			description = "A conversion of the results of instructions to a response, by a transform service.")
 	public static final class ResponseTransformConfigurationInput
 			extends TransformConfigurationInput<ResponseTransformConfiguration> {
 

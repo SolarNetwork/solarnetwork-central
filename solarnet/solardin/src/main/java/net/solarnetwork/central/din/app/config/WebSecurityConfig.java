@@ -40,11 +40,14 @@ import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.Http403ForbiddenEntryPoint;
@@ -55,8 +58,8 @@ import net.solarnetwork.central.din.app.security.DatumEndpointAuthenticationDeta
 import net.solarnetwork.central.din.app.security.DatumEndpointAuthenticationProvider;
 import net.solarnetwork.central.din.app.security.InstructionEndpointAuthenticationDetailsSource;
 import net.solarnetwork.central.din.app.security.InstructionEndpointAuthenticationProvider;
+import net.solarnetwork.central.din.app.security.InstructionEndpointJwtAuthenticationProvider;
 import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
-import net.solarnetwork.central.inin.security.CredentialJwtAuthenticationConverter;
 import net.solarnetwork.central.security.Role;
 import net.solarnetwork.central.security.jdbc.JdbcUserDetailsService;
 import net.solarnetwork.central.security.service.AuthenticationUserEventPublisher;
@@ -67,7 +70,7 @@ import tools.jackson.databind.ObjectMapper;
  * Security configuration.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @Configuration
 @EnableWebSecurity
@@ -281,8 +284,17 @@ public class WebSecurityConfig {
 		@Bean
 		public SecurityFilterChain instructionFilterChainApi(HttpSecurity http,
 				AuthenticationEntryPoint unauthorizedEntryPoint,
-				net.solarnetwork.central.inin.security.CredentialAuthorizationDao authDao)
-				throws Exception {
+				net.solarnetwork.central.inin.security.CredentialAuthorizationDao authDao,
+				JwtDecoder jwtDecoder, AuthenticationEventPublisher eventPublisher) throws Exception {
+			// provide the endpoint of the request to the OAuth authentication
+			final var jwtTokenConverter = new BearerTokenAuthenticationConverter();
+			jwtTokenConverter
+					.setAuthenticationDetailsSource(instructionEndpointAuthenticationDetailsSource());
+
+			final var jwtAuthenticationManager = new ProviderManager(
+					new InstructionEndpointJwtAuthenticationProvider(jwtDecoder, authDao));
+			jwtAuthenticationManager.setAuthenticationEventPublisher(eventPublisher);
+
 			// @formatter:off
 			http
 					// limit this configuration to specific paths
@@ -313,10 +325,8 @@ public class WebSecurityConfig {
 					)
 
 					.oauth2ResourceServer((oauth) -> oauth
-						.jwt((jwt) -> jwt
-							//.authenticationManager(instructionEndpointAuthenticationManager())
-							.jwtAuthenticationConverter(new CredentialJwtAuthenticationConverter(authDao))
-						)
+						.authenticationConverter(jwtTokenConverter)
+						.jwt((jwt) -> jwt.authenticationManager(jwtAuthenticationManager))
 						.authenticationEntryPoint(unauthorizedEntryPoint))
 
 			;

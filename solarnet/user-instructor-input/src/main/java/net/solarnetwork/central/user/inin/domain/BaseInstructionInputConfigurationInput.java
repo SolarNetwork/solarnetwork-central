@@ -23,22 +23,24 @@
 package net.solarnetwork.central.user.inin.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.dao.BaseUserModifiableEntity;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 
 /**
- * Base DTO for datum input configuration.
+ * Base DTO for instruction input configuration.
  *
  * @param <C>
  *        the configuration type
  * @param <K>
  *        the key type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public abstract class BaseInstructionInputConfigurationInput<C extends BaseUserModifiableEntity<C, K>, K extends UserRelatedCompositeKey<K>>
 		implements InstructionInputConfigurationInput<C, K> {
 
+	@Schema(description = "`true` to save it as enabled. It is saved as disabled when left out.")
 	private boolean enabled;
 
 	/**

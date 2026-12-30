@@ -46,7 +46,7 @@ import net.solarnetwork.central.test.CommonDbTestUtils;
  * Test cases for the {@link JdbcCredentialAuthorizationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcCredentialAuthorizationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -204,6 +204,35 @@ public class JdbcCredentialAuthorizationDaoTests extends AbstractJUnit5JdbcDaoTe
 			.returns(true, EndpointUserDetails::isOauth)
 			.as("User enabled because credential enabled")
 			.returns(true, EndpointUserDetails::isEnabled)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void oauth_cred_otherEndpoint_notFound() {
+		// GIVEN
+		CredentialConfiguration cred = InstructionInputJdbcTestUtils.newCredentialConfiguration(userId,
+				randomString(), null);
+		cred.setOauth(true);
+		cred = credentialDao.get(credentialDao.save(cred));
+
+		final UUID[] endpointIds = new UUID[] { UUID.randomUUID(), UUID.randomUUID() };
+		for ( UUID endpointId : endpointIds ) {
+			endpointDao.save(newEndpointConfiguration(userId, endpointId, randomString(),
+					new Long[] { randomLong() }, null, null));
+		}
+		endpointAuthDao.create(userId, endpointIds[0],
+				newEndpointAuthConfiguration(userId, endpointIds[0], cred.getCredentialId()));
+
+		// WHEN
+		EndpointUserDetails result = dao.credentialsForEndpoint(endpointIds[1], cred.getUsername(),
+				true);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Credential that is only authorized for another endpoint not found")
+			.isNull()
 			;
 		// @formatter:on
 	}

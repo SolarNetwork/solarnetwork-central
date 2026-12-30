@@ -24,15 +24,37 @@ package net.solarnetwork.central.user.inin.domain;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.domain.InstructionStatus.InstructionState;
 
 /**
  * Transform instruction results for a single node ID.
  *
+ * @param nodeId
+ *        the ID of the node to provide the results for
+ * @param state
+ *        the instruction state
+ * @param resultParameters
+ *        the result parameters
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
-public record TransformInstructionResults(Long nodeId, InstructionState state,
+@Schema(name = "InstructionInputPreviewInstructionResult",
+		description = "The result to use for the instructions of a node.")
+public record TransformInstructionResults(
+// @formatter:off
+		@Schema(description = "The ID of the node.", example = "123")
+		Long nodeId,
+
+		@Schema(description = """
+				The instruction state: see [node instruction states](\
+				https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API-enumerated-types#node-instruction-state-type).""",
+				example = "Completed")
+		InstructionState state,
+
+		@Schema(description = "The result parameters, as an object with any properties.",
+				example = "{\"watts\":1500}")
 		@Nullable Map<String, Object> resultParameters) {
+// @formatter:on
 
 }

@@ -27,6 +27,7 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,27 +37,46 @@ import net.solarnetwork.central.domain.validation.ValidTimestamp;
 import net.solarnetwork.central.inin.domain.CredentialConfiguration;
 
 /**
- * DTO for datum input credential configuration.
+ * DTO for instruction input credential configuration.
  *
  * @author matt
  * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "InstructionInputCredentialInput", description = """
+		Credentials to post messages to endpoints with: a username and password, or an OAuth
+		client.""")
 public class CredentialConfigurationInput
 		extends BaseInstructionInputConfigurationInput<CredentialConfiguration, UserLongCompositePK> {
 
+	@Schema(description = """
+			The username, which must be unique within the account. With `oauth`, the URL of the
+			issuer followed by the ID of the client, in the form `{issuerUrl}/{clientId}`, which must
+			be unique within SolarNetwork.""", example = "my-system")
 	@NotNull
 	@NotBlank
 	@Size(max = 256)
 	private @Nullable String username;
 
+	@Schema(description = """
+			The password. SolarNetwork stores only a digest of it, so an update always needs the
+			password as well. It is not used with `oauth`.""", format = "password",
+			example = "Secret.123")
 	@Size(max = 64)
 	@Secret
 	private @Nullable String password;
 
+	@Schema(description = """
+			A date from which the credential is refused, such as `2027-12-31 10:30:00Z`,
+			`2027-12-31T10:30:00Z`, or `2027-12-31`. Without a time zone or offset, such as `Z`, the
+			date is in the UTC time zone. A date without a time is midnight. If left out, or empty,
+			the credential does not expire.""", example = "2027-12-31 00:00:00Z")
 	@ValidTimestamp
 	private @Nullable String expires;
 
+	@Schema(description = """
+			`true` to authorize posts with OAuth client credentials, instead of a password.""",
+			defaultValue = "false")
 	private boolean oauth;
 
 	/**

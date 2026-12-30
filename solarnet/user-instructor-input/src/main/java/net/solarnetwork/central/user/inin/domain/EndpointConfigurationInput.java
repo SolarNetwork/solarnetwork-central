@@ -24,9 +24,12 @@ package net.solarnetwork.central.user.inin.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -36,35 +39,65 @@ import net.solarnetwork.central.inin.domain.TransformConfiguration;
 import net.solarnetwork.util.StringUtils;
 
 /**
- * DTO for datum input endpoint configuration.
+ * DTO for instruction input endpoint configuration.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "InstructionInputEndpointInput",
+		description = "A URL to post messages to, that are converted to instructions.")
 public class EndpointConfigurationInput
 		extends BaseInstructionInputConfigurationInput<EndpointConfiguration, UserUuidPK> {
 
+	@Schema(description = "A name for the endpoint.", example = "Power limit")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
-	private @Nullable Set<Long> nodeIds;
+	@Schema(description = """
+			The IDs of the nodes to give the instructions to. Each instruction that the request
+			transform makes is given to all of them, whatever node ID the transform gives. If left out,
+			the transform must give the node ID of each instruction. The nodes must be the account's:
+			this is not checked here, but posts for any other node are refused.""", example = "[123]")
+	private @Nullable List<@NotNull Long> nodeIds;
 
+	@Schema(description = """
+			The ID of the request transform, that converts the posted message to instructions.""",
+			example = "1")
 	@NotNull
 	private @Nullable Long requestTransformId;
 
+	@Schema(description = """
+			The ID of the response transform, that converts the results of the instructions to the
+			response.""", example = "1")
 	@NotNull
 	private @Nullable Long responseTransformId;
 
+	@Schema(description = """
+			The number of seconds to wait for the results of the instructions, up to 60. The response
+			is made without the results of any instruction that is not completed or declined by then:
+			it can still be executed later. `1` is used for anything less.""", defaultValue = "10",
+			example = "10")
 	private int maxExecutionSeconds = EndpointConfiguration.DEFAULT_MAX_EXECUTION_SECONDS;
 
+	@Schema(description = """
+			The path of some metadata of the account to give to the transforms, as a `user-meta`
+			parameter with JSON text.""", example = "/pm/tariffs/schedule-01")
 	private @Nullable String userMetadataPath;
 
+	@Schema(description = """
+			The content type to treat the posted message as, whatever the `Content-Type` of the posted
+			request is. If left out, or empty, that of the request is used.""",
+			example = "application/json")
 	@Size(max = 96)
 	private @Nullable String requestContentType;
 
+	@Schema(description = """
+			The content type to ask the response transform for, whatever the `Accept` header of the
+			posted request is. If left out, that of the request is used. The `Content-Type` of the
+			response is always the `Accept` header of the request.""", example = "application/json")
 	@Size(max = 96)
 	private @Nullable String responseContentType;
 
@@ -89,7 +122,7 @@ public class EndpointConfigurationInput
 	protected void populateConfiguration(EndpointConfiguration conf) {
 		super.populateConfiguration(conf);
 		conf.setName(name);
-		conf.setNodeIds(nodeIds);
+		conf.setNodeIds(getNodeIds());
 		conf.setRequestTransformId(requestTransformId);
 		conf.setResponseTransformId(responseTransformId);
 		conf.setMaxExecutionSeconds(maxExecutionSeconds);
@@ -124,7 +157,7 @@ public class EndpointConfigurationInput
 	 * @return the node IDs
 	 */
 	public @Nullable Set<Long> getNodeIds() {
-		return nodeIds;
+		return (nodeIds != null ? new LinkedHashSet<>(nodeIds) : null);
 	}
 
 	/**
@@ -132,10 +165,10 @@ public class EndpointConfigurationInput
 	 * provide any.
 	 *
 	 * @param nodeIds
-	 *        the node IsD to set
+	 *        the node IDs to set
 	 */
 	public void setNodeIds(@Nullable Set<Long> nodeIds) {
-		this.nodeIds = nodeIds;
+		this.nodeIds = (nodeIds != null ? new ArrayList<>(nodeIds) : null);
 	}
 
 	/**
@@ -143,6 +176,7 @@ public class EndpointConfigurationInput
 	 *
 	 * @return the delimited string
 	 */
+	@Schema(hidden = true)
 	public @Nullable String getNodeIdsValue() {
 		return StringUtils.commaDelimitedStringFromCollection(nodeIds);
 	}

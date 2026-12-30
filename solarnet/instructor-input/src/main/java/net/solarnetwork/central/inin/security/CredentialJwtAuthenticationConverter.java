@@ -30,24 +30,27 @@ import java.util.Collection;
 import java.util.UUID;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetailsChecker;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
- * Convert a JWT into an authentication token.
+ * Convert a JWT into an authentication token, for an endpoint.
  *
  * @author matt
- * @version 1.0
+ * @version 2.0
  */
-public class CredentialJwtAuthenticationConverter
-		implements Converter<Jwt, AbstractAuthenticationToken> {
+public class CredentialJwtAuthenticationConverter {
 
 	private final CredentialAuthorizationDao authDao;
 	private final Converter<Jwt, Collection<GrantedAuthority>> jwtGrantedAuthoritiesConverter;
 	private final String principalClaimName;
+	private final UserDetailsChecker userDetailsChecker = new AccountStatusUserDetailsChecker();
 
 	/**
 	 * Constructor.
@@ -64,6 +67,10 @@ public class CredentialJwtAuthenticationConverter
 	 *
 	 * @param authDao
 	 *        the authorization DAO
+	 * @param jwtGrantedAuthoritiesConverter
+	 *        the converter of a JWT to its authorities
+	 * @param principalClaimName
+	 *        the name of the claim with the principal
 	 */
 	public CredentialJwtAuthenticationConverter(CredentialAuthorizationDao authDao,
 			Converter<Jwt, Collection<GrantedAuthority>> jwtGrantedAuthoritiesConverter,
@@ -75,8 +82,20 @@ public class CredentialJwtAuthenticationConverter
 		this.principalClaimName = requireNonNullArgument(principalClaimName, "principalClaimName");
 	}
 
-	@Override
-	public AbstractAuthenticationToken convert(Jwt jwt) {
+	/**
+	 * Convert a JWT.
+	 *
+	 * @param jwt
+	 *        the JWT to convert
+	 * @param endpointId
+	 *        the ID of the endpoint to authenticate for
+	 * @return the authentication token
+	 * @throws AuthenticationException
+	 *         if the credential of the JWT is not authorized for the endpoint,
+	 *         if the endpoint, credential, or authorization is disabled, or if
+	 *         the credential has expired
+	 */
+	public AbstractAuthenticationToken convert(Jwt jwt, UUID endpointId) {
 		Collection<GrantedAuthority> authorities = jwtGrantedAuthoritiesConverter.convert(jwt);
 		URL issuer = jwt.getIssuer();
 		if ( issuer == null ) {
@@ -89,10 +108,11 @@ public class CredentialJwtAuthenticationConverter
 
 		String token = jwtTokenIdentifier(issuer, principalClaimValue);
 
-		EndpointUserDetails info = authDao.oAuthCredentials(token);
+		EndpointUserDetails info = authDao.credentialsForEndpoint(endpointId, token, true);
 		if ( info == null ) {
 			throw new BadCredentialsException("Invalid JWT token.");
 		}
+		userDetailsChecker.check(info);
 		return new EndpointJwtAuthenticatedToken(jwt, authorities, principalClaimValue, info);
 	}
 

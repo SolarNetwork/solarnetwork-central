@@ -28,8 +28,14 @@ import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.never;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -39,32 +45,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.inin.biz.RequestTransformService;
 import net.solarnetwork.central.inin.biz.ResponseTransformService;
 import net.solarnetwork.central.inin.biz.TransformConstants;
+import net.solarnetwork.central.inin.dao.BasicFilter;
 import net.solarnetwork.central.inin.dao.CredentialConfigurationDao;
 import net.solarnetwork.central.inin.dao.EndpointAuthConfigurationDao;
 import net.solarnetwork.central.inin.dao.EndpointConfigurationDao;
 import net.solarnetwork.central.inin.dao.TransformConfigurationDao;
+import net.solarnetwork.central.inin.domain.CredentialConfiguration;
+import net.solarnetwork.central.inin.domain.EndpointAuthConfiguration;
 import net.solarnetwork.central.inin.domain.EndpointConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.user.inin.biz.impl.DaoUserInstructionInputBiz;
+import net.solarnetwork.central.user.inin.domain.EndpointConfigurationInput;
 import net.solarnetwork.central.user.inin.domain.TransformOutput;
 
 /**
  * Test cases for the {@link DaoUserInstructionInputBiz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -91,6 +107,12 @@ public class DaoUserInstructionInputBizTests {
 	@Mock
 	private ResponseTransformService responseTransformService;
 
+	@Captor
+	private ArgumentCaptor<BasicFilter> filterCaptor;
+
+	@Captor
+	private ArgumentCaptor<EndpointConfiguration> endpointCaptor;
+
 	private DaoUserInstructionInputBiz biz;
 
 	@BeforeEach
@@ -98,6 +120,178 @@ public class DaoUserInstructionInputBizTests {
 		biz = new DaoUserInstructionInputBiz(credentialDao, requestTransformDao, responseTransformDao,
 				endpointDao, endpointAuthDao, Set.of(requestTransformService),
 				Set.of(responseTransformService));
+	}
+
+	private static void thenUnknownObject(ThrowingCallable action) {
+		// @formatter:off
+		and.thenThrownBy(action)
+			.as("Object that does not exist is refused")
+			.asInstanceOf(type(AuthorizationException.class))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+	}
+
+	private static EndpointConfigurationInput endpointInput() {
+		final EndpointConfigurationInput input = new EndpointConfigurationInput();
+		input.setName(randomString());
+		input.setRequestTransformId(randomLong());
+		input.setResponseTransformId(randomLong());
+		return input;
+	}
+
+	@Test
+	public void endpointConfigurationSave_create() {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserUuidPK pk = new UserUuidPK(userId, randomUUID());
+		final EndpointConfiguration conf = new EndpointConfiguration(pk, now(), randomString());
+
+		given(endpointDao.save(any(EndpointConfiguration.class))).willReturn(pk);
+		given(endpointDao.get(pk)).willReturn(conf);
+
+		// WHEN
+		EndpointConfiguration result = biz.saveConfiguration(UserUuidPK.unassignedUuidKey(userId),
+				endpointInput());
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Result provided from DAO")
+			.isSameAs(conf)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void endpointConfigurationSave_update() {
+		// GIVEN
+		final UserUuidPK pk = new UserUuidPK(randomLong(), randomUUID());
+		final EndpointConfiguration conf = new EndpointConfiguration(pk, now(), randomString());
+
+		given(endpointDao.get(pk)).willReturn(conf);
+		given(endpointDao.save(any(EndpointConfiguration.class))).willReturn(pk);
+
+		final EndpointConfigurationInput input = endpointInput();
+
+		// WHEN
+		EndpointConfiguration result = biz.saveConfiguration(pk, input);
+
+		// THEN
+		// @formatter:off
+		then(endpointDao).should().save(endpointCaptor.capture());
+
+		and.then(endpointCaptor.getValue())
+			.as("Given ID saved")
+			.returns(pk, from(EndpointConfiguration::getId))
+			.as("Name from input")
+			.returns(input.getName(), from(EndpointConfiguration::getName))
+			;
+
+		and.then(result)
+			.as("Result provided from DAO")
+			.isSameAs(conf)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void endpointConfigurationSave_update_unknown() {
+		// GIVEN
+		final UserUuidPK pk = new UserUuidPK(randomLong(), randomUUID());
+
+		given(endpointDao.get(pk)).willReturn(null);
+
+		// WHEN
+		thenUnknownObject(() -> biz.saveConfiguration(pk, endpointInput()));
+
+		// THEN
+		then(endpointDao).should(never()).save(any());
+	}
+
+	@Test
+	public void credentialConfigurationEnable() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		given(credentialDao.get(pk)).willReturn(new CredentialConfiguration(pk, now(), randomString()));
+
+		// WHEN
+		biz.enableConfiguration(pk, true, CredentialConfiguration.class);
+
+		// THEN
+		// @formatter:off
+		then(credentialDao).should().updateEnabledStatus(eq(pk.getUserId()), filterCaptor.capture(),
+				eq(true));
+
+		and.then(filterCaptor.getValue())
+			.as("Given credential enabled")
+			.returns(pk.getEntityId(), from(BasicFilter::getCredentialId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void credentialConfigurationEnable_all() {
+		// GIVEN
+		final Long userId = randomLong();
+
+		// WHEN
+		biz.enableConfiguration(UserLongCompositePK.unassignedEntityIdKey(userId), true,
+				CredentialConfiguration.class);
+
+		// THEN
+		// @formatter:off
+		then(credentialDao).should().updateEnabledStatus(eq(userId), filterCaptor.capture(), eq(true));
+
+		and.then(filterCaptor.getValue())
+			.as("No credential given, so all are enabled")
+			.returns(false, from(BasicFilter::hasCredentialCriteria))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void credentialConfigurationEnable_unknown() {
+		// GIVEN
+		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
+
+		given(credentialDao.get(pk)).willReturn(null);
+
+		// WHEN
+		thenUnknownObject(() -> biz.enableConfiguration(pk, true, CredentialConfiguration.class));
+
+		// THEN
+		then(credentialDao).should(never()).updateEnabledStatus(any(), any(), anyBoolean());
+	}
+
+	@Test
+	public void endpointConfigurationEnable_unknown() {
+		// GIVEN
+		final UserUuidPK pk = new UserUuidPK(randomLong(), randomUUID());
+
+		given(endpointDao.get(pk)).willReturn(null);
+
+		// WHEN
+		thenUnknownObject(() -> biz.enableConfiguration(pk, true, EndpointConfiguration.class));
+
+		// THEN
+		then(endpointDao).should(never()).updateEnabledStatus(any(), any(), anyBoolean());
+	}
+
+	@Test
+	public void endpointAuthConfigurationEnable_unknown() {
+		// GIVEN
+		final UserUuidLongCompositePK pk = new UserUuidLongCompositePK(randomLong(), randomUUID(),
+				randomLong());
+
+		given(endpointAuthDao.get(pk)).willReturn(null);
+
+		// WHEN
+		thenUnknownObject(() -> biz.enableConfiguration(pk, true, EndpointAuthConfiguration.class));
+
+		// THEN
+		then(endpointAuthDao).should(never()).updateEnabledStatus(any(), any(), anyBoolean());
 	}
 
 	@SuppressWarnings("unchecked")

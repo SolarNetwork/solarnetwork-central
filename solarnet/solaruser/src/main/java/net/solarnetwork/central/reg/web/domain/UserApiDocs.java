@@ -124,6 +124,21 @@ public final class UserApiDocs {
 	 */
 	public static final String DATUM_INPUT_GUIDE_URL = ApiDocs.WIKI_URL + "Datum-Input-Endpoint";
 
+	/**
+	 * The SolarUser Instruction Input Endpoint API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String INSTRUCTION_INPUT_API_URL = ApiDocs.WIKI_URL + "SolarUser-ININ-API";
+
+	/**
+	 * The Instruction Input Endpoint guide wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String INSTRUCTION_INPUT_GUIDE_URL = ApiDocs.WIKI_URL
+			+ "Instruction-Input-Endpoint";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 
