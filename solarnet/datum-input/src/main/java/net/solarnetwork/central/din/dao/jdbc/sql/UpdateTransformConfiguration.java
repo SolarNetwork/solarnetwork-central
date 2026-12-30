@@ -38,7 +38,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * Support for UPDATE {@link TransformConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpdateTransformConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -48,6 +48,7 @@ public final class UpdateTransformConfiguration implements PreparedStatementCrea
 				, cname = ?
 				, sident = ?
 				, sprops = ?::jsonb
+				, auth_token = ?
 			WHERE user_id = ? AND id = ?
 			""";
 
@@ -89,6 +90,7 @@ public final class UpdateTransformConfiguration implements PreparedStatementCrea
 		stmt.setString(++p, entity.getName());
 		stmt.setString(++p, entity.getServiceIdentifier());
 		stmt.setString(++p, entity.getServicePropsJson());
+		stmt.setString(++p, entity.getTokenId());
 
 		stmt.setObject(++p, id.getUserId());
 		stmt.setObject(++p, id.getEntityId());

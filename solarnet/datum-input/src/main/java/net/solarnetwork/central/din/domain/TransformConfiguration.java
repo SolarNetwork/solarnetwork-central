@@ -44,11 +44,11 @@ import net.solarnetwork.service.IdentifiableConfiguration;
  * Transform configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonIgnoreProperties({ "id", "serviceProps" })
 @JsonPropertyOrder({ "userId", "transformId", "created", "modified", "enabled", "name",
-		"serviceIdentifier", "serviceProperties" })
+		"serviceIdentifier", "serviceProperties", "tokenId" })
 public class TransformConfiguration
 		extends BaseUserModifiableEntity<TransformConfiguration, UserLongCompositePK>
 		implements DatumInputConfigurationEntity<TransformConfiguration, UserLongCompositePK>,
@@ -62,6 +62,7 @@ public class TransformConfiguration
 	private @Nullable String servicePropsJson;
 
 	private @Nullable Map<String, Object> serviceProps;
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -119,6 +120,7 @@ public class TransformConfiguration
 		entity.setName(name);
 		entity.setServiceIdentifier(serviceIdentifier);
 		entity.setServicePropsJson(servicePropsJson);
+		entity.setTokenId(tokenId);
 	}
 
 	@Override
@@ -131,6 +133,7 @@ public class TransformConfiguration
 		return Objects.equals(this.name, o.name)
 				&& Objects.equals(this.serviceIdentifier, o.serviceIdentifier)
 				&& Objects.equals(this.servicePropsJson, o.servicePropsJson)
+				&& Objects.equals(this.tokenId, o.tokenId)
 				;
 		// @formatter:on
 	}
@@ -278,4 +281,26 @@ public class TransformConfiguration
 	public final @Nullable Map<String, ?> getServiceProperties() {
 		return getServiceProps();
 	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
+	}
+
 }

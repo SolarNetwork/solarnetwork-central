@@ -24,12 +24,15 @@ package net.solarnetwork.central.din.app.config;
 
 import static net.solarnetwork.central.common.config.SolarNetCommonConfiguration.CACHING;
 import static net.solarnetwork.central.din.app.config.SolarFluxMqttConnectionConfig.SOLARFLUX;
+import java.time.InstantSource;
 import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcOperations;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.common.dao.jdbc.JdbcSecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.biz.DatumProcessor;
 import net.solarnetwork.central.datum.v2.dao.DatumWriteOnlyDao;
@@ -43,7 +46,7 @@ import net.solarnetwork.central.din.dao.TransformConfigurationDao;
  * Core service configuration.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @Configuration(proxyBeanMethods = false)
 public class DatumInputServiceConfig implements DatumInputConfiguration {
@@ -73,9 +76,11 @@ public class DatumInputServiceConfig implements DatumInputConfiguration {
 	private UserEventAppenderBiz userEventAppenderBiz;
 
 	@Bean
-	public DaoDatumInputEndpointBiz datumInputEndpointBiz(DatumWriteOnlyDao datumDao) {
-		var biz = new DaoDatumInputEndpointBiz(nodeOwnershipDao, endpointDao, transformDao, datumDao,
-				inputDataDao, transformServices);
+	public DaoDatumInputEndpointBiz datumInputEndpointBiz(DatumWriteOnlyDao datumDao,
+			JdbcOperations jdbcOperations) {
+		var biz = new DaoDatumInputEndpointBiz(InstantSource.system(), nodeOwnershipDao, endpointDao,
+				transformDao, datumDao, inputDataDao, new JdbcSecurityTokenDao(jdbcOperations),
+				transformServices);
 		biz.setFluxPublisher(fluxPublisher);
 		biz.setUserEventAppenderBiz(userEventAppenderBiz);
 		return biz;

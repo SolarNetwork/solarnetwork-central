@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -40,16 +41,19 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.util.FileCopyUtils;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.datum.biz.DatumProcessor;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatumPK;
@@ -71,7 +75,11 @@ import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.security.SecurityPolicyEnforcer;
+import net.solarnetwork.central.security.SecurityToken;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.domain.Identity;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumId;
 
@@ -85,11 +93,13 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
+	private final InstantSource clock;
 	private final SolarNodeOwnershipDao nodeOwnershipDao;
 	private final EndpointConfigurationDao endpointDao;
 	private final TransformConfigurationDao transformDao;
 	private final DatumWriteOnlyDao datumDao;
 	private final InputDataEntityDao previousInputDataDao;
+	private final SecurityTokenDao securityTokenDao;
 	private final Map<String, TransformService> transformServices;
 	private @Nullable DatumProcessor fluxPublisher;
 	private @Nullable UserEventAppenderBiz userEventAppenderBiz;
@@ -97,6 +107,8 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 	/**
 	 * Constructor.
 	 *
+	 * @param clock
+	 *        the clock to use
 	 * @param nodeOwnershipDao
 	 *        the node ownership DAO
 	 * @param endpointDao
@@ -105,26 +117,39 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 	 *        the transform DAO
 	 * @param datumDao
 	 *        the datum DAO
+	 * @param previousInputDataDao
+	 *        the previous input data DAO
+	 * @param securityTokenDao
+	 *        the security token DAO, that must provide active tokens only
 	 * @param transformServices
 	 *        the transform services
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DaoDatumInputEndpointBiz(SolarNodeOwnershipDao nodeOwnershipDao,
+	public DaoDatumInputEndpointBiz(InstantSource clock, SolarNodeOwnershipDao nodeOwnershipDao,
 			EndpointConfigurationDao endpointDao, TransformConfigurationDao transformDao,
 			DatumWriteOnlyDao datumDao, InputDataEntityDao previousInputDataDao,
-			Collection<TransformService> transformServices) {
+			SecurityTokenDao securityTokenDao, Collection<TransformService> transformServices) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.nodeOwnershipDao = requireNonNullArgument(nodeOwnershipDao, "nodeOwnershipDao");
 		this.endpointDao = requireNonNullArgument(endpointDao, "endpointDao");
 		this.transformDao = requireNonNullArgument(transformDao, "transformDao");
 		this.datumDao = requireNonNullArgument(datumDao, "datumDao");
 		this.previousInputDataDao = requireNonNullArgument(previousInputDataDao, "previousInputDataDao");
+		this.securityTokenDao = requireNonNullArgument(securityTokenDao, "securityTokenDao");
 		this.transformServices = requireNonNullArgument(transformServices, "transformServices").stream()
 				.collect(Collectors.toMap(Identity::getId, Function.identity()));
 	}
 
 	private static final MimeType TEXT_TYPE = MimeType.valueOf("text/*");
+
+	private static final AntPathMatcher SOURCE_ID_MATCHER;
+	static {
+		SOURCE_ID_MATCHER = new AntPathMatcher();
+		SOURCE_ID_MATCHER.setCachePatterns(false);
+		SOURCE_ID_MATCHER.setCaseSensitive(true);
+	}
 
 	private static LogEventInfo importErrorEvent(@Nullable String msg, EndpointConfiguration endpoint,
 			TransformConfiguration xform, MimeType contentType, byte @Nullable [] content,
@@ -194,6 +219,23 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 		final byte[] inputData = FileCopyUtils.copyToByteArray(in);
 		in = new ByteArrayInputStream(inputData);
 
+		final UserLongStringCompositePK previousInputKey = previousInputKey(userId, endpoint,
+				parameters);
+
+		final SecurityPolicy policy;
+		try {
+			policy = tokenPolicy(endpoint);
+			if ( previousInputKey != null ) {
+				// the previous input is that of the parameters, even if the endpoint has its own IDs
+				verifyPolicy(policy, endpoint, previousInputKey.getGroupId(),
+						previousInputKey.getEntityId());
+			}
+		} catch ( AuthorizationException e ) {
+			addUserEvent(userEventAppenderBiz, userId, importErrorEvent(tokenDeniedMessage(endpoint, e),
+					endpoint, xform, contentType, inputData, null, parameters));
+			throw e;
+		}
+
 		if ( !xformService.supportsInput(requireNonNullArgument(in, "in"),
 				requireNonNullArgument(contentType, "contentType")) ) {
 			String msg = "Transform service %s does not support input type %s.".formatted(xformServiceId,
@@ -215,31 +257,15 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 		byte[] prevInputData = null;
 		Iterable<Datum> datum;
 		try {
-			// check for previous input support
-			final InputDataEntityDao previousInputDao = (endpoint.isPreviousInputTracking()
-					? this.previousInputDataDao
-					: null);
-			if ( previousInputDao != null && parameters != null && parameters.containsKey(PARAM_NODE_ID)
-					&& parameters.containsKey(PARAM_SOURCE_ID) ) {
-				// track previous input using user/node/source key; node and source MUST
-				// be provided as input parameters; if no previous input has been cached
-				// then immediately return an empty result, to wait for next input
-				try {
-					Long nodeId = Long.valueOf(parameters.get(PARAM_NODE_ID));
-					String sourceId = parameters.get(PARAM_SOURCE_ID);
-					if ( sourceId != null ) {
-						UserLongStringCompositePK key = new UserLongStringCompositePK(userId, nodeId,
-								sourceId);
-						prevInputData = previousInputDao.getAndPut(key, inputData);
-						if ( prevInputData == null ) {
-							return List.of();
-						}
-						params.put(TransformService.PARAM_PREVIOUS_INPUT,
-								new ByteArrayInputStream(prevInputData));
-					}
-				} catch ( IllegalArgumentException e ) {
-					// ignore and continue
+			if ( previousInputKey != null ) {
+				// if no previous input has been cached then immediately return an empty
+				// result, to wait for next input
+				prevInputData = previousInputDataDao.getAndPut(previousInputKey, inputData);
+				if ( prevInputData == null ) {
+					return List.of();
 				}
+				params.put(TransformService.PARAM_PREVIOUS_INPUT,
+						new ByteArrayInputStream(prevInputData));
 			}
 
 			datum = xformService.transform(in, contentType, xform, params);
@@ -277,9 +303,9 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 			}
 		}
 
-		final Instant now = Instant.now();
+		final Instant now = clock.instant();
 
-		var result = (endpoint.isIncludeResponseBody() ? new ArrayList<DatumId>(8) : null);
+		final var nodeDatum = new ArrayList<GeneralNodeDatum>(8);
 		for ( Datum d : datum ) {
 			if ( DatumUtils.convertGeneralDatum(d, now) instanceof GeneralNodeDatum converted ) {
 				// use the endpoint's node/source IDs if provided; as the datum ID is
@@ -304,34 +330,152 @@ public class DaoDatumInputEndpointBiz implements DatumInputEndpointBiz, CentralD
 					gnd = gnd.copyWithId(new GeneralNodeDatumPK(gnd.getNodeId(), gnd.getCreated(),
 							parameters.get(PARAM_SOURCE_ID)));
 				}
+				nodeDatum.add(gnd);
+			}
+		}
 
-				// verify ownership node is owner of endpoint
-				final Long nodeId = gnd.getNodeId();
-				final String sourceId = gnd.getSourceId();
-				SolarNodeOwnership owner = requireNonNullObject(
-						nodeOwnershipDao.ownershipForNodeId(nodeId), nodeId);
-				if ( !userId.equals(owner.getUserId()) ) {
-					var ex = new AuthorizationException(Reason.ACCESS_DENIED, nodeId);
-					addUserEvent(userEventAppenderBiz, userId, importErrorEvent(ex.getMessage(),
-							endpoint, xform, contentType, inputData, prevInputData, parameters));
-					throw ex;
-				}
+		// verify all datum before saving any, so nothing is saved from a denied request
+		try {
+			for ( GeneralNodeDatum gnd : nodeDatum ) {
+				verifyPolicy(policy, endpoint, gnd.getNodeId(), gnd.getSourceId());
+			}
+		} catch ( AuthorizationException e ) {
+			addUserEvent(userEventAppenderBiz, userId, importErrorEvent(tokenDeniedMessage(endpoint, e),
+					endpoint, xform, contentType, inputData, prevInputData, parameters));
+			throw e;
+		}
 
-				DatumPK pk = datumDao.persist(gnd);
-				if ( pk != null && result != null ) {
-					result.add(DatumId.nodeId(nodeId, sourceId, pk.getTimestamp()));
-				}
+		var result = (endpoint.isIncludeResponseBody() ? new ArrayList<DatumId>(nodeDatum.size())
+				: null);
+		for ( GeneralNodeDatum gnd : nodeDatum ) {
+			// verify ownership node is owner of endpoint
+			final Long nodeId = gnd.getNodeId();
+			final String sourceId = gnd.getSourceId();
+			SolarNodeOwnership owner = requireNonNullObject(nodeOwnershipDao.ownershipForNodeId(nodeId),
+					nodeId);
+			if ( !userId.equals(owner.getUserId()) ) {
+				var ex = new AuthorizationException(Reason.ACCESS_DENIED, nodeId);
+				addUserEvent(userEventAppenderBiz, userId, importErrorEvent(ex.getMessage(), endpoint,
+						xform, contentType, inputData, prevInputData, parameters));
+				throw ex;
+			}
 
-				try {
-					if ( fluxPublisher != null && fluxPublisher.isConfigured() ) {
-						fluxPublisher.processDatum(gnd);
-					}
-				} catch ( Exception e ) {
-					log.warn("Error publishing endpoint {} datum {}: {}", endpoint.getId(), gnd, e, e);
+			DatumPK pk = datumDao.persist(gnd);
+			if ( pk != null && result != null ) {
+				result.add(DatumId.nodeId(nodeId, sourceId, pk.getTimestamp()));
+			}
+
+			try {
+				if ( fluxPublisher != null && fluxPublisher.isConfigured() ) {
+					fluxPublisher.processDatum(gnd);
 				}
+			} catch ( Exception e ) {
+				log.warn("Error publishing endpoint {} datum {}: {}", endpoint.getId(), gnd, e, e);
 			}
 		}
 		return result != null ? Collections.unmodifiableList(result) : null;
+	}
+
+	/**
+	 * Get the key to track the previous input of an endpoint with.
+	 *
+	 * <p>
+	 * The node and source must be provided as parameters.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param endpoint
+	 *        the endpoint
+	 * @param parameters
+	 *        the parameters
+	 * @return the key, or {@code null} if the previous input is not tracked
+	 */
+	private static @Nullable UserLongStringCompositePK previousInputKey(Long userId,
+			EndpointConfiguration endpoint, @Nullable Map<String, String> parameters) {
+		if ( !endpoint.isPreviousInputTracking() || parameters == null
+				|| parameters.get(PARAM_NODE_ID) == null || parameters.get(PARAM_SOURCE_ID) == null ) {
+			return null;
+		}
+		try {
+			return new UserLongStringCompositePK(userId, Long.valueOf(parameters.get(PARAM_NODE_ID)),
+					parameters.get(PARAM_SOURCE_ID));
+		} catch ( IllegalArgumentException e ) {
+			// ignore and continue
+			return null;
+		}
+	}
+
+	private static String tokenDeniedMessage(EndpointConfiguration endpoint, AuthorizationException e) {
+		return "Not allowed by security token %s that the endpoint was saved with: %s"
+				.formatted(endpoint.getTokenId(), e.getMessage());
+	}
+
+	/**
+	 * Get the current security policy of the token an endpoint was last saved
+	 * with.
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @return the policy, or {@code null} if the endpoint was not saved with a
+	 *         token or the token does not have any policy
+	 * @throws AuthorizationException
+	 *         if the token does not allow anything, because it does not exist
+	 *         any more, or is disabled or expired
+	 */
+	private @Nullable SecurityPolicy tokenPolicy(EndpointConfiguration endpoint) {
+		final String tokenId = endpoint.getTokenId();
+		if ( tokenId == null ) {
+			return null;
+		}
+		final SecurityToken token = securityTokenDao.securityTokenForId(tokenId);
+		final SecurityPolicy policy = (token != null ? token.getPolicy() : null);
+		if ( token == null || token.getTokenType() != SecurityTokenType.User
+				|| !endpoint.getUserId().equals(token.getUserId())
+				|| (policy != null && !policy.isValidAt(clock.instant())) ) {
+			log.warn("Access DENIED to endpoint {} saved with token {}; token not valid",
+					endpoint.getEndpointId(), tokenId);
+			// the token is not for the client that posts data to know about
+			throw new AuthorizationException(Reason.ACCESS_DENIED, endpoint.getEndpointId());
+		}
+		return policy;
+	}
+
+	/**
+	 * Verify that a security policy allows saving datum for a node and source.
+	 *
+	 * @param policy
+	 *        the policy, or {@code null} if not restricted
+	 * @param endpoint
+	 *        the endpoint
+	 * @param nodeId
+	 *        the node ID
+	 * @param sourceId
+	 *        the source ID
+	 * @throws AuthorizationException
+	 *         if the policy does not allow the node or source
+	 */
+	private void verifyPolicy(@Nullable SecurityPolicy policy, EndpointConfiguration endpoint,
+			@Nullable Long nodeId, @Nullable String sourceId) {
+		if ( policy == null ) {
+			return;
+		}
+		final Set<Long> nodeIds = policy.getNodeIds();
+		if ( nodeIds != null && !nodeIds.isEmpty() && (nodeId == null || !nodeIds.contains(nodeId)) ) {
+			log.warn("Access DENIED to node {} for endpoint {} saved with token {}; node not included",
+					nodeId, endpoint.getEndpointId(), endpoint.getTokenId());
+			throw new AuthorizationException(Reason.ACCESS_DENIED, nodeId);
+		}
+		final Set<String> sourceIds = policy.getSourceIds();
+		if ( sourceIds != null && !sourceIds.isEmpty() ) {
+			if ( sourceId == null || SOURCE_ID_MATCHER.isPattern(sourceId) ) {
+				log.warn("Access DENIED to source {} for endpoint {} saved with token {}", sourceId,
+						endpoint.getEndpointId(), endpoint.getTokenId());
+				throw new AuthorizationException(Reason.ACCESS_DENIED, sourceId);
+			}
+			new SecurityPolicyEnforcer(policy, endpoint.getTokenId(), null, SOURCE_ID_MATCHER)
+					.verifySourceIds(new String[] { sourceId });
+		}
 	}
 
 	/**

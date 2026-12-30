@@ -290,7 +290,8 @@ public class UserDatumInputController {
 			summary = "Update a credential",
 			description = """
 					Replace a credential with the complete one given, including the password.
-					""" + DatumInputApiDocs.UNKNOWN_CREDENTIAL_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n\n"
+					+ DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#credential-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -326,7 +327,8 @@ public class UserDatumInputController {
 			summary = "Enable or disable a credential",
 			description = """
 					Enable or disable a credential, for all endpoints that it is authorized for.
-					""" + DatumInputApiDocs.UNKNOWN_CREDENTIAL_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_CREDENTIAL_NOTE + "\n\n"
+					+ DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential update enabled",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#credential-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The credential was updated.",
@@ -357,7 +359,9 @@ public class UserDatumInputController {
 			summary = "Delete a credential",
 			description = """
 					Delete a credential, with its authorizations for endpoints. A credential that does not exist
-					is ignored.""",
+					is ignored.
+
+					""" + DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Credential delete",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#credential-delete"))
 	@ApiResponse(responseCode = "200", description = "The credential was deleted.",
@@ -487,7 +491,8 @@ public class UserDatumInputController {
 			summary = "Update a transform",
 			description = """
 					Replace a transform with the complete one given.
-					""" + DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + DatumInputApiDocs.TRANSFORM_SAVE_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\n" + DatumInputApiDocs.TRANSFORM_SAVE_NOTE + "\n\n"
+					+ DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Transform update",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -521,7 +526,9 @@ public class UserDatumInputController {
 			summary = "Delete a transform",
 			description = """
 					Delete a transform. Endpoints that use it are kept, but refuse posts until they are saved with
-					another transform. A transform that does not exist is ignored.""",
+					another transform. A transform that does not exist is ignored.
+
+					""" + DatumInputApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Transform delete",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-delete"))
 	@ApiResponse(responseCode = "200", description = "The transform was deleted.",
@@ -877,7 +884,10 @@ public class UserDatumInputController {
 					#posting-data) describes. To post data to it, authorize a credential for it.
 
 					A transform that the account does not have gets a `422` response, with the code
-					`DAO.00105`.""",
+					`DAO.00105`.
+
+					""" + DatumInputApiDocs.ENDPOINT_POLICY_NOTE + "\n"
+					+ DatumInputApiDocs.ENDPOINT_NODE_SOURCE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint create",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -945,7 +955,9 @@ public class UserDatumInputController {
 			summary = "Update an endpoint",
 			description = """
 					Replace the settings of an endpoint with the complete ones given. The ID does not change.
-					""" + DatumInputApiDocs.UNKNOWN_ENDPOINT_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_ENDPOINT_NOTE + "\n\n"
+					+ DatumInputApiDocs.ENDPOINT_POLICY_NOTE + "\n"
+					+ DatumInputApiDocs.ENDPOINT_NODE_SOURCE_NOTE + "\n\n" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint update",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -981,7 +993,8 @@ public class UserDatumInputController {
 			summary = "Enable or disable an endpoint",
 			description = """
 					Enable or disable an endpoint.
-					""" + DatumInputApiDocs.UNKNOWN_ENDPOINT_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_ENDPOINT_NOTE + "\n\n"
+					+ UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint update enabled",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The endpoint was updated.",
@@ -1012,7 +1025,9 @@ public class UserDatumInputController {
 			summary = "Delete an endpoint",
 			description = """
 					Delete an endpoint, with its authorizations. An endpoint that does not exist is ignored. The
-					datum that were posted to it are kept.""",
+					datum that were posted to it are kept.
+
+					""" + UserApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint delete",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-delete"))
 	@ApiResponse(responseCode = "200", description = "The endpoint was deleted.",
@@ -1081,7 +1096,9 @@ public class UserDatumInputController {
 					accepted if the endpoint, the credential, and the authorization are all enabled.
 
 					An endpoint or credential that the account does not have gets a `422` response, with the code
-					`DAO.00105`.""",
+					`DAO.00105`.
+
+					""" + DatumInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization save",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-authorization-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1161,7 +1178,8 @@ public class UserDatumInputController {
 			summary = "Enable or disable an endpoint authorization",
 			description = """
 					Enable or disable the authorization of a credential for an endpoint.
-					""" + DatumInputApiDocs.UNKNOWN_AUTHORIZATION_NOTE,
+					""" + DatumInputApiDocs.UNKNOWN_AUTHORIZATION_NOTE + "\n\n"
+					+ DatumInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization update enabled",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-authorization-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The authorization was updated.",
@@ -1198,7 +1216,9 @@ public class UserDatumInputController {
 			summary = "Delete an endpoint authorization",
 			description = """
 					Delete the authorization of a credential for an endpoint. The endpoint and the credential are
-					kept. An authorization that does not exist is ignored.""",
+					kept. An authorization that does not exist is ignored.
+
+					""" + DatumInputApiDocs.ENDPOINT_AUTHORIZATION_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Endpoint Authorization delete",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#endpoint-authorization-delete"))
 	@ApiResponse(responseCode = "200", description = "The authorization was deleted.",

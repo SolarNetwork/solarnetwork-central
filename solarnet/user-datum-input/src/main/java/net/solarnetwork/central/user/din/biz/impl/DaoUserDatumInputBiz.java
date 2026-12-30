@@ -61,6 +61,7 @@ import net.solarnetwork.central.domain.UserIdRelated;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidLongCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.support.ExceptionUtils;
 import net.solarnetwork.central.user.din.biz.UserDatumInputBiz;
 import net.solarnetwork.central.user.din.domain.DatumInputConfigurationInput;
@@ -197,6 +198,17 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 		validateInput(input);
 
 		C config = input.toEntity(id);
+
+		// a token is removed when saved by a user without one
+		final String tokenId = SecurityUtils.currentTokenId();
+		switch (config) {
+			case CredentialConfiguration c -> c.setTokenId(tokenId);
+			case TransformConfiguration c -> c.setTokenId(tokenId);
+			case EndpointConfiguration c -> c.setTokenId(tokenId);
+			default -> {
+				// not saved with a token
+			}
+		}
 
 		if ( passwordEncoder != null && config instanceof CredentialConfiguration c ) {
 			if ( !passwordEncoder.isPasswordEncrypted(c.getPassword()) ) {

@@ -26,6 +26,7 @@ import static net.solarnetwork.central.din.dao.jdbc.test.DinJdbcTestUtils.allCre
 import static net.solarnetwork.central.din.dao.jdbc.test.DinJdbcTestUtils.newCredentialConfiguration;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -51,7 +52,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link JdbcCredentialConfigurationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcCredentialConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -334,6 +335,41 @@ public class JdbcCredentialConfigurationDaoTests extends AbstractJUnit5JdbcDaoTe
 
 			}
 		}
+	}
+
+	@Test
+	public void tokenId() {
+		// GIVEN
+		CredentialConfiguration conf = newCredentialConfiguration(userId, randomString(),
+				randomString());
+		conf.setTokenId(randomString());
+
+		// WHEN
+		CredentialConfiguration created = dao.get(dao.create(userId, conf));
+
+		CredentialConfiguration update = created.copyWithId(created.id());
+		update.setTokenId(randomString());
+		CredentialConfiguration updated = dao.get(dao.save(update));
+
+		update.setTokenId(null);
+		CredentialConfiguration removed = dao.get(dao.save(update));
+
+		// THEN
+		// @formatter:off
+		then(created)
+			.as("Token ID created")
+			.returns(conf.getTokenId(), from(CredentialConfiguration::getTokenId))
+			;
+		then(updated)
+			.as("Token ID updated")
+			.doesNotReturn(null, from(CredentialConfiguration::getTokenId))
+			.doesNotReturn(conf.getTokenId(), from(CredentialConfiguration::getTokenId))
+			;
+		then(removed)
+			.as("Token ID removed")
+			.returns(null, from(CredentialConfiguration::getTokenId))
+			;
+		// @formatter:on
 	}
 
 }

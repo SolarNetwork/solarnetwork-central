@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link EndpointConfiguration} entities.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public final class SelectEndpointConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -88,7 +88,7 @@ public final class SelectEndpointConfiguration
 		buf.append("""
 				SELECT de.user_id, de.id, de.created, de.modified, de.enabled
 					, de.cname, de.node_id, de.source_id, de.xform_id, de.pub_flux, de.track_prev
-					, de.incl_res_body, de.req_type
+					, de.incl_res_body, de.req_type, de.auth_token
 				FROM solardin.din_endpoint de
 				""");
 	}

@@ -33,6 +33,10 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
+import net.solarnetwork.central.din.dao.CredentialConfigurationDao;
+import net.solarnetwork.central.din.dao.EndpointAuthConfigurationDao;
+import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
+import net.solarnetwork.central.din.dao.TransformConfigurationDao;
 import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.user.din.aop.UserDatumInputSecurityAspect;
 import net.solarnetwork.central.user.din.biz.UserDatumInputBiz;
@@ -44,7 +48,7 @@ import net.solarnetwork.central.user.din.biz.impl.DaoUserDatumInputBiz;
  * aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserDatumInputBizSecurityContractTests {
@@ -53,7 +57,9 @@ public class UserDatumInputBizSecurityContractTests {
 
 	private SecuredProxy<UserDatumInputBiz> proxy() {
 		return securedProxy((UserDatumInputBiz) mock(DaoUserDatumInputBiz.class),
-				new UserDatumInputSecurityAspect(tenants.ownershipDao()));
+				new UserDatumInputSecurityAspect(tenants.ownershipDao(),
+						mock(CredentialConfigurationDao.class), mock(TransformConfigurationDao.class),
+						mock(EndpointConfigurationDao.class), mock(EndpointAuthConfigurationDao.class)));
 	}
 
 	@TestFactory

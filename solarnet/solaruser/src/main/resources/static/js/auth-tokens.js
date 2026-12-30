@@ -235,6 +235,7 @@ $(document).ready(function() {
 			tokenId = target.data('token-id'),
 			form = $('#delete-auth-token');
 		event.preventDefault();
+		form.find('.alert').remove(); // from a token that could not be deleted
 		form[0].elements['id'].value = tokenId;
 		form.modal('show');
 	});
@@ -246,8 +247,10 @@ $(document).ready(function() {
 				form.modal('hide');
 				document.location.reload(true);
 			},
-			error: function(_xhr, _status, statusText) {
-				SolarReg.showAlertBefore('#delete-auth-token .modal-body > *:first-child', 'alert-danger', statusText);
+			error: function(xhr, statusText, error, form) {
+				form.find('.alert').remove();
+				SolarReg.showAlertBefore('#delete-auth-token .modal-body > *:first-child', 'alert-danger',
+					SolarReg.extractResponseMessage(xhr, statusText, error));
 			}
 		});
 	});

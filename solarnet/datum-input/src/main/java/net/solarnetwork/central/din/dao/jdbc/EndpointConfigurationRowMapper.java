@@ -53,10 +53,11 @@ import net.solarnetwork.central.din.domain.EndpointConfiguration;
  * <li>track_prev (BOOLEAN)</li>
  * <li>incl_res_body (BOOLEAN)</li>
  * <li>req_type (TEXT)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class EndpointConfigurationRowMapper implements RowMapper<EndpointConfiguration> {
 
@@ -102,6 +103,7 @@ public class EndpointConfigurationRowMapper implements RowMapper<EndpointConfigu
 		conf.setPreviousInputTracking(rs.getBoolean(++p));
 		conf.setIncludeResponseBody(rs.getBoolean(++p));
 		conf.setRequestContentType(rs.getString(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 

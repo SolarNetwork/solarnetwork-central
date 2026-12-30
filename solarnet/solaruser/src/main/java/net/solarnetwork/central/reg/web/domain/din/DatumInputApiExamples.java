@@ -94,7 +94,8 @@ public final class DatumInputApiExamples {
 			    "enabled": true,
 			    "username": "my-meter",
 			    "expires": "2027-12-31 00:00:00Z",
-			    "expired": false
+			    "expired": false,
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -115,7 +116,8 @@ public final class DatumInputApiExamples {
 			        "enabled": true,
 			        "username": "my-meter",
 			        "expires": "2027-12-31 00:00:00Z",
-			        "expired": false
+			        "expired": false,
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -145,7 +147,8 @@ public final class DatumInputApiExamples {
 			    "serviceIdentifier": "net.solarnetwork.central.din.XsltTransformService",
 			    "serviceProperties": {
 			      "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:variable name=\\"in\\" select=\\"json-to-xml($input-json)/map\\"/><xsl:text>{\\"created\\":\\"</xsl:text><xsl:value-of select=\\"$in/string[@key='ts']\\"/><xsl:text>\\",\\"i\\":{\\"watts\\":</xsl:text><xsl:value-of select=\\"$in/number[@key='watts']\\"/><xsl:text>}}</xsl:text></xsl:template></xsl:stylesheet>"
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -168,7 +171,8 @@ public final class DatumInputApiExamples {
 			        "serviceIdentifier": "net.solarnetwork.central.din.XsltTransformService",
 			        "serviceProperties": {
 			          "xslt": "<xsl:stylesheet version=\\"3.0\\" xmlns:xsl=\\"http://www.w3.org/1999/XSL/Transform\\" xpath-default-namespace=\\"http://www.w3.org/2005/xpath-functions\\"><xsl:output method=\\"text\\"/><xsl:param name=\\"input-json\\"/><xsl:template match=\\"/\\"><xsl:variable name=\\"in\\" select=\\"json-to-xml($input-json)/map\\"/><xsl:text>{\\"created\\":\\"</xsl:text><xsl:value-of select=\\"$in/string[@key='ts']\\"/><xsl:text>\\",\\"i\\":{\\"watts\\":</xsl:text><xsl:value-of select=\\"$in/number[@key='watts']\\"/><xsl:text>}}</xsl:text></xsl:template></xsl:stylesheet>"
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }
@@ -265,7 +269,8 @@ public final class DatumInputApiExamples {
 			    "transformId": 1,
 			    "publishToSolarFlux": true,
 			    "previousInputTracking": false,
-			    "includeResponseBody": true
+			    "includeResponseBody": true,
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -290,7 +295,8 @@ public final class DatumInputApiExamples {
 			        "transformId": 1,
 			        "publishToSolarFlux": true,
 			        "previousInputTracking": false,
-			        "includeResponseBody": true
+			        "includeResponseBody": true,
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }

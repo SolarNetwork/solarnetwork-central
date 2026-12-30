@@ -30,14 +30,17 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import net.solarnetwork.central.reg.support.UserAuthTokenDeleteSupport;
 import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.security.SecurityUser;
@@ -53,24 +56,28 @@ import net.solarnetwork.domain.datum.Aggregation;
  * Controller for user authorization ticket management.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @GlobalServiceController
 @RequestMapping("/u/sec/auth-tokens")
 public class UserAuthTokenController extends ControllerSupport {
 
 	private final UserBiz userBiz;
+	private final UserAuthTokenDeleteSupport deleteSupport;
 
 	/**
 	 * Constructor.
 	 *
 	 * @param userBiz
 	 *        the user service to use
+	 * @param deleteSupport
+	 *        the token delete support to use
 	 */
 	@Autowired
-	public UserAuthTokenController(UserBiz userBiz) {
+	public UserAuthTokenController(UserBiz userBiz, UserAuthTokenDeleteSupport deleteSupport) {
 		super();
 		this.userBiz = userBiz;
+		this.deleteSupport = deleteSupport;
 	}
 
 	/**
@@ -187,14 +194,16 @@ public class UserAuthTokenController extends ControllerSupport {
 	 *
 	 * @param tokenId
 	 *        the ID of the token to delete
+	 * @param locale
+	 *        the locale
 	 * @return the result status
 	 */
 	@RequestMapping(value = "/delete", method = RequestMethod.POST)
 	@ResponseBody
-	public Result<Object> deleteUserToken(@RequestParam("id") String tokenId) {
+	public ResponseEntity<Result<Object>> deleteUserToken(@RequestParam("id") String tokenId,
+			Locale locale) {
 		final SecurityUser user = SecurityUtils.getCurrentUser();
-		userBiz.deleteUserAuthToken(user.getUserId(), tokenId);
-		return success();
+		return deleteSupport.deleteToken(user.getUserId(), tokenId, locale);
 	}
 
 	/**

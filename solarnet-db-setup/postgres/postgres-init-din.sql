@@ -37,6 +37,7 @@ CREATE TABLE solardin.din_input_data (
  * @column username 	the username
  * @column expires		the expiration date
  * @column password		the password
+ * @column auth_token	the ID of the security token that last saved the configuration, if any
  */
 CREATE TABLE solardin.din_credential (
 	user_id			BIGINT NOT NULL,
@@ -47,6 +48,7 @@ CREATE TABLE solardin.din_credential (
 	username		CHARACTER VARYING(64) NOT NULL,
 	password		CHARACTER VARYING(64) NOT NULL,
 	expires			TIMESTAMP WITH TIME ZONE,
+	auth_token		TEXT,
 	CONSTRAINT din_credential_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT din_credential_username_unq UNIQUE (user_id, username),
 	CONSTRAINT din_credential_user_fk FOREIGN KEY (user_id)
@@ -65,6 +67,7 @@ CREATE TABLE solardin.din_credential (
  * @column cname		friendly name
  * @column sident		the transform service identifier
  * @column sprops		the transform service settings
+ * @column auth_token	the ID of the security token that last saved the configuration, if any
  */
 CREATE TABLE solardin.din_xform (
 	user_id			BIGINT NOT NULL,
@@ -74,6 +77,7 @@ CREATE TABLE solardin.din_xform (
 	cname			CHARACTER VARYING(64) NOT NULL,
 	sident			CHARACTER VARYING(128) NOT NULL,
 	sprops			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT din_xform_pkey PRIMARY KEY (user_id, id),
 	CONSTRAINT din_xform_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -93,6 +97,10 @@ CREATE TABLE solardin.din_xform (
  * @column node_id		the node ID to use for all datum, instead of the one the transform provides
  * @column source_id	the source ID to use for all datum, instead of the one the transform provides
  * @column xform_id		the din_xform ID to use
+ * @column auth_token	the ID of the security token that last saved the configuration, if any;
+ *						posted datum are restricted to what the security policy of that
+ *						token allows at the time they are posted, and the token can not be
+ *						deleted
  */
 CREATE TABLE solardin.din_endpoint (
 	user_id			BIGINT NOT NULL,
@@ -108,13 +116,17 @@ CREATE TABLE solardin.din_endpoint (
 	track_prev 		BOOLEAN NOT NULL DEFAULT FALSE,
 	incl_res_body	BOOLEAN NOT NULL DEFAULT FALSE,
 	req_type		CHARACTER VARYING(96),
+	auth_token		TEXT,
 	CONSTRAINT din_endpoint_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT din_endpoint_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE CASCADE,
 	CONSTRAINT din_endpoint_xform_fk FOREIGN KEY (user_id, xform_id)
 		REFERENCES solardin.din_xform (user_id, id) MATCH SIMPLE
-		ON UPDATE NO ACTION ON DELETE SET NULL (xform_id)
+		ON UPDATE NO ACTION ON DELETE SET NULL (xform_id),
+	CONSTRAINT din_endpoint_token_fk FOREIGN KEY (auth_token)
+		REFERENCES solaruser.user_auth_token (auth_token) MATCH SIMPLE
+		ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 
 

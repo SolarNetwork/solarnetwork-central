@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.reg.web.domain.din;
 
+import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+
 /**
  * Datum input API documentation text and links.
  *
@@ -38,6 +40,39 @@ public final class DatumInputApiDocs {
 	private DatumInputApiDocs() {
 		// not available
 	}
+
+	/** An example token ID. */
+	public static final String TOKEN_ID_EXAMPLE = "5Bt7IkWw42jw_peVVrbR";
+
+	/** The description of the token ID of a credential or transform. */
+	public static final String TOKEN_ID = """
+			The ID of the security token the configuration was last saved with. Left out if it was last
+			saved in the SolarUser web application.""";
+
+	/**
+	 * A note about who can change a credential or transform, in Markdown.
+	 */
+	public static final String SAVED_TOKEN_NOTE = UserApiDocs.SAVED_TOKEN_NOTE + " " + """
+			Such a token cannot change or delete its own credential or transform either while an
+			endpoint that was not last saved with the same token uses it.""";
+
+	/** A note about who can change an authorization, in Markdown. */
+	public static final String ENDPOINT_AUTHORIZATION_TOKEN_NOTE = """
+			A token whose security policy has any restriction can only change or delete authorizations
+			of endpoints that were last saved with the same token. Any other gets a `403`
+			response.""";
+
+	/** A note about the datum that can be posted, in Markdown. */
+	public static final String ENDPOINT_POLICY_NOTE = """
+			The endpoint only saves datum for the nodes and sources that the security policy of the
+			token it was last saved with allows, at the time the data is posted. A post with any other
+			datum is refused, and nothing in it is saved. All posts are refused after the token is
+			disabled or expired, and the token cannot be deleted. An endpoint that was last saved in
+			the SolarUser web application does not have these limits.""";
+
+	/** A note about the node and source of an endpoint, in Markdown. */
+	public static final String ENDPOINT_NODE_SOURCE_NOTE = """
+			A `nodeId` or `sourceId` that the policy does not allow gets a `403` response.""";
 
 	/** An example endpoint ID. */
 	public static final String ENDPOINT_ID_EXAMPLE = "d4f3d589-31fd-4005-b780-b0593f943910";
@@ -69,7 +104,8 @@ public final class DatumInputApiDocs {
 	/** A note about the result of a preview, in Markdown. */
 	public static final String PREVIEW_NOTE = """
 			The transform runs as it would for posted data, but no datum are saved. The response is a
-			`200` as well if the conversion fails: `message` then says what is wrong.""";
+			`200` as well if the conversion fails: `message` then says what is wrong. Security policies
+			are not checked, so a preview can show datum that a post would be refused for.""";
 
 	/** A note about the length and content types of the data, in Markdown. */
 	public static final String PREVIEW_DATA_NOTE = """

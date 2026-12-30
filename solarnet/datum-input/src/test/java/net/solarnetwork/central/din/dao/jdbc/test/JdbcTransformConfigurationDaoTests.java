@@ -27,6 +27,7 @@ import static net.solarnetwork.central.din.dao.jdbc.test.DinJdbcTestUtils.newTra
 import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -51,7 +52,7 @@ import net.solarnetwork.dao.FilterResults;
  * Test cases for the {@link JdbcTransformConfigurationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcTransformConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -258,6 +259,41 @@ public class JdbcTransformConfigurationDaoTests extends AbstractJUnit5JdbcDaoTes
 		TransformConfiguration[] expected = confs.stream().filter(e -> userId.equals(e.getUserId()))
 				.toArray(TransformConfiguration[]::new);
 		then(results).as("Results for single user returned").contains(expected);
+	}
+
+	@Test
+	public void tokenId() {
+		// GIVEN
+		TransformConfiguration conf = newTransformConfiguration(userId, randomString(), randomString(),
+				null);
+		conf.setTokenId(randomString());
+
+		// WHEN
+		TransformConfiguration created = dao.get(dao.create(userId, conf));
+
+		TransformConfiguration update = created.copyWithId(created.id());
+		update.setTokenId(randomString());
+		TransformConfiguration updated = dao.get(dao.save(update));
+
+		update.setTokenId(null);
+		TransformConfiguration removed = dao.get(dao.save(update));
+
+		// THEN
+		// @formatter:off
+		then(created)
+			.as("Token ID created")
+			.returns(conf.getTokenId(), from(TransformConfiguration::getTokenId))
+			;
+		then(updated)
+			.as("Token ID updated")
+			.doesNotReturn(null, from(TransformConfiguration::getTokenId))
+			.doesNotReturn(conf.getTokenId(), from(TransformConfiguration::getTokenId))
+			;
+		then(removed)
+			.as("Token ID removed")
+			.returns(null, from(TransformConfiguration::getTokenId))
+			;
+		// @formatter:on
 	}
 
 }

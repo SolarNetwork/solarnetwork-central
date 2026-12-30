@@ -36,30 +36,42 @@ import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.never;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.util.MimeType;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.biz.DatumProcessor;
 import net.solarnetwork.central.datum.domain.GeneralNodeDatum;
@@ -80,9 +92,16 @@ import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.domain.UserUuidPK;
+import net.solarnetwork.central.security.AuthenticatedToken;
 import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.security.SecurityToken;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.domain.BasicSecurityPolicy;
 import net.solarnetwork.domain.Identity;
+import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumId;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesType;
@@ -121,6 +140,9 @@ public class DaoDatumInputEndpointBizTests implements CentralDinUserEvents {
 	private InputDataEntityDao inputDataDao;
 
 	@Mock
+	private SecurityTokenDao securityTokenDao;
+
+	@Mock
 	private UserEventAppenderBiz userEventAppender;
 
 	@Captor
@@ -148,8 +170,8 @@ public class DaoDatumInputEndpointBizTests implements CentralDinUserEvents {
 	public void setup() {
 		xformServiceId = randomString();
 		given(xformService.getId()).willReturn(xformServiceId);
-		service = new DaoDatumInputEndpointBiz(nodeOwnershipDao, endpointDao, transformDao, datumDao,
-				inputDataDao, singleton(xformService));
+		service = new DaoDatumInputEndpointBiz(InstantSource.system(), nodeOwnershipDao, endpointDao,
+				transformDao, datumDao, inputDataDao, securityTokenDao, singleton(xformService));
 		service.setFluxPublisher(fluxProcessor);
 		service.setUserEventAppenderBiz(userEventAppender);
 	}
@@ -1446,6 +1468,195 @@ public class DaoDatumInputEndpointBizTests implements CentralDinUserEvents {
 					: Base64.getEncoder().encodeToString(input))
 			;
 		// @formatter:on
+	}
+
+	/** Node and source IDs, for tests of security policies. */
+	private record NodeSource(Long nodeId, String sourceId) {
+	}
+
+	private static final String TOKEN_ID = "test-token";
+
+	/** Get a policy that allows node 1 and the sources {@code /a/**}. */
+	private static BasicSecurityPolicy.Builder policy() {
+		return BasicSecurityPolicy.builder().withNodeIds(Set.of(1L)).withSourceIds(Set.of("/a/**"));
+	}
+
+	private static SecurityToken token(Long userId, @Nullable SecurityPolicy policy) {
+		return new AuthenticatedToken(new User(TOKEN_ID, "", List.of()), SecurityTokenType.User, userId,
+				policy);
+	}
+
+	/**
+	 * Create an endpoint that was saved with a token.
+	 */
+	private EndpointConfiguration givenEndpointWithToken(Long userId) {
+		final var transform = new TransformConfiguration(userId, randomLong(), now(), randomString(),
+				xformServiceId);
+		final var endpoint = new EndpointConfiguration(userId, UUID.randomUUID(), now(), randomString());
+		endpoint.setTransformId(transform.getTransformId());
+		endpoint.setPublishToSolarFlux(true);
+		endpoint.setIncludeResponseBody(true);
+		endpoint.setTokenId(TOKEN_ID);
+		given(endpointDao.get(endpoint.id())).willReturn(endpoint);
+		lenient().when(transformDao.get(transform.id())).thenReturn(transform);
+		lenient().when(xformService.supportsInput(any(), any())).thenReturn(true);
+		return endpoint;
+	}
+
+	private void givenTransformOutput(NodeSource... ids) throws IOException {
+		final List<Datum> output = Arrays.stream(ids).<Datum> map(id -> nodeDatum(id.nodeId(),
+				id.sourceId(), now(), new DatumSamples(Map.of("foo", 1), null, null))).toList();
+		lenient().when(xformService.transform(any(), any(), any(), any())).thenReturn(output);
+	}
+
+	private Collection<DatumId> importWithToken(EndpointConfiguration endpoint,
+			@Nullable Map<String, String> parameters) throws IOException {
+		return service.importDatum(endpoint.getUserId(), endpoint.getEndpointId(),
+				MediaType.APPLICATION_JSON, new ByteArrayInputStream(new byte[] { 1 }), parameters);
+	}
+
+	/**
+	 * Verify a post is denied, without saving or publishing anything.
+	 */
+	private void thenImportDenied(EndpointConfiguration endpoint,
+			@Nullable Map<String, String> parameters) {
+		// @formatter:off
+		and.thenThrownBy(() -> importWithToken(endpoint, parameters))
+			.as("Denied")
+			.asInstanceOf(InstanceOfAssertFactories.type(AuthorizationException.class))
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			.extracting(AuthorizationException::getMessage, InstanceOfAssertFactories.STRING)
+			.as("Token not disclosed to the client")
+			.doesNotContain(TOKEN_ID)
+			;
+
+		then(datumDao).shouldHaveNoInteractions();
+		then(fluxProcessor).shouldHaveNoInteractions();
+
+		then(userEventAppender).should().addEvent(eq(endpoint.getUserId()), logEventCaptor.capture());
+		and.then(logEventCaptor.getValue().getTags())
+			.as("Error event added for the user")
+			.contains(DIN_TAG, DATUM_TAG, ERROR_TAG)
+			;
+		and.then(logEventCaptor.getValue().getMessage())
+			.as("Event names the token")
+			.contains(TOKEN_ID)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void token_allowed(boolean restricted) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID))
+				.willReturn(token(userId, restricted ? policy().build() : null));
+		givenTransformOutput(new NodeSource(1L, "/a/1"), new NodeSource(1L, "/A/2"));
+
+		given(nodeOwnershipDao.ownershipForNodeId(1L))
+				.willReturn(new BasicSolarNodeOwnership(1L, userId, "NZ", ZoneOffset.UTC, false, false));
+		given(datumDao.persist(any(GeneralNodeDatum.class)))
+				.willReturn(new DatumPK(UUID.randomUUID(), now()));
+
+		// WHEN
+		final Collection<DatumId> result = importWithToken(endpoint, null);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Datum that the policy allows saved")
+			.extracting(DatumId::getSourceId)
+			.containsExactly("/a/1", "/A/2")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			# endpoint   , parameters   , transform   , what is denied
+			-, -         , -, -         , 2, /a/1     , node of transform
+			-, -         , -, -         , 1, /b/1     , source of transform
+			-, -         , -, -         , 1, /a/*     , source pattern of transform
+			-, -         , 2, -         , 1, /a/1     , node of parameter
+			-, -         , -, /b/1      , 1, /a/1     , source of parameter
+			2, -         , 1, -         , 1, /a/1     , node of endpoint
+			-, /b/1      , -, /a/1      , 1, /a/1     , source of endpoint
+			""")
+	public void token_outsidePolicy(@Nullable Long endpointNodeId, @Nullable String endpointSourceId,
+			@Nullable String paramNodeId, @Nullable String paramSourceId, Long nodeId, String sourceId,
+			String description) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setNodeId(endpointNodeId);
+		endpoint.setSourceId(endpointSourceId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(token(userId, policy().build()));
+
+		// first datum is allowed, unless the endpoint or a parameter changes it
+		givenTransformOutput(new NodeSource(1L, "/a/1"), new NodeSource(nodeId, sourceId));
+
+		final Map<String, String> parameters = new HashMap<>(4);
+		if ( paramNodeId != null ) {
+			parameters.put(DatumInputEndpointBiz.PARAM_NODE_ID, paramNodeId);
+		}
+		if ( paramSourceId != null ) {
+			parameters.put(DatumInputEndpointBiz.PARAM_SOURCE_ID, paramSourceId);
+		}
+
+		// THEN
+		thenImportDenied(endpoint, parameters);
+	}
+
+	/** Kinds of tokens that do not allow anything. */
+	private enum BadToken {
+		/** Deleted or disabled. */
+		NotActive,
+		Expired,
+		OtherUser,
+		DataToken;
+	}
+
+	@ParameterizedTest
+	@EnumSource(BadToken.class)
+	public void token_notValid(BadToken kind) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(switch (kind) {
+			case NotActive -> null;
+			case Expired -> token(userId,
+					BasicSecurityPolicy.builder().withNotAfter(Instant.now().minusSeconds(1)).build());
+			case OtherUser -> token(randomLong(), null);
+			case DataToken -> new AuthenticatedToken(new User(TOKEN_ID, "", List.of()),
+					SecurityTokenType.ReadNodeData, userId, null);
+		});
+		givenTransformOutput(new NodeSource(1L, "/a/1"));
+
+		// THEN
+		thenImportDenied(endpoint, null);
+		then(xformService).should(never()).transform(any(), any(), any(), any());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "2,/a/1", "1,/b/1" })
+	public void token_previousInputOutsidePolicy(String nodeId, String sourceId) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final EndpointConfiguration endpoint = givenEndpointWithToken(userId);
+		endpoint.setPreviousInputTracking(true);
+
+		// the endpoint has IDs the policy allows, but the previous input is that of the parameters
+		endpoint.setNodeId(1L);
+		endpoint.setSourceId("/a/1");
+		given(securityTokenDao.securityTokenForId(TOKEN_ID)).willReturn(token(userId, policy().build()));
+		givenTransformOutput(new NodeSource(1L, "/a/1"));
+
+		// THEN
+		thenImportDenied(endpoint, Map.of(DatumInputEndpointBiz.PARAM_NODE_ID, nodeId,
+				DatumInputEndpointBiz.PARAM_SOURCE_ID, sourceId));
+		then(inputDataDao).shouldHaveNoInteractions();
 	}
 
 }

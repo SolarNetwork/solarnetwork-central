@@ -27,8 +27,10 @@ import static net.solarnetwork.domain.Result.success;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.security.Principal;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +48,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.solarnetwork.central.reg.support.UserAuthTokenDeleteSupport;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenApiExamples;
 import net.solarnetwork.central.reg.web.domain.token.SecurityTokenFindParameters;
@@ -67,7 +70,7 @@ import net.solarnetwork.domain.SecurityPolicy;
  * Web service API for {@link UserAuthToken} management.
  *
  * @author matt
- * @version 3.2
+ * @version 3.3
  */
 @GlobalExceptionRestController
 @RestController("v1UserAuthTokenController")
@@ -76,17 +79,21 @@ import net.solarnetwork.domain.SecurityPolicy;
 public class UserAuthTokenController {
 
 	private final UserBiz userBiz;
+	private final UserAuthTokenDeleteSupport deleteSupport;
 
 	/**
 	 * Constructor.
 	 *
 	 * @param userBiz
 	 *        the user service to use
+	 * @param deleteSupport
+	 *        the token delete support to use
 	 */
 	@Autowired
-	public UserAuthTokenController(UserBiz userBiz) {
+	public UserAuthTokenController(UserBiz userBiz, UserAuthTokenDeleteSupport deleteSupport) {
 		super();
 		this.userBiz = userBiz;
+		this.deleteSupport = deleteSupport;
 	}
 
 	/**
@@ -239,6 +246,8 @@ public class UserAuthTokenController {
 	 *        The active user.
 	 * @param tokenId
 	 *        The ID of the token to delete.
+	 * @param locale
+	 *        the locale
 	 * @return Success response indicator.
 	 */
 	// @formatter:off
@@ -246,7 +255,12 @@ public class UserAuthTokenController {
 			summary = "Delete a security token",
 			description = """
 					Delete a security token. Deleting a token that does not exist also succeeds,
-					but a token of another account gets a `403` response.""",
+					but a token of another account gets a `403` response.
+
+					A token that a datum input endpoint was last saved with cannot be deleted, because the
+					endpoint would refuse all posts without it. It gets a `422` response with the code
+					`DAO.00105`, and the `message` names the endpoints. Save them in the SolarUser web
+					application or with another token first.""",
 			externalDocs = @ExternalDocumentation(description = "Security token delete",
 					url = UserApiDocs.USER_API_URL + "#security-token-delete"))
 	@ApiResponse(responseCode = "200", description = "The token was deleted.",
@@ -255,12 +269,11 @@ public class UserAuthTokenController {
 							value = ApiExamples.SUCCESS)))
 	// @formatter:on
 	@RequestMapping(value = { "", "/" }, method = RequestMethod.DELETE)
-	public Result<Object> deleteToken(Principal principal,
+	public ResponseEntity<Result<Object>> deleteToken(Principal principal,
 			@Parameter(description = "The ID of the token to delete.",
-					example = "5Bt7IkWw42jw_peVVrbR") @RequestParam("tokenId") String tokenId) {
-		final Long actorUserId = getActorUserId(principal);
-		userBiz.deleteUserAuthToken(actorUserId, tokenId);
-		return success();
+					example = "5Bt7IkWw42jw_peVVrbR") @RequestParam("tokenId") String tokenId,
+			Locale locale) {
+		return deleteSupport.deleteToken(getActorUserId(principal), tokenId, locale);
 	}
 
 	/**

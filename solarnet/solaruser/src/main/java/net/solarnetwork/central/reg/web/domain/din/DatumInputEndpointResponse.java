@@ -40,7 +40,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 @Schema(name = "DatumInputEndpoint", description = "A URL to post data to.")
 @JsonPropertyOrder({ "userId", "endpointId", "created", "modified", "enabled", "name", "nodeId",
 		"sourceId", "transformId", "publishToSolarFlux", "previousInputTracking", "includeResponseBody",
-		"requestContentType" })
+		"requestContentType", "tokenId" })
 public interface DatumInputEndpointResponse {
 
 	/**
@@ -153,5 +153,16 @@ public interface DatumInputEndpointResponse {
 	@Schema(description = "The content type to treat the posted data as, if the endpoint has one.",
 			example = "application/json")
 	String getRequestContentType();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The ID of the security token the endpoint was last saved with, whose security policy limits
+			the datum that can be posted. Left out if it was last saved in the SolarUser web
+			application.""", example = DatumInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

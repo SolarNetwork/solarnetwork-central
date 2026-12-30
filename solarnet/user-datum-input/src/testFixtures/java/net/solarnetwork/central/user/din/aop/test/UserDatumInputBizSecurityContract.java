@@ -47,7 +47,7 @@ import net.solarnetwork.central.user.din.domain.TransformConfigurationInput;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UserDatumInputBizSecurityContract {
 
@@ -74,8 +74,11 @@ public final class UserDatumInputBizSecurityContract {
 						TransformConfiguration.class))
 				.userRead(biz -> biz.configurationForId(transformId, TransformConfiguration.class))
 				.userWrite(biz -> biz.saveConfiguration(transformId, new TransformConfigurationInput()))
-				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.privateNodeId())))
+				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.otherPrivateNodeId())))
 					.as("endpoint")
+				.userWrite(biz -> biz.saveConfiguration(endpointId, endpoint(a.privateNodeId())))
+					.as("endpoint for a node outside the policy")
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.enableConfiguration(endpointId, true,
 						EndpointConfiguration.class))
 				.userWrite(biz -> biz.deleteConfiguration(endpointId, EndpointConfiguration.class))

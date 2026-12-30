@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link TransformConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectTransformConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -87,7 +87,7 @@ public final class SelectTransformConfiguration
 	private void sqlCore(StringBuilder buf) {
 		buf.append("""
 				SELECT dx.user_id, dx.id, dx.created, dx.modified
-					, dx.cname, dx.sident, dx.sprops
+					, dx.cname, dx.sident, dx.sprops, dx.auth_token
 				FROM solardin.din_xform dx
 				""");
 	}

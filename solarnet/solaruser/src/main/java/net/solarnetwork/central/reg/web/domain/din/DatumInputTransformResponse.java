@@ -40,7 +40,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 @Schema(name = "DatumInputTransform",
 		description = "A conversion of posted data to datum, by a transform service.")
 @JsonPropertyOrder({ "userId", "transformId", "created", "modified", "enabled", "name",
-		"serviceIdentifier", "serviceProperties" })
+		"serviceIdentifier", "serviceProperties", "tokenId" })
 public interface DatumInputTransformResponse {
 
 	/**
@@ -110,5 +110,13 @@ public interface DatumInputTransformResponse {
 	@Schema(description = "The settings of the transform service, by their keys.",
 			example = "{\"xslt\":\"<xsl:stylesheet version=...\"}")
 	Map<String, Object> getServiceProperties();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = DatumInputApiDocs.TOKEN_ID, example = DatumInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

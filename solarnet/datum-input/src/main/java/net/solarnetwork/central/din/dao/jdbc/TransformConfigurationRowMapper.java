@@ -45,10 +45,11 @@ import net.solarnetwork.central.din.domain.TransformConfiguration;
  * <li>cname (TEXT)</li>
  * <li>sident (TEXT)</li>
  * <li>sprops (JSON TEXT)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class TransformConfigurationRowMapper implements RowMapper<TransformConfiguration> {
 
@@ -87,6 +88,7 @@ public class TransformConfigurationRowMapper implements RowMapper<TransformConfi
 				serviceId);
 		conf.setModified(mod);
 		conf.setServicePropsJson(rs.getString(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 

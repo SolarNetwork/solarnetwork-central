@@ -39,7 +39,7 @@ import net.solarnetwork.central.domain.UserUuidPK;
  * Support for INSERT ... ON CONFLICT {@link EndpointConfiguration} entities.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public final class UpsertEndpointConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -47,12 +47,12 @@ public final class UpsertEndpointConfiguration implements PreparedStatementCreat
 			INSERT INTO solardin.din_endpoint (
 				  created,modified,user_id,id
 				, enabled,cname,node_id,source_id,xform_id,pub_flux,track_prev
-				, incl_res_body,req_type
+				, incl_res_body,req_type,auth_token
 			)
 			VALUES (
 				  ?,?,?,?
 				, ?,?,?,?,?,?,?
-				, ?,?)
+				, ?,?,?)
 			ON CONFLICT (user_id, id) DO UPDATE
 				SET modified = COALESCE(EXCLUDED.modified, CURRENT_TIMESTAMP)
 					, enabled = EXCLUDED.enabled
@@ -64,6 +64,7 @@ public final class UpsertEndpointConfiguration implements PreparedStatementCreat
 					, track_prev = EXCLUDED.track_prev
 					, incl_res_body = EXCLUDED.incl_res_body
 					, req_type = EXCLUDED.req_type
+					, auth_token = EXCLUDED.auth_token
 			""";
 
 	private final Long userId;
@@ -113,6 +114,7 @@ public final class UpsertEndpointConfiguration implements PreparedStatementCreat
 		stmt.setBoolean(++p, entity.isPreviousInputTracking());
 		stmt.setBoolean(++p, entity.isIncludeResponseBody());
 		stmt.setString(++p, entity.getRequestContentType());
+		stmt.setString(++p, entity.getTokenId());
 		return stmt;
 	}
 

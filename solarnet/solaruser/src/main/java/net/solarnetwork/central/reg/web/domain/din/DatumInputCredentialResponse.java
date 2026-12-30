@@ -39,7 +39,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 @Schema(name = "DatumInputCredential",
 		description = "A username and password to post data to endpoints with. The password is never given.")
 @JsonPropertyOrder({ "userId", "credentialId", "created", "modified", "enabled", "username", "expires",
-		"expired" })
+		"expired", "tokenId" })
 public interface DatumInputCredentialResponse {
 
 	/**
@@ -108,5 +108,13 @@ public interface DatumInputCredentialResponse {
 	 */
 	@Schema(description = "`true` if the `expires` date has passed.", example = "false")
 	Boolean getExpired();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = DatumInputApiDocs.TOKEN_ID, example = DatumInputApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

@@ -37,11 +37,11 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * Username/password credential configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @JsonIgnoreProperties({ "id" })
 @JsonPropertyOrder({ "userId", "credentialId", "created", "modified", "enabled", "username", "password",
-		"expires", "expired" })
+		"expires", "expired", "tokenId" })
 public class CredentialConfiguration
 		extends BaseUserModifiableEntity<CredentialConfiguration, UserLongCompositePK>
 		implements DatumInputConfigurationEntity<CredentialConfiguration, UserLongCompositePK> {
@@ -52,6 +52,7 @@ public class CredentialConfiguration
 	private String username;
 	private @Nullable String password;
 	private @Nullable Instant expires;
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -106,6 +107,7 @@ public class CredentialConfiguration
 		entity.setUsername(username);
 		entity.setPassword(password);
 		entity.setExpires(expires);
+		entity.setTokenId(tokenId);
 	}
 
 	@Override
@@ -118,6 +120,7 @@ public class CredentialConfiguration
 		return Objects.equals(this.username, o.username)
 				&& Objects.equals(this.password, o.password)
 				&& Objects.equals(this.expires, o.expires)
+				&& Objects.equals(this.tokenId, o.tokenId)
 				;
 		// @formatter:on
 	}
@@ -231,6 +234,27 @@ public class CredentialConfiguration
 	 */
 	public final boolean isExpired() {
 		return expires != null && expires.isBefore(Instant.now());
+	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.1
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }
