@@ -123,8 +123,8 @@ public class UserCloudIntegrationsOAuthController {
 			summary = "List cloud integrations that need authorization",
 			description = """
 					List the cloud integrations of the account whose service needs an OAuth access token,
-					that match optional search criteria, sorted by ID. The `serviceIdentifiers` criteria
-					have no effect here.""",
+					that match optional search criteria, sorted by ID. The `serviceIdentifier` and
+					`serviceIdentifiers` criteria have no effect here.""",
 			externalDocs = @ExternalDocumentation(description = "Cloud integrations guide",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_GUIDE_URL),
 			parameters = {

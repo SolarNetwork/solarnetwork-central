@@ -44,7 +44,7 @@ import net.solarnetwork.dao.PaginationCriteria;
  * Basic implementation of cloud integration query filter.
  *
  * @author matt
- * @version 1.7
+ * @version 1.8
  */
 public class BasicFilter extends BasicCoreCriteria
 		implements CloudIntegrationFilter, CloudDatumStreamFilter, CloudDatumStreamMappingFilter,
@@ -469,7 +469,7 @@ public class BasicFilter extends BasicCoreCriteria
 	 *        the identifier to set
 	 */
 	public void setServiceIdentifier(@Nullable String serviceIdentifier) {
-		setServiceIdentifiers(serviceIdentifiers != null ? new String[] { serviceIdentifier } : null);
+		setServiceIdentifiers(serviceIdentifier != null ? new String[] { serviceIdentifier } : null);
 	}
 
 	@Override

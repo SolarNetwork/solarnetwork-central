@@ -578,6 +578,121 @@ public class JdbcCloudIntegrationConfigurationDaoTests extends AbstractJUnit5Jdb
 				.containsExactly(new CloudIntegrationConfiguration[] { randomIntegration });
 	}
 
+	private CloudIntegrationConfiguration createIntegration() {
+		return dao.get(dao.create(userId,
+				newCloudIntegrationConfiguration(userId, randomString(), randomString(), null)));
+	}
+
+	@Test
+	public void findFiltered_forDatumStreams_onceEach() {
+		// GIVEN
+		// integration 1 has 2 mappings, one of them used by 2 datum streams
+		final CloudIntegrationConfiguration integration1 = createIntegration();
+		final Long mappingId1 = createDatumStreamMapping(userId, integration1.getConfigId())
+				.getConfigId();
+		final Long mappingId2 = createDatumStreamMapping(userId, integration1.getConfigId())
+				.getConfigId();
+		final Long datumStreamId1 = createDatumStream(userId, mappingId1).getConfigId();
+		final Long datumStreamId2 = createDatumStream(userId, mappingId1).getConfigId();
+		final Long datumStreamId3 = createDatumStream(userId, mappingId2).getConfigId();
+
+		final CloudIntegrationConfiguration integration2 = createIntegration();
+		final Long datumStreamId4 = createDatumStream(userId,
+				createDatumStreamMapping(userId, integration2.getConfigId()).getConfigId())
+						.getConfigId();
+
+		// integration 3 has a datum stream that is not asked for
+		createDatumStream(userId,
+				createDatumStreamMapping(userId, createIntegration().getConfigId()).getConfigId());
+
+		// WHEN
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setDatumStreamIds(
+				new Long[] { datumStreamId1, datumStreamId2, datumStreamId3, datumStreamId4 });
+		final FilterResults<CloudIntegrationConfiguration, UserLongCompositePK> results = dao
+				.findFiltered(filter);
+
+		filter.setMax(1);
+		filter.setOffset(1L);
+		final FilterResults<CloudIntegrationConfiguration, UserLongCompositePK> page = dao
+				.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Each integration returned once")
+			.containsExactly(integration1, integration2)
+			;
+		then(page)
+			.as("Second page has the second integration")
+			.containsExactly(integration2)
+			;
+		then(page.getTotalResults())
+			.as("Each integration counted once")
+			.isEqualTo(2L)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void findFiltered_forDatumStreamMappings_onceEach() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = createIntegration();
+		final Long mappingId1 = createDatumStreamMapping(userId, integration.getConfigId())
+				.getConfigId();
+		final Long mappingId2 = createDatumStreamMapping(userId, integration.getConfigId())
+				.getConfigId();
+		createDatumStreamMapping(userId, createIntegration().getConfigId());
+
+		// WHEN
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setDatumStreamMappingIds(new Long[] { mappingId1, mappingId2 });
+		final FilterResults<CloudIntegrationConfiguration, UserLongCompositePK> results = dao
+				.findFiltered(filter);
+
+		// THEN
+		then(results).as("Integration returned once").containsExactly(integration);
+	}
+
+	@Test
+	public void findFiltered_forDatumStreamAndMapping() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = createIntegration();
+		final Long mappingId1 = createDatumStreamMapping(userId, integration.getConfigId())
+				.getConfigId();
+		final Long mappingId2 = createDatumStreamMapping(userId, integration.getConfigId())
+				.getConfigId();
+		final Long datumStreamId = createDatumStream(userId, mappingId1).getConfigId();
+
+		// WHEN
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setName(integration.getName());
+		filter.setServiceIdentifier(integration.getServiceIdentifier());
+		filter.setEnabled(integration.isEnabled());
+		filter.setIntegrationId(integration.getConfigId());
+		filter.setDatumStreamId(datumStreamId);
+		filter.setDatumStreamMappingId(mappingId1);
+		final var results = dao.findFiltered(filter);
+
+		filter.setDatumStreamMappingId(mappingId2);
+		final var otherMappingResults = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Integration returned when datum stream uses the mapping, and all else matches")
+			.containsExactly(integration)
+			;
+		then(otherMappingResults)
+			.as("Integration not returned when datum stream uses another mapping")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
 	private String[] randomServiceIdentifiers(List<CloudIntegrationConfiguration> confs) {
 		String[] randomServiceIdents = confs.stream().filter(_ -> RNG.nextBoolean())
 				.map(c -> c.getServiceIdentifier()).toArray(String[]::new);

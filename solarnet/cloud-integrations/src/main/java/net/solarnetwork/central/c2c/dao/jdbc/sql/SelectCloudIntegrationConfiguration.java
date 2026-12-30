@@ -45,7 +45,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Support for SELECT for {@link CloudIntegrationConfiguration} entities.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public final class SelectCloudIntegrationConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -94,17 +94,6 @@ public final class SelectCloudIntegrationConfiguration
 					, ci.cname, ci.sident, ci.sprops
 				FROM solardin.cin_integration ci
 				""");
-		if ( filter.hasDatumStreamMappingCriteria() || filter.hasDatumStreamCriteria() ) {
-			buf.append("""
-					INNER JOIN solardin.cin_datum_stream_map cdsm ON cdsm.int_id = ci.id
-					""");
-
-		}
-		if ( filter.hasDatumStreamCriteria() ) {
-			buf.append("""
-					INNER JOIN solardin.cin_datum_stream cds ON cds.map_id = cdsm.id
-					""");
-		}
 	}
 
 	private void sqlWhere(StringBuilder buf) {
@@ -119,11 +108,30 @@ public final class SelectCloudIntegrationConfiguration
 		if ( filter.hasServiceIdentifierCriteria() ) {
 			idx += whereOptimizedArrayContains(filter.getServiceIdentifiers(), "ci.sident", where);
 		}
-		if ( filter.hasDatumStreamMappingCriteria() ) {
-			idx += whereOptimizedArrayContains(filter.getDatumStreamMappingIds(), "cdsm.id", where);
-		}
-		if ( filter.hasDatumStreamCriteria() ) {
-			idx += whereOptimizedArrayContains(filter.getDatumStreamIds(), "cds.id", where);
+		if ( filter.hasDatumStreamMappingCriteria() || filter.hasDatumStreamCriteria() ) {
+			// not a join, because that returns an integration once for each match
+			where.append("""
+						AND EXISTS (
+							SELECT 1
+							FROM solardin.cin_datum_stream_map cdsm
+					""");
+			if ( filter.hasDatumStreamCriteria() ) {
+				where.append("""
+								INNER JOIN solardin.cin_datum_stream cds ON cds.user_id = cdsm.user_id
+									AND cds.map_id = cdsm.id
+						""");
+			}
+			where.append("""
+							WHERE cdsm.user_id = ci.user_id
+							AND cdsm.int_id = ci.id
+					""");
+			if ( filter.hasDatumStreamMappingCriteria() ) {
+				idx += whereOptimizedArrayContains(filter.getDatumStreamMappingIds(), "cdsm.id", where);
+			}
+			if ( filter.hasDatumStreamCriteria() ) {
+				idx += whereOptimizedArrayContains(filter.getDatumStreamIds(), "cds.id", where);
+			}
+			where.append("\t)\n");
 		}
 		if ( filter.hasEnabledCriteria() ) {
 			idx += whereEqual(filter.getEnabled(), "ci.enabled", where);

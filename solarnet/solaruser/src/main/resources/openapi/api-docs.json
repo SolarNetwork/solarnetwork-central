@@ -34362,6 +34362,13 @@
             }
           }
         }, {
+          "name" : "serviceIdentifier",
+          "in" : "query",
+          "description" : "A single service identifier to match.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "name" : "serviceIdentifiers",
           "in" : "query",
           "description" : "A list of service identifiers to match. Give a comma-delimited list, or repeat the parameter.",
@@ -38062,6 +38069,13 @@
             }
           }
         }, {
+          "name" : "serviceIdentifier",
+          "in" : "query",
+          "description" : "A single service identifier to match.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "name" : "serviceIdentifiers",
           "in" : "query",
           "description" : "A list of service identifiers to match. Give a comma-delimited list, or repeat the parameter.",
@@ -40674,7 +40688,7 @@
       "get" : {
         "tags" : [ "cloud-integration" ],
         "summary" : "List cloud integrations that need authorization",
-        "description" : "List the cloud integrations of the account whose service needs an OAuth access token,\nthat match optional search criteria, sorted by ID. The `serviceIdentifiers` criteria\nhave no effect here.",
+        "description" : "List the cloud integrations of the account whose service needs an OAuth access token,\nthat match optional search criteria, sorted by ID. The `serviceIdentifier` and\n`serviceIdentifiers` criteria have no effect here.",
         "externalDocs" : {
           "description" : "Cloud integrations guide",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations"
@@ -40726,6 +40740,13 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }, {
+          "name" : "serviceIdentifier",
+          "in" : "query",
+          "description" : "A single service identifier to match.",
+          "schema" : {
+            "type" : "string"
           }
         }, {
           "name" : "serviceIdentifiers",

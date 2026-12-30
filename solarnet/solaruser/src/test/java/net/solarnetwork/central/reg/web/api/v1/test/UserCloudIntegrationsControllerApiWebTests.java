@@ -348,6 +348,72 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "serviceIdentifier", "serviceIdentifiers" })
+	public void listIntegrations_forService(String parameter) throws Exception {
+		// GIVEN
+		createIntegration();
+		final String id = create(INTEGRATIONS_PATH,
+				Map.of("name", "Test", "serviceIdentifier", SECRETS_INTEGRATION_SERVICE));
+
+		// WHEN
+		final ResultActions result = perform(GET,
+				INTEGRATIONS_PATH + "?" + parameter + "=" + SECRETS_INTEGRATION_SERVICE, null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.returnedResultCount", is(1)))
+			.andExpect(jsonPath("$.data.results[0].configId", is(Integer.valueOf(id))))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "serviceIdentifier,s10k.c2c.ds.fixed.interval,1",
+			"serviceIdentifier,s10k.c2c.ds.locus,0", "serviceIdentifiers,s10k.c2c.ds.fixed.interval,1",
+			"serviceIdentifiers,s10k.c2c.ds.locus,0" })
+	public void listDatumStreams_forService(String parameter, String service, int count)
+			throws Exception {
+		// GIVEN
+		create(DATUM_STREAMS_PATH, datumStreamInput());
+
+		// WHEN
+		final ResultActions result = perform(GET, DATUM_STREAMS_PATH + "?" + parameter + "=" + service,
+				null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.returnedResultCount", is(count)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void listIntegrations_forDatumStreams_onceEach() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = datumStreamInput();
+		final String id1 = create(DATUM_STREAMS_PATH, input);
+		input.put("sourceId", "test/2");
+		final String id2 = create(DATUM_STREAMS_PATH, input);
+
+		// WHEN
+		final ResultActions result = perform(GET,
+				INTEGRATIONS_PATH + "?datumStreamIds=" + id1 + "," + id2, null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.returnedResultCount", is(1)))
+			.andExpect(jsonPath("$.data.totalResults", is(1)))
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void enableControl_onlyOne() throws Exception {
 		// GIVEN

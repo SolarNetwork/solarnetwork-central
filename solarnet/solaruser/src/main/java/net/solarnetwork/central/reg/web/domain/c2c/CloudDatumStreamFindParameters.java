@@ -38,9 +38,9 @@ import net.solarnetwork.central.web.domain.PagingParameters;
  * @version 1.0
  */
 @Schema(name = "CloudDatumStreamFindParameters", description = "Cloud datum stream search criteria.")
-@JsonPropertyOrder({ "datumStreamId", "datumStreamIds", "enabled", "name", "names", "serviceIdentifiers",
-		"nodeId", "nodeIds", "sourceId", "sourceIds", "datumStreamMappingId", "datumStreamMappingIds",
-		"integrationId", "integrationIds", "max", "offset" })
+@JsonPropertyOrder({ "datumStreamId", "datumStreamIds", "enabled", "name", "names", "serviceIdentifier",
+		"serviceIdentifiers", "nodeId", "nodeIds", "sourceId", "sourceIds", "datumStreamMappingId",
+		"datumStreamMappingIds", "integrationId", "integrationIds", "max", "offset" })
 public interface CloudDatumStreamFindParameters extends PagingParameters {
 
 	/**
@@ -84,6 +84,14 @@ public interface CloudDatumStreamFindParameters extends PagingParameters {
 	@Schema(description = "A list of texts, any of which the name must contain, ignoring letter case. "
 			+ ApiDocs.LIST_FORMS)
 	String[] getNames();
+
+	/**
+	 * Get the service identifier.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A single service identifier to match.")
+	String getServiceIdentifier();
 
 	/**
 	 * Get the service identifiers.
