@@ -52,6 +52,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
@@ -159,6 +161,16 @@ public class WebServiceControllerSupportTests {
 		@PostMapping("/entity")
 		public Result<Void> entity(@RequestBody TestEntity entity) {
 			return Result.success();
+		}
+
+		@GetMapping("/too-large")
+		public Result<Void> tooLarge(@RequestParam("max") long max) {
+			throw new MaxUploadSizeExceededException(max);
+		}
+
+		@GetMapping("/multipart")
+		public Result<Void> multipart() {
+			throw new MultipartException("Oops.");
 		}
 
 		@PostMapping("/location")
@@ -397,6 +409,45 @@ public class WebServiceControllerSupportTests {
 			.isEqualTo("The 'id' value is not valid.")
 			;
 		// @formatter:on
+	}
+
+	private void thenError(String uri, String expectedCode, String expectedMessage) throws Exception {
+		// WHEN
+		final MockHttpServletResponse response = mvc.perform(get(uri).accept(MediaType.APPLICATION_JSON))
+				.andReturn().getResponse();
+
+		// THEN
+		final JsonNode json = JsonUtils.JSON_OBJECT_MAPPER.readTree(response.getContentAsString());
+		// @formatter:off
+		then(response.getStatus())
+			.as("Status code")
+			.isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT.value())
+			;
+		then(json.path("code").stringValue(null))
+			.as("Error code")
+			.isEqualTo(expectedCode)
+			;
+		then(json.path("message").stringValue(null))
+			.as("Error message")
+			.isEqualTo(expectedMessage)
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "8196, 8.2 kB", "-1, 1.0 MB" })
+	public void tooMuchData(long max, String expectedSize) throws Exception {
+		final StaticMessageSource messageSource = new StaticMessageSource();
+		messageSource.addMessage("error.web.upload-size-exceeded", Locale.ENGLISH, "At most {0}.");
+		messageSource.setUseCodeAsDefaultMessage(false);
+		support.setMessageSource(messageSource);
+
+		thenError("/too-large?max=" + max, "WEB.00100", "At most %s.".formatted(expectedSize));
+	}
+
+	@Test
+	public void multipartError() throws Exception {
+		thenError("/multipart", "422", "Error parsing multipart HTTP request: Oops.");
 	}
 
 }

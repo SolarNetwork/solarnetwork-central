@@ -71,10 +71,11 @@ public final class DatumInputApiDocs {
 			The transform runs as it would for posted data, but no datum are saved. The response is a
 			`200` as well if the conversion fails: `message` then says what is wrong.""";
 
-	/** A note about the content types of the data, in Markdown. */
-	public static final String CONTENT_TYPE_NOTE = """
-			The XSLT service converts data with the content type `application/json`, `application/xml`,
-			or `text/xml`, or one that ends with `+json` or `+xml`. Data with any other gets a `422`
+	/** A note about the length and content types of the data, in Markdown. */
+	public static final String PREVIEW_DATA_NOTE = """
+			As for posted data, the data can be up to 8 KB, after it is uncompressed. The XSLT service
+			converts data with the content type `application/json`, `application/xml`, or `text/xml`, or
+			one that ends with `+json` or `+xml`. Data that is longer or has any other type gets a `422`
 			response.""";
 
 	/** A note about the content type of an endpoint, in Markdown. */

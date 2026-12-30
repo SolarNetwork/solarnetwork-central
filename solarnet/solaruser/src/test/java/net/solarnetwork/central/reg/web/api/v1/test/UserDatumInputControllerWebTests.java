@@ -42,15 +42,20 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -104,6 +109,9 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 
 	@Autowired
 	private MockMvc mvc;
+
+	@Value("${app.din.max-datum-input-length}")
+	private int maxDatumInputLength;
 
 	private Long userId;
 	private Authentication user;
@@ -543,6 +551,94 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 			.andExpect(jsonPath("$.data.datum[0].i.length", is(2)))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Get JSON data of a given length.
+	 */
+	private static String jsonOfLength(int length) {
+		return "{\"a\":\"" + "x".repeat(length - 8) + "\"}";
+	}
+
+	private static byte[] gzip(String data) throws IOException {
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+			gzip.write(data.getBytes(UTF_8));
+		}
+		return out.toByteArray();
+	}
+
+	/**
+	 * Preview data in all the ways there are.
+	 *
+	 * @param data
+	 *        the data to preview
+	 * @return the results, by a description of the way
+	 */
+	private Map<String, ResultActions> previewData(String data) throws Exception {
+		final Map<String, Object> endpoint = endpointInput();
+		final String path = TRANSFORMS_PATH + "/" + endpoint.get("transformId") + "/preview";
+		final String endpointPath = path + "/" + create(ENDPOINTS_PATH, endpoint, "endpointId");
+		final Map<String, ResultActions> result = new LinkedHashMap<>(8);
+		for ( String p : new String[] { path, endpointPath } ) {
+			for ( boolean compress : new boolean[] { false, true } ) {
+				// @formatter:off
+				final MockHttpServletRequestBuilder req = request(POST, p)
+						.content(compress ? gzip(data) : data.getBytes(UTF_8))
+						.contentType(MediaType.APPLICATION_JSON)
+						.accept(MediaType.APPLICATION_JSON)
+						.with(authentication(user))
+						.with(csrf())
+						;
+				// @formatter:on
+				if ( compress ) {
+					req.header(HttpHeaders.CONTENT_ENCODING, "gzip");
+				}
+				result.put(p + (compress ? " with gzip" : ""), mvc.perform(req));
+			}
+		}
+		result.put(endpointPath + "/params", perform(POST, endpointPath + "/params",
+				Map.of("contentType", "application/json", "data", data)));
+		return result;
+	}
+
+	@Test
+	public void preview_maximumLength() throws Exception {
+		// GIVEN
+		final int length = maxDatumInputLength - 1;
+
+		// WHEN
+		final Map<String, ResultActions> results = previewData(jsonOfLength(length));
+
+		// THEN
+		for ( ResultActions result : results.values() ) {
+			// @formatter:off
+			result
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.message").doesNotExist())
+				.andExpect(jsonPath("$.data.datum[0].i.length", is(length)))
+				;
+			// @formatter:on
+		}
+	}
+
+	@Test
+	public void preview_tooLong() throws Exception {
+		// WHEN
+		final Map<String, ResultActions> results = previewData(jsonOfLength(maxDatumInputLength + 1));
+
+		// THEN
+		for ( ResultActions result : results.values() ) {
+			// @formatter:off
+			result
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.success", is(false)))
+				.andExpect(jsonPath("$.code", is("WEB.00100")))
+				.andExpect(jsonPath("$.message", is("The size of your upload request is too large; "
+						+ "it must be no more than 8.2 kB.")))
+				;
+			// @formatter:on
+		}
 	}
 
 }

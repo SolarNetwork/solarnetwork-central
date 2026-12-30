@@ -126,9 +126,28 @@ public class WebServiceGlobalControllerSupport implements ResponseBodyAdvice<Obj
 			WebRequest request, Locale locale) {
 		GLOBAL_WEB_LOG.warn("MaxUploadSizeExceededException for {}; user [{}]",
 				requestDescription(request), userPrincipalName(request));
+		return maxUploadSizeExceededResult(e, maxUploadSize, messageSource, locale);
+	}
+
+	/**
+	 * Create an error result for a {@link MaxUploadSizeExceededException}.
+	 *
+	 * @param e
+	 *        the exception
+	 * @param defaultMaxSize
+	 *        the maximum size to report, if the exception does not have one
+	 * @param messageSource
+	 *        the message source to use
+	 * @param locale
+	 *        the locale
+	 * @return the result
+	 * @since 1.17
+	 */
+	static Result<?> maxUploadSizeExceededResult(MaxUploadSizeExceededException e,
+			DataSize defaultMaxSize, @Nullable MessageSource messageSource, Locale locale) {
 		String msg = "Upload size exceeded";
 		String maxSize = NumberUtils.humanReadableCount(
-				e.getMaxUploadSize() > -1 ? e.getMaxUploadSize() : maxUploadSize.toBytes());
+				e.getMaxUploadSize() > -1 ? e.getMaxUploadSize() : defaultMaxSize.toBytes());
 		if ( messageSource != null ) {
 			msg = messageSource.getMessage("error.web.upload-size-exceeded", new Object[] { maxSize },
 					msg, locale);

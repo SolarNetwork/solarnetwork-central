@@ -39,6 +39,7 @@ import org.springframework.beans.BeanInstantiationException;
 import org.springframework.beans.InvalidPropertyException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.Conventions;
@@ -51,6 +52,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
@@ -65,6 +67,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
@@ -159,6 +162,9 @@ public final class WebServiceControllerSupport {
 
 	@Autowired
 	private @Nullable MessageSource messageSource;
+
+	@Value("${spring.servlet.multipart.max-file-size:1MB}")
+	private DataSize maxUploadSize = DataSize.ofMegabytes(1);
 
 	@Autowired(required = false)
 	private @Nullable Validator validator;
@@ -714,6 +720,35 @@ public final class WebServiceControllerSupport {
 		String msg = ExceptionUtils.generateErrorsMessage(e.getErrors(), locale,
 				e.getMessageSource() != null ? e.getMessageSource() : messageSource);
 		return error(null, msg);
+	}
+
+	/**
+	 * Handle a {@link MaxUploadSizeExceededException}.
+	 *
+	 * <p>
+	 * This is a {@link MultipartException} as well, but any request can have
+	 * too much data. The response is the same as that of
+	 * {@link WebServiceGlobalControllerSupport}.
+	 * </p>
+	 *
+	 * @param e
+	 *        the exception
+	 * @param request
+	 *        the request
+	 * @param locale
+	 *        the locale
+	 * @return an error response object
+	 * @since 3.3
+	 */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	@ResponseBody
+	@ResponseStatus(code = HttpStatus.UNPROCESSABLE_CONTENT)
+	public Result<?> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e,
+			WebRequest request, Locale locale) {
+		GLOBAL_WEB_LOG.warn("MaxUploadSizeExceededException for {}; user [{}]",
+				requestDescription(request), userPrincipalName(request));
+		return WebServiceGlobalControllerSupport.maxUploadSizeExceededResult(e, maxUploadSize,
+				messageSource, locale);
 	}
 
 	/**

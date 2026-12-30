@@ -49,6 +49,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.FileCopyUtils;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -538,6 +539,27 @@ public class UserDatumInputController {
 	}
 
 	/**
+	 * Get the data to preview, with the same limit as for posted data.
+	 *
+	 * <p>
+	 * All the data is read here, so that the request fails if there is too
+	 * much, as for posted data, instead of the preview.
+	 * </p>
+	 *
+	 * @param in
+	 *        the input, after any decompression
+	 * @return the data
+	 * @throws org.springframework.web.multipart.MaxUploadSizeExceededException
+	 *         if there is too much data
+	 * @throws IOException
+	 *         if any other IO error occurs
+	 */
+	private InputStream previewData(InputStream in) throws IOException {
+		return new ByteArrayInputStream(FileCopyUtils
+				.copyToByteArray(maxUploadSizeExceededInputStream(in, maxDatumInputLength)));
+	}
+
+	/**
 	 * Preview a transform.
 	 *
 	 * @param transformId
@@ -557,7 +579,7 @@ public class UserDatumInputController {
 			summary = "Preview a transform",
 			description = """
 					Convert some data with a transform, to see the datum that it gives.
-					""" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n" + DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n\n"
+					""" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n" + DatumInputApiDocs.PREVIEW_DATA_NOTE + "\n\n"
 					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Transform preview",
 					url = UserApiDocs.DATUM_INPUT_API_URL + "#transform-preview"),
@@ -617,7 +639,7 @@ public class UserDatumInputController {
 					Convert some data with a transform, to see the datum that it gives for an endpoint: with the
 					node and source ID of the endpoint, if it has them.
 					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n"
-					+ DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n"
+					+ DatumInputApiDocs.PREVIEW_DATA_NOTE + "\n"
 					+ DatumInputApiDocs.ENDPOINT_CONTENT_TYPE_NOTE + "\n\n"
 					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\nThe same is true for the endpoint.",
 			externalDocs = @ExternalDocumentation(description = "Transform endpoint preview",
@@ -663,7 +685,8 @@ public class UserDatumInputController {
 			input = new GZIPInputStream(in);
 		}
 
-		var result = userDatumInputBiz.previewTransform(id, endpointId, mediaType, input, null);
+		var result = userDatumInputBiz.previewTransform(id, endpointId, mediaType, previewData(input),
+				null);
 
 		return success(result);
 	}
@@ -753,7 +776,7 @@ public class UserDatumInputController {
 					Convert some data with a transform, to see the datum that it gives for an endpoint and the
 					query parameters of a posted request.
 					""" + DatumInputApiDocs.PREVIEW_ENDPOINT_NOTE + "\n" + DatumInputApiDocs.PREVIEW_NOTE + "\n\n"
-					+ DatumInputApiDocs.CONTENT_TYPE_NOTE + "\n"
+					+ DatumInputApiDocs.PREVIEW_DATA_NOTE + "\n"
 					+ DatumInputApiDocs.ENDPOINT_CONTENT_TYPE_NOTE + "\n\n"
 					+ DatumInputApiDocs.UNKNOWN_TRANSFORM_NOTE + "\nThe same is true for the endpoint.",
 			externalDocs = @ExternalDocumentation(description = "Transform endpoint parameters preview",
@@ -783,8 +806,8 @@ public class UserDatumInputController {
 		MediaType mediaType = MediaType.parseMediaType(previewInput.contentType());
 		Charset encoding = (mediaType.getCharset() != null ? mediaType.getCharset()
 				: StandardCharsets.UTF_8);
-		InputStream input = maxUploadSizeExceededInputStream(
-				new ByteArrayInputStream(previewInput.data().getBytes(encoding)), maxDatumInputLength);
+		InputStream input = previewData(
+				new ByteArrayInputStream(previewInput.data().getBytes(encoding)));
 
 		Map<String, Object> parameters = null;
 		Map<String, String> queryParameters = previewInput.queryParameters();
