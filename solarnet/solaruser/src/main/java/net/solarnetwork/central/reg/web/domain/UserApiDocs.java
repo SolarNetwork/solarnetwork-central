@@ -162,6 +162,16 @@ public final class UserApiDocs {
 			saved with the same token. Anything else gets a `403` response.""";
 
 	/**
+	 * A note on the tokens that can use an operation that a security policy
+	 * cannot be applied to, in Markdown.
+	 *
+	 * @since 1.1
+	 */
+	public static final String UNRESTRICTED_TOKEN_NOTE = """
+			A token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`
+			response.""";
+
+	/**
 	 * The API description, in Markdown.
 	 *
 	 * <p>

@@ -34,7 +34,7 @@ import net.solarnetwork.central.user.account.biz.UserAccountBiz;
  * Security enforcing AOP aspect for {@link UserAccountBiz}.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Aspect
 @Component
@@ -85,6 +85,17 @@ public class AccountSecurityAspect extends AuthorizationSupport {
 		requireUserReadAccess(userId);
 	}
 
+	/**
+	 * Restrict who can change an account.
+	 *
+	 * <p>
+	 * A security policy has no property for accounts, so a token with any
+	 * policy restriction is not allowed to change one.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the user ID
+	 */
 	@Before(value = """
 			   createForUser(userId)
 			|| updateForUser(userId)
@@ -92,6 +103,7 @@ public class AccountSecurityAspect extends AuthorizationSupport {
 			""", argNames = "userId")
 	public void checkForUserWriteAccess(Long userId) {
 		requireUserWriteAccess(userId);
+		requireUnrestrictedSecurityPolicy();
 	}
 
 }

@@ -33,7 +33,8 @@ import net.solarnetwork.central.user.account.domain.SnAccountLinkInput;
  * Security contract for {@link UserAccountBiz}.
  *
  * <p>
- * The contract is enforced by {@code AccountSecurityAspect}.
+ * The contract is enforced by {@code AccountSecurityAspect}. A token with a
+ * restricted policy can view an account, but not change it.
  * </p>
  *
  * @author matt
@@ -61,10 +62,15 @@ public class UserAccountBizSecurityContract {
 		return SecurityContract.forApi(UserAccountBiz.class, tenants)
 				.userRead(biz -> biz.getAccountForUser(a.userId()))
 				.userWrite(biz -> biz.createAccount(a.userId(), creationInput))
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.updateAccount(a.userId(), creationInput))
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.verifyParentAccount(a.userId(), linkInput))
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.linkAccount(a.userId(), linkInput))
+					.alsoDeny(a.restrictedTokenActor())
 				.userWrite(biz -> biz.unlinkAccount(a.userId(), tenants.b().userId()))
+					.alsoDeny(a.restrictedTokenActor())
 				.exempt("supportedCurrencies", "the same list for everyone")
 				.build();
 		// @formatter:on

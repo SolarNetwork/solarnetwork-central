@@ -18168,7 +18168,7 @@
       "post" : {
         "tags" : [ "account" ],
         "summary" : "Update the account",
-        "description" : "Update the billing account. The request **replaces** all the details of the account and\nits entitlements, so send a complete object. A user without an account gets a `403`\nresponse with a `REGISTRATION_NOT_CONFIRMED` message.\n\nThe accounts linked to this one stay linked. Linked accounts must have the same currency: if\nthey differ then no invoices are made for them, until that is corrected.",
+        "description" : "Update the billing account. The request **replaces** all the details of the account and\nits entitlements, so send a complete object. A user without an account gets a `403`\nresponse with a `REGISTRATION_NOT_CONFIRMED` message.\n\nThe accounts linked to this one stay linked. Linked accounts must have the same currency: if\nthey differ then no invoices are made for them, until that is corrected.\n\nA token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Account update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-update"
@@ -18444,7 +18444,7 @@
       "post" : {
         "tags" : [ "account" ],
         "summary" : "Link a child account",
-        "description" : "Link another account to this one as its child, to consolidate their invoices. This account\nthen receives and pays the invoices of the other one. The email and password of the other\naccount are required.\n\nThe response is a `422`, with the reason in its `message`, if the email or password is not\nvalid, or the accounts can not be linked:\n\n * Both must have a billing account, with the same currency.\n * This account must not be the child of another account.\n * The other account must not have child accounts, nor be the child of a different account.\n\nLinking an account that is already a child of this one changes nothing.",
+        "description" : "Link another account to this one as its child, to consolidate their invoices. This account\nthen receives and pays the invoices of the other one. The email and password of the other\naccount are required.\n\nThe response is a `422`, with the reason in its `message`, if the email or password is not\nvalid, or the accounts can not be linked:\n\n * Both must have a billing account, with the same currency.\n * This account must not be the child of another account.\n * The other account must not have child accounts, nor be the child of a different account.\n\nLinking an account that is already a child of this one changes nothing.\n\nA token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "SolarUser Account API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API"
@@ -18676,7 +18676,7 @@
       "post" : {
         "tags" : [ "account" ],
         "summary" : "Register an account",
-        "description" : "Register a billing account for the user, and grant the requested entitlements. A user can\nhave one account: registering again changes nothing, and gets a `403` response with a\n`REGISTRATION_ALREADY_CONFIRMED` message.",
+        "description" : "Register a billing account for the user, and grant the requested entitlements. A user can\nhave one account: registering again changes nothing, and gets a `403` response with a\n`REGISTRATION_ALREADY_CONFIRMED` message.\n\nA token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Account register",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API#account-register"
@@ -18952,7 +18952,7 @@
       "post" : {
         "tags" : [ "account" ],
         "summary" : "Unlink a child account",
-        "description" : "Unlink a child account from this one, so that it receives its own invoices again. A user ID\nthat is not linked is ignored. Only the parent account can unlink its child accounts.",
+        "description" : "Unlink a child account from this one, so that it receives its own invoices again. A user ID\nthat is not linked is ignored. Only the parent account can unlink its child accounts.\n\nA token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "SolarUser Account API",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Account-API"

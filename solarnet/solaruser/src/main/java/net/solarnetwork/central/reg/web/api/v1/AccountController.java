@@ -115,7 +115,9 @@ public class AccountController {
 					response with a `REGISTRATION_NOT_CONFIRMED` message.
 
 					The accounts linked to this one stay linked. Linked accounts must have the same currency: if
-					they differ then no invoices are made for them, until that is corrected.""",
+					they differ then no invoices are made for them, until that is corrected.
+
+					""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Account update",
 					url = UserApiDocs.ACCOUNT_API_URL + "#account-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -183,7 +185,9 @@ public class AccountController {
 					 * This account must not be the child of another account.
 					 * The other account must not have child accounts, nor be the child of a different account.
 
-					Linking an account that is already a child of this one changes nothing.""",
+					Linking an account that is already a child of this one changes nothing.
+
+					""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser Account API",
 					url = UserApiDocs.ACCOUNT_API_URL))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -214,7 +218,9 @@ public class AccountController {
 			summary = "Unlink a child account",
 			description = """
 					Unlink a child account from this one, so that it receives its own invoices again. A user ID
-					that is not linked is ignored. Only the parent account can unlink its child accounts.""",
+					that is not linked is ignored. Only the parent account can unlink its child accounts.
+
+					""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser Account API",
 					url = UserApiDocs.ACCOUNT_API_URL))
 	@ApiResponse(responseCode = "200", description = "The child accounts that are still linked.",

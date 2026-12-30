@@ -99,7 +99,9 @@ public class AccountRegistrationController {
 			description = """
 					Register a billing account for the user, and grant the requested entitlements. A user can
 					have one account: registering again changes nothing, and gets a `403` response with a
-					`REGISTRATION_ALREADY_CONFIRMED` message.""",
+					`REGISTRATION_ALREADY_CONFIRMED` message.
+
+					""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Account register",
 					url = UserApiDocs.ACCOUNT_API_URL + "#account-register"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
