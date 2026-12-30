@@ -27,8 +27,10 @@ import static java.time.Instant.now;
 import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static net.solarnetwork.domain.datum.GeneralDatum.nodeDatum;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -41,15 +43,19 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -57,6 +63,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.MimeType;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import net.solarnetwork.central.din.biz.DatumInputEndpointBiz;
 import net.solarnetwork.central.din.biz.TransformService;
 import net.solarnetwork.central.din.dao.BasicFilter;
 import net.solarnetwork.central.din.dao.CredentialConfigurationDao;
@@ -83,6 +90,8 @@ import net.solarnetwork.dao.Entity;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
+import net.solarnetwork.domain.datum.Datum;
+import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.service.PasswordEncoder;
 
 /**
@@ -801,6 +810,71 @@ public class DaoUserDatumInputBizTests {
 			.containsEntry(TransformService.PARAM_CONFIGURATION_CACHE_KEY, xform.ident())
 			.as("Entity ident differs from the primary key ident")
 			.doesNotContainEntry(TransformService.PARAM_CONFIGURATION_CACHE_KEY, xformPk.ident())
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			# endpoint      , parameters  , expected
+			-, -            , -, -        , 1, transform
+			-, -            , 2, param    , 2, param
+			-, -            , 2, -        , 2, transform
+			-, -            , -, param    , 1, param
+			-, -            , x, -        , 1, transform
+			3, endpoint     , -, -        , 3, endpoint
+			3, endpoint     , 2, param    , 3, endpoint
+			3, -            , 2, param    , 3, param
+			-, endpoint     , 2, param    , 2, endpoint
+			3, -            , x, -        , 3, transform
+			""")
+	public void previewTransform_nodeAndSourceId(@Nullable Long endpointNodeId,
+			@Nullable String endpointSourceId, @Nullable String paramNodeId,
+			@Nullable String paramSourceId, Long expectedNodeId, String expectedSourceId)
+			throws Exception {
+		// GIVEN
+		final Long userId = randomLong();
+		final UserLongCompositePK xformPk = new UserLongCompositePK(userId, randomLong());
+		final String serviceId = randomString();
+		given(transformDao.get(xformPk))
+				.willReturn(new TransformConfiguration(xformPk, now(), randomString(), serviceId));
+
+		final UserUuidPK endpointPk = new UserUuidPK(userId, randomUUID());
+		final EndpointConfiguration endpoint = new EndpointConfiguration(endpointPk, now(),
+				randomString());
+		endpoint.setNodeId(endpointNodeId);
+		endpoint.setSourceId(endpointSourceId);
+		given(endpointDao.get(endpointPk)).willReturn(endpoint);
+
+		final Datum datum = nodeDatum(1L, "transform", now(),
+				new DatumSamples(Map.of("foo", 1), null, null));
+		given(transformService.getId()).willReturn(serviceId);
+		given(transformService.supportsInput(any(), any())).willReturn(true);
+		given(transformService.transform(any(), any(), any(), any())).willReturn(List.of(datum));
+
+		final Map<String, Object> parameters = new HashMap<>(4);
+		if ( paramNodeId != null ) {
+			parameters.put(DatumInputEndpointBiz.PARAM_NODE_ID, paramNodeId);
+		}
+		if ( paramSourceId != null ) {
+			parameters.put(DatumInputEndpointBiz.PARAM_SOURCE_ID, paramSourceId);
+		}
+
+		// WHEN
+		TransformOutput result = biz.previewTransform(xformPk, endpointPk.getUuid(),
+				MimeType.valueOf("application/json"), new ByteArrayInputStream("{}".getBytes(UTF_8)),
+				parameters);
+
+		// THEN
+		// @formatter:off
+		and.then(result.message())
+			.as("Transform succeeded")
+			.isNull()
+			;
+		and.then(result.datum())
+			.as("ID of endpoint used, or else of parameters, or else of transform")
+			.extracting(Datum::getObjectId, Datum::getSourceId)
+			.containsExactly(tuple(expectedNodeId, expectedSourceId))
 			;
 		// @formatter:on
 	}

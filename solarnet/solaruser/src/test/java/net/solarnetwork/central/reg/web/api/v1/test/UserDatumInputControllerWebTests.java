@@ -383,6 +383,35 @@ public class UserDatumInputControllerWebTests extends AbstractJUnit5CentralTrans
 		// @formatter:on
 	}
 
+	private void thenPreviewHasNodeAndSource(String path, Integer nodeId, String sourceId)
+			throws Exception {
+		// @formatter:off
+		perform(POST, path, Map.of("contentType", "application/json", "data", "{}", "query",
+				"nodeId=101&sourceId=query%2F1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.message").doesNotExist())
+			.andExpect(jsonPath("$.data.datum[*].nodeId", contains(nodeId)))
+			.andExpect(jsonPath("$.data.datum[*].sourceId", contains(sourceId)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void previewWithParameters_queryNodeAndSource() throws Exception {
+		thenPreviewHasNodeAndSource(previewPath(endpointInput()), 101, "query/1");
+	}
+
+	@Test
+	public void previewWithParameters_queryNodeAndSource_endpointHasOwn() throws Exception {
+		// GIVEN
+		final Map<String, Object> input = endpointInput();
+		input.put("nodeId", 102);
+		input.put("sourceId", "endpoint/1");
+
+		// THEN
+		thenPreviewHasNodeAndSource(previewPath(input), 102, "endpoint/1");
+	}
+
 	@Test
 	public void previewWithParameters_required() throws Exception {
 		// GIVEN

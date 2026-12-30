@@ -143,8 +143,13 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Get the default node ID to use, if the associated transform does not
-	 * provide one.
+	 * Get the node ID to use for all datum, instead of the one the associated
+	 * transform provides.
+	 *
+	 * <p>
+	 * If not set, then a {@code nodeId} parameter of the posted request is
+	 * used, if there is one.
+	 * </p>
 	 *
 	 * @return the node ID
 	 */
@@ -153,8 +158,8 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Set the default node ID to use, if the associated transform does not
-	 * provide one.
+	 * Set the node ID to use for all datum, instead of the one the associated
+	 * transform provides.
 	 *
 	 * @param nodeId
 	 *        the node ID to set
@@ -164,8 +169,13 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Get the default source ID to use, if the associated transform does not
-	 * provide one.
+	 * Get the source ID to use for all datum, instead of the one the associated
+	 * transform provides.
+	 *
+	 * <p>
+	 * If not set, then a {@code sourceId} parameter of the posted request is
+	 * used, if there is one.
+	 * </p>
 	 *
 	 * @return the source ID
 	 */
@@ -174,8 +184,8 @@ public class EndpointConfigurationInput
 	}
 
 	/**
-	 * Set the default source ID to use, if the associated transform does not
-	 * provide one.
+	 * Set the source ID to use for all datum, instead of the one the associated
+	 * transform provides.
 	 *
 	 * @param sourceId
 	 *        the source ID to set

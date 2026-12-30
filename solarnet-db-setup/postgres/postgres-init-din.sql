@@ -90,8 +90,8 @@ CREATE TABLE solardin.din_xform (
  * @column modified		the modification date
  * @column enabled		a flag to mark the configuration as enabled for use by application or not
  * @column cname		friendly name
- * @column node_id		the default node ID to use, if the transform does not provide one
- * @column source_id	the default source ID to use, if the transform does not provide one
+ * @column node_id		the node ID to use for all datum, instead of the one the transform provides
+ * @column source_id	the source ID to use for all datum, instead of the one the transform provides
  * @column xform_id		the din_xform ID to use
  */
 CREATE TABLE solardin.din_endpoint (

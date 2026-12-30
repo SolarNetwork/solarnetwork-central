@@ -229,26 +229,64 @@ public class DaoUserDatumInputBiz implements UserDatumInputBiz {
 		dao.delete(pk);
 	}
 
+	/**
+	 * Get the node ID to use for all datum, instead of the one the transform
+	 * provides.
+	 *
+	 * <p>
+	 * This must be the same as what
+	 * {@link net.solarnetwork.central.din.biz.DatumInputEndpointBiz} uses for
+	 * posted data: a parameter is used only if the endpoint does not have a
+	 * node ID.
+	 * </p>
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @param parameters
+	 *        the parameters
+	 * @return the node ID, or {@code null} to use that of the transform
+	 */
 	private static @Nullable Long nodeId(@Nullable EndpointConfiguration endpoint,
 			@Nullable Map<String, ?> parameters) {
-		Long nodeId = (endpoint != null ? endpoint.getNodeId() : null);
-		if ( parameters != null && parameters.containsKey(PARAM_NODE_ID) ) {
+		if ( endpoint != null && endpoint.getNodeId() != null ) {
+			return endpoint.getNodeId();
+		}
+		final Object param = (parameters != null ? parameters.get(PARAM_NODE_ID) : null);
+		if ( param != null ) {
 			try {
-				nodeId = Long.valueOf(parameters.get(PARAM_NODE_ID).toString());
+				return Long.valueOf(param.toString());
 			} catch ( IllegalArgumentException e ) {
 				// ignore
 			}
 		}
-		return nodeId;
+		return null;
 	}
 
+	/**
+	 * Get the source ID to use for all datum, instead of the one the transform
+	 * provides.
+	 *
+	 * <p>
+	 * As for the node ID, a parameter is used only if the endpoint does not
+	 * have a source ID.
+	 * </p>
+	 *
+	 * @param endpoint
+	 *        the endpoint
+	 * @param parameters
+	 *        the parameters
+	 * @return the source ID, or {@code null} to use that of the transform
+	 */
 	private static @Nullable String sourceId(@Nullable EndpointConfiguration endpoint,
 			@Nullable Map<String, ?> parameters) {
-		String sourceId = (endpoint != null ? endpoint.getSourceId() : null);
-		if ( parameters != null && parameters.containsKey(PARAM_SOURCE_ID) ) {
-			sourceId = parameters.get(PARAM_SOURCE_ID).toString();
+		if ( endpoint != null && endpoint.getSourceId() != null ) {
+			return endpoint.getSourceId();
 		}
-		return sourceId;
+		final Object param = (parameters != null ? parameters.get(PARAM_SOURCE_ID) : null);
+		if ( param != null ) {
+			return param.toString();
+		}
+		return null;
 	}
 
 	@SuppressWarnings("UnnecessaryStringBuilder")
