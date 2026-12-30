@@ -33,6 +33,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.iterable;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -158,12 +159,30 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 			.returns(src.getState(), from(Instruction::getState))
 			.as("Status date copied")
 			.returns(src.getStatusDate(), from(Instruction::getStatusDate))
-			.as("Instruction parameters copied")
-			.returns(src.getParameters(), from(Instruction::getParameters))
 			.as("Instruction date copied")
 			.returns(src.getResultParameters(), from(Instruction::getResultParameters))
 			.as("Expiration date copied")
 			.returns(src.getExpirationDate(), from(Instruction::getExpirationDate))
+			;
+		// @formatter:on
+		thenParameters(src.getParameters(), entity);
+	}
+
+	/**
+	 * Verify the names and values of the parameters of an instruction.
+	 *
+	 * <p>
+	 * The values must be compared here, because parameters with the same name
+	 * are equal.
+	 * </p>
+	 */
+	private void thenParameters(List<InstructionParameter> expected, NodeInstruction entity) {
+		// @formatter:off
+		then(entity.getInstruction().getParameters())
+			.as("Instruction parameters copied, in order")
+			.extracting(InstructionParameter::getName, InstructionParameter::getValue)
+			.containsExactlyElementsOf(
+					expected.stream().map(p -> tuple(p.getName(), p.getValue())).toList())
 			;
 		// @formatter:on
 	}
@@ -632,6 +651,110 @@ public class MyBatisNodeInstructionDaoTests extends AbstractMyBatisDaoTestSuppor
 			.returns(1, from(FilterResults<?,?>::getReturnedResultCount))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Store an instruction with parameters that have the same name and value,
+	 * like the parts of a long value can have.
+	 */
+	private NodeInstruction storeNewInstructionWithRepeatedParameters() {
+		return storeNewInstruction(TEST_NODE_ID, MS_CLOCK.instant(), null, instr -> {
+			final Instruction instruction = instr.getInstruction();
+			for ( String value : new String[] { "a", "b", "a", "a", "c", "b" } ) {
+				instruction.addParameter("Long", value);
+			}
+			instruction.addParameter("Test param 1", "Test value 1");
+		});
+	}
+
+	@Test
+	public void getByPrimaryKey_repeatedParameters() {
+		// GIVEN
+		final NodeInstruction instr = storeNewInstructionWithRepeatedParameters();
+
+		// WHEN
+		final NodeInstruction result = dao.get(instr.getId());
+
+		// THEN
+		validate(instr, result);
+	}
+
+	@Test
+	public void getByPrimaryKey_parameterOrder() {
+		// GIVEN
+		final NodeInstruction instr = storeNewInstructionWithRepeatedParameters();
+		final List<InstructionParameter> params = instr.getInstruction().getParameters();
+
+		// reverse the parameters, so they are not in the order the rows are stored in, and have the
+		// query read them in that order
+		jdbcTemplate.update("""
+				UPDATE solarnet.sn_node_instruction_param SET idx = ? - idx
+				WHERE instr_id = ?
+				""", 2 * params.size(), instr.getId());
+		jdbcTemplate.execute("SET LOCAL enable_indexscan TO off");
+		jdbcTemplate.execute("SET LOCAL enable_bitmapscan TO off");
+
+		// WHEN
+		final NodeInstruction result = dao.get(instr.getId());
+
+		// THEN
+		thenParameters(params.reversed(), result);
+	}
+
+	@Test
+	public void findFiltered_repeatedParameters() {
+		// GIVEN
+		final List<NodeInstruction> instrs = List.of(storeNewInstructionWithRepeatedParameters(),
+				storeNewInstruction(TEST_NODE_ID), storeNewInstructionWithRepeatedParameters());
+
+		final var filter = new SimpleInstructionFilter();
+		filter.setNodeId(TEST_NODE_ID);
+
+		// WHEN
+		final FilterResults<EntityMatch, Long> results = dao.findFiltered(filter);
+
+		// THEN
+		thenInstructions(instrs, results);
+	}
+
+	@Test
+	public void findFilteredStream_repeatedParameters() throws IOException {
+		// GIVEN
+		final List<NodeInstruction> instrs = List.of(storeNewInstructionWithRepeatedParameters(),
+				storeNewInstruction(TEST_NODE_ID), storeNewInstructionWithRepeatedParameters());
+
+		final var filter = new SimpleInstructionFilter();
+		filter.setNodeId(TEST_NODE_ID);
+
+		// WHEN
+		final List<NodeInstruction> results = new ArrayList<>(3);
+		try (var processor = new AbstractFilteredResultsProcessor<NodeInstruction>() {
+
+			@Override
+			public void handleResultItem(NodeInstruction resultItem) {
+				results.add(resultItem);
+			}
+
+		}) {
+			dao.findFilteredStream(filter, processor);
+		}
+
+		// THEN
+		thenInstructions(instrs, results);
+	}
+
+	private void thenInstructions(List<NodeInstruction> expected, Iterable<?> results) {
+		// @formatter:off
+		then(results)
+			.as("All instructions returned, in order")
+			.extracting(r -> ((NodeInstruction) r).getId())
+			.containsExactlyElementsOf(expected.stream().map(NodeInstruction::getId).toList())
+			;
+		// @formatter:on
+		int i = 0;
+		for ( Object result : results ) {
+			validate(expected.get(i++), (NodeInstruction) result);
+		}
 	}
 
 	@Test

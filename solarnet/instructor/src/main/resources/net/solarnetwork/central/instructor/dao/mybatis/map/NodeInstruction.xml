@@ -116,6 +116,7 @@
 	</resultMap>
 	
 	<sql id="fragment-InstructionParameter-full-result">
+		nip.idx AS sn_node_instruction_param_idx,
 		nip.pname AS sn_node_instruction_param_pname,
 		nip.pvalue AS sn_node_instruction_param_pvalue
 	</sql>
@@ -125,6 +126,9 @@
 			<arg column="sn_node_instruction_param_pname" javaType="String"/>
 			<arg column="sn_node_instruction_param_pvalue" javaType="String"/>
 		</constructor>
+		<!-- not a property, but without a key parameters with the same name and value are taken as one,
+			like equal parts of a long value -->
+		<id column="sn_node_instruction_param_idx" javaType="Integer"/>
 	</resultMap>
 
 	<select id="get-NodeInstruction-for-id" parameterType="long" resultMap="NodeInstructionFullResult">
@@ -137,6 +141,7 @@
 			solarnet.sn_node_instruction_param nip ON nip.instr_id = ni.id
 		WHERE
 			ni.id = #{id}
+		ORDER BY nip.idx
 	</select>
 	
 	<!--  Filter search -->
