@@ -56,6 +56,7 @@ import net.solarnetwork.central.common.http.CachableRequestEntity;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.support.CacheSettings;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -65,7 +66,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the Fronius cloud integration services.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -141,9 +142,9 @@ public class FroniusConfig implements SolarNetCloudIntegrationsConfiguration {
 
 	@Bean
 	@Qualifier(FRONIUS_SYSTEM_INFO)
-	public Cache<String, CloudDataValue> froniusSystemInfoCache(
+	public Cache<UserLongStringCompositePK, CloudDataValue> froniusSystemInfoCache(
 			@Qualifier(FRONIUS_SYSTEM_INFO) CacheSettings settings) {
-		return settings.createCache(cacheManager, String.class, CloudDataValue.class,
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class, CloudDataValue.class,
 				FRONIUS_SYSTEM_INFO + "-cache");
 	}
 
@@ -167,7 +168,7 @@ public class FroniusConfig implements SolarNetCloudIntegrationsConfiguration {
 	@Bean
 	@Qualifier(FRONIUS)
 	public CloudDatumStreamService froniusCloudDatumStreamService(
-			@Qualifier(FRONIUS_SYSTEM_INFO) Cache<String, CloudDataValue> systemCache) {
+			@Qualifier(FRONIUS_SYSTEM_INFO) Cache<UserLongStringCompositePK, CloudDataValue> systemCache) {
 		var service = new FroniusCloudDatumStreamService(userEventAppender, encryptor, expressionService,
 				integrationConfigurationDao, datumStreamConfigurationDao,
 				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,

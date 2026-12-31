@@ -137,6 +137,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumAuxiliary;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.DateRangeCriteria;
@@ -202,10 +203,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
 	@Mock
-	private Cache<String, ZoneId> systemTimeZoneCache;
+	private Cache<UserLongStringCompositePK, ZoneId> systemTimeZoneCache;
 
 	@Mock
-	private Cache<String, CloudDataValue[]> systemInventoryCache;
+	private Cache<UserLongStringCompositePK, CloudDataValue[]> systemInventoryCache;
 
 	private MutableClock clock = MutableClock.of(Instant.now(), UTC);
 
@@ -230,6 +231,12 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		service.setSystemInventoryCache(systemInventoryCache);
 
 		clock.setInstant(Instant.now().truncatedTo(DAYS));
+	}
+
+	private static UserLongStringCompositePK cacheKey(CloudIntegrationConfiguration integration,
+			Object siteId) {
+		return new UserLongStringCompositePK(integration.getUserId(), integration.getConfigId(),
+				siteId.toString());
 	}
 
 	@Test
@@ -555,7 +562,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		// look up time zone for deactivatedAt
 		final ZoneId systemTimeZone = ZoneId.of("Europe/Berlin");
-		given(systemTimeZoneCache.get(systemId)).willReturn(systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(systemTimeZone);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -667,7 +674,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		// look up time zone for deactivatedAt
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York");
-		given(systemTimeZoneCache.get(systemId)).willReturn(systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(systemTimeZone);
 
 		// WHEN
 		Iterable<CloudDataValue> results = service.dataValues(integration.getId(),
@@ -1015,10 +1022,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -1072,7 +1079,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -1239,10 +1246,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -1300,7 +1307,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -1470,10 +1477,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -1544,7 +1551,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -1703,10 +1710,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -1755,7 +1762,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -1898,7 +1905,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -1960,9 +1967,9 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
-		then(systemInventoryCache).should().put(eq(systemId), any());
+		then(systemInventoryCache).should().put(eq(cacheKey(integration, systemId)), any());
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -2096,10 +2103,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -2148,7 +2155,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -2292,7 +2299,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -2345,7 +2352,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -2479,10 +2486,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		// get system time zone info
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
-		given(systemTimeZoneCache.get(systemId)).willReturn(systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -2669,10 +2676,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -2721,7 +2728,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -2867,10 +2874,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -2916,7 +2923,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -3059,10 +3066,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -3112,7 +3119,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -3279,10 +3286,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -3331,7 +3338,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -3486,10 +3493,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -3538,7 +3545,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -3689,7 +3696,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -3733,7 +3740,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -3882,7 +3889,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -3928,7 +3935,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -4199,7 +4206,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -4245,7 +4252,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -4523,7 +4530,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -4583,7 +4590,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -4895,7 +4902,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		final List<JsonNode> responses = new ArrayList<>();
@@ -4935,7 +4942,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 
@@ -5109,10 +5116,10 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York");
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(systemTimeZone);
 
 		// get system devices for data validation
-		given(systemInventoryCache.get(systemId)).willReturn(service
+		given(systemInventoryCache.get(cacheKey(integration, systemId))).willReturn(service
 				.parseSystemDevices(integration, getObjectFromJSON(
 						utf8StringResource("sma-devices-01.json", getClass()), JsonNode.class), systemId)
 				.toArray(CloudDataValue[]::new));
@@ -5437,7 +5444,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 
 		final ZoneId systemTimeZone = ZoneId.of("America/New_York"); // from sma-plant-01.json
 
-		given(systemTimeZoneCache.get(systemId)).willReturn(null, systemTimeZone);
+		given(systemTimeZoneCache.get(cacheKey(integration, systemId))).willReturn(null, systemTimeZone);
 
 		final List<URI> expectedUris = new ArrayList<>();
 		expectedUris.add(fromUri(BASE_URI).path(SmaCloudDatumStreamService.SYSTEM_VIEW_PATH_TEMPLATE)
@@ -5504,7 +5511,7 @@ public class SmaCloudDatumStreamServiceTests implements CloudIntegrationsUserEve
 		// @formatter:off
 
 		// cache system time zone
-		then(systemTimeZoneCache).should().put(systemId, systemTimeZone);
+		then(systemTimeZoneCache).should().put(cacheKey(integration, systemId), systemTimeZone);
 
 		and.then(http.requests()).as("HTTP requests made").hasSize(expectedUris.size());
 

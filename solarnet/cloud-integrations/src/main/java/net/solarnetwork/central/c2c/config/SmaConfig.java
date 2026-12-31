@@ -74,6 +74,7 @@ import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
@@ -187,9 +188,10 @@ public class SmaConfig implements SolarNetCloudIntegrationsConfiguration {
 
 	@Bean
 	@Qualifier(SMA_SYSTEM_TZ)
-	public Cache<String, ZoneId> smaSystemTimeZoneCache(
+	public Cache<UserLongStringCompositePK, ZoneId> smaSystemTimeZoneCache(
 			@Qualifier(SMA_SYSTEM_TZ) CacheSettings settings) {
-		return settings.createCache(cacheManager, String.class, ZoneId.class, SMA_SYSTEM_TZ + "-cache");
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class, ZoneId.class,
+				SMA_SYSTEM_TZ + "-cache");
 	}
 
 	@Bean
@@ -201,10 +203,10 @@ public class SmaConfig implements SolarNetCloudIntegrationsConfiguration {
 
 	@Bean
 	@Qualifier(SMA_SYSTEM_INVENTORY)
-	public Cache<String, CloudDataValue[]> smaSystenInventoryCache(
+	public Cache<UserLongStringCompositePK, CloudDataValue[]> smaSystenInventoryCache(
 			@Qualifier(SMA_SYSTEM_INVENTORY) CacheSettings settings) {
-		return settings.createCache(cacheManager, String.class, CloudDataValue[].class,
-				SMA_SYSTEM_INVENTORY + "-cache");
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class,
+				CloudDataValue[].class, SMA_SYSTEM_INVENTORY + "-cache");
 	}
 
 	/**
@@ -272,8 +274,8 @@ public class SmaConfig implements SolarNetCloudIntegrationsConfiguration {
 	@Qualifier(SMA)
 	public CloudDatumStreamService smaCloudDatumStreamService(
 			@Qualifier(SMA) OAuth2AuthorizedClientManager oauthClientManager,
-			@Qualifier(SMA_SYSTEM_TZ) Cache<String, ZoneId> timeZoneCache,
-			@Qualifier(SMA_SYSTEM_INVENTORY) Cache<String, CloudDataValue[]> inventoryCache) {
+			@Qualifier(SMA_SYSTEM_TZ) Cache<UserLongStringCompositePK, ZoneId> timeZoneCache,
+			@Qualifier(SMA_SYSTEM_INVENTORY) Cache<UserLongStringCompositePK, CloudDataValue[]> inventoryCache) {
 		var service = new SmaCloudDatumStreamService(userEventAppender, encryptor, expressionService,
 				integrationConfigurationDao, datumStreamConfigurationDao,
 				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,

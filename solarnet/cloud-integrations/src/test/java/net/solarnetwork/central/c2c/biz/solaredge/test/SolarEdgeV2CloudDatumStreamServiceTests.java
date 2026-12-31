@@ -118,6 +118,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.domain.BasicObjectDatumStreamMetadata;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.support.RetrySettings;
 import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
@@ -173,10 +174,10 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 	private DatumEntityDao datumDao;
 
 	@Mock
-	private Cache<Long, ZoneId> siteTimeZoneCache;
+	private Cache<UserLongStringCompositePK, ZoneId> siteTimeZoneCache;
 
 	@Mock
-	private Cache<Long, CloudDataValue[]> siteInventoryCache;
+	private Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache;
 
 	@Captor
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
@@ -226,6 +227,12 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 	private static String placeholderComponentValueRef(SolarEdgeDeviceType deviceType,
 			SolarEdgeTelemetryType field) {
 		return "/{siteId}/%s/{componentId}/%s".formatted(deviceType.getKey(), field.name());
+	}
+
+	private static UserLongStringCompositePK cacheKey(CloudIntegrationConfiguration integration,
+			Object siteId) {
+		return new UserLongStringCompositePK(integration.getUserId(), integration.getConfigId(),
+				siteId.toString());
 	}
 
 	@Test
@@ -722,11 +729,11 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		/*- TODO: data validation
 		// get system devices for data validation (cached)
-		given(siteInventoryCache.get(siteId)).willReturn(parseSiteInventory(siteId.toString(),
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(parseSiteInventory(siteId.toString(),
 				getObjectFromJSON(utf8StringResource("solaredge-v2-site-inventory-01.json", getClass()),
 						JsonNode.class)).toArray(CloudDataValue[]::new));
 		*/
@@ -885,7 +892,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper
@@ -1118,7 +1125,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:off
 		and.then(http.requests()).as("HTTP requests made").hasSize(2);
 
-		then(siteTimeZoneCache).should().put(siteId, ZoneId.of("America/Chicago"));
+		then(siteTimeZoneCache).should().put(cacheKey(integration, siteId), ZoneId.of("America/Chicago"));
 
 		and.then(http.requests())
 			.allSatisfy(req -> {
@@ -1206,7 +1213,8 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(ZoneId.of("America/Chicago"));
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId)))
+				.willReturn(ZoneId.of("America/Chicago"));
 
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper
@@ -1335,11 +1343,11 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		// @formatter:on
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		/*- TODO: data validation
 		// get system devices for data validation (cached)
-		given(siteInventoryCache.get(siteId)).willReturn(parseSiteInventory(siteId.toString(),
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(parseSiteInventory(siteId.toString(),
 				getObjectFromJSON(utf8StringResource("solaredge-v2-site-inventory-01.json", getClass()),
 						JsonNode.class)).toArray(CloudDataValue[]::new));
 		*/
@@ -1550,7 +1558,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 				.setServiceProps(Map.of(CloudDatumStreamService.SOURCE_ID_MAP_SETTING, sourceIdMapping));
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// expected date range is clock-aligned
 		final Instant expectedStartDate = Instant.parse("2026-08-10T07:15:00-04:00");
@@ -1774,7 +1782,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 				.setServiceProps(Map.of(CloudDatumStreamService.SOURCE_ID_MAP_SETTING, sourceIdMapping));
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// request inverter data: INV/2 final data one period behind INV/1
 		final JsonNode inverterDataJson = objectMapper
@@ -1900,7 +1908,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 				.setServiceProps(Map.of(CloudDatumStreamService.SOURCE_ID_MAP_SETTING, sourceIdMapping));
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// request inverter data: INV/2 final data one period behind INV/1
 		final JsonNode inverterDataJson = objectMapper
@@ -2025,7 +2033,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 				.setServiceProps(Map.of(CloudDatumStreamService.SOURCE_ID_MAP_SETTING, sourceIdMapping));
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// expected date range is clock-aligned
 		final Instant expectedStartDate = Instant.parse("2026-08-10T07:15:00-04:00");
@@ -2175,7 +2183,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		datumStream.setServiceProps(datumStreamServiceProps);
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper
@@ -2290,7 +2298,7 @@ public class SolarEdgeV2CloudDatumStreamServiceTests implements CloudIntegration
 		datumStream.setServiceProps(datumStreamServiceProps);
 
 		// look up site time zone (cached)
-		given(siteTimeZoneCache.get(siteId)).willReturn(siteTimeZone);
+		given(siteTimeZoneCache.get(cacheKey(integration, siteId))).willReturn(siteTimeZone);
 
 		// request inverter data
 		final JsonNode inverterDataJson = objectMapper

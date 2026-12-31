@@ -93,6 +93,7 @@ import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Datum;
@@ -221,16 +222,18 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	private static final Logger log = LoggerFactory.getLogger(SmaCloudDatumStreamService.class);
 
 	/**
-	 * A cache of SMA system IDs to associated time zones. This is used because
-	 * the timestamps returned from the API are all in site-local time.
+	 * A cache of the systems of integrations to associated time zones. This is
+	 * used because the timestamps returned from the API are all in site-local
+	 * time.
 	 */
-	private @Nullable Cache<String, ZoneId> systemTimeZoneCache;
+	private @Nullable Cache<UserLongStringCompositePK, ZoneId> systemTimeZoneCache;
 
 	/**
-	 * A cache of SMA system IDs to associated inventory information. This is
-	 * used to resolve system characteristics for use in data validation.
+	 * A cache of the systems of integrations to associated inventory
+	 * information. This is used to resolve system characteristics for use in
+	 * data validation.
 	 */
-	private @Nullable Cache<String, CloudDataValue[]> systemInventoryCache;
+	private @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> systemInventoryCache;
 
 	private Duration maxFilterTimeRange = DEFAULT_MAX_FILTER_TIME_RANGE;
 
@@ -1106,8 +1109,9 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	private ZoneId resolveSystemTimeZone(CloudIntegrationConfiguration integration, String systemId) {
 		assert integration != null && systemId != null;
 		final var cache = getSystemTimeZoneCache();
+		final var cacheKey = siteCacheKey(integration, systemId);
 
-		ZoneId result = (cache != null ? cache.get(systemId) : null);
+		ZoneId result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -1146,7 +1150,7 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 				});
 
 		if ( result != null && cache != null ) {
-			cache.put(systemId, result);
+			cache.put(cacheKey, result);
 		}
 
 		return result;
@@ -1155,8 +1159,9 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	private CloudDataValue @Nullable [] resolveSystemInventory(CloudIntegrationConfiguration integration,
 			String systemId) {
 		final var cache = getSystemInventoryCache();
+		final var cacheKey = siteCacheKey(integration, systemId);
 
-		CloudDataValue[] result = (cache != null ? cache.get(systemId) : null);
+		CloudDataValue[] result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -1166,7 +1171,7 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 		if ( response != null ) {
 			result = response.toArray(CloudDataValue[]::new);
 			if ( cache != null ) {
-				cache.put(systemId, result);
+				cache.put(cacheKey, result);
 			}
 		}
 
@@ -1193,7 +1198,7 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	 *
 	 * @return the cache
 	 */
-	public final @Nullable Cache<String, ZoneId> getSystemTimeZoneCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, ZoneId> getSystemTimeZoneCache() {
 		return systemTimeZoneCache;
 	}
 
@@ -1208,7 +1213,8 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	 * @param systemTimeZoneCache
 	 *        the cache to set
 	 */
-	public final void setSystemTimeZoneCache(@Nullable Cache<String, ZoneId> systemTimeZoneCache) {
+	public final void setSystemTimeZoneCache(
+			@Nullable Cache<UserLongStringCompositePK, ZoneId> systemTimeZoneCache) {
 		this.systemTimeZoneCache = systemTimeZoneCache;
 	}
 
@@ -1240,7 +1246,7 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	 * @return the cache, or {@code null}
 	 * @since 2.2
 	 */
-	public final @Nullable Cache<String, CloudDataValue[]> getSystemInventoryCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> getSystemInventoryCache() {
 		return systemInventoryCache;
 	}
 
@@ -1256,7 +1262,7 @@ public class SmaCloudDatumStreamService extends BaseRestClientCloudDatumStreamSe
 	 * @since 2.2
 	 */
 	public final void setSystemInventoryCache(
-			@Nullable Cache<String, CloudDataValue[]> systemInventoryCache) {
+			@Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> systemInventoryCache) {
 		this.systemInventoryCache = systemInventoryCache;
 	}
 

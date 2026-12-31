@@ -120,6 +120,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.datum.Datum;
@@ -183,7 +184,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 	private ArgumentCaptor<DatumCriteria> datumCriteriaCaptor;
 
 	@Mock
-	private Cache<Long, CloudDataValue[]> siteInventoryCache;
+	private Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache;
 
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
 
@@ -214,6 +215,12 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 
 	private static String componentValueRef(String fieldName, String fn) {
 		return "/{siteId}/{hardwareId}/%s/%s".formatted(fieldName, fn);
+	}
+
+	private static UserLongStringCompositePK cacheKey(CloudIntegrationConfiguration integration,
+			Object siteId) {
+		return new UserLongStringCompositePK(integration.getUserId(), integration.getConfigId(),
+				siteId.toString());
 	}
 
 	@Test
@@ -479,7 +486,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		http.respondJson(resJson);
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -624,7 +631,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		http.respond(withNoContent());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -742,7 +749,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		http.respondJson(resJson);
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -923,7 +930,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		http.respondJson(resJson);
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -1111,14 +1118,14 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		http.respondJson(resJson1).respondJson(resJson2);
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId1)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId1))).willReturn(service
 				.parseSiteHardware(siteId1,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
 										.formatted(hardwareId1, 23456),
 								JsonNode.class))
 				.toArray(CloudDataValue[]::new));
-		given(siteInventoryCache.get(siteId2)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId2))).willReturn(service
 				.parseSiteHardware(siteId2,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -1344,14 +1351,14 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		// @formatter:on
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId1)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId1))).willReturn(service
 				.parseSiteHardware(siteId1,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
 										.formatted(hardwareId1, 23456),
 								JsonNode.class))
 				.toArray(CloudDataValue[]::new));
-		given(siteInventoryCache.get(siteId2)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId2))).willReturn(service
 				.parseSiteHardware(siteId2,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -1512,7 +1519,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		clock.setInstant(endTs.plusDays(1).toInstant());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -1786,7 +1793,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		clock.setInstant(endTs.plusDays(1).toInstant());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId,
 						getObjectFromJSON(
 								utf8StringResource("alsoenergy-hardware-02.json.tmpl", getClass())
@@ -2138,7 +2145,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		clock.setInstant(endTs.plus(periodEnd).plusDays(7).toInstant());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId, getObjectFromJSON(
 						utf8StringResource("alsoenergy-hardware-01.json", getClass()), JsonNode.class))
 				.toArray(CloudDataValue[]::new));
@@ -2262,7 +2269,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		clock.setInstant(endTs.plus(periodEnd).minusDays(1).toInstant());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId, getObjectFromJSON(
 						utf8StringResource("alsoenergy-hardware-01.json", getClass()), JsonNode.class))
 				.toArray(CloudDataValue[]::new));
@@ -2395,7 +2402,7 @@ public class AlsoEnergyCloudDatumStreamServiceTests implements CloudIntegrations
 		clock.setInstant(startTs.plus(periodEnd).plusDays(1).toInstant());
 
 		// get site devices for data validation
-		given(siteInventoryCache.get(siteId)).willReturn(service
+		given(siteInventoryCache.get(cacheKey(integration, siteId))).willReturn(service
 				.parseSiteHardware(siteId, getObjectFromJSON(
 						utf8StringResource("alsoenergy-hardware-01.json", getClass()), JsonNode.class))
 				.toArray(CloudDataValue[]::new));

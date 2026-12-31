@@ -58,7 +58,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.cache.Cache;
@@ -90,6 +89,7 @@ import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Datum;
@@ -199,9 +199,9 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 			"Ohmpilot", "Sensor", "SmartMeter");
 
 	/**
-	 * A cache of system IDs to associated metadata.
+	 * A cache of the systems of integrations to associated metadata.
 	 */
-	private @Nullable Cache<String, CloudDataValue> systemCache;
+	private @Nullable Cache<UserLongStringCompositePK, CloudDataValue> systemCache;
 	private int queryLimit = DEFAULT_QUERY_LIMIT;
 
 	/**
@@ -611,7 +611,7 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 			// for each system, find last import date and query for latest
 			for ( Entry<String, SystemQueryPlan> planEntry : queryPlans.entrySet() ) {
 				var systemId = planEntry.getKey();
-				Instant lastImportDate = lastImportDate(systemId, () -> integration);
+				Instant lastImportDate = lastImportDate(systemId, integration);
 
 				var startDate = lastImportDate != null ? lastImportDate.truncatedTo(HOURS)
 						: clock.instant().truncatedTo(HOURS).minus(1, HOURS);
@@ -967,14 +967,14 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 	}
 
 	private @Nullable CloudDataValue systemInfo(String systemId,
-			Supplier<CloudIntegrationConfiguration> integrationProvider) {
+			CloudIntegrationConfiguration integration) {
 		final var cache = getSystemCache();
+		final var cacheKey = siteCacheKey(integration, systemId);
 		CloudDataValue result = null;
 		if ( cache != null ) {
-			result = cache.get(systemId);
+			result = cache.get(cacheKey);
 		}
 		if ( result == null ) {
-			var integration = integrationProvider.get();
 			result = restClientHelper.httpGet("View system information", integration, JsonNode.class,
 			// @formatter:off
 					_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
@@ -983,15 +983,15 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 							// @formatter:on
 					(_, res) -> parseSystem(res.getBody(), systemId));
 			if ( result != null && cache != null ) {
-				cache.put(systemId, result);
+				cache.put(cacheKey, result);
 			}
 		}
 		return result;
 	}
 
 	private @Nullable Instant lastImportDate(String systemId,
-			Supplier<CloudIntegrationConfiguration> integrationProvider) {
-		CloudDataValue sys = systemInfo(systemId, integrationProvider);
+			CloudIntegrationConfiguration integration) {
+		CloudDataValue sys = systemInfo(systemId, integration);
 		if ( sys != null && sys.getMetadata() != null
 				&& sys.getMetadata().get(LAST_IMPORT_METADATA) instanceof Instant date ) {
 			return date;
@@ -1004,7 +1004,7 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 	 *
 	 * @return the cache
 	 */
-	public final @Nullable Cache<String, CloudDataValue> getSystemCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, CloudDataValue> getSystemCache() {
 		return systemCache;
 	}
 
@@ -1014,7 +1014,8 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 	 * @param systemCache
 	 *        the cache to set
 	 */
-	public final void setSystemCache(@Nullable Cache<String, CloudDataValue> systemCache) {
+	public final void setSystemCache(
+			@Nullable Cache<UserLongStringCompositePK, CloudDataValue> systemCache) {
 		this.systemCache = systemCache;
 	}
 

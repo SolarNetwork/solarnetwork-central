@@ -57,6 +57,7 @@ import net.solarnetwork.central.common.http.CachableRequestEntity;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.support.CacheSettings;
 import net.solarnetwork.domain.Result;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
@@ -66,7 +67,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the SolarEdge cloud integration services.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -145,9 +146,9 @@ public class SolarEdgeV2Config implements SolarNetCloudIntegrationsConfiguration
 
 	@Bean
 	@Qualifier(SOLAREDGE_V2_SITE_TZ)
-	public Cache<Long, ZoneId> solarEdgeV2SiteTimeZoneCache(
+	public Cache<UserLongStringCompositePK, ZoneId> solarEdgeV2SiteTimeZoneCache(
 			@Qualifier(SOLAREDGE_V2_SITE_TZ) CacheSettings settings) {
-		return settings.createCache(cacheManager, Long.class, ZoneId.class,
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class, ZoneId.class,
 				SOLAREDGE_V2_SITE_TZ + "-cache");
 	}
 
@@ -160,17 +161,17 @@ public class SolarEdgeV2Config implements SolarNetCloudIntegrationsConfiguration
 
 	@Bean
 	@Qualifier(SOLAREDGE_V2_SITE_INVENTORY)
-	public Cache<Long, CloudDataValue[]> solarEdgeV2SiteInventoryCache(
+	public Cache<UserLongStringCompositePK, CloudDataValue[]> solarEdgeV2SiteInventoryCache(
 			@Qualifier(SOLAREDGE_V2_SITE_INVENTORY) CacheSettings settings) {
-		return settings.createCache(cacheManager, Long.class, CloudDataValue[].class,
-				SOLAREDGE_V2_SITE_INVENTORY + "-cache");
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class,
+				CloudDataValue[].class, SOLAREDGE_V2_SITE_INVENTORY + "-cache");
 	}
 
 	@Bean
 	@Qualifier(SOLAREDGE_V2)
 	public CloudDatumStreamService solarEdgeV2CloudDatumStreamService(
-			@Qualifier(SOLAREDGE_V2_SITE_TZ) Cache<Long, ZoneId> solarEdgeSiteTimeZoneCache,
-			@Qualifier(SOLAREDGE_V2_SITE_INVENTORY) Cache<Long, CloudDataValue[]> solarEdgeSiteInventoryCache) {
+			@Qualifier(SOLAREDGE_V2_SITE_TZ) Cache<UserLongStringCompositePK, ZoneId> solarEdgeSiteTimeZoneCache,
+			@Qualifier(SOLAREDGE_V2_SITE_INVENTORY) Cache<UserLongStringCompositePK, CloudDataValue[]> solarEdgeSiteInventoryCache) {
 		var service = new SolarEdgeV2CloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
 				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,

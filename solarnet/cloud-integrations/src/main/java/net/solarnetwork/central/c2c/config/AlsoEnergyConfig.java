@@ -74,6 +74,7 @@ import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.security.jdbc.JdbcLockingOAuth2AuthorizedClientManager;
 import net.solarnetwork.central.security.jdbc.JdbcOAuth2AuthorizedClientService;
 import net.solarnetwork.central.security.service.JwtOAuth2AccessTokenResponseConverter;
@@ -177,10 +178,10 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 
 	@Bean
 	@Qualifier(ALSO_ENERGY_SITE_INVENTORY)
-	public Cache<Long, CloudDataValue[]> alsoEnergySiteInventoryCache(
+	public Cache<UserLongStringCompositePK, CloudDataValue[]> alsoEnergySiteInventoryCache(
 			@Qualifier(ALSO_ENERGY_SITE_INVENTORY) CacheSettings settings) {
-		return settings.createCache(cacheManager, Long.class, CloudDataValue[].class,
-				ALSO_ENERGY_SITE_INVENTORY + "-cache");
+		return settings.createCache(cacheManager, UserLongStringCompositePK.class,
+				CloudDataValue[].class, ALSO_ENERGY_SITE_INVENTORY + "-cache");
 	}
 
 	/**
@@ -235,7 +236,7 @@ public class AlsoEnergyConfig implements SolarNetCloudIntegrationsConfiguration 
 	@Qualifier(ALSO_ENERGY)
 	public CloudDatumStreamService alsoEnergyCloudDatumStreamService(
 			@Qualifier(ALSO_ENERGY) OAuth2AuthorizedClientManager oauthClientManager,
-			@Qualifier(ALSO_ENERGY_SITE_INVENTORY) Cache<Long, CloudDataValue[]> alsoEnergySiteInventoryCache) {
+			@Qualifier(ALSO_ENERGY_SITE_INVENTORY) Cache<UserLongStringCompositePK, CloudDataValue[]> alsoEnergySiteInventoryCache) {
 		var service = new AlsoEnergyCloudDatumStreamService(userEventAppender, encryptor,
 				expressionService, integrationConfigurationDao, datumStreamConfigurationDao,
 				datumStreamMappingConfigurationDao, datumStreamPropertyConfigurationDao, restClient,

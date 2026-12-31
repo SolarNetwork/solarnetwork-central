@@ -100,6 +100,7 @@ import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Datum;
@@ -248,16 +249,18 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	public static final Duration MAX_QUERY_TIME_RANGE = Duration.ofDays(5);
 
 	/**
-	 * A cache of SolarEdge site IDs to associated time zones. This is used
-	 * because the timestamps returned from the API are all in site-local time.
+	 * A cache of the sites of integrations to associated time zones. This is
+	 * used because the timestamps returned from the API are all in site-local
+	 * time.
 	 */
-	private @Nullable Cache<Long, ZoneId> siteTimeZoneCache;
+	private @Nullable Cache<UserLongStringCompositePK, ZoneId> siteTimeZoneCache;
 
 	/**
-	 * A cache of SolarEdge site IDs to associated inventory information. This
-	 * is used to resolve the available device identifiers for a given site.
+	 * A cache of the sites of integrations to associated inventory information.
+	 * This is used to resolve the available device identifiers for a given
+	 * site.
 	 */
-	private @Nullable Cache<Long, CloudDataValue[]> siteInventoryCache;
+	private @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache;
 
 	/**
 	 * Constructor.
@@ -1392,8 +1395,9 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	private ZoneId resolveSiteTimeZone(CloudIntegrationConfiguration integration, Long siteId) {
 		assert integration != null && siteId != null;
 		final var cache = getSiteTimeZoneCache();
+		final var cacheKey = siteCacheKey(integration, siteId);
 
-		ZoneId result = (cache != null ? cache.get(siteId) : null);
+		ZoneId result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -1465,7 +1469,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 		});
 
 		if ( result != null && cache != null ) {
-			cache.put(siteId, result);
+			cache.put(cacheKey, result);
 		}
 
 		return result;
@@ -1475,8 +1479,9 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 			Long siteId) {
 		assert integration != null && siteId != null;
 		final var cache = getSiteInventoryCache();
+		final var cacheKey = siteCacheKey(integration, siteId);
 
-		CloudDataValue[] result = (cache != null ? cache.get(siteId) : null);
+		CloudDataValue[] result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -1486,7 +1491,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 		if ( response != null ) {
 			result = response.toArray(CloudDataValue[]::new);
 			if ( cache != null ) {
-				cache.put(siteId, result);
+				cache.put(cacheKey, result);
 			}
 		}
 
@@ -1708,7 +1713,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	 *
 	 * @return the cache
 	 */
-	public final @Nullable Cache<Long, ZoneId> getSiteTimeZoneCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, ZoneId> getSiteTimeZoneCache() {
 		return siteTimeZoneCache;
 	}
 
@@ -1723,7 +1728,8 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	 * @param siteTimeZoneCache
 	 *        the cache to set
 	 */
-	public final void setSiteTimeZoneCache(@Nullable Cache<Long, ZoneId> siteTimeZoneCache) {
+	public final void setSiteTimeZoneCache(
+			@Nullable Cache<UserLongStringCompositePK, ZoneId> siteTimeZoneCache) {
 		this.siteTimeZoneCache = siteTimeZoneCache;
 	}
 
@@ -1732,7 +1738,7 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	 *
 	 * @return the cache
 	 */
-	public final @Nullable Cache<Long, CloudDataValue[]> getSiteInventoryCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> getSiteInventoryCache() {
 		return siteInventoryCache;
 	}
 
@@ -1747,7 +1753,8 @@ public class SolarEdgeV1CloudDatumStreamService extends BaseRestClientCloudDatum
 	 * @param siteInventoryCache
 	 *        the cache to set
 	 */
-	public final void setSiteInventoryCache(@Nullable Cache<Long, CloudDataValue[]> siteInventoryCache) {
+	public final void setSiteInventoryCache(
+			@Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache) {
 		this.siteInventoryCache = siteInventoryCache;
 	}
 

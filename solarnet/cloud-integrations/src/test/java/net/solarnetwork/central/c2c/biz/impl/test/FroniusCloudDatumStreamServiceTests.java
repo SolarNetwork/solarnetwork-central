@@ -111,6 +111,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.test.MockRestClient;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.DateRangeCriteria;
@@ -161,7 +162,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 	private CloudDatumStreamPropertyConfigurationDao datumStreamPropertyDao;
 
 	@Mock
-	private Cache<String, CloudDataValue> systemCache;
+	private Cache<UserLongStringCompositePK, CloudDataValue> systemCache;
 
 	@Mock
 	private DatumEntityDao datumDao;
@@ -191,6 +192,12 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		service.setSystemCache(systemCache);
 
 		clock.setInstant(Instant.now().truncatedTo(ChronoUnit.DAYS));
+	}
+
+	private static UserLongStringCompositePK cacheKey(CloudIntegrationConfiguration integration,
+			Object siteId) {
+		return new UserLongStringCompositePK(integration.getUserId(), integration.getConfigId(),
+				siteId.toString());
 	}
 
 	@Test
@@ -575,7 +582,7 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 		final CloudDataValue systemInfo = CloudDataValue.intermediateDataValue(List.of(systemId),
 				randomString(),
 				Map.of(FroniusCloudDatumStreamService.LAST_IMPORT_METADATA, lastImportDate));
-		given(systemCache.get(systemId)).willReturn(null).willReturn(systemInfo);
+		given(systemCache.get(cacheKey(integration, systemId))).willReturn(null).willReturn(systemInfo);
 
 		// HTTP requests: first for system info (cache miss), then one for each device
 

@@ -96,6 +96,7 @@ import net.solarnetwork.central.c2c.http.OAuth2RestClientHelper;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.support.DateTimeUtils;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
@@ -283,10 +284,10 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 	private static final Duration MAX_QUERY_TIME_RANGE = Duration.ofDays(7);
 
 	/**
-	 * A cache of SolarEdge site IDs to associated inventory information. This
-	 * is used to resolve the available device identifiers for a given site.
+	 * A cache of the sites of integrations to associated inventory information.
+	 * This is used to verify the available hardware for a given site.
 	 */
-	private @Nullable Cache<Long, CloudDataValue[]> siteInventoryCache;
+	private @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache;
 
 	/**
 	 * Constructor.
@@ -968,8 +969,9 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 			Long siteId) {
 		assert integration != null && siteId != null;
 		final var cache = getSiteInventoryCache();
+		final var cacheKey = siteCacheKey(integration, siteId);
 
-		CloudDataValue[] result = (cache != null ? cache.get(siteId) : null);
+		CloudDataValue[] result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -979,7 +981,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 		if ( response != null ) {
 			result = response.toArray(CloudDataValue[]::new);
 			if ( cache != null ) {
-				cache.put(siteId, result);
+				cache.put(cacheKey, result);
 			}
 		}
 
@@ -1051,7 +1053,7 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 	 * @return the cache
 	 * @since 2.1
 	 */
-	public final @Nullable Cache<Long, CloudDataValue[]> getSiteInventoryCache() {
+	public final @Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> getSiteInventoryCache() {
 		return siteInventoryCache;
 	}
 
@@ -1066,7 +1068,8 @@ public class AlsoEnergyCloudDatumStreamService extends BaseRestClientCloudDatumS
 	 *        the cache to set
 	 * @since 2.1
 	 */
-	public final void setSiteInventoryCache(@Nullable Cache<Long, CloudDataValue[]> siteInventoryCache) {
+	public final void setSiteInventoryCache(
+			@Nullable Cache<UserLongStringCompositePK, CloudDataValue[]> siteInventoryCache) {
 		this.siteInventoryCache = siteInventoryCache;
 	}
 }

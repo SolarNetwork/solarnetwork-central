@@ -100,6 +100,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.DatumId;
@@ -477,6 +478,29 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 		}
 		throw new ValidationException("The start and end dates are required.", errors,
 				getMessageSource());
+	}
+
+	/**
+	 * Get a cache key for information about a site of a cloud service.
+	 *
+	 * <p>
+	 * The information depends on the server and the credentials of the
+	 * integration it is looked up with, so a site ID alone is not enough:
+	 * another account could use the same one with a server of its own, or
+	 * without having access to the site.
+	 * </p>
+	 *
+	 * @param integration
+	 *        the integration the information is looked up with
+	 * @param siteId
+	 *        the site ID, or the equivalent of the cloud service
+	 * @return the cache key
+	 * @since 2.8
+	 */
+	protected static UserLongStringCompositePK siteCacheKey(CloudIntegrationConfiguration integration,
+			Object siteId) {
+		return new UserLongStringCompositePK(integration.getUserId(), integration.getConfigId(),
+				siteId.toString());
 	}
 
 	/**
