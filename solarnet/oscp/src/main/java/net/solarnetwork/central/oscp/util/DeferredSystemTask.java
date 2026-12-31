@@ -331,6 +331,12 @@ public abstract class DeferredSystemTask<C extends BaseOscpExternalSystemConfigu
 					LogEventInfo event = eventForConfiguration(configId, errorTags, msg);
 					userEventAppenderBiz.addEvent(configId.getUserId(), event);
 				}
+				try {
+					handleLastTryFailed();
+				} catch ( RuntimeException e2 ) {
+					log.error("[{}] task with {} {} could not handle the failure of its last try: {}",
+							name, role, configId.ident(), e2.getMessage(), e2);
+				}
 			}
 		}
 	}
@@ -354,6 +360,22 @@ public abstract class DeferredSystemTask<C extends BaseOscpExternalSystemConfigu
 		if ( userEventAppenderBiz != null ) {
 			userEventAppenderBiz.addEvent(e.getConfigId().getUserId(), e.getEvent());
 		}
+	}
+
+	/**
+	 * Handle the failure of the last try to perform the task.
+	 *
+	 * <p>
+	 * This is called after the transaction of the last try was rolled back, so
+	 * an implementation must use a transaction of its own. It is not called for
+	 * an {@link ExternalSystemConfigurationException}, which is never tried
+	 * again. This implementation does nothing.
+	 * </p>
+	 *
+	 * @since 1.2
+	 */
+	protected void handleLastTryFailed() {
+		// extending classes can override
 	}
 
 	/**

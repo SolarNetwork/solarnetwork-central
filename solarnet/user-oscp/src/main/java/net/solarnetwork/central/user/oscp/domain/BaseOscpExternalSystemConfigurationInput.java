@@ -58,8 +58,9 @@ public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOsc
 	@Schema(description = """
 			The registration status. If left out, a new system is `Pending`, and an update keeps the
 			status. When the system registers with SolarNetwork, the status changes to `Registered`,
-			or to `Failed` if the URL that it gives is not valid. Only a `Registered` system gets
-			messages, so set that for a system that does not register.""", example = "Pending")
+			or to `Failed` if SolarNetwork can not register with the system in return. Only a
+			`Registered` system gets messages, so set that for a system that does not register.""",
+			example = "Pending")
 	private @Nullable RegistrationStatus registrationStatus;
 
 	@SuppressWarnings("NullAway")

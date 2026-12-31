@@ -67,6 +67,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -83,12 +84,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -538,6 +542,66 @@ public class DaoFlexibilityProviderBizTests {
 		// THEN
 		then(capacityOptimizerDao).should(times(2)).save(same(co));
 		thenRegistrationFailed(co, 2);
+	}
+
+	/**
+	 * A system that can not be registered with in any of the tries is saved as
+	 * failed, unless the status was changed, or the system registered again, in
+	 * the meantime.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			Pending    | false | Failed
+			Pending    | true  | Pending
+			Registered | false | Registered
+			""")
+	public void register_cp_lastTryFails(RegistrationStatus currentStatus, boolean registeredAgain,
+			RegistrationStatus expectedStatus) {
+		// GIVEN
+		biz.setTxTemplate(new TransactionTemplate(txManager));
+
+		final Long userId = randomLong();
+		final String sysToken = randomString();
+		final KeyValuePair sysVersionUrl = new KeyValuePair("2.0", "http://oscp.example.com/oscp/2.0");
+		final CapacityProviderConfiguration cp = new CapacityProviderConfiguration(userId, randomLong(),
+				now(), randomString(), randomLong(), RegistrationStatus.Pending);
+		given(capacityProviderDao.findFiltered(any()))
+				.willReturn(new BasicFilterResults<>(singleton(cp)));
+		given(flexibilityProviderDao.createAuthToken(any())).willReturn(randomString());
+
+		// the tries use one instance, and the current one is loaded after the last try
+		final CapacityProviderConfiguration tryConf = cp.clone();
+		tryConf.setOscpVersion(sysVersionUrl.getKey());
+		tryConf.setBaseUrl(sysVersionUrl.getValue());
+		final CapacityProviderConfiguration currentConf = tryConf.clone();
+		currentConf.setRegistrationStatus(currentStatus);
+		given(capacityProviderDao.getForUpdate(cp.getId())).willReturn(tryConf, currentConf);
+
+		given(capacityProviderDao.getExternalSystemAuthToken(cp.getId())).willReturn(sysToken, sysToken,
+				sysToken, registeredAgain ? randomString() : sysToken);
+
+		mockExternalSystem
+				.expect(ExpectedCount.times(3), requestTo(sysVersionUrl.getValue() + REGISTER_URL_PATH))
+				.andRespond(withServerError());
+
+		// WHEN
+		biz.register(new AuthRoleInfo(cp.getId(), OscpRole.CapacityProvider), sysToken, sysVersionUrl,
+				CompletableFuture.completedFuture(null));
+
+		// THEN
+		// @formatter:off
+		then(txManager).should(times(3)).rollback(any());
+		then(txManager).should().commit(any());
+
+		then(capacityProviderDao).should(times(expectedStatus == currentStatus ? 0 : 1))
+			.save(same(currentConf))
+			;
+		then(capacityProviderDao).should(never()).save(same(tryConf));
+		and.then(currentConf.getRegistrationStatus())
+			.as("Status after the last try")
+			.isEqualTo(expectedStatus)
+			;
+		// @formatter:on
 	}
 
 	@Test

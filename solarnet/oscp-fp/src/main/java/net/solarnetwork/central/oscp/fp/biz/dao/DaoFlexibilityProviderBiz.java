@@ -245,7 +245,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 		String newToken = flexibilityProviderDao.createAuthToken(fpId);
 
 		var task = new RegisterExternalSystemTask<>(externalSystemReady, systemRole, conf.getId(), dao,
-				newToken);
+				newToken, externalSystemToken);
 		executor.execute(task);
 	}
 
@@ -802,11 +802,15 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 			extends BaseDeferredSystemTask<C> {
 
 		private final String token;
+		private final String externalSystemToken;
 
 		private RegisterExternalSystemTask(Future<?> externalSystemReady, OscpRole role,
-				UserLongCompositePK configId, ExternalSystemConfigurationDao<C> dao, String token) {
+				UserLongCompositePK configId, ExternalSystemConfigurationDao<C> dao, String token,
+				String externalSystemToken) {
 			super("Register", externalSystemReady, role, configId, dao);
 			this.token = requireNonNullArgument(token, "token");
+			this.externalSystemToken = requireNonNullArgument(externalSystemToken,
+					"externalSystemToken");
 			withErrorEventTags(CAPACITY_PROVIDER_REGISTER_ERROR_TAGS);
 			withSuccessEventTags(CAPACITY_PROVIDER_REGISTER_TAGS);
 		}
@@ -848,6 +852,27 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 			conf.setRegistrationStatus(RegistrationStatus.Registered);
 			dao.save(conf);
+		}
+
+		@Override
+		protected void handleLastTryFailed() {
+			final TransactionTemplate tt = this.txTemplate;
+			if ( tt != null ) {
+				tt.executeWithoutResult(_ -> saveFailedStatus());
+			} else {
+				saveFailedStatus();
+			}
+		}
+
+		private void saveFailedStatus() {
+			// load the current configuration, as it can have changed since the first try; if its
+			// token is another one then the system registered again, which has a task of its own
+			final C conf = dao.getForUpdate(configId);
+			if ( conf != null && conf.getRegistrationStatus() == RegistrationStatus.Pending
+					&& externalSystemToken.equals(dao.getExternalSystemAuthToken(configId)) ) {
+				conf.setRegistrationStatus(RegistrationStatus.Failed);
+				dao.save(conf);
+			}
 		}
 
 	}

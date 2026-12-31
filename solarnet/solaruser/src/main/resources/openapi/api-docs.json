@@ -103113,7 +103113,7 @@
           },
           "registrationStatus" : {
             "type" : "string",
-            "description" : "The registration status. If left out, a new system is `Pending`, and an update keeps the\nstatus. When the system registers with SolarNetwork, the status changes to `Registered`,\nor to `Failed` if the URL that it gives is not valid. Only a `Registered` system gets\nmessages, so set that for a system that does not register.",
+            "description" : "The registration status. If left out, a new system is `Pending`, and an update keeps the\nstatus. When the system registers with SolarNetwork, the status changes to `Registered`,\nor to `Failed` if SolarNetwork can not register with the system in return. Only a\n`Registered` system gets messages, so set that for a system that does not register.",
             "enum" : [ "Pending", "Registered", "Failed" ],
             "example" : "Pending"
           }
@@ -103160,7 +103160,7 @@
           },
           "registrationStatus" : {
             "type" : "string",
-            "description" : "The registration status. If left out, a new system is `Pending`, and an update keeps the\nstatus. When the system registers with SolarNetwork, the status changes to `Registered`,\nor to `Failed` if the URL that it gives is not valid. Only a `Registered` system gets\nmessages, so set that for a system that does not register.",
+            "description" : "The registration status. If left out, a new system is `Pending`, and an update keeps the\nstatus. When the system registers with SolarNetwork, the status changes to `Registered`,\nor to `Failed` if SolarNetwork can not register with the system in return. Only a\n`Registered` system gets messages, so set that for a system that does not register.",
             "enum" : [ "Pending", "Registered", "Failed" ],
             "example" : "Pending"
           }
