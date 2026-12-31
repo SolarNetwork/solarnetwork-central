@@ -32,6 +32,11 @@ dependencies {
 	// Utilities
 	implementation 'org.aspectj:aspectjweaver'
 
+	// OpenAPI annotations on the API input classes, not needed at run time; on the compile
+	// classpath of modules that use those classes, to avoid javac's missing annotation warnings
+	compileOnlyApi "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+	testCompileOnly "io.swagger.core.v3:swagger-annotations:${swaggerVersion}"
+
 	// Test fixtures (shared test support)
 	testFixturesApi testFixtures(project(':solarnet-common'))
 	testFixturesImplementation project(':solarnet-oscp')

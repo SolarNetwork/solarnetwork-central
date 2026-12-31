@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -37,26 +38,44 @@ import net.solarnetwork.central.oscp.domain.MeasurementPeriod;
  * DTO for capacity group configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "OscpCapacityGroupInput",
+		description = """
+				A capacity group to save. Without `enabled` no OSCP instructions are accepted for it, but its
+				measurements are still sent. The `serviceProps` can have `group-combined-asset-id`: an asset
+				identifier, to send the measurements of all assets of the group combined as those of one asset.""")
 public class CapacityGroupConfigurationInput
 		extends BaseOscpConfigurationInput<CapacityGroupConfiguration> {
 
+	@Schema(description = """
+			The identifier of the group in OSCP messages. It must be unique within the account.""",
+			example = "my-group")
 	@NotNull
 	@NotBlank
 	@Size(max = 128)
 	private @Nullable String identifier;
 
+	@Schema(description = "How often to send measurements to the capacity provider.",
+			example = "FifteenMinute")
 	@NotNull
 	private @Nullable MeasurementPeriod capacityProviderMeasurementPeriod;
 
+	@Schema(description = "How often to send measurements to the capacity optimizer.",
+			example = "FiveMinute")
 	@NotNull
 	private @Nullable MeasurementPeriod capacityOptimizerMeasurementPeriod;
 
+	@Schema(description = """
+			The ID of the capacity provider, which the capacity forecasts of the group come from.""",
+			example = "1")
 	@NotNull
 	private @Nullable Long capacityProviderId;
 
+	@Schema(description = """
+			The ID of the capacity optimizer, which the capacity forecasts are forwarded to.""",
+			example = "2")
 	@NotNull
 	private @Nullable Long capacityOptimizerId;
 

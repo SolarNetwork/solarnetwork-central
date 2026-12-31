@@ -57,7 +57,7 @@ import net.solarnetwork.central.oscp.http.ExternalSystemClient;
  * Abstract {@link Runnable} to help with OSCP system related task execution.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public abstract class DeferredSystemTask<C extends BaseOscpExternalSystemConfiguration<C>>
 		implements Runnable {
@@ -297,10 +297,7 @@ public abstract class DeferredSystemTask<C extends BaseOscpExternalSystemConfigu
 				doWork();
 			}
 		} catch ( ExternalSystemConfigurationException e ) {
-			log.warn(e.getMessage());
-			if ( userEventAppenderBiz != null ) {
-				userEventAppenderBiz.addEvent(e.getConfigId().getUserId(), e.getEvent());
-			}
+			handleConfigurationError(e);
 		} catch ( Exception e ) {
 			if ( --remainingTries > 0 && executor != null ) {
 				var msg = "[%s] task with %s %s failed; will re-try up to %d more times: %s"
@@ -335,6 +332,27 @@ public abstract class DeferredSystemTask<C extends BaseOscpExternalSystemConfigu
 					userEventAppenderBiz.addEvent(configId.getUserId(), event);
 				}
 			}
+		}
+	}
+
+	/**
+	 * Log a configuration error, and add a user event for it.
+	 *
+	 * <p>
+	 * This is done for any {@link ExternalSystemConfigurationException} that
+	 * {@link #doWork()} throws, which also rolls back its transaction. An
+	 * implementation that has to save something because of the error can catch
+	 * the exception and call this method in place of throwing it.
+	 * </p>
+	 *
+	 * @param e
+	 *        the error
+	 * @since 1.2
+	 */
+	protected final void handleConfigurationError(ExternalSystemConfigurationException e) {
+		log.warn(e.getMessage());
+		if ( userEventAppenderBiz != null ) {
+			userEventAppenderBiz.addEvent(e.getConfigId().getUserId(), e.getEvent());
 		}
 	}
 

@@ -26,6 +26,7 @@ import static java.time.Instant.now;
 import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -44,35 +45,56 @@ import net.solarnetwork.central.oscp.domain.Phase;
  * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "OscpAssetInput", description = """
+		An asset of a capacity group to save. Its measurements are sent even if it is not `enabled`.
+		SolarNetwork does not use its `serviceProps`.""")
 public class AssetConfigurationInput extends BaseOscpConfigurationInput<AssetConfiguration> {
 
+	@Schema(description = "The ID of the capacity group that the asset belongs to.", example = "1")
 	@NotNull
 	private @Nullable Long capacityGroupId;
 
+	@Schema(description = """
+			The identifier of the asset in OSCP messages. It must be unique within the group.""",
+			example = "XYZ.ABC.123")
 	@NotNull
 	@NotBlank
+	@Size(max = 64)
 	private @Nullable String identifier;
 
+	@Schema(description = "The system of the group that the measurements are sent to.",
+			allowableValues = { "CapacityProvider", "CapacityOptimizer" }, example = "CapacityProvider")
 	@NotNull
 	private @Nullable OscpRole audience;
 
+	@Schema(description = """
+			The ID of the node of the datum stream with the measurements. The account must own the
+			node.""", example = "101")
 	@NotNull
 	private @Nullable Long nodeId;
 
+	@Schema(description = "The source ID of the datum stream with the measurements.",
+			example = "charger/1")
 	@NotNull
 	@NotBlank
 	@Size(max = SOURCE_ID_MAX_LENGTH)
 	private @Nullable String sourceId;
 
+	@Schema(description = "The kind of asset.", example = "Charging")
 	@NotNull
 	private @Nullable AssetCategory category;
 
+	@Schema(description = """
+			The AC phase that is measured, or `All` for the sum or average of all three.""",
+			example = "All")
 	@NotNull
 	private @Nullable Phase phase;
 
+	@Schema(description = "How to measure instantaneous values, such as power.")
 	@Valid
 	private @Nullable AssetInstantaneousDatumConfigurationInput instantaneous;
 
+	@Schema(description = "How to measure energy.")
 	@Valid
 	private @Nullable AssetEnergyDatumConfigurationInput energy;
 

@@ -24,6 +24,8 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.RegistrationStatus;
 
@@ -33,27 +35,40 @@ import net.solarnetwork.central.oscp.domain.RegistrationStatus;
  * @param <T>
  *        the configuration type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOscpExternalSystemConfiguration<T>>
 		extends BaseOscpConfigurationInput<T> {
 
-	private @Nullable URI baseUrl;
+	@Schema(description = """
+			The URL of the OSCP API of the system, which the paths of the messages are added to. It
+			must be unique among the systems of this kind in the account. A system that registers
+			with SolarNetwork replaces it with the URL that it gives.""",
+			example = "https://oscp.example.com/oscp/2.0")
+	@Size(max = 256)
+	private @Nullable String baseUrl;
 
+	@Schema(description = """
+			The OSCP version that the system uses. SolarNetwork supports `2.0`. It is only saved by
+			an update. A system that registers with SolarNetwork sets it, too.""", example = "2.0")
+	@Size(max = 8)
 	private @Nullable String oscpVersion;
 
+	@Schema(description = """
+			The registration status. If left out, a new system is `Pending`, and an update keeps the
+			status. When the system registers with SolarNetwork, the status changes to `Registered`,
+			or to `Failed` if the URL that it gives is not valid. Only a `Registered` system gets
+			messages, so set that for a system that does not register.""", example = "Pending")
 	private @Nullable RegistrationStatus registrationStatus;
 
 	@SuppressWarnings("NullAway")
 	@Override
 	protected void populateConfiguration(T conf) {
 		super.populateConfiguration(conf);
-		if ( baseUrl != null ) {
-			conf.setBaseUrl(baseUrl.toString());
-		}
+		conf.setBaseUrl(baseUrl);
 		conf.setOscpVersion(oscpVersion);
-		conf.setRegistrationStatus(registrationStatus);
+		conf.setRegistrationStatus(registrationStatus());
 	}
 
 	/**
@@ -61,7 +76,7 @@ public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOsc
 	 *
 	 * @return the baseUrl the base URL
 	 */
-	public final @Nullable URI getBaseUrl() {
+	public final @Nullable String getBaseUrl() {
 		return baseUrl;
 	}
 
@@ -69,10 +84,11 @@ public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOsc
 	 * Set the base URL to the OSCP API.
 	 *
 	 * @param baseUrl
-	 *        the URL to set
+	 *        the URL to set, as a {@link URI} so that text in another form is
+	 *        refused
 	 */
 	public final void setBaseUrl(@Nullable URI baseUrl) {
-		this.baseUrl = baseUrl;
+		this.baseUrl = (baseUrl != null ? baseUrl.toString() : null);
 	}
 
 	/**
@@ -95,9 +111,20 @@ public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOsc
 	}
 
 	/**
+	 * Get the registration status to use for a new system.
+	 *
+	 * @return the registration status, or {@code Pending} if none is configured
+	 * @since 1.1
+	 */
+	protected final RegistrationStatus registrationStatus() {
+		return (registrationStatus != null ? registrationStatus : RegistrationStatus.Pending);
+	}
+
+	/**
 	 * Get the registration status.
 	 *
-	 * @return the registrationStatus
+	 * @return the registrationStatus, or {@code null} to use {@code Pending} in
+	 *         a new system and to keep the existing one in an update
 	 */
 	public final @Nullable RegistrationStatus getRegistrationStatus() {
 		return registrationStatus;

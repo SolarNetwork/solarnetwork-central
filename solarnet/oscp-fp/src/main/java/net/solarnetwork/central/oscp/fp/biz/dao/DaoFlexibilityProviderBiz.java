@@ -123,7 +123,7 @@ import oscp.v20.VersionUrl;
  * DAO based implementation of {@link FlexibilityProviderBiz}.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
@@ -825,9 +825,10 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 							"Unable to register with {} {} because the registration status is not Pending.",
 							role, configId.ident());
 				} else if ( confEx.hasConfig() ) {
+					// do not throw the exception, as that would roll back the saved status
 					confEx.config().setRegistrationStatus(RegistrationStatus.Failed);
 					dao.save((C) confEx.getConfig());
-					throw confEx;
+					handleConfigurationError(confEx);
 				}
 			}
 		}

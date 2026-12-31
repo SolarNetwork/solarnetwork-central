@@ -22,14 +22,17 @@
 
 package net.solarnetwork.central.user.oscp.domain;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.oscp.domain.AssetInstantaneousDatumConfiguration;
 
 /**
  * Input for asset instantaneous datum configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "OscpAssetInstantaneousInput",
+		description = "How to measure instantaneous values of an asset, such as power.")
 public final class AssetInstantaneousDatumConfigurationInput extends BaseAssetDatumConfigurationInput {
 
 	/**

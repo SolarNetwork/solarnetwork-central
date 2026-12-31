@@ -42,7 +42,7 @@ import net.solarnetwork.central.user.oscp.domain.UserSettingsInput;
  * Service API for SolarUser OSCP support.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserOscpBiz {
 
@@ -105,9 +105,11 @@ public interface UserOscpBiz {
 	 *        the ID of the user to get the settings for
 	 * @param entityId
 	 *        the ID of the group to get
-	 * @return the settings, or {@code null} if no settings exist
+	 * @return the settings; never {@code null}
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if no
+	 *         settings exist
 	 */
-	@Nullable
 	CapacityGroupSettings capacityGroupSettingsForUser(Long userId, Long entityId);
 
 	/**
@@ -383,6 +385,10 @@ public interface UserOscpBiz {
 	 * @param input
 	 *        the settings input
 	 * @return the updated settings entity
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if a
+	 *         capacity group matching {@code userId} and {@code entityId} does
+	 *         not exist
 	 */
 	CapacityGroupSettings updateCapacityGroupSettings(Long userId, Long entityId,
 			CapacityGroupSettingsInput input) throws AuthorizationException;

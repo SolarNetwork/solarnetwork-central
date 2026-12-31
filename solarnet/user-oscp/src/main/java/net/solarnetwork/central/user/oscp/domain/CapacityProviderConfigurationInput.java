@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import static net.solarnetwork.central.domain.UserLongCompositePK.UNASSIGNED_ENTITY_ID;
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
 
@@ -31,8 +32,19 @@ import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
  * DTO for capacity provider configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@Schema(name = "OscpCapacityProviderInput", description = """
+		A capacity provider to save. The `serviceProps` can have:
+
+		- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth
+		  client credentials. The secret is never given back. An update without it keeps the saved one.
+		- `http-headers`: an object of extra HTTP headers to send to the system.
+		- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.
+		- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of
+		  the group as a whole.
+		- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a
+		  group combined as those of one asset.""")
 public class CapacityProviderConfigurationInput
 		extends BaseOscpExternalSystemConfigurationInput<CapacityProviderConfiguration> {
 
@@ -40,7 +52,7 @@ public class CapacityProviderConfigurationInput
 	@Override
 	public CapacityProviderConfiguration toEntity(UserLongCompositePK id) {
 		CapacityProviderConfiguration conf = new CapacityProviderConfiguration(id, Instant.now(),
-				getName(), UNASSIGNED_ENTITY_ID, getRegistrationStatus());
+				getName(), UNASSIGNED_ENTITY_ID, registrationStatus());
 		populateConfiguration(conf);
 		return conf;
 	}

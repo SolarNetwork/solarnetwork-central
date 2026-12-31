@@ -28,6 +28,7 @@ import static java.util.Collections.singleton;
 import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.oscp.domain.MeasurementPeriod.FifteenMinute;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.CAPACITY_PROVIDER_TAG;
+import static net.solarnetwork.central.oscp.domain.OscpUserEvents.ERROR_TAG;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.HTTP_TAG;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.OSCP_TAG;
 import static net.solarnetwork.central.oscp.domain.OscpUserEvents.REGISTER_TAG;
@@ -43,6 +44,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.array;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
@@ -55,6 +57,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.springframework.http.HttpHeaders.ACCEPT;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -87,6 +90,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
@@ -103,6 +108,7 @@ import net.solarnetwork.central.oscp.dao.ConfigurationFilter;
 import net.solarnetwork.central.oscp.dao.FlexibilityProviderDao;
 import net.solarnetwork.central.oscp.domain.AuthRoleInfo;
 import net.solarnetwork.central.oscp.domain.CapacityForecast;
+import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupSettings;
 import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
@@ -139,7 +145,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link DaoFlexibilityProviderBiz} class.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @SuppressWarnings("static-access")
 @ExtendWith(MockitoExtension.class)
@@ -171,6 +177,9 @@ public class DaoFlexibilityProviderBizTests {
 
 	@Mock
 	private Consumer<DatumPublishEvent> fluxPublisher;
+
+	@Mock
+	private PlatformTransactionManager txManager;
 
 	@Captor
 	private ArgumentCaptor<ConfigurationFilter> cpFilterCaptor;
@@ -460,6 +469,75 @@ public class DaoFlexibilityProviderBizTests {
 
 		assertThat("Configuration status updated", co2.getRegistrationStatus(),
 				is(equalTo(RegistrationStatus.Registered)));
+	}
+
+	private void thenRegistrationFailed(BaseOscpExternalSystemConfiguration<?> conf, int eventCount) {
+		// @formatter:off
+		and.then(conf.getRegistrationStatus())
+			.as("Registration failed")
+			.isEqualTo(RegistrationStatus.Failed)
+			;
+
+		// the saved status is lost if the transaction is rolled back
+		then(txManager).should().commit(any());
+		then(txManager).should(never()).rollback(any());
+
+		then(userEventAppenderBiz).should(times(eventCount)).addEvent(eq(conf.getUserId()),
+				logEventInfoCaptor.capture());
+		and.then(logEventInfoCaptor.getAllValues())
+			.as("Error event added after the event of the request")
+			.last()
+			.extracting(LogEventInfo::getTags, array(String[].class))
+			.contains(OSCP_TAG, CAPACITY_PROVIDER_TAG, REGISTER_TAG, ERROR_TAG)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void register_cp_invalidUrl() {
+		// GIVEN
+		biz.setTxTemplate(new TransactionTemplate(txManager));
+
+		final Long userId = randomLong();
+		final CapacityProviderConfiguration cp = new CapacityProviderConfiguration(userId, randomLong(),
+				now(), randomString(), randomLong(), RegistrationStatus.Registered);
+		given(capacityProviderDao.findFiltered(any()))
+				.willReturn(new BasicFilterResults<>(singleton(cp)));
+		given(flexibilityProviderDao.createAuthToken(any())).willReturn(randomString());
+		given(capacityProviderDao.getForUpdate(cp.getId())).willReturn(cp);
+
+		// WHEN
+		biz.register(new AuthRoleInfo(cp.getId(), OscpRole.CapacityProvider), randomString(),
+				new KeyValuePair("2.0", "http://not a valid url"),
+				CompletableFuture.completedFuture(null));
+
+		// THEN
+		then(capacityProviderDao).should(times(2)).save(same(cp));
+		// the client adds an error event for the URL as well
+		thenRegistrationFailed(cp, 3);
+	}
+
+	@Test
+	public void register_co_unsupportedVersion() {
+		// GIVEN
+		biz.setTxTemplate(new TransactionTemplate(txManager));
+
+		final Long userId = randomLong();
+		final CapacityOptimizerConfiguration co = new CapacityOptimizerConfiguration(userId,
+				randomLong(), now(), randomString(), randomLong(), RegistrationStatus.Pending);
+		given(capacityOptimizerDao.findFiltered(any()))
+				.willReturn(new BasicFilterResults<>(singleton(co)));
+		given(flexibilityProviderDao.createAuthToken(any())).willReturn(randomString());
+		given(capacityOptimizerDao.getForUpdate(co.getId())).willReturn(co);
+
+		// WHEN
+		biz.register(new AuthRoleInfo(co.getId(), OscpRole.CapacityOptimizer), randomString(),
+				new KeyValuePair("1.0", "http://oscp.example.com/oscp/co/1.0"),
+				CompletableFuture.completedFuture(null));
+
+		// THEN
+		then(capacityOptimizerDao).should(times(2)).save(same(co));
+		thenRegistrationFailed(co, 2);
 	}
 
 	@Test

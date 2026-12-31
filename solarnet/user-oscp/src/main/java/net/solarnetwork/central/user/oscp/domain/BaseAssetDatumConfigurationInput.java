@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import java.math.BigDecimal;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.oscp.domain.BaseAssetDatumConfiguration;
@@ -34,21 +35,35 @@ import net.solarnetwork.central.oscp.domain.StatisticType;
  * Base asset datum configuration input.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public abstract sealed class BaseAssetDatumConfigurationInput
 		permits AssetEnergyDatumConfigurationInput, AssetInstantaneousDatumConfigurationInput {
 
+	@Schema(description = """
+			The names of the datum properties to measure. Instantaneous measurements use
+			instantaneous properties, and energy ones accumulating properties.""",
+			example = "[\"wattHours\"]")
 	@NotNull
 	@NotEmpty
 	private String @Nullable [] propertyNames;
 
+	@Schema(description = """
+			The unit of the measurements. For energy only `Wh` and `kWh` work.""", example = "Wh")
 	@NotNull
 	private @Nullable MeasurementUnit unit;
 
+	@Schema(description = """
+			A number to multiply the property values with, to convert them to the unit. For example
+			`0.001` for `kWh`, if the property is in watt-hours.""", example = "1")
 	private @Nullable BigDecimal multiplier;
 
+	@Schema(description = """
+			The statistic of the property values in a measurement period. Instantaneous measurements
+			support `Average`, `Count`, `Maximum`, and `Minimum`; all others give the average. Energy
+			is always the difference within the period, so there it has no effect.""",
+			example = "Difference")
 	@NotNull
 	private @Nullable StatisticType statisticType;
 

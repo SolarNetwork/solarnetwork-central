@@ -176,6 +176,35 @@ public final class UserApiDocs {
 	 */
 	public static final String OCPP_GUIDE_URL = ApiDocs.WIKI_URL + "OCPP";
 
+	/**
+	 * The SolarUser OSCP API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OSCP_API_URL = ApiDocs.WIKI_URL + "SolarUser-OSCP-API";
+
+	/**
+	 * The SolarUser OSCP API instructions wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OSCP_INSTRUCTIONS_URL = ApiDocs.WIKI_URL
+			+ "SolarUser-OSCP-API-instructions";
+
+	/**
+	 * The OSCP enumerated types wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OSCP_ENUMERATED_TYPES_URL = ApiDocs.WIKI_URL + "OSCP-enumerated-types";
+
+	/**
+	 * The OSCP guide wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OSCP_GUIDE_URL = ApiDocs.WIKI_URL + "OSCP";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 

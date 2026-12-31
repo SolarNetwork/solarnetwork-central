@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.oscp.domain;
 
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.oscp.domain.AssetEnergyDatumConfiguration;
 import net.solarnetwork.central.oscp.domain.EnergyDirection;
@@ -32,14 +33,19 @@ import net.solarnetwork.central.oscp.domain.EnergyType;
  * Input for asset energy datum configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "OscpAssetEnergyInput", description = "How to measure the energy of an asset.")
 public final class AssetEnergyDatumConfigurationInput extends BaseAssetDatumConfigurationInput {
 
+	@Schema(description = """
+			The kind of energy: all of it, or only the part that is flexible or not.""",
+			example = "Total")
 	@NotNull
 	private @Nullable EnergyType type;
 
+	@Schema(description = "The direction of the energy.", example = "Import")
 	@NotNull
 	private @Nullable EnergyDirection direction;
 

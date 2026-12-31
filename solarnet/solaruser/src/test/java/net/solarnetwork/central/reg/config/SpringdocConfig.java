@@ -91,6 +91,11 @@ import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
 import net.solarnetwork.central.ocpp.domain.CentralSystemUser;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
+import net.solarnetwork.central.oscp.domain.AssetConfiguration;
+import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
+import net.solarnetwork.central.oscp.domain.CapacityGroupSettings;
+import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
+import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
 import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AccountController;
 import net.solarnetwork.central.reg.web.api.v1.AccountRegistrationController;
@@ -122,6 +127,7 @@ import net.solarnetwork.central.reg.web.api.v1.UserInstructionInputController;
 import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
 import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
+import net.solarnetwork.central.reg.web.api.v1.UserOscpController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.DatumExportProperties;
 import net.solarnetwork.central.reg.web.domain.DatumInsightOverallStatistics;
@@ -206,6 +212,11 @@ import net.solarnetwork.central.reg.web.domain.ocpp.OcppConnectorResponse;
 import net.solarnetwork.central.reg.web.domain.ocpp.OcppCredentialResponse;
 import net.solarnetwork.central.reg.web.domain.ocpp.OcppSessionResponse;
 import net.solarnetwork.central.reg.web.domain.ocpp.OcppSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.oscp.OscpAssetResponse;
+import net.solarnetwork.central.reg.web.domain.oscp.OscpCapacityGroupResponse;
+import net.solarnetwork.central.reg.web.domain.oscp.OscpCapacityGroupSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.oscp.OscpSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.oscp.OscpSystemResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
 import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasGrantResponse;
@@ -321,7 +332,8 @@ public class SpringdocConfig {
 			UserCloudIntegrationsControlsController.class, UserCloudIntegrationsOAuthController.class,
 			UserDatumInputController.class, UserEventController.class, UserFluxSettingsController.class,
 			UserInstructionInputController.class, UserMetadataController.class,
-			UserNodeInstructionsController.class, UserOcppController.class, UserSecretsController.class);
+			UserNodeInstructionsController.class, UserOcppController.class, UserOscpController.class,
+			UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -413,6 +425,12 @@ public class SpringdocConfig {
 			entry(ChargePointSettings.class, OcppChargerSettingsResponse.class),
 			entry(ChargeSession.class, OcppSessionResponse.class),
 			entry(UserSettings.class, OcppSettingsResponse.class),
+			entry(AssetConfiguration.class, OscpAssetResponse.class),
+			entry(CapacityGroupConfiguration.class, OscpCapacityGroupResponse.class),
+			entry(CapacityGroupSettings.class, OscpCapacityGroupSettingsResponse.class),
+			entry(CapacityOptimizerConfiguration.class, OscpSystemResponse.class),
+			entry(CapacityProviderConfiguration.class, OscpSystemResponse.class),
+			entry(net.solarnetwork.central.oscp.domain.UserSettings.class, OscpSettingsResponse.class),
 			entry(CloudIntegrationConfiguration.class, CloudIntegrationResponse.class),
 			entry(CloudDatumStreamMappingConfiguration.class, CloudDatumStreamMappingResponse.class),
 			entry(CloudDatumStreamPropertyConfiguration.class, CloudDatumStreamPropertyResponse.class),

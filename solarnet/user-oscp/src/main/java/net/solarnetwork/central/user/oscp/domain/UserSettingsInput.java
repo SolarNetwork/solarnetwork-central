@@ -24,22 +24,38 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.oscp.domain.UserSettings;
 
 /**
  * DTO for user group settings.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "OscpSettingsInput", description = "The OSCP settings of the account to save.")
 public class UserSettingsInput implements OscpConfigurationInput<UserSettings, Long> {
 
+	@Schema(description = "`true` to save OSCP datum in SolarNetwork. It is `true` if left out.",
+			example = "true")
 	private boolean publishToSolarIn = true;
+	@Schema(description = "`true` to publish OSCP datum to SolarFlux. It is `true` if left out.",
+			example = "true")
 	private boolean publishToSolarFlux = true;
+	@Schema(description = """
+			The source ID to save OSCP datum with. It can have parameters such as `{role}`,
+			`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out,
+			`/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}` is used.""",
+			example = "/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}")
+	@Size(max = 255)
 	private @Nullable String sourceIdTemplate;
 
+	@Schema(description = """
+			The ID of the node to save OSCP datum for. Nothing is saved or published for a node that
+			the account does not own.""", example = "101")
 	@NotNull
 	private @Nullable Long nodeId;
 

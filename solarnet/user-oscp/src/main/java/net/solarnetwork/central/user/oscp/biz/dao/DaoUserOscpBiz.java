@@ -66,7 +66,7 @@ import net.solarnetwork.central.user.oscp.domain.UserSettingsInput;
  * DAO implementation of {@link UserOscpBiz}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DaoUserOscpBiz implements UserOscpBiz {
 
@@ -178,8 +178,9 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
-	public @Nullable CapacityGroupSettings capacityGroupSettingsForUser(Long userId, Long entityId) {
-		return capacityGroupSettingsDao.get(new UserLongCompositePK(userId, entityId));
+	public CapacityGroupSettings capacityGroupSettingsForUser(Long userId, Long entityId) {
+		return requireNonNullObject(
+				capacityGroupSettingsDao.get(new UserLongCompositePK(userId, entityId)), entityId);
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -382,8 +383,14 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Override
 	public CapacityProviderConfiguration updateCapacityProvider(Long userId, Long entityId,
 			CapacityProviderConfigurationInput input) throws AuthorizationException {
-		CapacityProviderConfiguration conf = input.toEntity(new UserLongCompositePK(
-				requireNonNullArgument(userId, "userId"), requireNonNullArgument(entityId, "entityId")));
+		final var id = new UserLongCompositePK(requireNonNullArgument(userId, "userId"),
+				requireNonNullArgument(entityId, "entityId"));
+		final CapacityProviderConfiguration existing = requireNonNullObject(capacityProviderDao.get(id),
+				entityId);
+		final CapacityProviderConfiguration conf = input.toEntity(id);
+		if ( input.getRegistrationStatus() == null ) {
+			conf.setRegistrationStatus(existing.getRegistrationStatus());
+		}
 
 		saveOauthClientSecret(conf);
 
@@ -395,8 +402,14 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Override
 	public CapacityOptimizerConfiguration updateCapacityOptimizer(Long userId, Long entityId,
 			CapacityOptimizerConfigurationInput input) throws AuthorizationException {
-		CapacityOptimizerConfiguration conf = input.toEntity(new UserLongCompositePK(
-				requireNonNullArgument(userId, "userId"), requireNonNullArgument(entityId, "entityId")));
+		final var id = new UserLongCompositePK(requireNonNullArgument(userId, "userId"),
+				requireNonNullArgument(entityId, "entityId"));
+		final CapacityOptimizerConfiguration existing = requireNonNullObject(
+				capacityOptimizerDao.get(id), entityId);
+		final CapacityOptimizerConfiguration conf = input.toEntity(id);
+		if ( input.getRegistrationStatus() == null ) {
+			conf.setRegistrationStatus(existing.getRegistrationStatus());
+		}
 
 		saveOauthClientSecret(conf);
 
@@ -430,8 +443,10 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Override
 	public CapacityGroupSettings updateCapacityGroupSettings(Long userId, Long entityId,
 			CapacityGroupSettingsInput input) throws AuthorizationException {
-		CapacityGroupSettings settings = input.toEntity(new UserLongCompositePK(
-				requireNonNullArgument(userId, "userId"), requireNonNullArgument(entityId, "entityId")));
+		final var groupId = new UserLongCompositePK(requireNonNullArgument(userId, "userId"),
+				requireNonNullArgument(entityId, "entityId"));
+		requireNonNullObject(capacityGroupDao.get(groupId), entityId);
+		CapacityGroupSettings settings = input.toEntity(groupId);
 		UserLongCompositePK pk = requireNonNullObject(capacityGroupSettingsDao.save(settings), entityId);
 		return requireNonNullObject(capacityGroupSettingsDao.get(pk), pk);
 	}

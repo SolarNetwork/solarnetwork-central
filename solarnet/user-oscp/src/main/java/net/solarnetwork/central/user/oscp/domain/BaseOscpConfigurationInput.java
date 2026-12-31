@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.oscp.domain;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -37,19 +38,25 @@ import net.solarnetwork.util.ObjectUtils;
  * @param <T>
  *        the configuration type
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 public abstract class BaseOscpConfigurationInput<T extends BaseOscpConfigurationEntity<T>>
 		implements OscpConfigurationInput<T, UserLongCompositePK> {
 
+	@Schema(description = "A name, for display.", example = "My configuration")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)
 	private @Nullable String name;
 
+	@Schema(description = """
+			`true` if it can be used. It is `false` if left out, also in an update.""", example = "true")
 	private boolean enabled;
 
+	@Schema(description = """
+			Extra settings. Which ones there are depends on the kind of object. If left out, also in
+			an update, there are none.""", example = "{\"group-combined-asset-id\":\"site-1\"}")
 	private @Nullable Map<String, Object> serviceProps;
 
 	/**
