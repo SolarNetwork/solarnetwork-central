@@ -254,7 +254,9 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue tempReg = dataValue(List.of(deviceId, "temp"), "temp",
 				Map.of("type", "T", "idx", 8));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { tempReg });
+		deviceRegistersCache.put(
+				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
+				new CloudDataValue[] { tempReg });
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
@@ -373,7 +375,9 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue useReg = dataValue(List.of(deviceId, "use"), "use",
 				Map.of("type", "P", "idx", 0));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { useReg });
+		deviceRegistersCache.put(
+				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
+				new CloudDataValue[] { useReg });
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
@@ -500,7 +504,9 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue useReg = dataValue(List.of(deviceId, "use"), "use",
 				Map.of("type", "P", "idx", 0));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { useReg });
+		deviceRegistersCache.put(
+				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
+				new CloudDataValue[] { useReg });
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,

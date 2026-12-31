@@ -177,9 +177,9 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 	private static final String REGISTER_TYPE_METADATA = "type";
 
 	/**
-	 * A cache of eGauge device IDs to associated register information. This is
-	 * used to resolve the register index values for a given reference register
-	 * name.
+	 * A cache of access token registration IDs to associated register
+	 * information. This is used to resolve the register index values for a
+	 * given reference register name.
 	 */
 	private @Nullable Cache<String, CloudDataValue[]> deviceRegistersCache;
 
@@ -566,7 +566,9 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 	 *
 	 * <p>
 	 * This will use the configured {@link #getDeviceRegistersCache()} if
-	 * available.
+	 * available. The registers are cached for the account, device, and server
+	 * they are from, like access tokens are. A device ID is not enough, as
+	 * another account could use the same one with a server of its own.
 	 * </p>
 	 *
 	 * @param integration
@@ -580,9 +582,11 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 	private CloudDataValue @Nullable [] resolveDeviceRegisters(CloudIntegrationConfiguration integration,
 			CloudDatumStreamConfiguration datumStream, String deviceId) {
 		assert datumStream != null && deviceId != null;
-		final var cache = getDeviceRegistersCache();
+		final String cacheKey = EgaugeRestClientHelper.accessTokenRegistrationId(datumStream,
+				integration);
+		final var cache = (cacheKey != null ? getDeviceRegistersCache() : null);
 
-		CloudDataValue[] result = (cache != null ? cache.get(deviceId) : null);
+		CloudDataValue[] result = (cache != null ? cache.get(cacheKey) : null);
 		if ( result != null ) {
 			return result;
 		}
@@ -591,7 +595,7 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 		if ( response != null ) {
 			result = response.toArray(CloudDataValue[]::new);
 			if ( cache != null ) {
-				cache.put(deviceId, result);
+				cache.put(cacheKey, result);
 			}
 		}
 
@@ -774,7 +778,9 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 	/**
 	 * Get the cache to use for device register information.
 	 *
-	 * @return the cache
+	 * @return the cache; the keys are the
+	 *         {@link EgaugeRestClientHelper#accessTokenRegistrationId(CloudDatumStreamConfiguration, CloudIntegrationConfiguration)
+	 *         access token registration IDs} of the datum streams
 	 */
 	public final @Nullable Cache<String, CloudDataValue[]> getDeviceRegistersCache() {
 		return deviceRegistersCache;

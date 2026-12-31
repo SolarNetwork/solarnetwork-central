@@ -65,6 +65,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -106,6 +108,7 @@ import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.service.RemoteServiceException;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -254,7 +257,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue tempReg = dataValue(List.of(deviceId, "temp"), "temp",
 				Map.of("type", "T", "idx", 8));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { tempReg });
+		deviceRegistersCache.put(accessTokenRegistrationId(datumStream, integration),
+				new CloudDataValue[] { tempReg });
 
 		// no access token available, so must authenticate to /api/auth/unauthorized
 		server.enqueue(new MockResponse().setResponseCode(HttpStatus.NOT_FOUND.value())
@@ -344,7 +348,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue tempReg = dataValue(List.of(deviceId, "temp"), "temp",
 				Map.of("type", "T", "idx", 8));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { tempReg });
+		deviceRegistersCache.put(accessTokenRegistrationId(datumStream, integration),
+				new CloudDataValue[] { tempReg });
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
@@ -574,6 +579,110 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		// @formatter:on
 	}
 
+	private CloudDatumStreamConfiguration tempDatumStream(Long userId, String path, String deviceId) {
+		final var integration = new CloudIntegrationConfiguration(userId, randomLong(), now(),
+				randomString(), randomString());
+		integration.setServiceProps(Map.of(CloudIntegrationService.BASE_URL_SETTING,
+				server.url(path).toString() + "/{deviceId}"));
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+
+		final var mapping = new CloudDatumStreamMappingConfiguration(userId, randomLong(), now(),
+				randomString(), integration.getConfigId());
+		given(datumStreamMappingDao.get(mapping.getId())).willReturn(mapping);
+
+		final var prop = new CloudDatumStreamPropertyConfiguration(userId, mapping.getConfigId(), 1,
+				now(), Instantaneous, "temp", Reference, componentValueRef(deviceId, "temp"));
+		prop.setEnabled(true);
+		given(datumStreamPropertyDao.findAll(userId, mapping.getConfigId(), null))
+				.willReturn(List.of(prop));
+
+		final var result = new CloudDatumStreamConfiguration(userId, randomLong(), now(), randomString(),
+				randomString(), ObjectDatumKind.Node);
+		result.setDatumStreamMappingId(mapping.getConfigId());
+		result.setObjectId(randomLong());
+		result.setSourceId(randomString());
+		// @formatter:off
+		result.setServiceProps(Map.of(
+				EgaugeCloudDatumStreamService.DEVICE_ID_FILTER, deviceId,
+				CloudIntegrationService.USERNAME_SETTING, "owner",
+				CloudIntegrationService.PASSWORD_SETTING, "Secret123"
+		));
+		// @formatter:on
+		given(integrationDao.integrationForDatumStream(result.getId())).willReturn(integration);
+		return result;
+	}
+
+	/**
+	 * The registers of a device are cached per account and server, so that one
+	 * account can not provide the registers for the datum streams of another by
+	 * using the same device ID with a server of its own.
+	 */
+	@ParameterizedTest
+	// @formatter:off
+	@CsvSource(delimiter = '|', textBlock = """
+			# same account | same server | registers listed again
+			true           | true        | false
+			true           | false       | true
+			false          | true        | true
+			false          | false       | true
+			""")
+	// @formatter:on
+	public void datum_registersCache(boolean sameAccount, boolean sameServer, boolean listedAgain)
+			throws Exception {
+		// GIVEN
+		final String deviceId = randomString();
+		final Long otherUserId = (sameAccount ? TEST_USER_ID : randomLong());
+		final String otherPath = (sameServer ? "one" : "two");
+		final CloudDatumStreamConfiguration datumStream = tempDatumStream(TEST_USER_ID, "one", deviceId);
+		final CloudDatumStreamConfiguration otherDatumStream = tempDatumStream(otherUserId, otherPath,
+				deviceId);
+
+		// saved logins that are not expired
+		given(clientAccessTokenDao.get(any())).willAnswer(invocation -> {
+			final UserStringStringCompositePK id = invocation.getArgument(0);
+			return new ClientAccessTokenEntity(id, clock.instant(), "Bearer",
+					"TOKEN".getBytes(StandardCharsets.UTF_8), clock.instant(),
+					clock.instant().plus(1, ChronoUnit.HOURS));
+		});
+
+		// the servers have different indexes for the same register
+		final Map<String, Integer> registerIndexes = Map.of("one", 1, "two", 2);
+		server.setDispatcher(new Dispatcher() {
+
+			@Override
+			public MockResponse dispatch(RecordedRequest request) {
+				final var url = request.getRequestUrl();
+				final String body = (url.queryParameter("reg") != null ? "{}" : """
+						{"registers":[{"name":"temp","type":"T","idx":%d}]}
+						""".formatted(registerIndexes.get(url.pathSegments().getFirst())));
+				return new MockResponse().setResponseCode(HttpStatus.OK.value())
+						.setHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE).setBody(body);
+			}
+		});
+
+		// WHEN
+		service.latestDatum(datumStream);
+		service.latestDatum(otherDatumStream);
+
+		// THEN
+		final List<String> requests = new ArrayList<>();
+		for ( int i = 0, len = server.getRequestCount(); i < len; i++ ) {
+			final var url = server.takeRequest().getRequestUrl();
+			requests.add("%s: %s".formatted(url.pathSegments().getFirst(), url.queryParameter("reg")));
+		}
+		final List<String> expected = new ArrayList<>(List.of("one: null", "one: 1"));
+		if ( listedAgain ) {
+			expected.add("%s: null".formatted(otherPath));
+		}
+		expected.add("%s: %d".formatted(otherPath, registerIndexes.get(otherPath)));
+		// @formatter:off
+		and.then(requests)
+			.as("Registers of own account and server used in data requests")
+			.containsExactlyElementsOf(expected)
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void datum_registers404() throws Exception {
 		// GIVEN
@@ -629,7 +738,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue tempReg = dataValue(List.of(deviceId, "temp"), "temp",
 				Map.of("type", "T", "idx", 8));
-		deviceRegistersCache.put(deviceId, new CloudDataValue[] { tempReg });
+		deviceRegistersCache.put(accessTokenRegistrationId(datumStream, integration),
+				new CloudDataValue[] { tempReg });
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
