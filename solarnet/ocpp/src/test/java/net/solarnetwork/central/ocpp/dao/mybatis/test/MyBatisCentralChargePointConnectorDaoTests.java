@@ -26,9 +26,9 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
 import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -41,7 +41,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataRetrievalFailureException;
+import org.springframework.util.StringUtils;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargePointConnectorDao;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargePointDao;
 import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
@@ -381,40 +384,36 @@ public class MyBatisCentralChargePointConnectorDaoTests extends AbstractMyBatisD
 				equalTo(ChargePointStatus.Charging));
 	}
 
-	@Test
-	public void updateStatusForAllConnectors() {
-		// given
-		insert();
+	/** Only the connector with exactly the given IDs is updated. */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			0, 1, 0/1
+			1, 1, 1/1
+			2, 1, 2/1
+			1, 0, ''
+			0, 2, ''
+			-1, 1, ''
+			1, -1, ''
+			""")
+	public void updateStatus_evse(int evseId, int connectorId, String expected) {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar", userId, nodeId);
+		for ( int e : new int[] { 0, 1, 2 } ) {
+			dao.save(createTestConnector(cp.getId(), e, 1));
+		}
 
-		// add another for same charge point
-		ChargePointConnector cpc = new ChargePointConnector(
-				new ChargePointConnectorKey(last.getId().getChargePointId(), 2),
-				Instant.ofEpochMilli(System.currentTimeMillis()));
+		// WHEN
+		dao.updateChargePointStatus(cp.getId(), evseId, connectorId, ChargePointStatus.Charging);
 
+		// THEN
 		// @formatter:off
-		cpc.setInfo(StatusNotification.builder()
-				.withConnectorId(cpc.getId().getConnectorId())
-				.withStatus(ChargePointStatus.Available)
-				.withErrorCode(ChargePointErrorCode.NoError)
-				.withTimestamp(Instant.ofEpochMilli(System.currentTimeMillis())).build());
+		then(dao.findByChargePointId(cp.getId()))
+			.as("Other connectors not updated")
+			.filteredOn(c -> c.getInfo().getStatus() == ChargePointStatus.Charging)
+			.extracting(c -> c.getId().getEvseId() + "/" + c.getId().getConnectorId())
+			.containsExactly(StringUtils.commaDelimitedListToStringArray(expected))
+			;
 		// @formatter:on
-		dao.save(cpc);
-
-		// add another for a different charge point, to verify we don't update this
-		insert();
-
-		// when
-		int result = lastUpdateCount(dao.updateChargePointStatus(cpc.getId().getChargePointId(),
-				MyBatisCentralChargePointConnectorDao.ALL_CONNECTORS, ChargePointStatus.Charging));
-
-		// then
-		assertThat("Two rows updated", result, equalTo(2));
-		assertThat("Status updated for charge point",
-				dao.findByChargePointId(cpc.getId().getChargePointId()).stream()
-						.map(c -> c.getInfo().getStatus()).collect(Collectors.toList()),
-				contains(ChargePointStatus.Charging, ChargePointStatus.Charging));
-		assertThat("Other charge point status unchanged", dao.get(last.getId()).getInfo().getStatus(),
-				equalTo(last.getInfo().getStatus()));
 	}
 
 	@Test
@@ -575,10 +574,28 @@ public class MyBatisCentralChargePointConnectorDaoTests extends AbstractMyBatisD
 				.returns(id, from(ChargePointConnector::getId))
 				;
 		}
-		thenExceptionOfType(DataRetrievalFailureException.class)
-			.as("Connector of another EVSE not returned")
-			.isThrownBy(() -> dao.get(userId, new ChargePointConnectorKey(cp.getId(), 3, 1)))
-			;
+		for ( int[] ids : new int[][] { { 3, 1 }, { 1, 2 }, { -1, 1 }, { 1, -1 }, { -1, -1 } } ) {
+			thenExceptionOfType(DataRetrievalFailureException.class)
+				.as("No connector returned for EVSE %d connector %d", ids[0], ids[1])
+				.isThrownBy(() -> dao.get(userId,
+						new ChargePointConnectorKey(cp.getId(), ids[0], ids[1])))
+				;
+		}
+		// @formatter:on
+	}
+
+	/** A missing user ID must not result in the connectors of all users. */
+	@Test
+	public void find_userIdRequired() {
+		// GIVEN
+		insert();
+
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException().isThrownBy(() -> dao.findAllForOwner(null));
+		thenIllegalArgumentException().isThrownBy(
+				() -> dao.findByChargePointId(null, last.getId().getChargePointId()));
+		thenIllegalArgumentException().isThrownBy(() -> dao.get(null, last.getId()));
 		// @formatter:on
 	}
 

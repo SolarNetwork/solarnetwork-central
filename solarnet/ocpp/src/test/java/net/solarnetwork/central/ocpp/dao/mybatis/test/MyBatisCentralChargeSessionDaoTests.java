@@ -24,6 +24,7 @@ package net.solarnetwork.central.ocpp.dao.mybatis.test;
 
 import static java.lang.Integer.parseInt;
 import static java.util.stream.StreamSupport.stream;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -44,6 +45,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargePointDao;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargeSessionDao;
@@ -65,7 +68,7 @@ import net.solarnetwork.ocpp.domain.UnitOfMeasure;
  * Test cases for the {@link MyBatisCentralChargeSessionDao} class.
  * 
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -111,10 +114,14 @@ public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestS
 	}
 
 	private CentralChargeSession createTestChargeSession(long chargePointId) {
-		CentralChargeSession sess = new CentralChargeSession(UUID.randomUUID(),
+		// a transaction ID is generated for an empty one
+		return createTestChargeSession(chargePointId, "");
+	}
+
+	private CentralChargeSession createTestChargeSession(long chargePointId, String transactionId) {
+		return new CentralChargeSession(UUID.randomUUID(),
 				Instant.ofEpochMilli(System.currentTimeMillis()),
-				UUID.randomUUID().toString().substring(0, 20), chargePointId, 0, 1, "0");
-		return sess;
+				UUID.randomUUID().toString().substring(0, 20), chargePointId, 0, 1, transactionId);
 	}
 
 	@Test
@@ -129,6 +136,43 @@ public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestS
 		// then
 		assertThat("PK preserved", pk, equalTo(sess.getId()));
 		last = sess;
+	}
+
+	/**
+	 * OCPP 2 chargers create the transaction IDs, which can be any text.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "1", "0", "-1", "abc", "3f1c0a52-6b1e-4a55-9d53-0c1a7f3e9b10" })
+	public void transactionId(String transactionId) {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar");
+		final var session = createTestChargeSession(cp.getId(), transactionId);
+		final var otherSession = createTestChargeSession(cp.getId(), "other");
+
+		// WHEN
+		dao.save(session);
+		dao.save(otherSession);
+
+		// THEN
+		final var filter = new BasicOcppCriteria();
+		filter.setUserId(userId);
+		filter.setTransactionId(transactionId);
+
+		// @formatter:off
+		then(dao.get(session.getId()))
+			.as("Transaction ID saved as given")
+			.returns(transactionId, from(ChargeSession::getTransactionId))
+			;
+		then(dao.getIncompleteChargeSessionForTransaction(cp.getId(), transactionId))
+			.as("Session found by its transaction ID")
+			.returns(session.getId(), from(ChargeSession::getId))
+			;
+		then(dao.findFiltered(filter))
+			.as("Session returned for its transaction ID only")
+			.extracting(ChargeSession::getId)
+			.containsExactly(session.getId())
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -225,14 +269,27 @@ public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestS
 		assertThat("Incomplete session found", sess, equalTo(last));
 	}
 
-	@Test
-	public void findIncomplete_tx_wildcardTxId() {
+	/**
+	 * Some chargers send {@code -1} outside of a transaction, and an OCPP 2 one
+	 * could send an empty ID: these must not match the sessions of others.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "-1", "0", "" })
+	public void findIncomplete_tx_noWildcard(String transactionId) {
+		// GIVEN
 		insert();
 
-		ChargeSession s = dao.get(last.getId());
+		// WHEN
+		final ChargeSession result = dao
+				.getIncompleteChargeSessionForTransaction(last.getChargePointId(), transactionId);
 
-		ChargeSession sess = dao.getIncompleteChargeSessionForTransaction(s.getChargePointId(), "-1");
-		assertThat("Incomplete session found using wildcard tx ID", sess, equalTo(last));
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("No session returned for a transaction ID that does not exist")
+			.isNull()
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -447,7 +504,7 @@ public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestS
 		final List<ChargeSession> sessions = new ArrayList<>(sessionCount);
 		for ( int i = 0; i < sessionCount; i++ ) {
 			CentralChargeSession sess = new CentralChargeSession(UUID.randomUUID(), start.plusSeconds(i),
-					UUID.randomUUID().toString().substring(0, 20), cp.getId(), 0, 1, "0");
+					UUID.randomUUID().toString().substring(0, 20), cp.getId(), 0, 1, "");
 			sessions.add(dao.get(dao.save(sess)));
 		}
 

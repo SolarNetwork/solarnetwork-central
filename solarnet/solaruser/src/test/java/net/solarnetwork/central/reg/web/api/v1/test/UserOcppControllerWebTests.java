@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,6 +70,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.util.StringUtils;
 import net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration;
 import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
 import net.solarnetwork.central.security.AuthenticatedToken;
@@ -271,12 +273,45 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 	}
 
 	private UUID insertSession(Long chargePointId) {
+		return insertSession(chargePointId, "1");
+	}
+
+	private UUID insertSession(Long chargePointId, String transactionId) {
 		final UUID id = UUID.randomUUID();
 		jdbcTemplate.update("""
 				INSERT INTO solarev.ocpp_charge_sess (id, auth_id, cp_id, conn_id, tx_id)
-				VALUES (?, 'abc', ?, 1, '1')
-				""", id, chargePointId);
+				VALUES (?, 'abc', ?, 1, ?)
+				""", id, chargePointId, transactionId);
 		return id;
+	}
+
+	/** Transaction IDs are numbers for OCPP 1.6, and any text for OCPP 2. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			transactionId=1       | 1
+			transactionId=abc     | abc
+			transactionIds=1,abc  | 1,abc
+			transactionIds=abc,1  | 1,abc
+			transactionId=def     | ''
+			transactionId=-1      | ''
+			""")
+	public void listSessions_transactionId(String query, String expected) throws Exception {
+		// GIVEN
+		for ( String transactionId : List.of("1", "2", "abc") ) {
+			insertSession(chargePointId, transactionId);
+		}
+
+		// WHEN
+		final JsonNode result = performForData(HttpMethod.GET, "/sessions?" + query, null, 200);
+
+		// THEN
+		// @formatter:off
+		then(result.path("results"))
+			.as("Sessions returned for the transaction IDs")
+			.extracting(n -> n.path("transactionId").stringValue())
+			.containsExactlyInAnyOrder(StringUtils.commaDelimitedListToStringArray(expected))
+			;
+		// @formatter:on
 	}
 
 	/** The example of the API documentation has no EVSE ID. */
@@ -611,9 +646,10 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 		// WHEN
 		final JsonNode evse1 = performForData(HttpMethod.GET, "/connectors/$charger/1/1", null, 200);
 		final JsonNode evse2 = performForData(HttpMethod.GET, "/connectors/$charger/2/1", null, 200);
-		final ResultActions unknownEvse = performRequest(HttpMethod.GET, "/connectors/$charger/3/1",
-				null);
-		final ResultActions noEvse = performRequest(HttpMethod.GET, "/connectors/$charger/1", null);
+		final List<ResultActions> unknown = new ArrayList<>();
+		for ( String path : List.of("3/1", "1", "1/2", "-1", "1/-1", "-1/1") ) {
+			unknown.add(performRequest(HttpMethod.GET, "/connectors/$charger/" + path, null));
+		}
 
 		// THEN
 		// @formatter:off
@@ -623,7 +659,7 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 					n -> n.path("info").path("info").stringValue())
 			.containsExactly(tuple(1, "EVSE 1"), tuple(2, "EVSE 2"))
 			;
-		for ( ResultActions result : List.of(unknownEvse, noEvse) ) {
+		for ( ResultActions result : unknown ) {
 			result.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
 				;

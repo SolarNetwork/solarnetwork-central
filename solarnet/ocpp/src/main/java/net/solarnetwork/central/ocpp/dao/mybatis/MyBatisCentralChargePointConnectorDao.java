@@ -23,9 +23,11 @@
 package net.solarnetwork.central.ocpp.dao.mybatis;
 
 import static java.util.Collections.singletonMap;
+import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Collection;
 import org.springframework.dao.DataRetrievalFailureException;
 import net.solarnetwork.central.dao.mybatis.support.BaseMyBatisGenericDaoSupport;
+import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
 import net.solarnetwork.central.ocpp.dao.CentralChargePointConnectorDao;
 import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
 import net.solarnetwork.ocpp.domain.ChargePointConnector;
@@ -42,12 +44,6 @@ import net.solarnetwork.ocpp.domain.StatusNotification;
 public class MyBatisCentralChargePointConnectorDao
 		extends BaseMyBatisGenericDaoSupport<ChargePointConnector, ChargePointConnectorKey>
 		implements CentralChargePointConnectorDao {
-
-	/** An EVSE ID representing "all EVSEs". */
-	public static final int ALL_EVSES = -1;
-
-	/** A connector ID representing "all connectors". */
-	public static final int ALL_CONNECTORS = -1;
 
 	/** Query name enumeration. */
 	public enum QueryName {
@@ -106,30 +102,35 @@ public class MyBatisCentralChargePointConnectorDao
 
 	@Override
 	public Collection<ChargePointConnector> findByChargePointId(long chargePointId) {
-		return selectList(getQueryForAll(),
-				singletonMap(FILTER_PROPERTY,
-						new CentralChargePointConnector(
-								new ChargePointConnectorKey(chargePointId, ALL_EVSES, ALL_CONNECTORS))),
-				null, null);
+		final var filter = new BasicOcppCriteria();
+		filter.setChargePointId(chargePointId);
+		return selectList(getQueryForAll(), singletonMap(FILTER_PROPERTY, filter), null, null);
 	}
 
 	@Override
 	public Collection<CentralChargePointConnector> findAllForOwner(Long userId) {
-		return selectList(getQueryForAll(),
-				singletonMap(FILTER_PROPERTY, new CentralChargePointConnector(userId)), null, null);
+		final var filter = new BasicOcppCriteria();
+		filter.setUserId(requireNonNullArgument(userId, "userId"));
+		return selectList(getQueryForAll(), singletonMap(FILTER_PROPERTY, filter), null, null);
 	}
 
 	@Override
 	public Collection<CentralChargePointConnector> findByChargePointId(Long userId, long chargePointId) {
-		return selectList(getQueryForAll(), singletonMap(FILTER_PROPERTY,
-				new CentralChargePointConnector(chargePointId, ALL_EVSES, ALL_CONNECTORS, userId, null)),
-				null, null);
+		final var filter = new BasicOcppCriteria();
+		filter.setUserId(requireNonNullArgument(userId, "userId"));
+		filter.setChargePointId(chargePointId);
+		return selectList(getQueryForAll(), singletonMap(FILTER_PROPERTY, filter), null, null);
 	}
 
 	@Override
 	public CentralChargePointConnector get(Long userId, ChargePointConnectorKey id) {
+		final var filter = new BasicOcppCriteria();
+		filter.setUserId(requireNonNullArgument(userId, "userId"));
+		filter.setChargePointId(id.getChargePointId());
+		filter.setEvseId(id.getEvseId());
+		filter.setConnectorId(id.getConnectorId());
 		CentralChargePointConnector result = selectFirst(getQueryForAll(),
-				singletonMap(FILTER_PROPERTY, new CentralChargePointConnector(id, userId)));
+				singletonMap(FILTER_PROPERTY, filter));
 		if ( result == null ) {
 			throw new DataRetrievalFailureException("Entity not found.");
 		}
