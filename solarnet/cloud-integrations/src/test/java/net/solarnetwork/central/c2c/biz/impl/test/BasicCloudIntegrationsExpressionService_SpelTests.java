@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,6 +61,8 @@ import net.solarnetwork.central.support.SimpleCache;
 import net.solarnetwork.central.user.dao.UserSecretAccessDao;
 import net.solarnetwork.central.user.domain.UserSecretEntity;
 import net.solarnetwork.common.expr.spel.SpelExpressionService;
+import net.solarnetwork.domain.BasicSecurityPolicy;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.domain.datum.GeneralDatum;
@@ -310,6 +313,62 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 			.isEqualTo(expectedResult)
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * A cached tariff schedule can come from metadata that a policy does not
+	 * allow.
+	 */
+	@Test
+	public void evaluate_nodeMetadataTariffSchedule_policy() {
+		// GIVEN
+		final Long nodeId = randomLong();
+		final GeneralDatum datum = createNodeDatum(nodeId, randomString());
+		final var config = new CloudDatumStreamPropertyConfiguration(randomLong(), randomLong(), 0,
+				now(), Instantaneous, "r", SpelExpression,
+				"resolveTariffScheduleRate(nodeMetadata(), '/pm/tariffs/foo')");
+
+		final var nodeMeta = new GeneralDatumMetadata();
+		nodeMeta.putInfoValue("tariffs", "foo", TEST_TARIFF_CSV);
+		nodeMeta.putInfoValue("other", "bar", 1);
+		final var nodeMetadata = new SolarNodeMetadata(nodeId);
+		nodeMetadata.setMeta(nodeMeta);
+		given(metadataDao.get(nodeId)).willReturn(nodeMetadata);
+
+		// WHEN
+		final BigDecimal unlimited = tariffRate(config, datum, null);
+		final BigDecimal allowed = tariffRate(config, datum,
+				BasicSecurityPolicy.builder().withNodeMetadataPaths(Set.of("/pm/tariffs/*")).build());
+		final BigDecimal denied = tariffRate(config, datum,
+				BasicSecurityPolicy.builder().withNodeMetadataPaths(Set.of("/pm/other/*")).build());
+
+		// THEN
+		// @formatter:off
+		then(tariffScheduleCache
+				.get(new ObjectDatumStreamMetadataId(ObjectDatumKind.Node, nodeId, "/pm/tariffs/foo")))
+			.as("Schedule cached")
+			.isNotNull()
+			;
+		then(unlimited)
+			.as("Rate resolved without a policy")
+			.isNotNull()
+			;
+		then(allowed)
+			.as("Rate resolved with a policy that allows the metadata path")
+			.isEqualTo(unlimited)
+			;
+		then(denied)
+			.as("Cached rate not available with a policy that does not allow the metadata path")
+			.isNull()
+			;
+		// @formatter:on
+	}
+
+	private BigDecimal tariffRate(CloudDatumStreamPropertyConfiguration config, GeneralDatum datum,
+			SecurityPolicy policy) {
+		final DatumExpressionRoot root = service.createDatumExpressionRoot(config.getUserId(),
+				randomLong(), datum, null, null, null, null, policy);
+		return service.evaluateDatumPropertyExpression(config, root, null, BigDecimal.class);
 	}
 
 	@Test

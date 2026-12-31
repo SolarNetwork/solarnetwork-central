@@ -41,7 +41,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 		description = "A datum stream that is collected from a cloud service.")
 @JsonPropertyOrder({ "userId", "configId", "created", "modified", "enabled", "name",
 		"datumStreamMappingId", "schedule", "kind", "objectId", "sourceId", "serviceIdentifier",
-		"serviceProperties" })
+		"serviceProperties", "tokenId" })
 public interface CloudDatumStreamResponse {
 
 	/**
@@ -159,5 +159,16 @@ public interface CloudDatumStreamResponse {
 			The settings of the service, by their keys. Secret settings are given as in cloud
 			integrations.""", example = "{\"granularity\":\"FiveMinute\"}")
 	Map<String, Object> getServiceProperties();
+
+	/**
+	 * Get the token ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The ID of the security token the datum stream was last saved with, whose security policy
+			limits it. Left out if it was last saved in the SolarUser web application.""",
+			example = CloudIntegrationApiDocs.TOKEN_ID_EXAMPLE)
+	String getTokenId();
 
 }

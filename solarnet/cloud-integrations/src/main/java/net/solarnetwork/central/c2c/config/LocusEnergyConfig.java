@@ -66,6 +66,7 @@ import net.solarnetwork.central.c2c.http.ClientCredentialsClientRegistrationRepo
 import net.solarnetwork.central.c2c.http.OAuth2Utils;
 import net.solarnetwork.central.common.http.CachableRequestEntity;
 import net.solarnetwork.central.common.http.PasswordOAuth2AuthorizedClientProvider;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
@@ -95,6 +96,10 @@ public class LocusEnergyConfig implements SolarNetCloudIntegrationsConfiguration
 
 	@Autowired
 	private CloudIntegrationConfigurationDao integrationConfigurationDao;
+
+	@Autowired
+	@Qualifier(CLOUD_INTEGRATIONS)
+	private SecurityTokenDao securityTokenDao;
 
 	@Autowired
 	private CloudDatumStreamConfigurationDao datumStreamConfigurationDao;
@@ -221,6 +226,7 @@ public class LocusEnergyConfig implements SolarNetCloudIntegrationsConfiguration
 		service.setDatumDao(datumDao);
 		service.setQueryAuditor(queryAuditor);
 		service.setDatumStreamMetadataCache(datumStreamMetadataCache);
+		service.setSecurityTokenDao(securityTokenDao);
 		service.setDatumStreamMetadataDao(datumStreamMetadataDao);
 		service.setHttpCache(httpCache);
 		service.setAllowLocalHosts(allowHttpLocalHosts);

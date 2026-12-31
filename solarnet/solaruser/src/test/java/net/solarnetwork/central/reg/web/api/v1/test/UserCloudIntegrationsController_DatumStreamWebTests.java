@@ -157,6 +157,15 @@ public class UserCloudIntegrationsController_DatumStreamWebTests
 		return datumStreamMappingDao.get(datumStreamMappingDao.save(conf));
 	}
 
+	/**
+	 * Save a token with the datum streams of the user, as if it had saved them
+	 * last.
+	 */
+	private void saveTokenWithDatumStreams(String tokenId) {
+		jdbcTemplate.update("UPDATE solardin.cin_datum_stream SET auth_token = ? WHERE user_id = ?",
+				tokenId, userId);
+	}
+
 	private CloudDatumStreamConfiguration createDatumStream(Long userId, Long nodeId) {
 		return createDatumStream(userId, nodeId, null);
 	}
@@ -899,6 +908,8 @@ public class UserCloudIntegrationsController_DatumStreamWebTests
 
 		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId, reqNodeId);
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -951,6 +962,8 @@ public class UserCloudIntegrationsController_DatumStreamWebTests
 		final Long reqNodeId = nodeIds.get(1); // not in policy
 
 		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId, reqNodeId);
+
+		saveTokenWithDatumStreams(tokenId);
 
 		// WHEN
 		final Instant now = Instant.now();

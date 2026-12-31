@@ -32,6 +32,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomSourceId;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import java.sql.Timestamp;
@@ -45,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import net.solarnetwork.central.c2c.dao.BasicFilter;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamConfigurationDao;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamMappingConfigurationDao;
@@ -54,6 +56,8 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao.MergeMode;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.SecurityTokenStatus;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.CommonDbTestUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
@@ -1067,6 +1071,122 @@ public class JdbcCloudDatumStreamConfigurationDaoTests extends AbstractJUnit5Jdb
 			))
 			;
 		// @formatter:on
+	}
+
+	private String insertToken() {
+		final String tokenId = randomString(20);
+		CommonDbTestUtils.insertSecurityToken(jdbcTemplate, tokenId, randomString(), userId,
+				SecurityTokenStatus.Active, SecurityTokenType.User, null);
+		return tokenId;
+	}
+
+	private int deleteToken(String tokenId) {
+		return jdbcTemplate.update("DELETE FROM solaruser.user_auth_token WHERE auth_token = ?",
+				tokenId);
+	}
+
+	private CloudDatumStreamConfiguration createWithToken(String tokenId) {
+		final CloudDatumStreamConfiguration conf = newCloudDatumStreamConfiguration(userId, null, null,
+				ObjectDatumKind.Node, randomLong(), randomString(), randomString(), randomString(),
+				Map.of("foo", "bar"));
+		conf.setTokenId(tokenId);
+		return dao.get(dao.create(userId, conf));
+	}
+
+	@Test
+	public void token() {
+		// GIVEN
+		final String tokenId = insertToken();
+		final String otherTokenId = insertToken();
+
+		// WHEN
+		final CloudDatumStreamConfiguration created = createWithToken(tokenId);
+		final CloudDatumStreamConfiguration listed = dao.findAll(userId, null).iterator().next();
+		dao.mergeServiceProperties(created.getId(), MergeMode.Simple, Map.of("foo", "bam"));
+		final CloudDatumStreamConfiguration merged = dao.get(created.getId());
+		merged.setTokenId(otherTokenId);
+		dao.save(merged);
+		final CloudDatumStreamConfiguration changed = dao.get(created.getId());
+		changed.setTokenId(null);
+		dao.save(changed);
+		final CloudDatumStreamConfiguration removed = dao.get(created.getId());
+
+		// THEN
+		// @formatter:off
+		then(created)
+			.as("Token ID saved with new entity")
+			.returns(tokenId, CloudDatumStreamConfiguration::getTokenId)
+			;
+		then(listed)
+			.as("Token ID listed")
+			.returns(tokenId, CloudDatumStreamConfiguration::getTokenId)
+			.as("Same as entity")
+			.matches(created::isSameAs)
+			;
+		then(merged)
+			.as("Token ID not the same as other token")
+			.matches(c -> !c.isSameAs(created))
+			;
+		then(removed)
+			.as("Token ID removed")
+			.returns(null, CloudDatumStreamConfiguration::getTokenId)
+			.as("Service properties kept")
+			.returns("bam", c -> c.serviceProperty("foo", String.class))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void token_unknown() {
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Datum stream can not be saved with a token that does not exist")
+			.isThrownBy(() -> createWithToken(randomString(20)))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_inUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		createWithToken(tokenId);
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(DataIntegrityViolationException.class)
+			.as("Token of a datum stream can not be deleted")
+			.isThrownBy(() -> deleteToken(tokenId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void deleteToken_notInUse() {
+		// GIVEN
+		final String tokenId = insertToken();
+		final CloudDatumStreamConfiguration conf = createWithToken(tokenId);
+
+		// WHEN
+		conf.setTokenId(null);
+		dao.save(conf);
+
+		// THEN
+		then(deleteToken(tokenId)).as("Token can be deleted when no datum stream uses it").isOne();
+	}
+
+	@Test
+	public void deleteUser_withToken() {
+		// GIVEN
+		final String tokenId = insertToken();
+		createWithToken(tokenId);
+
+		// WHEN
+		jdbcTemplate.update("DELETE FROM solaruser.user_user WHERE id = ?", userId);
+
+		// THEN
+		then(allCloudDatumStreamConfigurationData(jdbcTemplate))
+				.as("Datum streams deleted with their account").isEmpty();
 	}
 
 }

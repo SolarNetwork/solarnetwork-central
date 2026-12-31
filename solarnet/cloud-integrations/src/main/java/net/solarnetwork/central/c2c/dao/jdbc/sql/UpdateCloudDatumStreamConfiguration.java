@@ -38,7 +38,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * Support for UPDATE for {@link CloudDatumStreamConfiguration} entities.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class UpdateCloudDatumStreamConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -53,6 +53,7 @@ public final class UpdateCloudDatumStreamConfiguration implements PreparedStatem
 				, obj_id = ?
 				, source_id = ?
 				, sprops = ?::jsonb
+				, auth_token = ?
 			WHERE user_id = ? AND id = ?
 			""";
 
@@ -100,6 +101,7 @@ public final class UpdateCloudDatumStreamConfiguration implements PreparedStatem
 		stmt.setObject(++p, entity.getObjectId());
 		stmt.setString(++p, entity.getSourceId());
 		stmt.setString(++p, entity.getServicePropsJson());
+		stmt.setString(++p, entity.getTokenId());
 
 		stmt.setObject(++p, id.getUserId());
 		stmt.setObject(++p, id.getEntityId());

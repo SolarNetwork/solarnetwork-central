@@ -45,11 +45,13 @@ import java.util.Set;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
@@ -83,11 +85,13 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.SecurityTokenType;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestActor;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
+import net.solarnetwork.central.test.tenant.TestToken;
 import net.solarnetwork.central.user.c2c.aop.UserCloudIntegrationsSecurityAspect;
 import net.solarnetwork.central.user.c2c.biz.UserCloudIntegrationsBiz;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
@@ -379,6 +383,17 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		return StreamSupport.stream(results.spliterator(), false).map(Entity::getId).collect(toSet());
 	}
 
+	/**
+	 * Save the active token with datum streams, as if it had saved them last.
+	 */
+	private void saveActiveToken(Iterable<UserLongCompositePK> datumStreamIds) {
+		for ( UserLongCompositePK id : datumStreamIds ) {
+			final CloudDatumStreamConfiguration conf = datumStreamDao.get(id);
+			conf.setTokenId(SecurityUtils.currentTokenId());
+			datumStreamDao.save(conf);
+		}
+	}
+
 	private void thenDenied(String description, ThrowingCallable call) {
 		// @formatter:off
 		thenExceptionOfType(AuthorizationException.class)
@@ -436,6 +451,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void saveDatumStream_letterCaseIgnored() {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// WHEN
 		biz.saveConfiguration(single, datumStreamInput(SINGLE, "/A/1", null));
@@ -630,6 +646,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void change_pattern_denied() {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// THEN
 		for ( UserLongCompositePK id : deniedStreams() ) {
@@ -670,6 +687,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void change_pattern_allowed() {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// THEN
 		for ( UserLongCompositePK id : List.of(single, mapped, devices) ) {
@@ -734,6 +752,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void saveDatumStream_pattern_denied() {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// THEN
 		for ( CloudDatumStreamConfigurationInput input : deniedInputs() ) {
@@ -751,6 +770,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void saveDatumStream_pattern_allowed() {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// @formatter:off
 		final List<CloudDatumStreamConfigurationInput> inputs = List.of(
@@ -778,6 +798,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 	public void mergeServiceProperties_pattern(MergeMode mode) {
 		// GIVEN
 		patternToken.become();
+		saveActiveToken(aStreams());
 
 		// THEN
 		thenDenied("Mapping to a source that is not allowed denied",
@@ -814,6 +835,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		final UserLongCompositePK id = datumStream(SINGLE, "/a/1", Map.of("virtualSourceIds",
 				List.of("/{x}/v"), "placeholders", Map.of("x", "a", "y", "b")));
 		patternToken.become();
+		saveActiveToken(List.of(id));
 
 		// WHEN
 		final ThrowingCallable call = () -> biz.mergeConfigurationServiceProperties(id, mode,
@@ -841,6 +863,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		final UserLongCompositePK id = datumStream(SINGLE, "/a/1",
 				Map.of("virtualSourceIds", List.of("/{x}/v"), "placeholders", Map.of("x", "a")));
 		patternToken.become();
+		saveActiveToken(List.of(id));
 
 		// WHEN
 		final ThrowingCallable call = () -> biz.mergeConfigurationServiceProperties(id, mode,
@@ -865,6 +888,7 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		// GIVEN
 		final UserLongCompositePK unused = mapping(a, integrationId);
 		patternToken.become();
+		saveActiveToken(aStreams());
 		final UserLongCompositePK[] allowed = Stream
 				.concat(Stream.of(single, mapped, devices).map(this::mappingOf), Stream.of(unused))
 				.toArray(UserLongCompositePK[]::new);
@@ -1068,6 +1092,317 @@ public class UserCloudIntegrationsBizSourcePolicyTests extends AbstractJUnit5Jdb
 		then(datumStreamDao.get(bStream))
 			.as("Other user's datum stream exists")
 			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	private @Nullable String savedTokenId(UserLongCompositePK id) {
+		return datumStreamDao.get(id).getTokenId();
+	}
+
+	private static CloudDatumStreamMappingConfigurationInput mappingInput(Long integrationId) {
+		final var input = new CloudDatumStreamMappingConfigurationInput();
+		input.setName("Changed");
+		input.setIntegrationId(integrationId);
+		return input;
+	}
+
+	/**
+	 * The token that saves a datum stream is saved with it, and removed when
+	 * saved by a user without one.
+	 */
+	@Test
+	public void saveDatumStream_token() {
+		// GIVEN
+		final var input = datumStreamInput(SINGLE, "/a/1", null);
+
+		// THEN
+		// @formatter:off
+		patternToken.become();
+		final UserLongCompositePK id = biz.saveConfiguration(unassignedEntityIdKey(a.userId()), input)
+				.getId();
+		then(savedTokenId(id))
+			.as("Token saved with new datum stream")
+			.isNotNull()
+			.isEqualTo(SecurityUtils.currentTokenId())
+			;
+		a.tokenActor().become();
+		then(biz.saveConfiguration(id, input))
+			.as("Token that last saved the datum stream returned")
+			.returns(SecurityUtils.currentTokenId(), CloudDatumStreamConfiguration::getTokenId)
+			;
+		biz.updateConfigurationEnabled(id, false, CloudDatumStreamConfiguration.class);
+		a.userActor().become();
+		biz.updateConfigurationEnabled(id, true, CloudDatumStreamConfiguration.class);
+		then(savedTokenId(id))
+			.as("Enabling a datum stream does not change the token")
+			.isNotNull()
+			;
+		then(biz.saveConfiguration(id, input))
+			.as("Token removed when saved by a user")
+			.returns(null, CloudDatumStreamConfiguration::getTokenId)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Merging service properties changes what a datum stream does, so counts as
+	 * saving it.
+	 */
+	@ParameterizedTest
+	@EnumSource(MergeMode.class)
+	public void mergeServiceProperties_token(MergeMode mode) {
+		// GIVEN
+		patternToken.become();
+		saveActiveToken(List.of(single));
+
+		// THEN
+		// @formatter:off
+		biz.mergeConfigurationServiceProperties(single, mode, Map.of("foo", "bar"),
+				CloudDatumStreamConfiguration.class);
+		then(savedTokenId(single))
+			.as("Token that merged properties kept")
+			.isEqualTo(SecurityUtils.currentTokenId())
+			;
+		a.tokenActor().become();
+		biz.mergeConfigurationServiceProperties(single, mode, Map.of("foo", "bim"),
+				CloudDatumStreamConfiguration.class);
+		then(savedTokenId(single))
+			.as("Token that last merged properties saved")
+			.isEqualTo(SecurityUtils.currentTokenId())
+			;
+		a.userActor().become();
+		biz.mergeConfigurationServiceProperties(single, mode, Map.of("foo", "bam"),
+				CloudDatumStreamConfiguration.class);
+		then(datumStreamDao.get(single))
+			.as("Token removed when properties merged by a user")
+			.returns(null, CloudDatumStreamConfiguration::getTokenId)
+			.as("Properties merged")
+			.returns("bam", ds -> ds.serviceProperty("foo", String.class))
+			.as("Nothing else changed")
+			.returns("Test", CloudDatumStreamConfiguration::getName)
+			.returns("/a/1", CloudDatumStreamConfiguration::getSourceId)
+			;
+		// @formatter:on
+	}
+
+	private void thenChangesDenied(UserLongCompositePK id) {
+		final UserLongCompositePK mappingId = mappingOf(id);
+		thenDenied("Saving a datum stream denied",
+				() -> biz.saveConfiguration(id, datumStreamInput(SINGLE, "/a/1", null)));
+		thenDenied("Enabling a datum stream denied",
+				() -> biz.updateConfigurationEnabled(id, false, CloudDatumStreamConfiguration.class));
+		thenDenied("Merging datum stream service properties denied",
+				() -> biz.mergeConfigurationServiceProperties(id, MergeMode.Simple, Map.of("foo", "bar"),
+						CloudDatumStreamConfiguration.class));
+		thenDenied("Deleting a datum stream denied",
+				() -> biz.deleteConfiguration(id, CloudDatumStreamConfiguration.class));
+		thenDenied("Saving datum stream settings denied",
+				() -> biz.saveConfiguration(id, settingsInput()));
+		thenDenied("Deleting datum stream settings denied",
+				() -> biz.deleteConfiguration(id, CloudDatumStreamSettingsEntity.class));
+		thenMappingChangesDenied(mappingId);
+		thenStreamUnchanged(id);
+	}
+
+	private void thenMappingChangesDenied(UserLongCompositePK mappingId) {
+		thenDenied("Saving a mapping denied",
+				() -> biz.saveConfiguration(mappingId, mappingInput(integrationId)));
+		thenDenied("Merging mapping service properties denied",
+				() -> biz.mergeConfigurationServiceProperties(mappingId, MergeMode.Simple,
+						Map.of("foo", "bar"), CloudDatumStreamMappingConfiguration.class));
+		thenDenied("Deleting a mapping denied",
+				() -> biz.deleteConfiguration(mappingId, CloudDatumStreamMappingConfiguration.class));
+		thenDenied("Saving a property denied",
+				() -> biz.saveConfiguration(property(mappingId), propertyInput("changed")));
+		thenDenied("Adding a property denied", () -> biz.saveConfiguration(
+				new UserLongIntegerCompositePK(mappingId.getUserId(), mappingId.getEntityId(), 1),
+				propertyInput("added")));
+		thenDenied("Disabling a property denied",
+				() -> biz.updateConfigurationEnabled(property(mappingId), false,
+						CloudDatumStreamPropertyConfiguration.class));
+		thenDenied("Deleting a property denied", () -> biz.deleteConfiguration(property(mappingId),
+				CloudDatumStreamPropertyConfiguration.class));
+		thenDenied("Replacing properties denied", () -> biz
+				.replaceDatumStreamPropertyConfiguration(mappingId, List.of(propertyInput("changed"))));
+		thenDenied("Removing all properties denied",
+				() -> biz.replaceDatumStreamPropertyConfiguration(mappingId, List.of()));
+	}
+
+	/**
+	 * A limited token can not change a datum stream, or a mapping it uses, that
+	 * was saved without a token or with another one.
+	 */
+	@Test
+	public void change_savedWithoutToken_denied() {
+		// GIVEN
+		patternToken.become();
+
+		// THEN
+		thenChangesDenied(single);
+	}
+
+	@Test
+	public void change_savedWithUnrestrictedToken_denied() {
+		// GIVEN
+		a.tokenActor().become();
+		saveActiveToken(List.of(single));
+		patternToken.become();
+
+		// THEN
+		thenChangesDenied(single);
+	}
+
+	@Test
+	public void change_savedWithOtherRestrictedToken_denied() {
+		// GIVEN
+		exactToken.become();
+		saveActiveToken(List.of(single));
+		patternToken.become();
+
+		// THEN
+		thenChangesDenied(single);
+	}
+
+	/**
+	 * The expressions of a mapping can read node metadata, so a token that is
+	 * limited in another way than by node or source is restricted as well.
+	 */
+	@Test
+	public void change_otherRestriction_denied() {
+		// GIVEN
+		final TestToken token = a.newToken(SecurityTokenType.User,
+				BasicSecurityPolicy.builder().withNodeMetadataPaths(Set.of("/pm/x/**")).build());
+		token.insert(jdbcTemplate);
+		TestActor.token("node metadata", token).become();
+
+		// THEN
+		thenChangesDenied(single);
+	}
+
+	/**
+	 * The tasks of a datum stream are not saved with a token, so depend only on
+	 * its node and sources.
+	 */
+	@Test
+	public void changeTasks_savedWithoutToken_allowed() {
+		// GIVEN
+		patternToken.become();
+
+		// THEN
+		// @formatter:off
+		then(biz.updateDatumStreamPollTaskState(single, BasicClaimableJobState.Completed))
+			.as("Poll task stopped")
+			.returns(BasicClaimableJobState.Completed, CloudDatumStreamPollTaskEntity::getState)
+			;
+		then(biz.replaceDatumStreamRakeTasks(single, List.of()))
+			.as("Rake tasks removed")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A mapping can be shared, so all the datum streams that use it count.
+	 */
+	@Test
+	public void changeMapping_sharedWithOtherToken_denied() {
+		// GIVEN
+		final CloudDatumStreamConfiguration conf = datumStreamDao.get(mapped);
+		conf.setDatumStreamMappingId(mappingOf(single).getEntityId());
+		datumStreamDao.save(conf);
+		patternToken.become();
+		saveActiveToken(List.of(single));
+
+		// THEN
+		thenMappingChangesDenied(mappingOf(single));
+		thenStreamUnchanged(single);
+	}
+
+	@Test
+	public void changeMapping_allowed() {
+		// GIVEN
+		final UserLongCompositePK unused = mapping(a, integrationId);
+		patternToken.become();
+		saveActiveToken(List.of(single));
+
+		// THEN
+		for ( UserLongCompositePK id : List.of(mappingOf(single), unused) ) {
+			// @formatter:off
+			then(biz.saveConfiguration(property(id), propertyInput("changed")))
+				.as("Property saved")
+				.returns("changed", CloudDatumStreamPropertyConfiguration::getPropertyName)
+				;
+			biz.updateConfigurationEnabled(property(id), false,
+					CloudDatumStreamPropertyConfiguration.class);
+			then(biz.replaceDatumStreamPropertyConfiguration(id, List.of(propertyInput("replaced"))))
+				.as("Properties replaced")
+				.hasSize(1)
+				;
+			then(biz.saveConfiguration(id, mappingInput(integrationId)))
+				.as("Mapping saved")
+				.returns("Changed", CloudDatumStreamMappingConfiguration::getName)
+				;
+			biz.deleteConfiguration(id, CloudDatumStreamMappingConfiguration.class);
+			then(mappingDao.get(id))
+				.as("Mapping deleted")
+				.isNull()
+				;
+			// @formatter:on
+		}
+	}
+
+	/**
+	 * An unassigned ID is for all the entities of an account, which a limited
+	 * token can not change.
+	 */
+	@Test
+	public void change_allEntities_restrictedToken_denied() {
+		// GIVEN
+		final UserLongCompositePK all = unassignedEntityIdKey(a.userId());
+		final UserLongIntegerCompositePK allProperties = UserLongIntegerCompositePK
+				.unassignedEntityIdKey(a.userId(), UserLongIntegerCompositePK.UNASSIGNED_GROUP_ID);
+		patternToken.become();
+
+		// THEN
+		thenDenied("Disabling all datum streams denied",
+				() -> biz.updateConfigurationEnabled(all, false, CloudDatumStreamConfiguration.class));
+		thenDenied("Deleting all datum streams denied",
+				() -> biz.deleteConfiguration(all, CloudDatumStreamConfiguration.class));
+		thenDenied("Deleting all settings denied",
+				() -> biz.deleteConfiguration(all, CloudDatumStreamSettingsEntity.class));
+		thenDenied("Deleting all mappings denied",
+				() -> biz.deleteConfiguration(all, CloudDatumStreamMappingConfiguration.class));
+		thenDenied("Disabling all properties denied", () -> biz.updateConfigurationEnabled(allProperties,
+				false, CloudDatumStreamPropertyConfiguration.class));
+		thenDenied("Deleting all properties denied", () -> biz.deleteConfiguration(allProperties,
+				CloudDatumStreamPropertyConfiguration.class));
+		aStreams().forEach(this::thenStreamUnchanged);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void change_savedWithRestrictedToken_unrestricted(boolean token) {
+		// GIVEN
+		patternToken.become();
+		saveActiveToken(List.of(single));
+		(token ? a.tokenActor() : a.userActor()).become();
+
+		// THEN
+		// @formatter:off
+		then(biz.saveConfiguration(property(mappingOf(single)), propertyInput("changed")))
+			.as("Property saved")
+			.returns("changed", CloudDatumStreamPropertyConfiguration::getPropertyName)
+			;
+		biz.updateConfigurationEnabled(single, false, CloudDatumStreamConfiguration.class);
+		then(biz.saveConfiguration(single, datumStreamInput(SINGLE, "/c/1", null)))
+			.as("Datum stream saved with any source")
+			.returns("/c/1", CloudDatumStreamConfiguration::getSourceId)
+			;
+		biz.deleteConfiguration(single, CloudDatumStreamConfiguration.class);
+		then(datumStreamDao.get(single))
+			.as("Datum stream deleted")
+			.isNull()
 			;
 		// @formatter:on
 	}

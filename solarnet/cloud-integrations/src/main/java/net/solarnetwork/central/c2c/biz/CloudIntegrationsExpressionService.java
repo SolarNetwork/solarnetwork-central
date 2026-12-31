@@ -30,6 +30,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.datum.biz.DatumStreamsAccessor;
 import net.solarnetwork.central.datum.domain.DatumExpressionRoot;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumMetadataOperations;
 
@@ -37,7 +38,7 @@ import net.solarnetwork.domain.datum.DatumMetadataOperations;
  * API for a service that can evaluate expressions.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public interface CloudIntegrationsExpressionService {
 
@@ -76,10 +77,48 @@ public interface CloudIntegrationsExpressionService {
 	 * @return the root
 	 * @since 1.1
 	 */
-	DatumExpressionRoot createDatumExpressionRoot(Long userId, Long integrationId, Datum datum,
+	default DatumExpressionRoot createDatumExpressionRoot(Long userId, Long integrationId, Datum datum,
 			@Nullable Map<String, ?> parameters, @Nullable DatumMetadataOperations metadata,
 			@Nullable DatumStreamsAccessor datumStreamsAccessor,
-			@Nullable HttpOperations httpOperations);
+			@Nullable HttpOperations httpOperations) {
+		return createDatumExpressionRoot(userId, integrationId, datum, parameters, metadata,
+				datumStreamsAccessor, httpOperations, null);
+	}
+
+	/**
+	 * Create a standard datum expression root instance that is restricted to a
+	 * security policy.
+	 *
+	 * <p>
+	 * The policy is applied to the node metadata the root provides. The given
+	 * {@code metadata} and {@code datumStreamsAccessor} are used as they are,
+	 * so must be restricted already. User secrets are not restricted by a
+	 * policy.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the owner user ID
+	 * @param integrationId
+	 *        the integration ID
+	 * @param datum
+	 *        the datum
+	 * @param parameters
+	 *        the parameters
+	 * @param metadata
+	 *        the metadata
+	 * @param datumStreamsAccessor
+	 *        the datum streams accessor
+	 * @param httpOperations
+	 *        the optional HTTP operations
+	 * @param policy
+	 *        the policy to apply, or {@code null} for no restriction
+	 * @return the root
+	 * @since 1.5
+	 */
+	DatumExpressionRoot createDatumExpressionRoot(Long userId, Long integrationId, Datum datum,
+			@Nullable Map<String, ?> parameters, @Nullable DatumMetadataOperations metadata,
+			@Nullable DatumStreamsAccessor datumStreamsAccessor, @Nullable HttpOperations httpOperations,
+			@Nullable SecurityPolicy policy);
 
 	/**
 	 * Get an {@link Expression} instance for a property configuration.

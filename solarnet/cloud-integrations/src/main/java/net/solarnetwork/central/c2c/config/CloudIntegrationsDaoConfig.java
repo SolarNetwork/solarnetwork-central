@@ -24,6 +24,7 @@ package net.solarnetwork.central.c2c.config;
 
 import static net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -46,12 +47,14 @@ import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamRakeTaskDao;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudDatumStreamSettingsEntityDao;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcCloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.dao.jdbc.JdbcUserSettingsEntityDao;
+import net.solarnetwork.central.common.dao.jdbc.JdbcSecurityTokenDao;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 
 /**
  * Cloud integrations DAO configuration.
  *
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -152,6 +155,19 @@ public class CloudIntegrationsDaoConfig {
 	@Bean
 	public CloudDatumStreamSettingsEntityDao cloudDatumStreamSettingsEntityDao() {
 		return new JdbcCloudDatumStreamSettingsEntityDao(jdbcOperations);
+	}
+
+	/**
+	 * A security token DAO that provides active tokens only, for the policies
+	 * of the tokens that datum streams were saved with.
+	 *
+	 * @return the DAO
+	 * @since 1.5
+	 */
+	@Bean(defaultCandidate = false)
+	@Qualifier(CLOUD_INTEGRATIONS)
+	public SecurityTokenDao cloudIntegrationsSecurityTokenDao() {
+		return new JdbcSecurityTokenDao(jdbcOperations);
 	}
 
 }

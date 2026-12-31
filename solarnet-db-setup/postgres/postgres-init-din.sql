@@ -460,6 +460,10 @@ CREATE TABLE solardin.cin_datum_stream_prop (
  * @column obj_id 		the datum stream object ID (node ID, location ID)
  * @column source_id 	the datum stream source ID (supports placeholders)
  * @column sprops 		the cloud integration service properties
+ * @column auth_token	the ID of the security token that last saved the configuration, if any;
+ *						the datum stream, and the expressions of its mapping, are restricted to
+ *						what the security policy of that token allows at the time they are used,
+ *						and the token can not be deleted
  */
 CREATE TABLE solardin.cin_datum_stream (
 	user_id			BIGINT NOT NULL,
@@ -475,6 +479,7 @@ CREATE TABLE solardin.cin_datum_stream (
 	obj_id 			BIGINT,
 	source_id 		CHARACTER VARYING(256),
 	sprops			jsonb,
+	auth_token		TEXT,
 	CONSTRAINT cin_datum_stream_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT cin_datum_stream_user_fk FOREIGN KEY (user_id)
 		REFERENCES solaruser.user_user (id) MATCH SIMPLE
@@ -482,6 +487,9 @@ CREATE TABLE solardin.cin_datum_stream (
 	CONSTRAINT cin_datum_stream_map_fk FOREIGN KEY (user_id, map_id)
 		REFERENCES solardin.cin_datum_stream_map (user_id, id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE SET NULL (map_id),
+	CONSTRAINT cin_datum_stream_token_fk FOREIGN KEY (auth_token)
+		REFERENCES solaruser.user_auth_token (auth_token) MATCH SIMPLE
+		ON UPDATE NO ACTION ON DELETE NO ACTION,
 	CONSTRAINT cin_datum_stream_cname_len CHECK (length(cname) <= 64)
 );
 

@@ -50,8 +50,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
+import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.security.AuthenticatedUser;
 import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
@@ -59,8 +62,8 @@ import net.solarnetwork.central.test.CommonDbTestUtils;
 
 /**
  * Web tests for deleting security tokens that datum input endpoints,
- * instruction input endpoints, datum exports, and datum expire policies were
- * saved with.
+ * instruction input endpoints, datum exports, datum expire policies, and cloud
+ * datum streams were saved with.
  *
  * <p>
  * These tests are not transactional, because the database refuses the delete,
@@ -73,6 +76,8 @@ import net.solarnetwork.central.test.CommonDbTestUtils;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles({ SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS,
+		SolarNetCommonConfiguration.DEVMODE })
 public class UserAuthTokenDeleteWebTests {
 
 	/** The ways to delete a token. */
@@ -111,6 +116,12 @@ public class UserAuthTokenDeleteWebTests {
 		ExpirePolicy("datum expire policies", """
 				INSERT INTO solaruser.user_expire_data_conf (user_id,cname,auth_token,sident,expire_days)
 				VALUES (?,?,?,'test',1)
+				"""),
+
+		/** A cloud datum stream. */
+		CloudDatumStream("cloud datum streams", """
+				INSERT INTO solardin.cin_datum_stream (user_id,cname,auth_token,sident,kind)
+				VALUES (?,?,?,'test','n')
 				""");
 
 		private final String title;
@@ -217,7 +228,8 @@ public class UserAuthTokenDeleteWebTests {
 				"datum input endpoints (Endpoint 1, Endpoint 2); "
 						+ "instruction input endpoints (InstructionEndpoint 1, InstructionEndpoint 2); "
 						+ "datum exports (Export 1, Export 2); "
-						+ "datum expire policies (ExpirePolicy 1, ExpirePolicy 2)");
+						+ "datum expire policies (ExpirePolicy 1, ExpirePolicy 2); "
+						+ "cloud datum streams (CloudDatumStream 1, CloudDatumStream 2)");
 	}
 
 	@ParameterizedTest

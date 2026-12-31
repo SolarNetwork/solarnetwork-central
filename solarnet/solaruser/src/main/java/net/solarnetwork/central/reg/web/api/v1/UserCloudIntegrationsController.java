@@ -985,7 +985,7 @@ public class UserCloudIntegrationsController {
 					A cloud integration that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.MAPPING_DATUM_STREAM_PASSWORD_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1026,7 +1026,7 @@ public class UserCloudIntegrationsController {
 					Change some of the extra details, the `serviceProperties`, of a datum stream mapping.
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_MAPPING_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping update service properties",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-update-service-properties"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "The details to change, by their keys.",
@@ -1073,7 +1073,7 @@ public class UserCloudIntegrationsController {
 					Delete a datum stream mapping, with its properties. Cloud datum streams that use it
 					are kept, without a mapping. A mapping that does not exist is ignored.
 
-					""" + CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+					""" + CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping delete",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-delete"))
 	@ApiResponse(responseCode = "200", description = "The datum stream mapping was deleted.",
@@ -1160,7 +1160,8 @@ public class UserCloudIntegrationsController {
 					for properties with the value type `s`.
 					A mapping that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.EXPRESSION_TOKEN_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping Property create",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-property-create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1245,7 +1246,8 @@ public class UserCloudIntegrationsController {
 					for properties with the value type `s`.
 					A mapping that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.EXPRESSION_TOKEN_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping Property save",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-property-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1289,7 +1291,7 @@ public class UserCloudIntegrationsController {
 					Enable or disable a property of a datum stream mapping. The data of a disabled
 					property is not collected.
 					""" + CloudIntegrationApiDocs.UNKNOWN_PROPERTY_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping Property update enabled",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-property-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The property was updated.",
@@ -1330,7 +1332,7 @@ public class UserCloudIntegrationsController {
 					Delete a property of a datum stream mapping. The other properties keep their index. A
 					property that does not exist is ignored.
 
-					""" + CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
+					""" + CloudIntegrationApiDocs.MAPPING_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping Property delete",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-property-delete"))
 	@ApiResponse(responseCode = "200", description = "The property was deleted.",
@@ -1415,7 +1417,8 @@ public class UserCloudIntegrationsController {
 
 					A node of another account gets a `403` response.
 
-					""" + CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+					""" + CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.DATUM_STREAM_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream create",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1497,7 +1500,8 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.DATUM_STREAM_PASSWORD_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.DATUM_STREAM_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1541,7 +1545,8 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.DATUM_STREAM_PASSWORD_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.DATUM_STREAM_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update service properties",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update-service-properties"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(description = "The settings to change, by their keys.",
@@ -1595,7 +1600,7 @@ public class UserCloudIntegrationsController {
 
 					They are not started while its cloud integration is disabled.
 					""" + CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update enabled",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update-enabled"))
 	@ApiResponse(responseCode = "200", description = "The cloud datum stream was updated.",
@@ -1631,7 +1636,7 @@ public class UserCloudIntegrationsController {
 					Delete a cloud datum stream, with its settings, poll task, and rake tasks. The datum
 					it collected are kept. A cloud datum stream that does not exist is ignored.
 
-					""" + CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+					""" + CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream delete",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-delete"))
 	@ApiResponse(responseCode = "200", description = "The cloud datum stream was deleted.",
@@ -1768,7 +1773,7 @@ public class UserCloudIntegrationsController {
 					of the account.
 					A cloud datum stream that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+							+ CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Settings save",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-settings-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -1806,7 +1811,7 @@ public class UserCloudIntegrationsController {
 					Delete the settings of a cloud datum stream, so that the settings of the account
 					apply, or the default ones. A cloud datum stream without settings is ignored.
 
-					""" + CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
+					""" + CloudIntegrationApiDocs.DATUM_STREAM_CHANGE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Settings delete",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-settings-delete"))
 	@ApiResponse(responseCode = "200", description = "The settings were deleted.",
@@ -1846,7 +1851,8 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n" + """
 					If the security policy of the token is limited to some nodes, it must allow the node
 					of the datum stream, or the response is a `403`. If it is limited to some sources,
-					only datum of those are listed.""",
+					only datum of those are listed.
+					""" + CloudIntegrationApiDocs.DATUM_STREAM_TOKEN_DENIED_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream datum view latest",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-datum-view-latest"))
 	@ApiResponse(responseCode = "200", description = "The latest datum.",
@@ -1890,7 +1896,8 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n" + """
 					If the security policy of the token is limited to some nodes, it must allow the node
 					of the datum stream, or the response is a `403`. If it is limited to some sources,
-					only datum of those are listed.""",
+					only datum of those are listed.
+					""" + CloudIntegrationApiDocs.DATUM_STREAM_TOKEN_DENIED_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream datum list",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-datum-list"),
 			parameters = {

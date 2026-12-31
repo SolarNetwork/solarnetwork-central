@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.user.support;
 
+import static net.solarnetwork.central.datum.support.DatumUtils.SOURCE_ID_MATCHER;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Base64;
 import java.util.Locale;
@@ -30,12 +31,12 @@ import javax.cache.Cache;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.expression.Expression;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import net.solarnetwork.central.common.dao.SolarNodeMetadataReadOnlyDao;
 import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.dao.UserMetadataReadOnlyDao;
 import net.solarnetwork.central.datum.biz.DatumStreamsAccessor;
+import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeOwnership;
 import net.solarnetwork.central.domain.UserMetadataEntity;
@@ -55,7 +56,7 @@ import net.solarnetwork.service.ExpressionService;
  * Basic implementation of {@link InstructionsExpressionService}.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class BasicInstructionsExpressionService implements InstructionsExpressionService {
 
@@ -67,30 +68,23 @@ public class BasicInstructionsExpressionService implements InstructionsExpressio
 	private @Nullable SolarNodeMetadataReadOnlyDao nodeMetadataDao;
 	private @Nullable UserSecretAccessDao userSecretAccessDao;
 
-	private static PathMatcher defaultSourceIdPathMatcher() {
-		var pm = new AntPathMatcher();
-		pm.setCachePatterns(false);
-		pm.setCaseSensitive(false);
-		return pm;
-	}
-
 	/**
 	 * Constructor.
 	 *
 	 * <p>
-	 * This uses a default {@link AntPathMatcher} and the
+	 * This uses {@link DatumUtils#SOURCE_ID_MATCHER} and the
 	 * {@link SpelExpressionService}.
 	 * </p>
 	 */
 	public BasicInstructionsExpressionService() {
-		this(defaultSourceIdPathMatcher(), new SpelExpressionService());
+		this(SOURCE_ID_MATCHER, new SpelExpressionService());
 	}
 
 	/**
 	 * Constructor.
 	 *
 	 * <p>
-	 * This uses a default {@link AntPathMatcher}.
+	 * This uses {@link DatumUtils#SOURCE_ID_MATCHER}.
 	 * </p>
 	 *
 	 * @param expressionService
@@ -99,7 +93,7 @@ public class BasicInstructionsExpressionService implements InstructionsExpressio
 	 *         if any argument is {@code null}
 	 */
 	public BasicInstructionsExpressionService(ExpressionService expressionService) {
-		this(defaultSourceIdPathMatcher(), expressionService);
+		this(SOURCE_ID_MATCHER, expressionService);
 	}
 
 	/**

@@ -51,10 +51,11 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * <li>obj_id (BIGINT)</li>
  * <li>source_id (TEXT)</li>
  * <li>sprops (TEXT)</li>
+ * <li>auth_token (TEXT)</li>
  * </ol>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class CloudDatumStreamConfigurationRowMapper implements RowMapper<CloudDatumStreamConfiguration> {
 
@@ -103,6 +104,7 @@ public class CloudDatumStreamConfigurationRowMapper implements RowMapper<CloudDa
 		conf.setObjectId(rs.getObject(++p, Long.class));
 		conf.setSourceId(rs.getString(++p));
 		conf.setServicePropsJson(rs.getString(++p));
+		conf.setTokenId(rs.getString(++p));
 		return conf;
 	}
 

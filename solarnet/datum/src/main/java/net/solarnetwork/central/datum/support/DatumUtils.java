@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  * Utilities for Datum domain classes.
  *
  * @author matt
- * @version 3.3
+ * @version 3.4
  */
 public final class DatumUtils {
 
@@ -66,6 +66,24 @@ public final class DatumUtils {
 		matcher.setCachePatterns(false);
 		matcher.setCaseSensitive(true);
 		WILDCARD_PATTERN_MATCHER = matcher;
+	}
+
+	/**
+	 * A path matcher for source IDs and source ID patterns, that ignores letter
+	 * case.
+	 *
+	 * <p>
+	 * This matcher has caching disabled.
+	 * </p>
+	 *
+	 * @since 3.4
+	 */
+	public static final PathMatcher SOURCE_ID_MATCHER;
+	static {
+		AntPathMatcher matcher = new AntPathMatcher();
+		matcher.setCachePatterns(false);
+		matcher.setCaseSensitive(false);
+		SOURCE_ID_MATCHER = matcher;
 	}
 
 	// can't construct me

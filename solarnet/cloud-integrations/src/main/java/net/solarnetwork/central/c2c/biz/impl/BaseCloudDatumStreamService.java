@@ -89,20 +89,29 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamQueryFilter;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamSources;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
+import net.solarnetwork.central.c2c.support.CloudDatumStreamPolicyUtils;
 import net.solarnetwork.central.common.http.HttpOperations;
+import net.solarnetwork.central.dao.SecurityTokenDao;
+import net.solarnetwork.central.datum.biz.DatumStreamsAccessor;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.support.BasicDatumStreamsAccessor;
 import net.solarnetwork.central.datum.support.LazyDatumMetadataOperations;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.datum.support.QueryingDatumStreamsAccessor;
+import net.solarnetwork.central.datum.support.SecurityPolicyDatumStreamsAccessor;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
 import net.solarnetwork.central.datum.v2.domain.Datum;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongStringCompositePK;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.SecurityToken;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.domain.LocalizedServiceInfo;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.DatumId;
 import net.solarnetwork.domain.datum.DatumMetadataOperations;
 import net.solarnetwork.domain.datum.DatumSamples;
@@ -299,6 +308,7 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 	private @Nullable QueryAuditor queryAuditor;
 	private @Nullable Cache<ObjectDatumStreamMetadataId, GeneralDatumMetadata> datumStreamMetadataCache;
 	private @Nullable RetryOperations retryOps;
+	private @Nullable SecurityTokenDao securityTokenDao;
 	private double energyValidationThreshold = DEFAULT_ENERGY_VALIDATION_THRESHOLD;
 	private Duration timeGapValidationThreshold = DEFAULT_TIME_GAP_VALIDATION_THRESHOLD;
 
@@ -411,6 +421,9 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 	 *        the datum stream to fetch the related entities of
 	 * @param handler
 	 *        callback to handle the entities in some way
+	 * @throws AuthorizationException
+	 *         if the security token the datum stream was last saved with does
+	 *         not allow the datum stream any more
 	 * @since 1.6
 	 */
 	protected <T> T performAction(CloudDatumStreamConfiguration datumStream,
@@ -424,6 +437,8 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 			errors.reject("error.datumStream.notFullyConfigured", null, msg);
 			throw new ValidationException(msg, errors, ms);
 		}
+
+		requireTokenAccess(datumStream);
 
 		final var mappingId = new UserLongCompositePK(datumStream.getUserId(), requireNonNullArgument(
 				datumStream.getDatumStreamMappingId(), "datumStream.datumStreamMappingId"));
@@ -453,6 +468,62 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 
 		return handler.doWithDatumStreamIntegration(ms, datumStream, mapping, integration, valueProps,
 				exprProps);
+	}
+
+	/**
+	 * Require the security token a datum stream was last saved with to still
+	 * allow the node and all the sources of the datum stream.
+	 */
+	private void requireTokenAccess(CloudDatumStreamConfiguration datumStream) {
+		final SecurityPolicy policy = tokenPolicy(datumStream);
+		if ( !CloudDatumStreamPolicyUtils.policyAllowsNode(policy, datumStream) ) {
+			throw tokenAccessDenied(datumStream, "node %d".formatted(datumStream.nodeId()));
+		} else if ( !CloudDatumStreamPolicyUtils.policyAllowsSources(policy,
+				datumStreamSources(datumStream)) ) {
+			throw tokenAccessDenied(datumStream, "sources of the datum stream");
+		}
+	}
+
+	/**
+	 * Get the current security policy of the token a datum stream was last
+	 * saved with.
+	 *
+	 * @param datumStream
+	 *        the datum stream
+	 * @return the policy, or {@code null} if the datum stream was not saved
+	 *         with a token or the token does not have any policy
+	 * @throws AuthorizationException
+	 *         if the token does not allow anything, because it does not exist
+	 *         any more, or is disabled or expired
+	 */
+	private @Nullable SecurityPolicy tokenPolicy(CloudDatumStreamConfiguration datumStream) {
+		final String tokenId = datumStream.getTokenId();
+		if ( tokenId == null ) {
+			return null;
+		}
+		final SecurityTokenDao dao = getSecurityTokenDao();
+		final SecurityToken token = (dao != null ? dao.securityTokenForId(tokenId) : null);
+		final SecurityPolicy policy = (token != null ? token.getPolicy() : null);
+		if ( token == null || token.getTokenType() != SecurityTokenType.User
+				|| !datumStream.getUserId().equals(token.getUserId())
+				|| (policy != null && !policy.isValidAt(clock.instant())) ) {
+			throw tokenAccessDenied(datumStream, "token not active");
+		}
+		return policy;
+	}
+
+	private AuthorizationException tokenAccessDenied(CloudDatumStreamConfiguration datumStream,
+			@Nullable String reason) {
+		final String msg = tokenDeniedMessage(datumStream, reason);
+		log.warn("Access DENIED to datum stream {}: {}", datumStream.id().ident(), msg);
+		return new AuthorizationException(Reason.ACCESS_DENIED, datumStream.getConfigId(),
+				new SecurityException(msg));
+	}
+
+	private static String tokenDeniedMessage(CloudDatumStreamConfiguration datumStream,
+			@Nullable String reason) {
+		return "Not allowed by security token %s that the datum stream was last saved with: %s."
+				.formatted(datumStream.getTokenId(), reason);
 	}
 
 	/**
@@ -637,6 +708,15 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 	/**
 	 * Evaluate a set of property expressions on a set of datum.
 	 *
+	 * <p>
+	 * If the datum stream was last saved with a security token, the expressions
+	 * can only access what the current security policy of that token allows.
+	 * The same mapping can be used by different datum streams, so the limits
+	 * depend on the datum stream, not on the mapping.
+	 * </p>
+	 *
+	 * @param datumStream
+	 *        the datum stream to evaluate the expressions for
 	 * @param configurations
 	 *        the property configurations
 	 * @param datum
@@ -745,11 +825,16 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 		// assume all configurations owned by the same user; extract the user ID from the first one
 		final Long userId = configurations.getFirst().getUserId();
 
-		final var datumStreamsAccessor = (datumDao != null && datumStreamMetadataDao != null
+		final SecurityPolicy policy = tokenPolicy(datumStream);
+
+		final var allDatumStreamsAccessor = (datumDao != null && datumStreamMetadataDao != null
 				? new QueryingDatumStreamsAccessor(expressionService.sourceIdPathMatcher(),
 						expressionDatum, userId, clock, datumDao, datumStreamMetadataDao, queryAuditor)
 				: new BasicDatumStreamsAccessor(expressionService.sourceIdPathMatcher(),
 						expressionDatum));
+		final DatumStreamsAccessor datumStreamsAccessor = (policy != null
+				? new SecurityPolicyDatumStreamsAccessor(allDatumStreamsAccessor, policy)
+				: allDatumStreamsAccessor);
 
 		// assuming all property configurations from same mapping
 		final var expressionVars = Map.of("userId", (Object) datumStream.getUserId(),
@@ -761,8 +846,8 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 			}
 			final Expression expression = expression(datumStream, config);
 			for ( MutableDatum d : expressionDatum ) {
-				evaluateExpression(integrationId, params, userId, datumStreamsAccessor, config,
-						expressionVars, expression, d);
+				evaluateExpression(datumStream, policy, integrationId, params, userId,
+						datumStreamsAccessor, config, expressionVars, expression, d);
 			}
 		}
 
@@ -792,8 +877,9 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 		return expression;
 	}
 
-	private void evaluateExpression(Long integrationId, final Map<String, ?> params, final Long userId,
-			final BasicDatumStreamsAccessor datumStreamsAccessor,
+	private void evaluateExpression(final CloudDatumStreamConfiguration datumStream,
+			final @Nullable SecurityPolicy policy, Long integrationId, final Map<String, ?> params,
+			final Long userId, final DatumStreamsAccessor datumStreamsAccessor,
 			CloudDatumStreamPropertyConfiguration config, final Map<String, Object> vars,
 			final Expression expression, MutableDatum d) {
 		DatumMetadataOperations metaOps = null;
@@ -807,7 +893,7 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 		try {
 			DatumSamplesExpressionRoot root = expressionService.createDatumExpressionRoot(userId,
 					integrationId, d, params, metaOps, datumStreamsAccessor,
-					this instanceof HttpOperations httpOps ? httpOps : null);
+					this instanceof HttpOperations httpOps ? httpOps : null, policy);
 			val = expressionService.evaluateDatumPropertyExpression(expression, root, vars,
 					Object.class);
 		} catch ( Exception e ) {
@@ -816,6 +902,9 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 				t = t.getCause();
 			}
 			String exMsg = (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+			if ( t instanceof AuthorizationException ) {
+				exMsg = tokenDeniedMessage(datumStream, exMsg);
+			}
 			userEventAppenderBiz.addEvent(config.getUserId(), eventForUserRelatedKey(config.getId(),
 					DATUM_STREAM_EXPRESSION_ERROR_TAGS,
 					"Error evaluating datum stream property expression.",
@@ -1691,6 +1780,33 @@ public abstract class BaseCloudDatumStreamService extends BaseCloudIntegrationsI
 		this.timeGapValidationThreshold = (timeGapValidationThreshold != null
 				? timeGapValidationThreshold
 				: DEFAULT_TIME_GAP_VALIDATION_THRESHOLD);
+	}
+
+	/**
+	 * Get the security token DAO.
+	 *
+	 * @return the DAO
+	 * @since 2.8
+	 */
+	public final @Nullable SecurityTokenDao getSecurityTokenDao() {
+		return securityTokenDao;
+	}
+
+	/**
+	 * Set the security token DAO.
+	 *
+	 * <p>
+	 * This DAO must provide active tokens only. It is used to apply the current
+	 * security policy of the token a datum stream was last saved with. Without
+	 * it, the datum streams that were saved with a token can not be used.
+	 * </p>
+	 *
+	 * @param securityTokenDao
+	 *        the DAO to set
+	 * @since 2.8
+	 */
+	public final void setSecurityTokenDao(@Nullable SecurityTokenDao securityTokenDao) {
+		this.securityTokenDao = securityTokenDao;
 	}
 
 }

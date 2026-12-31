@@ -53,6 +53,7 @@ import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamPropertyConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.common.http.CachableRequestEntity;
+import net.solarnetwork.central.dao.SecurityTokenDao;
 import net.solarnetwork.central.datum.biz.QueryAuditor;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.dao.DatumStreamMetadataDao;
@@ -64,7 +65,7 @@ import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
  * Configuration for the OpenWeatherMap cloud integration services.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -78,6 +79,10 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 
 	@Autowired
 	private CloudIntegrationConfigurationDao integrationConfigurationDao;
+
+	@Autowired
+	@Qualifier(CLOUD_INTEGRATIONS)
+	private SecurityTokenDao securityTokenDao;
 
 	@Autowired
 	private CloudDatumStreamConfigurationDao datumStreamConfigurationDao;
@@ -144,6 +149,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 		service.setDatumDao(datumDao);
 		service.setQueryAuditor(queryAuditor);
 		service.setDatumStreamMetadataCache(datumStreamMetadataCache);
+		service.setSecurityTokenDao(securityTokenDao);
 		service.setDatumStreamMetadataDao(datumStreamMetadataDao);
 		service.setHttpCache(httpCache);
 		service.setAllowLocalHosts(allowHttpLocalHosts);
@@ -170,6 +176,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 		service.setDatumDao(datumDao);
 		service.setQueryAuditor(queryAuditor);
 		service.setDatumStreamMetadataCache(datumStreamMetadataCache);
+		service.setSecurityTokenDao(securityTokenDao);
 		service.setDatumStreamMetadataDao(datumStreamMetadataDao);
 		service.setHttpCache(httpCache);
 		service.setAllowLocalHosts(allowHttpLocalHosts);
@@ -196,6 +203,7 @@ public class OpenWeatherMapConfig implements SolarNetCloudIntegrationsConfigurat
 		service.setDatumDao(datumDao);
 		service.setQueryAuditor(queryAuditor);
 		service.setDatumStreamMetadataCache(datumStreamMetadataCache);
+		service.setSecurityTokenDao(securityTokenDao);
 		service.setDatumStreamMetadataDao(datumStreamMetadataDao);
 		service.setHttpCache(httpCache);
 		service.setAllowLocalHosts(allowHttpLocalHosts);

@@ -57,12 +57,12 @@ import net.solarnetwork.util.CollectionUtils;
  * </p>
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 @JsonIgnoreProperties({ "id", "fullyConfigured", "datumStreamId" })
 @JsonPropertyOrder({ "userId", "configId", "created", "modified", "enabled", "name",
 		"datumStreamMappingId", "schedule", "kind", "objectId", "sourceId", "serviceIdentifier",
-		"serviceProperties" })
+		"serviceProperties", "tokenId" })
 public final class CloudDatumStreamConfiguration
 		extends BaseIdentifiableUserModifiableEntity<CloudDatumStreamConfiguration, UserLongCompositePK>
 		implements
@@ -84,6 +84,7 @@ public final class CloudDatumStreamConfiguration
 	private ObjectDatumKind kind;
 	private @Nullable Long objectId;
 	private @Nullable String sourceId;
+	private @Nullable String tokenId;
 
 	/**
 	 * Constructor.
@@ -146,6 +147,7 @@ public final class CloudDatumStreamConfiguration
 		entity.setKind(kind);
 		entity.setObjectId(objectId);
 		entity.setSourceId(sourceId);
+		entity.setTokenId(tokenId);
 	}
 
 	@Override
@@ -160,6 +162,7 @@ public final class CloudDatumStreamConfiguration
 				&& Objects.equals(this.kind, o.kind)
 				&& Objects.equals(this.objectId, o.objectId)
 				&& Objects.equals(this.sourceId, o.sourceId)
+				&& Objects.equals(this.tokenId, o.tokenId)
 				;
 		// @formatter:on
 	}
@@ -411,6 +414,27 @@ public final class CloudDatumStreamConfiguration
 	 */
 	public final void setSourceId(@Nullable String sourceId) {
 		this.sourceId = sourceId;
+	}
+
+	/**
+	 * Get the ID of the security token that last saved this configuration.
+	 *
+	 * @return the token ID, or {@code null} if a token was not used
+	 * @since 1.4
+	 */
+	public final @Nullable String getTokenId() {
+		return tokenId;
+	}
+
+	/**
+	 * Set the ID of the security token that last saved this configuration.
+	 *
+	 * @param tokenId
+	 *        the token ID to set, or {@code null} if a token was not used
+	 * @since 1.4
+	 */
+	public final void setTokenId(@Nullable String tokenId) {
+		this.tokenId = tokenId;
 	}
 
 }

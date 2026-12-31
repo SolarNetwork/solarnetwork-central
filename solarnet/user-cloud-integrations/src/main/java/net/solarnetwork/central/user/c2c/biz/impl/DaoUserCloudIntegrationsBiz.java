@@ -354,6 +354,10 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		validateInput(input);
 
 		C config = input.toEntity(id);
+		if ( config instanceof CloudDatumStreamConfiguration ds ) {
+			// a token is removed when saved by a user without one
+			ds.setTokenId(SecurityUtils.currentTokenId());
+		}
 
 		// validate a Datum Stream is compatible with its Integration
 		if ( config instanceof CloudDatumStreamConfiguration ds
@@ -1090,12 +1094,31 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 			deleteOutdatedAccessTokens(config, updated);
 		}
 		removeOutdatedDatumStreamLogins(datumStreamLogins);
+		updateDatumStreamToken(id, configurationClass);
 
 		if ( oauthTokenProperties != null && config instanceof UserIdentifiableSystem oauthConfig ) {
 			saveOAuthTokens(oauthConfig, oauthTokenProperties);
 		}
 
 		return requireNonNullObject(sha256MaskedMap(result, secureKeys), id);
+	}
+
+	/**
+	 * Save the active security token with a datum stream that was changed
+	 * without saving all of it.
+	 */
+	private void updateDatumStreamToken(Object id, Class<?> configurationClass) {
+		if ( !(CloudDatumStreamConfiguration.class.isAssignableFrom(configurationClass)
+				&& id instanceof UserLongCompositePK datumStreamId) ) {
+			return;
+		}
+		final CloudDatumStreamConfiguration datumStream = datumStreamDao.get(datumStreamId);
+		// a token is removed when saved by a user without one
+		final String tokenId = SecurityUtils.currentTokenId();
+		if ( datumStream != null && !Objects.equals(tokenId, datumStream.getTokenId()) ) {
+			datumStream.setTokenId(tokenId);
+			datumStreamDao.save(datumStream);
+		}
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

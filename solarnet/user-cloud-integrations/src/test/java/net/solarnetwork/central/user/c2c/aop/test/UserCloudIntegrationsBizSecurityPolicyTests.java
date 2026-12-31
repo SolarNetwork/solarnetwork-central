@@ -70,6 +70,7 @@ import net.solarnetwork.central.domain.BasicClaimableJobState;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.test.AbstractJUnit5JdbcDaoTestSupport;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestTenant;
@@ -503,6 +504,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void deleteDatumStream_restrictedToken_nonPolicyNode_denied() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 
 		// THEN
 		// @formatter:off
@@ -539,6 +541,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void updateDatumStreamEnabled_restrictedToken_nonPolicyNode_denied() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 
 		// THEN
 		// @formatter:off
@@ -581,6 +584,17 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 			.isThrownBy(() -> biz.listDatumStreamDatum(aStream, new BasicQueryFilter()))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Save the active token with datum streams, as if it had saved them last.
+	 */
+	private void saveActiveToken(Iterable<UserLongCompositePK> datumStreamIds) {
+		for ( UserLongCompositePK id : datumStreamIds ) {
+			final CloudDatumStreamConfiguration conf = datumStreamDao.get(id);
+			conf.setTokenId(SecurityUtils.currentTokenId());
+			datumStreamDao.save(conf);
+		}
 	}
 
 	private void thenDenied(String description, ThrowingCallable call) {
@@ -928,6 +942,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void changeProperties_restrictedToken_nonPolicyNode_denied() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 
 		// THEN
 		thenDenied("Replacing the properties of a non-policy node mapping denied", () -> biz
@@ -948,8 +963,9 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void changeProperties_restrictedToken_sharedMapping_denied() {
 		// GIVEN
 		// the mapping of the policy node is also used by another node
-		datumStream(a, aPolicyMapping.getEntityId(), a.publicNodeId());
+		final UserLongCompositePK other = datumStream(a, aPolicyMapping.getEntityId(), a.publicNodeId());
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aPolicyStream, other));
 
 		// THEN
 		thenDenied("Removing all properties of a mapping shared with a non-policy node denied",
@@ -964,6 +980,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void changeProperties_restrictedToken_policyNode_allowed() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 
 		// THEN
 		// @formatter:off
@@ -1066,6 +1083,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void saveDatumStream_restrictedToken_nonPolicyNode_denied() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 
 		// THEN
 		thenDenied("Saving a non-policy node datum stream denied", () -> biz.saveConfiguration(aStream,
@@ -1092,6 +1110,7 @@ public class UserCloudIntegrationsBizSecurityPolicyTests extends AbstractJUnit5J
 	public void saveDatumStream_restrictedToken_policyNode_allowed() {
 		// GIVEN
 		a.restrictedTokenActor().become();
+		saveActiveToken(List.of(aStream, aPolicyStream));
 		final var input = datumStreamInput(a, aPolicyMapping.getEntityId(), a.otherPrivateNodeId());
 
 		// THEN

@@ -47,7 +47,7 @@ import net.solarnetwork.domain.datum.ObjectDatumKind;
  * Support for SELECT for {@link CloudDatumStreamConfiguration} entities.
  *
  * @author matt
- * @version 1.3
+ * @version 1.4
  */
 public final class SelectCloudDatumStreamConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -96,7 +96,7 @@ public final class SelectCloudDatumStreamConfiguration
 				SELECT cds.user_id, cds.id, cds.created, cds.modified, cds.enabled
 					, cds.cname, cds.sident
 					, cds.map_id, cds.schedule, cds.kind, cds.obj_id, cds.source_id
-					, cds.sprops
+					, cds.sprops, cds.auth_token
 				FROM solardin.cin_datum_stream cds
 				""");
 		CloudIntegrationsSqlUtils.joinCloudDatumStreamSourceIdsFilter(filter, buf);

@@ -137,6 +137,15 @@ public class UserCloudIntegrationsController_DatumStreamMappingWebTests
 		return integrationDao.get(integrationDao.save(conf));
 	}
 
+	/**
+	 * Save a token with the datum streams of the user, as if it had saved them
+	 * last.
+	 */
+	private void saveTokenWithDatumStreams(String tokenId) {
+		jdbcTemplate.update("UPDATE solardin.cin_datum_stream SET auth_token = ? WHERE user_id = ?",
+				tokenId, userId);
+	}
+
 	private CloudDatumStreamConfiguration createDatumStream(Long userId, Long nodeId, Long mappingId) {
 		CloudDatumStreamConfiguration conf = new CloudDatumStreamConfiguration(
 				unassignedEntityIdKey(userId), clock.instant(), randomString(), randomString(),
@@ -328,6 +337,8 @@ public class UserCloudIntegrationsController_DatumStreamMappingWebTests
 
 		final String reqJson = objectMapper.writeValueAsString(input);
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -407,6 +418,8 @@ public class UserCloudIntegrationsController_DatumStreamMappingWebTests
 
 		final String reqJson = objectMapper.writeValueAsString(input);
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -470,6 +483,8 @@ public class UserCloudIntegrationsController_DatumStreamMappingWebTests
 			createDatumStream(userId, nodeId, mapping.getConfigId());
 		}
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -531,6 +546,8 @@ public class UserCloudIntegrationsController_DatumStreamMappingWebTests
 
 		// add mapping to datum stream with NOT allowed node ID
 		createDatumStream(userId, nodeIds.get(1), mapping.getConfigId());
+
+		saveTokenWithDatumStreams(tokenId);
 
 		// WHEN
 		final Instant now = Instant.now();

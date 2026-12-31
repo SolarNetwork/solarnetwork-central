@@ -564,7 +564,8 @@ public final class CloudIntegrationApiExamples {
 			        "siteId": "1122334",
 			        "componentId": "5555566"
 			      }
-			    }
+			    },
+			    "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			  }
 			}""";
 
@@ -596,7 +597,8 @@ public final class CloudIntegrationApiExamples {
 			            "siteId": "1122334",
 			            "componentId": "5555566"
 			          }
-			        }
+			        },
+			        "tokenId": "5Bt7IkWw42jw_peVVrbR"
 			      }
 			    ]
 			  }

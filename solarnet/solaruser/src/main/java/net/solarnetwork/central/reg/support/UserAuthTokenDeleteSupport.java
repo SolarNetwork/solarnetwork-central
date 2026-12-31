@@ -32,10 +32,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
 import net.solarnetwork.central.user.biz.UserBiz;
@@ -71,6 +74,7 @@ public class UserAuthTokenDeleteSupport {
 	private final net.solarnetwork.central.inin.dao.EndpointConfigurationDao instructionEndpointDao;
 	private final UserDatumExportConfigurationDao exportDao;
 	private final ExpireUserDataConfigurationDao expireDao;
+	private final @Nullable CloudDatumStreamConfigurationDao datumStreamDao;
 	private final MessageSource messageSource;
 
 	/**
@@ -86,14 +90,18 @@ public class UserAuthTokenDeleteSupport {
 	 *        the datum export DAO
 	 * @param expireDao
 	 *        the datum expire policy DAO
+	 * @param datumStreamDao
+	 *        the cloud datum stream DAO, or {@code null} if cloud integrations
+	 *        are not available
 	 * @param messageSource
 	 *        the message source
 	 * @throws IllegalArgumentException
-	 *         if any argument is {@code null}
+	 *         if any argument except {@code datumStreamDao} is {@code null}
 	 */
 	public UserAuthTokenDeleteSupport(UserBiz userBiz, EndpointConfigurationDao endpointDao,
 			net.solarnetwork.central.inin.dao.EndpointConfigurationDao instructionEndpointDao,
 			UserDatumExportConfigurationDao exportDao, ExpireUserDataConfigurationDao expireDao,
+			@Autowired(required = false) @Nullable CloudDatumStreamConfigurationDao datumStreamDao,
 			MessageSource messageSource) {
 		super();
 		this.userBiz = requireNonNullArgument(userBiz, "userBiz");
@@ -102,6 +110,7 @@ public class UserAuthTokenDeleteSupport {
 				"instructionEndpointDao");
 		this.exportDao = requireNonNullArgument(exportDao, "exportDao");
 		this.expireDao = requireNonNullArgument(expireDao, "expireDao");
+		this.datumStreamDao = datumStreamDao;
 		this.messageSource = requireNonNullArgument(messageSource, "messageSource");
 	}
 
@@ -110,10 +119,11 @@ public class UserAuthTokenDeleteSupport {
 	 *
 	 * <p>
 	 * The token of a datum input endpoint, instruction input endpoint, datum
-	 * export, or datum expire policy can not be deleted, because they stop
-	 * working without it. The response names them then. They are looked up only
-	 * after the delete is refused by the database, so an actor that is not
-	 * allowed to delete the token gets no information about it.
+	 * export, datum expire policy, or cloud datum stream can not be deleted,
+	 * because they stop working without it. The response names them then. They
+	 * are looked up only after the delete is refused by the database, so an
+	 * actor that is not allowed to delete the token gets no information about
+	 * it.
 	 * </p>
 	 *
 	 * @param userId
@@ -141,6 +151,11 @@ public class UserAuthTokenDeleteSupport {
 			addUse(uses, "expirePolicies", expireDao.findConfigurationsForUser(userId), tokenId,
 					ExpireUserDataConfiguration::getTokenId, ExpireUserDataConfiguration::getName,
 					locale);
+			if ( datumStreamDao != null ) {
+				addUse(uses, "cloudDatumStreams", datumStreamDao.findAll(userId, null), tokenId,
+						CloudDatumStreamConfiguration::getTokenId,
+						CloudDatumStreamConfiguration::getName, locale);
+			}
 			if ( uses.isEmpty() ) {
 				throw e;
 			}

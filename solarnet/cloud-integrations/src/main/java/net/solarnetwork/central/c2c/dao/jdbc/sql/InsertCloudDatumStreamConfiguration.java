@@ -37,7 +37,7 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
  * Support for INSERT for {@link CloudDatumStreamConfiguration} entities.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class InsertCloudDatumStreamConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -45,12 +45,12 @@ public final class InsertCloudDatumStreamConfiguration implements PreparedStatem
 			INSERT INTO solardin.cin_datum_stream (
 				  created,modified,user_id,enabled,cname,sident
 				, map_id,schedule,kind,obj_id,source_id
-				, sprops
+				, sprops,auth_token
 			)
 			VALUES (
 				  ?,?,?,?,?,?
 				, ?,?,?,?,?
-				, ?::jsonb)
+				, ?::jsonb,?)
 			""";
 
 	private final Long userId;
@@ -95,6 +95,7 @@ public final class InsertCloudDatumStreamConfiguration implements PreparedStatem
 		stmt.setObject(++p, entity.getObjectId());
 		stmt.setString(++p, entity.getSourceId());
 		stmt.setString(++p, entity.getServicePropsJson());
+		stmt.setString(++p, entity.getTokenId());
 		return stmt;
 	}
 

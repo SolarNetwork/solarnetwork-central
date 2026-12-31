@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.c2c.biz.impl;
 
+import static net.solarnetwork.central.datum.support.DatumUtils.SOURCE_ID_MATCHER;
+import static net.solarnetwork.central.datum.support.DatumUtils.WILDCARD_PATTERN_MATCHER;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -31,7 +33,6 @@ import javax.cache.Cache;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.expression.Expression;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration;
@@ -40,12 +41,19 @@ import net.solarnetwork.central.common.http.HttpOperations;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.datum.biz.DatumStreamsAccessor;
 import net.solarnetwork.central.datum.domain.DatumExpressionRoot;
+import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.SolarNodeOwnership;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.SecurityPolicyEnforcer;
+import net.solarnetwork.central.security.SecurityPolicyMetadataType;
+import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.dao.UserSecretAccessDao;
 import net.solarnetwork.common.expr.spel.SpelExpressionService;
+import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumMetadataOperations;
+import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
 import net.solarnetwork.domain.tariff.TariffSchedule;
@@ -56,7 +64,7 @@ import net.solarnetwork.service.ExpressionService;
  * Basic implementation of {@link CloudIntegrationsExpressionService}.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class BasicCloudIntegrationsExpressionService implements CloudIntegrationsExpressionService {
 
@@ -69,18 +77,11 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	private @Nullable SolarNodeMetadataReadOnlyDao metadataDao;
 	private @Nullable Cache<ObjectDatumStreamMetadataId, TariffSchedule> tariffScheduleCache;
 
-	private static PathMatcher defaultSourceIdPathMatcher() {
-		var pm = new AntPathMatcher();
-		pm.setCachePatterns(false);
-		pm.setCaseSensitive(false);
-		return pm;
-	}
-
 	/**
 	 * Constructor.
 	 *
 	 * <p>
-	 * This uses a default {@link AntPathMatcher} and the
+	 * This uses {@link DatumUtils#SOURCE_ID_MATCHER} and the
 	 * {@link SpelExpressionService}.
 	 * </p>
 	 *
@@ -90,14 +91,14 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	 *         if any argument is {@code null}
 	 */
 	public BasicCloudIntegrationsExpressionService(SolarNodeOwnershipDao nodeOwnershipDao) {
-		this(nodeOwnershipDao, defaultSourceIdPathMatcher(), new SpelExpressionService());
+		this(nodeOwnershipDao, SOURCE_ID_MATCHER, new SpelExpressionService());
 	}
 
 	/**
 	 * Constructor.
 	 *
 	 * <p>
-	 * This uses a default {@link AntPathMatcher}.
+	 * This uses {@link DatumUtils#SOURCE_ID_MATCHER}.
 	 * </p>
 	 *
 	 * @param nodeOwnershipDao
@@ -109,7 +110,7 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	 */
 	public BasicCloudIntegrationsExpressionService(SolarNodeOwnershipDao nodeOwnershipDao,
 			ExpressionService expressionService) {
-		this(nodeOwnershipDao, defaultSourceIdPathMatcher(), expressionService);
+		this(nodeOwnershipDao, SOURCE_ID_MATCHER, expressionService);
 	}
 
 	/**
@@ -140,8 +141,8 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	@Override
 	public DatumExpressionRoot createDatumExpressionRoot(Long userId, Long integrationId, Datum datum,
 			@Nullable Map<String, ?> parameters, @Nullable DatumMetadataOperations metadata,
-			@Nullable DatumStreamsAccessor datumStreamsAccessor,
-			@Nullable HttpOperations httpOperations) {
+			@Nullable DatumStreamsAccessor datumStreamsAccessor, @Nullable HttpOperations httpOperations,
+			@Nullable SecurityPolicy policy) {
 		Map<String, ?> p = parameters;
 
 		// for node datum, lookup ownership so we have access to the node's time zone
@@ -155,9 +156,16 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 			}
 		}
 
+		if ( policy == null || SecurityUtils.policyIsUnrestricted(policy) ) {
+			return new DatumExpressionRoot(userId, datum,
+					datum != null ? datum.asSampleOperations() : null, p, metadata, datumStreamsAccessor,
+					this::nodeMetadata, this::cachedTariffSchedule, httpOperations,
+					this::decryptUserSecret);
+		}
 		return new DatumExpressionRoot(userId, datum, datum != null ? datum.asSampleOperations() : null,
-				p, metadata, datumStreamsAccessor, this::nodeMetadata, this::tariffSchedule,
-				httpOperations, this::decryptUserSecret);
+				p, metadata, datumStreamsAccessor, id -> restrictedNodeMetadata(id, policy),
+				BasicCloudIntegrationsExpressionService::tariffSchedule, httpOperations,
+				this::decryptUserSecret);
 	}
 
 	private byte @Nullable [] decryptUserSecret(Long userId, String key) {
@@ -179,7 +187,22 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 		return (meta != null ? meta.getMetadata() : null);
 	}
 
-	private @Nullable TariffSchedule tariffSchedule(@Nullable DatumMetadataOperations meta,
+	private @Nullable DatumMetadataOperations restrictedNodeMetadata(ObjectDatumStreamMetadataId id,
+			SecurityPolicy policy) {
+		final DatumMetadataOperations meta = nodeMetadata(id);
+		if ( !(meta instanceof GeneralDatumMetadata m) ) {
+			return null;
+		}
+		try {
+			return new SecurityPolicyEnforcer(policy, null, m, WILDCARD_PATTERN_MATCHER,
+					SecurityPolicyMetadataType.Node).verifyMetadata(m);
+		} catch ( AuthorizationException e ) {
+			// no metadata path allowed
+			return null;
+		}
+	}
+
+	private @Nullable TariffSchedule cachedTariffSchedule(@Nullable DatumMetadataOperations meta,
 			@Nullable ObjectDatumStreamMetadataId id) {
 		if ( meta == null || id == null || id.getSourceId() == null ) {
 			return null;
@@ -190,24 +213,39 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 			result = cache.get(id);
 		}
 		if ( result == null ) {
-			Object tariffData = meta.metadataAtPath(id.getSourceId());
-			if ( tariffData != null ) {
-				Locale locale = meta.resolveLocale(id.getSourceId());
-				try {
-					result = TariffUtils.parseCsvTemporalRangeSchedule(locale, true, true, null,
-							tariffData);
-					if ( result != null && cache != null ) {
-						cache.put(id, result);
-					}
-				} catch ( Exception e ) {
-					// ignore, continue
-					String msg = "Error parsing tariff schedule at %s %d metadata path [%s]: %s"
-							.formatted(id.getKind(), id.getObjectId(), id.getSourceId(), e.getMessage());
-					throw new IllegalArgumentException(msg);
-				}
+			result = tariffSchedule(meta, id);
+			if ( result != null && cache != null ) {
+				cache.put(id, result);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Get a tariff schedule from metadata, without using the cache.
+	 *
+	 * <p>
+	 * The cached schedules can come from metadata that a security policy does
+	 * not allow, so the cache must not be used with a restricted policy.
+	 * </p>
+	 */
+	private static @Nullable TariffSchedule tariffSchedule(@Nullable DatumMetadataOperations meta,
+			@Nullable ObjectDatumStreamMetadataId id) {
+		if ( meta == null || id == null || id.getSourceId() == null ) {
+			return null;
+		}
+		final Object tariffData = meta.metadataAtPath(id.getSourceId());
+		if ( tariffData == null ) {
+			return null;
+		}
+		final Locale locale = meta.resolveLocale(id.getSourceId());
+		try {
+			return TariffUtils.parseCsvTemporalRangeSchedule(locale, true, true, null, tariffData);
+		} catch ( Exception e ) {
+			String msg = "Error parsing tariff schedule at %s %d metadata path [%s]: %s"
+					.formatted(id.getKind(), id.getObjectId(), id.getSourceId(), e.getMessage());
+			throw new IllegalArgumentException(msg);
+		}
 	}
 
 	@Override

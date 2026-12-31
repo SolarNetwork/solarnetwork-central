@@ -120,6 +120,15 @@ public class UserCloudIntegrationsController_DatumStreamSettingsWebTests
 		return result;
 	}
 
+	/**
+	 * Save a token with the datum streams of the user, as if it had saved them
+	 * last.
+	 */
+	private void saveTokenWithDatumStreams(String tokenId) {
+		jdbcTemplate.update("UPDATE solardin.cin_datum_stream SET auth_token = ? WHERE user_id = ?",
+				tokenId, userId);
+	}
+
 	private CloudDatumStreamConfiguration createDatumStream(Long userId, Long nodeId) {
 		CloudDatumStreamConfiguration conf = new CloudDatumStreamConfiguration(
 				unassignedEntityIdKey(userId), clock.instant(), randomString(), randomString(),
@@ -228,6 +237,8 @@ public class UserCloudIntegrationsController_DatumStreamSettingsWebTests
 
 		final String reqJson = objectMapper.writeValueAsString(input);
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -295,6 +306,8 @@ public class UserCloudIntegrationsController_DatumStreamSettingsWebTests
 		input.setPublishToSolarIn(true);
 
 		final String reqJson = objectMapper.writeValueAsString(input);
+
+		saveTokenWithDatumStreams(tokenId);
 
 		// WHEN
 		final Instant now = Instant.now();
@@ -406,6 +419,8 @@ public class UserCloudIntegrationsController_DatumStreamSettingsWebTests
 		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId, reqNodeId);
 		createDatumStreamSettings(datumStream.getConfigId(), true, true);
 
+		saveTokenWithDatumStreams(tokenId);
+
 		// WHEN
 		final Instant now = Instant.now();
 
@@ -459,6 +474,8 @@ public class UserCloudIntegrationsController_DatumStreamSettingsWebTests
 
 		final CloudDatumStreamConfiguration datumStream = createDatumStream(userId, reqNodeId);
 		createDatumStreamSettings(datumStream.getConfigId(), true, true);
+
+		saveTokenWithDatumStreams(tokenId);
 
 		// WHEN
 		final Instant now = Instant.now();

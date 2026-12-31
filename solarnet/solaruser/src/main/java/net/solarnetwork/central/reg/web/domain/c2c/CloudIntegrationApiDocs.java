@@ -161,6 +161,44 @@ public final class CloudIntegrationApiDocs {
 			If the security policy of the token is limited to some nodes or sources, it must allow all
 			datum streams that use the mapping. Any other gets a `403` response.""";
 
+	/**
+	 * A note about the tokens that can change a datum stream, in Markdown.
+	 */
+	public static final String DATUM_STREAM_CHANGE_NOTE = DATUM_STREAM_POLICY_NOTE + "\n\n"
+			+ UserApiDocs.SAVED_TOKEN_NOTE;
+
+	/** A note about the tokens that can change a mapping, in Markdown. */
+	public static final String MAPPING_CHANGE_NOTE = MAPPING_POLICY_NOTE + "\n\n" + """
+			A token whose security policy has any restriction can only change or delete a mapping, or its
+			properties, if all datum streams that use the mapping were last saved with the same token.
+			Any other gets a `403` response.""";
+
+	/** A note about the token a datum stream is saved with, in Markdown. */
+	public static final String DATUM_STREAM_TOKEN_NOTE = """
+			The datum stream can only use what the security policy of the token it was last saved with
+			allows, at the time it is used. That includes what the expressions of its mapping can read.
+			Its tasks stop if the policy does not allow its node or one of its sources any more, or the
+			token is disabled or expired. The token cannot be deleted. A datum stream that was last saved
+			in the SolarUser web application does not have these limits.""";
+
+	/** A note about what expressions can read, in Markdown. */
+	public static final String EXPRESSION_TOKEN_NOTE = """
+			An expression can only read what the security policy of the token allows that the datum stream
+			it is used for was last saved with. Datum of other sources and other node metadata are not
+			available. A mapping that is shared can give a value for one datum stream, and none for
+			another.""";
+
+	/**
+	 * A note about datum streams that their token does not allow any more, in
+	 * Markdown.
+	 */
+	public static final String DATUM_STREAM_TOKEN_DENIED_NOTE = """
+			The response is a `403` as well if the token that the datum stream was last saved with does
+			not allow it any more.""";
+
+	/** An example token ID. */
+	public static final String TOKEN_ID_EXAMPLE = "5Bt7IkWw42jw_peVVrbR";
+
 	/** A note about the results a token can list, in Markdown. */
 	public static final String LIST_POLICY_NOTE = """
 			If the security policy of the token is limited to some nodes or sources, the results are

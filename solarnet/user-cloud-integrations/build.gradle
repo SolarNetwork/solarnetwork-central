@@ -23,6 +23,7 @@ base {
 
 dependencies {
 	implementation project(':solarnet-common')
+	implementation project(':solarnet-datum')
 	implementation project(':solarnet-user')
 	implementation project(':solarnet-cloud-integrations')
 

@@ -45,6 +45,8 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.datum.export.domain.ScheduleType;
 import net.solarnetwork.central.din.dao.EndpointConfigurationDao;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
@@ -58,6 +60,7 @@ import net.solarnetwork.central.user.datum.expire.domain.ExpireUserDataConfigura
 import net.solarnetwork.central.user.datum.export.dao.UserDatumExportConfigurationDao;
 import net.solarnetwork.central.user.datum.export.domain.UserDatumExportConfiguration;
 import net.solarnetwork.domain.Result;
+import net.solarnetwork.domain.datum.ObjectDatumKind;
 
 /**
  * Test cases for the {@link UserAuthTokenDeleteSupport} class.
@@ -84,6 +87,9 @@ public class UserAuthTokenDeleteSupportTests {
 	@Mock
 	private ExpireUserDataConfigurationDao expireDao;
 
+	@Mock
+	private CloudDatumStreamConfigurationDao datumStreamDao;
+
 	private Long userId;
 	private String tokenId;
 	private UserAuthTokenDeleteSupport support;
@@ -96,7 +102,7 @@ public class UserAuthTokenDeleteSupportTests {
 		messageSource.setBasename("messages");
 		messageSource.setDefaultEncoding("UTF-8");
 		support = new UserAuthTokenDeleteSupport(userBiz, endpointDao, instructionEndpointDao, exportDao,
-				expireDao, messageSource);
+				expireDao, datumStreamDao, messageSource);
 	}
 
 	private EndpointConfiguration endpoint(String name, @Nullable String tokenId) {
@@ -123,6 +129,13 @@ public class UserAuthTokenDeleteSupportTests {
 	private ExpireUserDataConfiguration expirePolicy(String name, @Nullable String tokenId) {
 		final var conf = new ExpireUserDataConfiguration(randomLong(), userId, Instant.now(), name,
 				"test");
+		conf.setTokenId(tokenId);
+		return conf;
+	}
+
+	private CloudDatumStreamConfiguration datumStream(String name, @Nullable String tokenId) {
+		final var conf = new CloudDatumStreamConfiguration(userId, randomLong(), Instant.now(), name,
+				"test", ObjectDatumKind.Node);
 		conf.setTokenId(tokenId);
 		return conf;
 	}
@@ -160,6 +173,8 @@ public class UserAuthTokenDeleteSupportTests {
 				List.of(export("Weekly", tokenId), export("Web", null), export("Daily", tokenId)));
 		given(expireDao.findConfigurationsForUser(userId))
 				.willReturn(List.of(expirePolicy("Web", null), expirePolicy("Old raw data", tokenId)));
+		given(datumStreamDao.findAll(userId, null))
+				.willReturn(List.of(datumStream("Web", null), datumStream("Inverter", tokenId)));
 
 		// WHEN
 		final ResponseEntity<Result<Object>> result = support.deleteToken(userId, tokenId,
@@ -179,7 +194,7 @@ public class UserAuthTokenDeleteSupportTests {
 			.as("Everything saved with the token named, sorted")
 			.contains(": datum input endpoints (Meter, Solar {0} <b>); "
 					+ "instruction input endpoints (Limit); datum exports (Daily, Weekly); "
-					+ "datum expire policies (Old raw data).")
+					+ "datum expire policies (Old raw data); cloud datum streams (Inverter).")
 			.as("Others not named")
 			.doesNotContain("Web", "Other")
 			;

@@ -257,9 +257,9 @@ public class UserAuthTokenController {
 					Delete a security token. Deleting a token that does not exist also succeeds,
 					but a token of another account gets a `403` response.
 
-					A token that a datum input endpoint, instruction input endpoint, datum export, or datum
-					expire policy was last saved with cannot be deleted, because they would stop working
-					without it. It gets a `422` response with the code `DAO.00105`, and the `message` names
+					A token that a datum input endpoint, instruction input endpoint, datum export, datum
+					expire policy, or cloud datum stream was last saved with cannot be deleted, because
+					they would stop working without it. It gets a `422` response with the code `DAO.00105`, and the `message` names
 					them. Save them in the SolarUser web application or with another token first.""",
 			externalDocs = @ExternalDocumentation(description = "Security token delete",
 					url = UserApiDocs.USER_API_URL + "#security-token-delete"))

@@ -55,7 +55,6 @@ import org.springframework.http.converter.ResourceHttpMessageConverter;
 import org.springframework.http.converter.cbor.JacksonCborHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.stereotype.Controller;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.cors.CorsConfiguration;
@@ -64,6 +63,7 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
+import net.solarnetwork.central.datum.support.DatumUtils;
 import net.solarnetwork.central.datum.support.GeneralDatumMapPropertySerializer;
 import net.solarnetwork.central.datum.support.GeneralLocationDatumMapPropertySerializer;
 import net.solarnetwork.central.datum.support.GeneralNodeDatumMapPropertySerializer;
@@ -96,7 +96,7 @@ import tools.jackson.dataformat.cbor.CBORMapper;
  * Web layer configuration.
  *
  * @author matt
- * @version 2.4
+ * @version 2.5
  */
 @Configuration
 @Import({ WebServiceErrorAttributes.class, WebServiceControllerSupport.class,
@@ -123,10 +123,7 @@ public class WebConfig implements WebMvcConfigurer {
 	@Bean
 	@Qualifier(SOURCE_ID_PATH_MATCHER)
 	public PathMatcher sourceIdPathMatcher() {
-		AntPathMatcher matcher = new AntPathMatcher();
-		matcher.setCachePatterns(false);
-		matcher.setCaseSensitive(false);
-		return matcher;
+		return DatumUtils.SOURCE_ID_MATCHER;
 	}
 
 	@Controller

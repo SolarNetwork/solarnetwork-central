@@ -19728,7 +19728,7 @@
       "delete" : {
         "tags" : [ "security-token" ],
         "summary" : "Delete a security token",
-        "description" : "Delete a security token. Deleting a token that does not exist also succeeds,\nbut a token of another account gets a `403` response.\n\nA token that a datum input endpoint, instruction input endpoint, datum export, or datum\nexpire policy was last saved with cannot be deleted, because they would stop working\nwithout it. It gets a `422` response with the code `DAO.00105`, and the `message` names\nthem. Save them in the SolarUser web application or with another token first.",
+        "description" : "Delete a security token. Deleting a token that does not exist also succeeds,\nbut a token of another account gets a `403` response.\n\nA token that a datum input endpoint, instruction input endpoint, datum export, datum\nexpire policy, or cloud datum stream was last saved with cannot be deleted, because\nthey would stop working without it. It gets a `422` response with the code `DAO.00105`, and the `message` names\nthem. Save them in the SolarUser web application or with another token first.",
         "externalDocs" : {
           "description" : "Security token delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API#security-token-delete"
@@ -29081,7 +29081,7 @@
       "put" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Update a datum stream mapping",
-        "description" : "Replace a datum stream mapping with the complete one given. Its properties are kept.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\nA cloud integration that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nAn eGauge datum stream has a password of its own. That is removed if its mapping gets a cloud\nintegration with another `baseUrl`, so that it is not sent to another server. Update the datum\nstream after that to give it again.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Replace a datum stream mapping with the complete one given. Its properties are kept.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\nA cloud integration that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nAn eGauge datum stream has a password of its own. That is removed if its mapping gets a cloud\nintegration with another `baseUrl`, so that it is not sent to another server. Update the datum\nstream after that to give it again.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-update"
@@ -29335,7 +29335,7 @@
       "delete" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Delete a datum stream mapping",
-        "description" : "Delete a datum stream mapping, with its properties. Cloud datum streams that use it\nare kept, without a mapping. A mapping that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Delete a datum stream mapping, with its properties. Cloud datum streams that use it\nare kept, without a mapping. A mapping that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-delete"
@@ -29856,7 +29856,7 @@
       "post" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Replace all properties of a datum stream mapping",
-        "description" : "Delete all properties of a datum stream mapping, and save the ones given, in order,\nwith an index that starts at `0`. An empty list deletes all properties. See the guide\nabout\n[expressions](https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations-Expressions)\nfor properties with the value type `s`.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Delete all properties of a datum stream mapping, and save the ones given, in order,\nwith an index that starts at `0`. An empty list deletes all properties. See the guide\nabout\n[expressions](https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations-Expressions)\nfor properties with the value type `s`.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nAn expression can only read what the security policy of the token allows that the datum stream\nit is used for was last saved with. Datum of other sources and other node metadata are not\navailable. A mapping that is shared can give a value for one datum stream, and none for\nanother.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping Property create",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-property-create"
@@ -30388,7 +30388,7 @@
       "put" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Save a property of a datum stream mapping",
-        "description" : "Create a property of a datum stream mapping, or replace the one with the same index.\nSee the guide about\n[expressions](https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations-Expressions)\nfor properties with the value type `s`.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Create a property of a datum stream mapping, or replace the one with the same index.\nSee the guide about\n[expressions](https://github.com/SolarNetwork/solarnetwork/wiki/Cloud-Integrations-Expressions)\nfor properties with the value type `s`.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nAn expression can only read what the security policy of the token allows that the datum stream\nit is used for was last saved with. Datum of other sources and other node metadata are not\navailable. A mapping that is shared can give a value for one datum stream, and none for\nanother.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping Property save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-property-save"
@@ -30664,7 +30664,7 @@
       "delete" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Delete a property of a datum stream mapping",
-        "description" : "Delete a property of a datum stream mapping. The other properties keep their index. A\nproperty that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Delete a property of a datum stream mapping. The other properties keep their index. A\nproperty that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping Property delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-property-delete"
@@ -30902,7 +30902,7 @@
       "post" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Enable or disable a property of a datum stream mapping",
-        "description" : "Enable or disable a property of a datum stream mapping. The data of a disabled\nproperty is not collected.\nA property that does not exist gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Enable or disable a property of a datum stream mapping. The data of a disabled\nproperty is not collected.\nA property that does not exist gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping Property update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-property-update-enabled"
@@ -31149,7 +31149,7 @@
       "patch" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Merge details of a datum stream mapping",
-        "description" : "Change some of the extra details, the `serviceProperties`, of a datum stream mapping.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.",
+        "description" : "Change some of the extra details, the `serviceProperties`, of a datum stream mapping.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA mapping that does not exist, or belongs to another account, gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow all\ndatum streams that use the mapping. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete a mapping, or its\nproperties, if all datum streams that use the mapping were last saved with the same token.\nAny other gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Mapping update service properties",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-mapping-update-service-properties"
@@ -34751,7 +34751,8 @@
                               "siteId" : "1122334",
                               "componentId" : "5555566"
                             }
-                          }
+                          },
+                          "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                         } ]
                       }
                     }
@@ -34782,7 +34783,7 @@
       "post" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Create a cloud datum stream",
-        "description" : "Create a cloud datum stream. It does not collect data until it has a poll task: use\nthe save poll task method to start one.\n\nThe datum stream service must be one of the cloud integration of the mapping. Its\nsettings are not checked: use the list datum method to find out if they work.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\nA node of another account gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Create a cloud datum stream. It does not collect data until it has a poll task: use\nthe save poll task method to start one.\n\nThe datum stream service must be one of the cloud integration of the mapping. Its\nsettings are not checked: use the list datum method to find out if they work.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\nA node of another account gets a `403` response.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nThe datum stream can only use what the security policy of the token it was last saved with\nallows, at the time it is used. That includes what the expressions of its mapping can read.\nIts tasks stop if the policy does not allow its node or one of its sources any more, or the\ntoken is disabled or expired. The token cannot be deleted. A datum stream that was last saved\nin the SolarUser web application does not have these limits.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream create",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-create"
@@ -35031,7 +35032,8 @@
                             "siteId" : "1122334",
                             "componentId" : "5555566"
                           }
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -35792,7 +35794,8 @@
                             "siteId" : "1122334",
                             "componentId" : "5555566"
                           }
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -35822,7 +35825,7 @@
       "put" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Update a cloud datum stream",
-        "description" : "Replace a cloud datum stream with the complete one given, with all of its settings.\nThe `enabled` status is not changed: that has a method of its own.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nSettings that are left out are removed, except for secret ones, like passwords. A secret\nsetting keeps its value if it is left out, or given as the hash that responses have in its\nplace. It is removed if it is given as `null` or an empty text, or left out when the\n`serviceIdentifier` is changed.\n\nAn eGauge datum stream has a password of its own. If the `deviceId` is changed, or the\n`datumStreamMappingId` to a mapping whose integration has another `baseUrl`, the password must\nbe given again, in the same request, or as `null` to remove it. Otherwise the response is a\n`422`, and nothing is changed. That way it is not sent to another server without the client\nknowing it.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Replace a cloud datum stream with the complete one given, with all of its settings.\nThe `enabled` status is not changed: that has a method of its own.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\nA mapping that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nSettings that are left out are removed, except for secret ones, like passwords. A secret\nsetting keeps its value if it is left out, or given as the hash that responses have in its\nplace. It is removed if it is given as `null` or an empty text, or left out when the\n`serviceIdentifier` is changed.\n\nAn eGauge datum stream has a password of its own. If the `deviceId` is changed, or the\n`datumStreamMappingId` to a mapping whose integration has another `baseUrl`, the password must\nbe given again, in the same request, or as `null` to remove it. Otherwise the response is a\n`422`, and nothing is changed. That way it is not sent to another server without the client\nknowing it.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.\n\nThe datum stream can only use what the security policy of the token it was last saved with\nallows, at the time it is used. That includes what the expressions of its mapping can read.\nIts tasks stop if the policy does not allow its node or one of its sources any more, or the\ntoken is disabled or expired. The token cannot be deleted. A datum stream that was last saved\nin the SolarUser web application does not have these limits.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-update"
@@ -36072,7 +36075,8 @@
                             "siteId" : "1122334",
                             "componentId" : "5555566"
                           }
-                        }
+                        },
+                        "tokenId" : "5Bt7IkWw42jw_peVVrbR"
                       }
                     }
                   }
@@ -36102,7 +36106,7 @@
       "delete" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Delete a cloud datum stream",
-        "description" : "Delete a cloud datum stream, with its settings, poll task, and rake tasks. The datum\nit collected are kept. A cloud datum stream that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Delete a cloud datum stream, with its settings, poll task, and rake tasks. The datum\nit collected are kept. A cloud datum stream that does not exist is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-delete"
@@ -36330,7 +36334,7 @@
       "get" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "List datum of a cloud datum stream",
-        "description" : "Get data from the cloud service for a range of dates, as the datum they would be\nsaved as. Nothing is saved.\n\nMost services need both dates: a request without one of them gets a `422` response.\nSome cloud services give data for a short range only: `usedQueryFilter` has the dates\nthat were used, and `nextQueryFilter` the ones to get the next part with. Services\nwith `arbitraryDateRangesSupported` set to `false` ignore the dates.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes, it must allow the node\nof the datum stream, or the response is a `403`. If it is limited to some sources,\nonly datum of those are listed.",
+        "description" : "Get data from the cloud service for a range of dates, as the datum they would be\nsaved as. Nothing is saved.\n\nMost services need both dates: a request without one of them gets a `422` response.\nSome cloud services give data for a short range only: `usedQueryFilter` has the dates\nthat were used, and `nextQueryFilter` the ones to get the next part with. Services\nwith `arbitraryDateRangesSupported` set to `false` ignore the dates.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes, it must allow the node\nof the datum stream, or the response is a `403`. If it is limited to some sources,\nonly datum of those are listed.\nThe response is a `403` as well if the token that the datum stream was last saved with does\nnot allow it any more.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream datum list",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-datum-list"
@@ -36606,7 +36610,7 @@
       "post" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Enable or disable a cloud datum stream",
-        "description" : "Enable or disable a cloud datum stream. Its poll and rake tasks\nare stopped when it is disabled. When it is enabled they are all started again, also\nthose that were stopped for another reason.\nThey are not started while its cloud integration is disabled.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Enable or disable a cloud datum stream. Its poll and rake tasks\nare stopped when it is disabled. When it is enabled they are all started again, also\nthose that were stopped for another reason.\nThey are not started while its cloud integration is disabled.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-update-enabled"
@@ -36843,7 +36847,7 @@
       "get" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "List latest datum of a cloud datum stream",
-        "description" : "Get the latest data from the cloud service, as the datum they would be saved as.\nNothing is saved. Devices that did not report lately, such as inverters at night, are\nleft out.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes, it must allow the node\nof the datum stream, or the response is a `403`. If it is limited to some sources,\nonly datum of those are listed.",
+        "description" : "Get the latest data from the cloud service, as the datum they would be saved as.\nNothing is saved. Devices that did not report lately, such as inverters at night, are\nleft out.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nIf the security policy of the token is limited to some nodes, it must allow the node\nof the datum stream, or the response is a `403`. If it is limited to some sources,\nonly datum of those are listed.\nThe response is a `403` as well if the token that the datum stream was last saved with does\nnot allow it any more.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream datum view latest",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-datum-view-latest"
@@ -37101,7 +37105,7 @@
       "patch" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Merge service settings of a cloud datum stream",
-        "description" : "Change some settings of the service, the `serviceProperties`, of a cloud datum\nstream.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nAn eGauge datum stream has a password of its own. If the `deviceId` is changed, or the\n`datumStreamMappingId` to a mapping whose integration has another `baseUrl`, the password must\nbe given again, in the same request, or as `null` to remove it. Otherwise the response is a\n`422`, and nothing is changed. That way it is not sent to another server without the client\nknowing it.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Change some settings of the service, the `serviceProperties`, of a cloud datum\nstream.\nWhat is not in the request is kept, also secret settings. So is a secret setting that is given\nas the hash that responses have in its place. The `mode` says what happens to nested values:\nsee [service properties merge\noperation](https://github.com/SolarNetwork/solarnetwork/wiki/Service-Properties#merge-operation). The response has all settings after the change.\nA cloud datum stream that does not exist, or belongs to another account, gets a `403`\nresponse.\n\nAn eGauge datum stream has a password of its own. If the `deviceId` is changed, or the\n`datumStreamMappingId` to a mapping whose integration has another `baseUrl`, the password must\nbe given again, in the same request, or as `null` to remove it. Otherwise the response is a\n`422`, and nothing is changed. That way it is not sent to another server without the client\nknowing it.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.\n\nThe datum stream can only use what the security policy of the token it was last saved with\nallows, at the time it is used. That includes what the expressions of its mapping can read.\nIts tasks stop if the policy does not allow its node or one of its sources any more, or the\ntoken is disabled or expired. The token cannot be deleted. A datum stream that was last saved\nin the SolarUser web application does not have these limits.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream update service properties",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-update-service-properties"
@@ -37599,7 +37603,7 @@
       "put" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Save settings of a cloud datum stream",
-        "description" : "Create or replace the settings of a cloud datum stream. They are used instead of the\nsettings of the account. A setting that is left out gets its default value, not that\nof the account.\nA cloud datum stream that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Create or replace the settings of a cloud datum stream. They are used instead of the\nsettings of the account. A setting that is left out gets its default value, not that\nof the account.\nA cloud datum stream that the account does not have\ngets a `422` response, with the code `DAO.00105`.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Settings save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-settings-save"
@@ -37853,7 +37857,7 @@
       "delete" : {
         "tags" : [ "cloud-datum-stream" ],
         "summary" : "Delete settings of a cloud datum stream",
-        "description" : "Delete the settings of a cloud datum stream, so that the settings of the account\napply, or the default ones. A cloud datum stream without settings is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.",
+        "description" : "Delete the settings of a cloud datum stream, so that the settings of the account\napply, or the default ones. A cloud datum stream without settings is ignored.\n\nIf the security policy of the token is limited to some nodes or sources, it must allow the\nnode and all sources of the datum stream. Any other gets a `403` response.\n\nA token whose security policy has any restriction can only change or delete what was last\nsaved with the same token. Anything else gets a `403` response.",
         "externalDocs" : {
           "description" : "Cloud Datum Stream Settings delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Cloud-Integrations-API#cloud-datum-stream-settings-delete"
@@ -76249,6 +76253,11 @@
             "example" : {
               "granularity" : "FiveMinute"
             }
+          },
+          "tokenId" : {
+            "type" : "string",
+            "description" : "The ID of the security token the datum stream was last saved with, whose security policy\nlimits it. Left out if it was last saved in the SolarUser web application.",
+            "example" : "5Bt7IkWw42jw_peVVrbR"
           }
         }
       },
