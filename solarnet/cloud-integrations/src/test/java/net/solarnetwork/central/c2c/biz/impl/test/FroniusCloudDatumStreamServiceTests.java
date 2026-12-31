@@ -53,6 +53,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.utf8StringResource;
 import static net.solarnetwork.codec.jackson.JsonUtils.getObjectFromJSON;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
@@ -60,6 +61,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -70,11 +72,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.SequencedMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import javax.cache.Cache;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -82,6 +89,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.threeten.extra.MutableClock;
@@ -121,6 +129,7 @@ import net.solarnetwork.domain.datum.DatumAuxiliaryType;
 import net.solarnetwork.domain.datum.DatumProperties;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
+import net.solarnetwork.service.RemoteServiceException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -1725,6 +1734,168 @@ public class FroniusCloudDatumStreamServiceTests implements CloudIntegrationsUse
 					})
 					;
 			})
+			;
+		// @formatter:on
+	}
+
+	private CloudDatumStreamConfiguration datumStream(String deviceId) {
+		final var integration = new CloudIntegrationConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), randomString());
+		// @formatter:off
+		integration.setServiceProps(Map.of(
+				ACCESS_KEY_ID_SETTING, randomString(),
+				ACCESS_KEY_SECRET_SETTING, randomString()
+			));
+		// @formatter:on
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+
+		final var mapping = new CloudDatumStreamMappingConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), integration.getConfigId());
+		given(datumStreamMappingDao.get(mapping.getId())).willReturn(mapping);
+
+		final var prop = new CloudDatumStreamPropertyConfiguration(TEST_USER_ID, mapping.getConfigId(),
+				1, now(), Instantaneous, "wh_exp", Reference,
+				"/%s/%s/EnergyExported".formatted(randomString(), deviceId));
+		prop.setEnabled(true);
+		given(datumStreamPropertyDao.findAll(TEST_USER_ID, mapping.getConfigId(), null))
+				.willReturn(List.of(prop));
+
+		final var result = new CloudDatumStreamConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), randomString(), ObjectDatumKind.Node);
+		result.setDatumStreamMappingId(mapping.getConfigId());
+		result.setObjectId(randomLong());
+		result.setSourceId(randomString());
+		return result;
+	}
+
+	private BasicQueryFilter filterForLastHour() {
+		final var result = new BasicQueryFilter();
+		result.setStartDate(clock.instant().minus(1, HOURS));
+		result.setEndDate(clock.instant());
+		return result;
+	}
+
+	/**
+	 * Give the same response to all requests, but stop after some requests, so
+	 * that a loop without end does not make a test hang.
+	 */
+	private void respondAlways(@Nullable String json) {
+		final var count = new AtomicInteger();
+		http.respond(req -> {
+			if ( count.incrementAndGet() > 100 ) {
+				throw new AssertionError("Too many requests.");
+			}
+			return (json != null ? withSuccess(json, MediaType.APPLICATION_JSON) : withSuccess())
+					.createResponse(req);
+		});
+	}
+
+	/**
+	 * No more pages are requested when a response does not say there are more.
+	 */
+	@ParameterizedTest
+	@NullSource
+	// @formatter:off
+	@ValueSource(strings = {
+			"{}",
+			"{\"data\":[]}",
+			"{\"links\":null}",
+			"{\"links\":{}}",
+			"{\"links\":{\"next\":null}}",
+			"{\"links\":{\"next\":null,\"totalItemsCount\":10000}}",
+			"{\"links\":{\"totalItemsCount\":10000}}",
+			"{\"links\":{\"next\":\"http://localhost/\",\"totalItemsCount\":0}}",
+			})
+	// @formatter:on
+	public void datum_paging_noMorePages(@Nullable String json) {
+		// GIVEN
+		final CloudDatumStreamConfiguration datumStream = datumStream(randomString());
+		respondAlways(json);
+
+		// WHEN
+		final CloudDatumStreamQueryResult result = service.datum(datumStream, filterForLastHour());
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.as("Only first page requested")
+			.hasSize(1)
+			;
+		and.then(result)
+			.as("No datum available")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The link to the next page is enough to request it.
+	 */
+	@Test
+	public void datum_paging_nextWithoutTotal() {
+		// GIVEN
+		final CloudDatumStreamConfiguration datumStream = datumStream(randomString());
+		final String page = """
+				{
+					"data":[{
+						"logDateTime":"%s",
+						"channels":[{"channelName":"EnergyExported","value":1}]
+					}],
+					"links":{"next":%s}
+				}
+				""";
+		final Instant ts = clock.instant().minus(1, HOURS);
+		http.respondJson(page.formatted(ts, "\"http://localhost/\""))
+				.respondJson(page.formatted(ts.plusSeconds(300), "null")).respond(_ -> {
+					throw new AssertionError("Too many requests.");
+				});
+
+		// WHEN
+		service.setQueryLimit(1);
+		final CloudDatumStreamQueryResult result = service.datum(datumStream, filterForLastHour());
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.as("Next page requested, and no more after that")
+			.hasSize(2)
+			;
+		and.then(result)
+			.extracting(Datum::getTimestamp)
+			.as("Datum of both pages returned")
+			.containsExactly(ts, ts.plusSeconds(300))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Responses that never stop saying there are more pages are an error.
+	 */
+	@ParameterizedTest
+	// @formatter:off
+	@ValueSource(strings = {
+			"{\"links\":{\"next\":\"http://localhost/\"}}",
+			"{\"links\":{\"next\":\"http://localhost/\",\"totalItemsCount\":2147483647}}",
+			})
+	// @formatter:on
+	public void datum_paging_neverEnds(String json) {
+		// GIVEN
+		final CloudDatumStreamConfiguration datumStream = datumStream(randomString());
+		respondAlways(json);
+
+		// WHEN
+		service.setQueryLimit(20);
+		final Throwable thrown = catchThrowable(() -> service.datum(datumStream, filterForLastHour()));
+
+		// THEN
+		// @formatter:off
+		and.then(thrown)
+			.as("Too many pages is an error, to not leave out datum silently")
+			.isInstanceOf(RemoteServiceException.class)
+			;
+		and.then(http.requests())
+			.as("Stopped after pages for one entry per minute, both ends of the hour included")
+			.hasSize(4)
 			;
 		// @formatter:on
 	}

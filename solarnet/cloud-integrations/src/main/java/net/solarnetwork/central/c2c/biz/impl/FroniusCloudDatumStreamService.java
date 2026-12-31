@@ -24,6 +24,7 @@ package net.solarnetwork.central.c2c.biz.impl;
 
 import static java.time.ZoneOffset.UTC;
 import static java.time.temporal.ChronoUnit.HOURS;
+import static java.time.temporal.ChronoUnit.MINUTES;
 import static java.util.stream.Collectors.toUnmodifiableSet;
 import static net.solarnetwork.central.c2c.biz.impl.BaseCloudIntegrationService.resolveBaseUrl;
 import static net.solarnetwork.central.c2c.biz.impl.FroniusCloudIntegrationService.BASE_URI;
@@ -43,6 +44,7 @@ import static net.solarnetwork.central.c2c.domain.CloudIntegrationsConfiguration
 import static net.solarnetwork.central.datum.domain.DatumValidationType.TimeGap;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.domain.datum.DatumStreamId.datumStreamId;
+import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import static org.springframework.web.util.UriComponentsBuilder.fromUri;
@@ -96,6 +98,7 @@ import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumStreamIdentity;
 import net.solarnetwork.domain.datum.GeneralDatum;
+import net.solarnetwork.service.RemoteServiceException;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.util.IntRange;
 import net.solarnetwork.util.StringUtils;
@@ -739,10 +742,20 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 			final int limit = filter.getMax() != null ? filter.getMax() : queryLimit;
 			final var pageFilter = BasicQueryFilter.copyOf(filter);
 			pageFilter.setOffset(0L);
+			// allow for an entry every minute, as device data has one every 5 minutes
+			final long maxEntries = MINUTES.between(nonnull(filter.getStartDate(), "Start date"),
+					nonnull(filter.getEndDate(), "End date")) + 1;
 			final var links = new Links();
 			long offset = 0L;
 			long count = 0;
-			while ( links.hasMore(offset) ) {
+			while ( offset == 0 || links.hasMore(offset) ) {
+				if ( offset >= maxEntries ) {
+					// fail instead of leaving out data silently
+					throw new RemoteServiceException(
+							"Too many pages of data for device %s of system %s from %s to %s.".formatted(
+									deviceId, queryPlan.systemId, filter.getStartDate(),
+									filter.getEndDate()));
+				}
 				count += restClientHelper.httpGet("List device data", integration, JsonNode.class, _ -> {
 					var b = fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(DEVICE_HISTORY_URL_TEMPLATE)
@@ -779,21 +792,33 @@ public class FroniusCloudDatumStreamService extends BaseRestClientCloudDatumStre
 	private static class Links {
 
 		private @Nullable String next;
-		private int count = -1;
+		private long count;
 
 		private void parseJson(@Nullable JsonNode json) {
-			if ( json == null || !json.has("links") ) {
+			next = null;
+			count = Long.MAX_VALUE;
+			if ( json == null ) {
 				return;
 			}
 			var links = json.path("links");
-			next = links.path("next").stringValue();
+			if ( links.hasNonNull("next") ) {
+				next = links.path("next").stringValue();
+			}
 			if ( links.hasNonNull("totalItemsCount") ) {
-				count = links.path("totalItemsCount").intValue();
+				count = links.path("totalItemsCount").longValue();
 			}
 		}
 
+		/**
+		 * Test if the last parsed response says there are more pages.
+		 *
+		 * @param offset
+		 *        the offset of the next page
+		 * @return {@code true} only if there is a link to the next page, and
+		 *         the offset is within the total count, if that is available
+		 */
 		private boolean hasMore(long offset) {
-			return count < 0 || (offset < count && next != null);
+			return next != null && offset < count;
 		}
 	}
 
