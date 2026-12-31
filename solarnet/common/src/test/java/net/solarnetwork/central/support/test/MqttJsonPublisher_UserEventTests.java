@@ -56,7 +56,7 @@ import tools.jackson.databind.cfg.DateTimeFeature;
  * Test cases for the {@link MqttJsonPublisher} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class MqttJsonPublisher_UserEventTests extends MqttServerSupport {
 
@@ -94,6 +94,7 @@ public class MqttJsonPublisher_UserEventTests extends MqttServerSupport {
 
 		mqttConnection = new ObservableMqttConnection(factory, mqttStats, "Test SolarFlux",
 				List.of(publisher));
+		mqttConnection.getMqttConfig().setReconnectDelaySeconds(1);
 		mqttConnection.getMqttConfig().setClientId(TEST_CLIENT_ID);
 		mqttConnection.getMqttConfig().setServerUri(new URI("mqtt://localhost:" + getMqttServerPort()));
 		Future<?> f = mqttConnection.startup();

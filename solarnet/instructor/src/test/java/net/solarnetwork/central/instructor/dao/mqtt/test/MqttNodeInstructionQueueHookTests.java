@@ -60,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link MqttNodeInstructionQueueHook} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class MqttNodeInstructionQueueHookTests extends MqttServerSupport {
 
@@ -94,6 +94,7 @@ public class MqttNodeInstructionQueueHookTests extends MqttServerSupport {
 
 		mqttConnection = new ObservableMqttConnection(factory, mqttStats, "Test SolarFlux",
 				List.of(service));
+		mqttConnection.getMqttConfig().setReconnectDelaySeconds(1);
 		mqttConnection.getMqttConfig().setClientId(TEST_CLIENT_ID);
 		mqttConnection.getMqttConfig().setServerUri(new URI("mqtt://localhost:" + getMqttServerPort()));
 		Future<?> f = mqttConnection.startup();

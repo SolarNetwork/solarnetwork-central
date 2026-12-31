@@ -81,7 +81,7 @@ import tools.jackson.databind.cfg.DateTimeFeature;
  * Unit tests for the {@link SolarFluxDatumPublisher}.
  *
  * @author matt
- * @version 2.2
+ * @version 2.3
  */
 public class SolarFluxDatumPublisherTests extends MqttServerSupport {
 
@@ -124,6 +124,7 @@ public class SolarFluxDatumPublisherTests extends MqttServerSupport {
 
 		mqttConnection = new ObservableMqttConnection(factory, mqttStats, "Test SolarFlux",
 				List.of(publisher));
+		mqttConnection.getMqttConfig().setReconnectDelaySeconds(1);
 		mqttConnection.getMqttConfig().setClientId(TEST_CLIENT_ID);
 		mqttConnection.getMqttConfig().setServerUri(new URI("mqtt://localhost:" + getMqttServerPort()));
 		Future<?> f = mqttConnection.startup();

@@ -22,6 +22,8 @@
 
 package net.solarnetwork.central.ocpp.dao.mybatis.test;
 
+import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -34,8 +36,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataRetrievalFailureException;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargePointDao;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisChargePointSettingsDao;
@@ -51,7 +56,7 @@ import net.solarnetwork.ocpp.domain.RegistrationStatus;
  * Test cases for the {@link MyBatisChargePointSettingsDao}.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class MyBatisChargePointSettingsDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -243,6 +248,58 @@ public class MyBatisChargePointSettingsDaoTests extends AbstractMyBatisDaoTestSu
 		assertThat("Settings resolved", entity, notNullValue());
 		assertThat("Resolved values taken from user settings", entity.getSourceIdTemplate(),
 				equalTo(us.getSourceIdTemplate()));
+	}
+
+	/**
+	 * The publish settings are those of the charger if it has settings of its
+	 * own, or else those of the user.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			# user        | charger     | resolved
+			true,  true   |             | true,  true
+			false, true   |             | false, true
+			true,  false  |             | true,  false
+			false, false  |             | false, false
+			false, false  | true,  true | true,  true
+			false, true   | true,  false| true,  false
+			true,  true   | false, false| false, false
+			              | false, true | false, true
+			""")
+	public void resolveSettings_publish(@Nullable String user, @Nullable String charger,
+			String expected) {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar");
+		if ( user != null ) {
+			final var userSettings = new UserSettings(userId, Instant.now());
+			userSettings.setPublishToSolarIn(flags(user)[0]);
+			userSettings.setPublishToSolarFlux(flags(user)[1]);
+			userSettingsDao.save(userSettings);
+		}
+		if ( charger != null ) {
+			final var chargerSettings = new ChargePointSettings(cp.getId(), userId, Instant.now());
+			chargerSettings.setPublishToSolarIn(flags(charger)[0]);
+			chargerSettings.setPublishToSolarFlux(flags(charger)[1]);
+			dao.save(chargerSettings);
+		}
+
+		// WHEN
+		final ChargePointSettings result = dao.resolveSettings(userId, cp.getId());
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Publish to SolarIn resolved")
+			.returns(flags(expected)[0], from(ChargePointSettings::isPublishToSolarIn))
+			.as("Publish to SolarFlux resolved")
+			.returns(flags(expected)[1], from(ChargePointSettings::isPublishToSolarFlux))
+			;
+		// @formatter:on
+	}
+
+	private static Boolean[] flags(String value) {
+		return Arrays.stream(value.split(",")).map(String::trim).map(Boolean::valueOf)
+				.toArray(Boolean[]::new);
 	}
 
 	@Test

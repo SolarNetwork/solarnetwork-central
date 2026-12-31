@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.solarnetwork.central.support.LinkedHashSetBlockingQueue;
+import net.solarnetwork.central.test.RunIfChanged;
 
 /**
  * Test cases for the {@link LinkedHashSetBlockingQueue} class.
@@ -51,7 +52,7 @@ import net.solarnetwork.central.support.LinkedHashSetBlockingQueue;
  * </p>
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class LinkedHashSetBlockingQueueTests {
 
@@ -550,6 +551,16 @@ public class LinkedHashSetBlockingQueueTests {
 
 	@Test
 	public void threaded() throws Exception {
+		verifyThreaded(300);
+	}
+
+	@Test
+	@RunIfChanged(value = LinkedHashSetBlockingQueue.class, digest = "751de4e0b350d2d6")
+	public void threaded_long() throws Exception {
+		verifyThreaded(3_000);
+	}
+
+	private void verifyThreaded(final int maxCount) throws Exception {
 		// GIVEN
 		final RandomGenerator rng = new SecureRandom();
 		final int producerCount = 4;
@@ -558,10 +569,25 @@ public class LinkedHashSetBlockingQueueTests {
 		final AtomicInteger producerCounter = new AtomicInteger();
 		final AtomicInteger consumerCounter = new AtomicInteger();
 
-		final int maxCount = 3_000;
 		final int queueSize = 20;
 		final int rngMax = queueSize * 5;
-		final var delegateSet = new LinkedHashSet<Integer>(queueSize);
+
+		// offer() returns true for duplicates, so have the delegate track what is really added
+		final var added = synchronizedList(new ArrayList<Integer>(maxCount));
+		final var delegateSet = new LinkedHashSet<Integer>(queueSize) {
+
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public boolean add(Integer e) {
+				final boolean result = super.add(e);
+				if ( result ) {
+					added.add(e);
+				}
+				return result;
+			}
+
+		};
 
 		final var queue = new LinkedHashSetBlockingQueue<Integer>(delegateSet, queueSize);
 
@@ -606,7 +632,7 @@ public class LinkedHashSetBlockingQueueTests {
 			});
 		}
 
-		final var consumed = synchronizedList(new ArrayList<>(maxCount));
+		final var consumed = synchronizedList(new ArrayList<Integer>(maxCount));
 
 		for ( int i = 0; i < consumerCount; i++ ) {
 			executor.execute(new Runnable() {
@@ -622,7 +648,7 @@ public class LinkedHashSetBlockingQueueTests {
 
 						Integer val;
 						try {
-							val = queue.poll(2, TimeUnit.SECONDS);
+							val = queue.poll(1, TimeUnit.SECONDS);
 						} catch ( InterruptedException e ) {
 							// stop
 							log.info("Consumer: interrupted");
@@ -634,7 +660,7 @@ public class LinkedHashSetBlockingQueueTests {
 						}
 						consumed.add(val);
 						log.debug("GET: |{}", val);
-						long sleep = rng.nextLong(10L, 400L);
+						long sleep = rng.nextLong(1L, 40L);
 						if ( sleep > 0 ) {
 							log.debug("Consumer: sleep {}", sleep);
 							try {
@@ -661,6 +687,20 @@ public class LinkedHashSetBlockingQueueTests {
 			.as("Handled all")
 			.isEqualTo(maxCount)
 			;
+
+		then(accepted)
+			.as("Accepted includes everything added, along with duplicates")
+			.containsAll(added)
+			.hasSizeGreaterThanOrEqualTo(added.size())
+			;
+
+		then(consumed)
+			.as("Everything added is consumed exactly once")
+			.containsExactlyInAnyOrderElementsOf(added)
+			;
+
+		then(queue).as("Nothing left in queue").isEmpty();
+		then(delegateSet).as("Nothing left in delegate set").isEmpty();
 		// @formatter:on
 	}
 

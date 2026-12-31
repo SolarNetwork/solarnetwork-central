@@ -75,7 +75,7 @@ import tools.jackson.databind.ObjectMapper;
  * Test cases for the {@link MqttDataCollector} class.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class MqttDataCollectorTests extends MqttServerSupport {
 
@@ -116,6 +116,7 @@ public class MqttDataCollectorTests extends MqttServerSupport {
 
 		mqttConnection = new ObservableMqttConnection(factory, mqttStats, "Test SolarFlux",
 				List.of(service));
+		mqttConnection.getMqttConfig().setReconnectDelaySeconds(1);
 		mqttConnection.getMqttConfig().setClientId(TEST_CLIENT_ID);
 		mqttConnection.getMqttConfig().setServerUri(new URI("mqtt://localhost:" + getMqttServerPort()));
 		Future<?> f = mqttConnection.startup();

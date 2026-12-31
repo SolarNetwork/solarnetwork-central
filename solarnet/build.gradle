@@ -262,6 +262,14 @@ subprojects {
 			showCauses = true
 			showStackTraces = true
 		}
+		// @RunIfChanged logs the new digest of a slow test that passed: show it on the console,
+		// as the test is not skipped again until the digest is copied into its annotation
+		addTestOutputListener({ descriptor, event ->
+			int start = event.message.indexOf('@RunIfChanged')
+			if (start >= 0) {
+				logger.lifecycle(event.message.substring(start).trim())
+			}
+		} as TestOutputListener)
 		maxHeapSize = '1500m'
 	}
 	

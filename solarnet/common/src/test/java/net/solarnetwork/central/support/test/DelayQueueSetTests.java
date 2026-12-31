@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import net.solarnetwork.central.support.DelayQueueSet;
+import net.solarnetwork.central.test.RunIfChanged;
 
 /**
  * Test cases for the {@link DelayQueueSet} class.
@@ -58,7 +59,7 @@ import net.solarnetwork.central.support.DelayQueueSet;
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DelayQueueSetTests {
 
@@ -377,6 +378,16 @@ public class DelayQueueSetTests {
 
 	@Test
 	public void threaded() throws Exception {
+		verifyThreaded(300);
+	}
+
+	@Test
+	@RunIfChanged(value = DelayQueueSet.class, digest = "ab4d9245ff7bfc4a")
+	public void threaded_long() throws Exception {
+		verifyThreaded(3_000);
+	}
+
+	private void verifyThreaded(final int maxCount) throws Exception {
 		// GIVEN
 		final RandomGenerator rng = new SecureRandom();
 		final int producerCount = 4;
@@ -385,7 +396,6 @@ public class DelayQueueSetTests {
 		final AtomicInteger producerCounter = new AtomicInteger();
 		final AtomicInteger consumerCounter = new AtomicInteger();
 
-		final int maxCount = 3_000;
 		final int rngMax = 25;
 		final long delay = 500L;
 		final var delegateSet = new LinkedHashSet<DelayedInteger>(rngMax);
