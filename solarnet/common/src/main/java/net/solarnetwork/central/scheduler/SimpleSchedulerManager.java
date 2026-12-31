@@ -128,6 +128,7 @@ public class SimpleSchedulerManager implements SchedulerManager, PingTest, Servi
 		this.applicationContext = applicationContext;
 	}
 
+	@SuppressWarnings("ReferenceEquality")
 	@Override
 	public void onApplicationEvent(ContextClosedEvent event) {
 		// ignore events from child contexts
