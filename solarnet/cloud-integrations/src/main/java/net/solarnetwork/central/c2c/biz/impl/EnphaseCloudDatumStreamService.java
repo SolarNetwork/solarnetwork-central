@@ -99,6 +99,7 @@ import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumStreamIdentity;
 import net.solarnetwork.domain.datum.GeneralDatum;
+import net.solarnetwork.service.RemoteServiceException;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.TextFieldSettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
@@ -228,6 +229,9 @@ public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStre
 	/** The maximum period of time to request data for in one request. */
 	private static final Duration MAX_QUERY_TIME_RANGE = Duration.ofDays(7);
 
+	/** The maximum number of pages of systems to request. */
+	private static final int MAX_SYSTEMS_PAGES = 500;
+
 	/**
 	 * An internal datum property to hold the "devices reporting" integer value.
 	 *
@@ -333,50 +337,46 @@ public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStre
 		final CloudIntegrationConfiguration integration = requireNonNullObject(
 				integrationDao.get(requireNonNullArgument(integrationId, "integrationId")),
 				"integration");
-		List<CloudDataValue> result = null;
 		if ( filters != null && filters.get(SYSTEM_ID_FILTER) != null ) {
 			String systemId = filters.get(SYSTEM_ID_FILTER).toString();
-			result = systemDevices(integration, systemId, filters);
-		} else {
-			// list available systems
-			result = systems(integration);
+			return systemDevices(integration, systemId, filters);
 		}
-		return (result != null ? result : List.of());
+		// list available systems
+		return systems(integration);
 	}
 
-	private @Nullable List<CloudDataValue> systems(CloudIntegrationConfiguration integration) {
+	private List<CloudDataValue> systems(CloudIntegrationConfiguration integration) {
 		final var decryp = integration.copyWithId(integration.id());
 		decryp.unmaskSensitiveInformation(_ -> SECURE_SETTINGS, encryptor);
-		List<CloudDataValue> result = null;
-
-		final var pagination = new Pagination();
 		final Map<String, ?> sprops = integration.getServiceProperties();
 
-		while ( pagination.hasMore() ) {
-			List<CloudDataValue> pageResults = restClientHelper.httpGet("List systems", integration,
-					JsonNode.class,
+		final List<CloudDataValue> result = new ArrayList<>(8);
+		final var total = new MutableLong();
+
+		for ( int page = 1; page <= MAX_SYSTEMS_PAGES; page++ ) {
+			final int queryPage = page;
+			final List<CloudDataValue> pageResults = restClientHelper.httpGet("List systems",
+					integration, JsonNode.class,
 					_ -> fromUri(resolveBaseUrl(integration, BASE_URI))
 							.path(EnphaseCloudIntegrationService.LIST_SYSTEMS_PATH)
 							.queryParam(API_KEY_PARAM,
 									decryp.serviceProperty(API_KEY_SETTING, String.class))
-							.queryParam(PAGE_SIZE_PARAM, MAX_PAGE_SIZE)
-							.queryParam(PAGE_PARAM, Math.max(1, pagination.page))
+							.queryParam(PAGE_SIZE_PARAM, MAX_PAGE_SIZE).queryParam(PAGE_PARAM, queryPage)
 							.buildAndExpand(sprops != null ? sprops : Map.of()).toUri(),
 					(_, res) -> {
 						var json = res.getBody();
-						pagination.parseJson(json);
+						total.setValue(json != null ? json.path("total").longValue(0L) : 0L);
 						return parseSystems(json);
 					});
-			if ( pageResults != null ) {
-				if ( result == null ) {
-					result = pageResults;
-				} else {
-					result.addAll(pageResults);
-				}
+			result.addAll(pageResults);
+			if ( pageResults.isEmpty() || result.size() >= total.longValue() ) {
+				return result;
 			}
 		}
 
-		return result;
+		// fail instead of leaving out systems silently
+		throw new RemoteServiceException(
+				"Too many pages of systems, more than %d.".formatted(MAX_SYSTEMS_PAGES));
 	}
 
 	private List<CloudDataValue> systemDevices(final CloudIntegrationConfiguration integration,
@@ -392,36 +392,6 @@ public class EnphaseCloudDatumStreamService extends BaseRestClientCloudDatumStre
 						.buildAndExpand(filters).toUri(),
 						// @formatter:on
 				(_, res) -> parseSystemDevices(res.getBody(), systemId));
-	}
-
-	private static class Pagination {
-
-		private long page;
-		private long total;
-		private int pageSize;
-		private int count;
-
-		private void parseJson(@Nullable JsonNode json) {
-			if ( json == null ) {
-				return;
-			}
-			if ( json.has("total") ) {
-				total = json.path("total").longValue(0L);
-			}
-			if ( json.has("current_page") ) {
-				page = json.path("current_page").longValue(0L);
-			}
-			if ( json.has("size") ) {
-				pageSize = json.path("size").intValue(0);
-			}
-			if ( json.has("count") ) {
-				count = json.path("count").intValue(0);
-			}
-		}
-
-		private boolean hasMore() {
-			return page == 0 || (total > 0 && (((page - 1) * pageSize) + count) < total);
-		}
 	}
 
 	private static List<CloudDataValue> parseSystems(@Nullable JsonNode json) {

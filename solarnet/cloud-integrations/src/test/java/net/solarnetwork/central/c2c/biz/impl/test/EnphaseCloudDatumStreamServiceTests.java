@@ -48,6 +48,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.utf8StringResource;
 import static net.solarnetwork.codec.jackson.JsonUtils.getObjectFromJSON;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
@@ -57,16 +58,24 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.times;
 import static org.springframework.security.crypto.encrypt.Encryptors.noOpText;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -75,6 +84,7 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -123,6 +133,7 @@ import net.solarnetwork.domain.datum.DatumProperties;
 import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
+import net.solarnetwork.service.RemoteServiceException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -3000,4 +3011,183 @@ public class EnphaseCloudDatumStreamServiceTests implements CloudIntegrationsUse
 			;
 		// @formatter:on
 	}
+
+	private CloudIntegrationConfiguration authorizedIntegration() {
+		final var result = new CloudIntegrationConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), randomString());
+		// @formatter:off
+		result.setServiceProps(Map.of(
+				API_KEY_SETTING, randomString(),
+				OAUTH_CLIENT_ID_SETTING, randomString(),
+				OAUTH_ACCESS_TOKEN_SETTING, randomString(),
+				OAUTH_REFRESH_TOKEN_SETTING, randomString()
+			));
+		given(integrationDao.get(result.getId())).willReturn(result);
+
+		final ClientRegistration oauthClientReg = ClientRegistration
+			.withRegistrationId(result.systemIdentifier())
+			.authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+			.clientId(randomString())
+			.clientSecret(randomString())
+			.tokenUri("https://example.com/oauth/token")
+			.build();
+		// @formatter:on
+		given(oauthClientManager.authorize(any())).willReturn(new OAuth2AuthorizedClient(oauthClientReg,
+				"Test",
+				new OAuth2AccessToken(TokenType.BEARER, randomString(), now(), now().plusSeconds(60))));
+		return result;
+	}
+
+	/**
+	 * Respond to all requests, but stop after some requests, so that a loop
+	 * without end does not make a test hang.
+	 *
+	 * @param json
+	 *        a function that gives the response for a requested page
+	 */
+	private void respondToPages(IntFunction<@Nullable String> json) {
+		final var count = new AtomicInteger();
+		http.respond(req -> {
+			if ( count.incrementAndGet() > 1000 ) {
+				throw new AssertionError("Too many requests.");
+			}
+			final String body = json.apply(requestedPage(req));
+			return (body != null ? withSuccess(body, MediaType.APPLICATION_JSON) : withSuccess())
+					.createResponse(req);
+		});
+	}
+
+	private static int requestedPage(HttpRequest req) {
+		return Integer.parseInt(UriComponentsBuilder.fromUri(req.getURI()).build().getQueryParams()
+				.getFirst(EnphaseCloudIntegrationService.PAGE_PARAM));
+	}
+
+	private static String systemsJson(long total, int page, String... systemIds) {
+		return """
+				{"total":%d,"current_page":%d,"size":2,"count":%d,"items":"systems","systems":[%s]}
+				""".formatted(total, page, systemIds.length,
+				Stream.of(systemIds).map("{\"system_id\":%s,\"name\":\"Test\"}"::formatted)
+						.collect(Collectors.joining(",")));
+	}
+
+	/**
+	 * All pages of systems are requested, once.
+	 */
+	@Test
+	public void dataValues_root_pages() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = authorizedIntegration();
+		respondToPages(page -> switch (page) {
+			case 1 -> systemsJson(5, 1, "1", "2");
+			case 2 -> systemsJson(5, 2, "3", "4");
+			default -> systemsJson(5, page, "5");
+		});
+
+		// WHEN
+		final Iterable<CloudDataValue> result = service.dataValues(integration.getId(), Map.of());
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.extracting(EnphaseCloudDatumStreamServiceTests::requestedPage)
+			.as("Each page requested")
+			.containsExactly(1, 2, 3)
+			;
+		and.then(result)
+			.extracting(v -> v.getIdentifiers().getFirst())
+			.as("Systems of all pages returned")
+			.containsExactly("1", "2", "3", "4", "5")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A page without systems is the last one, even if the total says there are
+	 * more.
+	 */
+	@Test
+	public void dataValues_root_pages_emptyPage() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = authorizedIntegration();
+		respondToPages(page -> page == 1 ? systemsJson(5, 1, "1", "2") : systemsJson(5, page));
+
+		// WHEN
+		final Iterable<CloudDataValue> result = service.dataValues(integration.getId(), Map.of());
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.extracting(EnphaseCloudDatumStreamServiceTests::requestedPage)
+			.as("No more pages requested after the empty one")
+			.containsExactly(1, 2)
+			;
+		and.then(result)
+			.extracting(v -> v.getIdentifiers().getFirst())
+			.as("Systems of first page returned")
+			.containsExactly("1", "2")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * No more pages are requested when a response does not say there are more.
+	 */
+	@ParameterizedTest
+	@NullSource
+	// @formatter:off
+	@ValueSource(strings = {
+			"{}",
+			"{\"systems\":[]}",
+			"{\"systems\":[{\"system_id\":1,\"name\":\"Test\"}]}",
+			"{\"total\":1,\"systems\":[{\"system_id\":1,\"name\":\"Test\"}]}",
+			"{\"total\":10,\"current_page\":1}",
+			})
+	// @formatter:on
+	public void dataValues_root_pages_noMorePages(@Nullable String json) {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = authorizedIntegration();
+		respondToPages(_ -> json);
+
+		// WHEN
+		final Iterable<CloudDataValue> result = service.dataValues(integration.getId(), Map.of());
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.as("Only first page requested")
+			.hasSize(1)
+			;
+		and.then(result)
+			.as("Systems of response returned")
+			.hasSize(json != null && json.contains("system_id") ? 1 : 0)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Responses that never stop saying there are more pages are an error.
+	 */
+	@Test
+	public void dataValues_root_pages_neverEnds() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = authorizedIntegration();
+		respondToPages(page -> systemsJson(Long.MAX_VALUE, page, String.valueOf(page)));
+
+		// WHEN
+		final Throwable thrown = catchThrowable(() -> service.dataValues(integration.getId(), Map.of()));
+
+		// THEN
+		// @formatter:off
+		and.then(http.requests())
+			.as("Stopped after the maximum number of pages")
+			.hasSize(500)
+			;
+		and.then(thrown)
+			.as("Too many pages is an error, to not leave out systems silently")
+			.isInstanceOf(RemoteServiceException.class)
+			.hasMessageContaining("Too many pages")
+			;
+		// @formatter:on
+	}
+
 }
