@@ -37,7 +37,7 @@ import org.springframework.jdbc.core.JdbcOperations;
  * </p>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class StaleRecordProcessor extends JdbcCallJob {
 
@@ -73,7 +73,7 @@ public class StaleRecordProcessor extends JdbcCallJob {
 				return cs.getInt(1);
 			});
 			i += resultCount;
-		} while ( i < maximumRowCount && resultCount > 0 );
+		} while ( i < maximumRowCount && resultCount > 0 && !isStopRequested() );
 	}
 
 }

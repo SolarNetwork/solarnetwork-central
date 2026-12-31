@@ -35,7 +35,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * A scheduled task.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class ScheduledJob extends BasicJobInfo implements Runnable {
 
@@ -163,6 +163,19 @@ public class ScheduledJob extends BasicJobInfo implements Runnable {
 	 */
 	public final void setPaused(boolean paused) {
 		this.paused = paused;
+	}
+
+	/**
+	 * Pause this job so it does not execute again, and request the job task to
+	 * stop if it is a {@link ManagedJob}.
+	 *
+	 * @since 1.2
+	 */
+	public final void requestStop() {
+		setPaused(true);
+		if ( task instanceof ManagedJob job ) {
+			job.requestStop();
+		}
 	}
 
 	/**

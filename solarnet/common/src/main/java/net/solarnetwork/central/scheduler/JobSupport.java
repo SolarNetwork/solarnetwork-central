@@ -26,6 +26,8 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -51,7 +53,7 @@ import net.solarnetwork.central.domain.LogEventInfo;
  * </p>
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public abstract class JobSupport implements ManagedJob {
 
@@ -76,6 +78,10 @@ public abstract class JobSupport implements ManagedJob {
 	private final String groupId;
 	private final String id;
 
+	/** The iteration counts of the parallel jobs executing now. */
+	private final Set<AtomicInteger> activeCounts = ConcurrentHashMap.newKeySet(2);
+
+	private volatile boolean stopRequested;
 	private long maximumWaitMs = DEFAULT_MAX_WAIT;
 	private String schedule = DEFAULT_CRON;
 	private @Nullable AsyncTaskExecutor parallelTaskExecutor;
@@ -138,6 +144,12 @@ public abstract class JobSupport implements ManagedJob {
 	 * {@code executorService}.
 	 * </p>
 	 *
+	 * <p>
+	 * If {@link #requestStop()} is called, the shared {@link AtomicInteger} is
+	 * set to {@literal 0} so that tasks stop after their current iteration, and
+	 * tasks that have not started yet are skipped.
+	 * </p>
+	 *
 	 * @param taskName
 	 *        a descriptive name for the job task, to use in logging
 	 * @return the {@literal true} if all tasks were completed
@@ -148,6 +160,21 @@ public abstract class JobSupport implements ManagedJob {
 		final int tIterations = getMaximumIterations();
 		log.debug("Processing at most {} {} iterations using {} threads", tIterations, taskName, tCount);
 		final AtomicInteger remainingCount = new AtomicInteger(tIterations);
+		activeCounts.add(remainingCount);
+		try {
+			// check only after adding the count, so a stop request cannot be missed
+			if ( stopRequested ) {
+				log.debug("Not processing {} because a stop has been requested", taskName);
+				return false;
+			}
+			return executeParallelJob(taskName, tCount, tIterations, remainingCount);
+		} finally {
+			activeCounts.remove(remainingCount);
+		}
+	}
+
+	private boolean executeParallelJob(final String taskName, final int tCount, final int tIterations,
+			final AtomicInteger remainingCount) {
 		boolean allDone = false;
 		if ( tCount > 1 ) {
 			final AsyncTaskExecutor executorService = taskExecutorForParallelTasks();
@@ -173,9 +200,12 @@ public abstract class JobSupport implements ManagedJob {
 									}
 								}
 							}
-							log.debug("Thread {} processing at most {} {} iterations",
-									Thread.currentThread().getName(), tIterations, taskName);
 							try {
+								if ( stopRequested ) {
+									return;
+								}
+								log.debug("Thread {} processing at most {} {} iterations",
+										Thread.currentThread().getName(), tIterations, taskName);
 								int processedCount = executeJobTask(remainingCount);
 								log.debug("Thread {} processed {} {} iterations",
 										Thread.currentThread().getName(), processedCount, taskName);
@@ -226,6 +256,35 @@ public abstract class JobSupport implements ManagedJob {
 			allDone = true;
 		}
 		return allDone;
+	}
+
+	/**
+	 * Request the job to stop.
+	 *
+	 * <p>
+	 * The tasks of {@link #executeParallelJob(String)} will stop after their
+	 * current iteration. Jobs that do not use that method can check
+	 * {@link #isStopRequested()} between units of work.
+	 * </p>
+	 *
+	 * @since 2.4
+	 */
+	@Override
+	public void requestStop() {
+		stopRequested = true;
+		for ( AtomicInteger count : activeCounts ) {
+			count.set(0);
+		}
+	}
+
+	/**
+	 * Test if the job has been requested to stop.
+	 *
+	 * @return {@code true} if {@link #requestStop()} has been called
+	 * @since 2.4
+	 */
+	protected final boolean isStopRequested() {
+		return stopRequested;
 	}
 
 	/**

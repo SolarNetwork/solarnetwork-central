@@ -104,6 +104,24 @@ public class DatumExportProcessorJobTests {
 		then(taskDao).should(never()).save(any());
 	}
 
+	@Test
+	public void run_stopRequested() {
+		// GIVEN
+		final var task = claimedTask();
+		given(taskDao.claimQueuedTask()).willReturn(task);
+		given(datumExportBiz.performExport(task)).willAnswer(_ -> {
+			job.requestStop();
+			return mock(DatumExportStatus.class);
+		});
+
+		// WHEN
+		job.run();
+
+		// THEN
+		then(taskDao).should(times(1)).claimQueuedTask();
+		then(taskDao).should(never()).save(any());
+	}
+
 	/**
 	 * An export that is claimed during shutdown goes back to the queue, and
 	 * nothing more is claimed.

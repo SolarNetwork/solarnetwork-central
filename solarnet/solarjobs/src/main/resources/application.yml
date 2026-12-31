@@ -503,6 +503,10 @@ app:
     thread-name-prefix: "SolarNet-Sched-"
     pool-size: 10
     remove-on-cancel-policy: true
+    # at shutdown discard tasks still waiting to execute, and let executing jobs complete
+    # before stopping the task executors (whose phase is 1073741823)
+    execute-existing-delayed-tasks-after-shutdown-policy: false
+    phase: 1073741824
   user:
     cache:
       user-auth-token:
@@ -681,6 +685,9 @@ server:
 
 spring:
   jmx.enabled: false
+  lifecycle:
+    # the most time to wait, per phase, for executing jobs and tasks to complete at shutdown
+    timeout-per-shutdown-phase: "2m"
   mvc.format:
     date: iso
     date-time: iso
