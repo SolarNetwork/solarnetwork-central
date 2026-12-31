@@ -46,7 +46,7 @@ import net.solarnetwork.ocpp.domain.StatusNotification;
  * Publish status notification updates as datum.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 public class ConnectorStatusDatumPublisher {
 
@@ -150,7 +150,7 @@ public class ConnectorStatusDatumPublisher {
 			return;
 		}
 
-		ChargePointConnectorKey key = new ChargePointConnectorKey(chargePoint.id(),
+		ChargePointConnectorKey key = new ChargePointConnectorKey(chargePoint.id(), info.getEvseId(),
 				info.getConnectorId());
 		CentralChargePointConnector cpc = pubSupport.getChargePointConnectorDao()
 				.get(chargePoint.getUserId(), key);

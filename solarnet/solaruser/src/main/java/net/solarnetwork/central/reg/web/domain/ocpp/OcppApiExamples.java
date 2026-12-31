@@ -234,6 +234,7 @@ public final class OcppApiExamples {
 			      "created": "2026-12-31 02:30:00.123456Z",
 			      "userId": 123,
 			      "chargePointId": 2,
+			      "evseId": 0,
 			      "connectorId": 1,
 			      "action": "MeterValues",
 			      "messageId": "c07f5685-5d30-4bac-95c6-523cdc80fbbb",

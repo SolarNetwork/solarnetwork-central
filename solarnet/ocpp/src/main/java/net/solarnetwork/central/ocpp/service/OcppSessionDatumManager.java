@@ -93,7 +93,7 @@ import net.solarnetwork.util.NumberUtils;
  * transaction data.
  *
  * @author matt
- * @version 2.6
+ * @version 2.7
  */
 public class OcppSessionDatumManager extends BasicIdentifiable
 		implements ChargeSessionManager, SettingsChangeObserver, ServiceLifecycleObserver {
@@ -314,8 +314,9 @@ public class OcppSessionDatumManager extends BasicIdentifiable
 		final ChargeSession sess;
 		try {
 			sess = nonnull(
-					chargeSessionDao.get(chargeSessionDao.save(new ChargeSession(UUID.randomUUID(),
-							info.getTimestampStart(), authId, cp.id(), info.getConnectorId(), txId))),
+					chargeSessionDao.get(chargeSessionDao
+							.save(new ChargeSession(UUID.randomUUID(), info.getTimestampStart(), authId,
+									cp.id(), info.getEvseId(), info.getConnectorId(), txId))),
 					"ChargeSession");
 		} catch ( DataIntegrityViolationException e ) {
 			// assume this is from no matching Charge Point for the given chargePointId value

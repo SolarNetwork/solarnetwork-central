@@ -74453,6 +74453,7 @@
                         "created" : "2026-12-31 02:30:00.123456Z",
                         "userId" : 123,
                         "chargePointId" : 2,
+                        "evseId" : 0,
                         "connectorId" : 1,
                         "action" : "MeterValues",
                         "messageId" : "c07f5685-5d30-4bac-95c6-523cdc80fbbb",
@@ -94545,10 +94546,16 @@
             "description" : "The ID of the charger.",
             "example" : 2
           },
+          "evseId" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The ID of the EVSE that the connector belongs to, for OCPP 2. It is `0` for OCPP 1.6, or\nfor a message about the charger as a whole.",
+            "example" : 0
+          },
           "connectorId" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "The number of the connector, or `0` for a message about the charger as a whole.",
+            "description" : "The number of the connector, or `0` for a message about the charger, or EVSE, as a\nwhole.",
             "example" : 1
           },
           "action" : {

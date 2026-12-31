@@ -77,7 +77,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Manage OCPP 1.6 interactions.
  *
  * @author matt
- * @version 3.0
+ * @version 3.1
  */
 public class OcppController extends BaseOcppController {
 
@@ -153,10 +153,12 @@ public class OcppController extends BaseOcppController {
 							log.info("Saved configuration changes to Charge Point {}", cp.getId());
 						}
 
-						// add missing ChargePointConnector entities; remove excess
+						// add missing ChargePointConnector entities; remove excess; connectors of an EVSE
+						// are for OCPP 2, so leave those alone
 						Collection<ChargePointConnector> connectors = chargePointConnectorDao
 								.findByChargePointId(cp.id());
 						Map<Integer, ChargePointConnector> existing = connectors.stream()
+								.filter(cpc -> cpc.id().getEvseId() == 0)
 								.collect(Collectors.toMap(cpc -> cpc.id().getConnectorId(), cpc -> cpc));
 						for ( int i = 1; i <= cp.getConnectorCount(); i++ ) {
 							if ( !existing.containsKey(i) ) {

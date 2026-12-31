@@ -35,7 +35,7 @@ import ocpp.v201.TransactionEventRequest;
  * Extract a connector key from OCPP v2.0.1 request messages.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class ConnectorKeyExtractor implements Function<Object, @Nullable ChargePointConnectorKey> {
 
@@ -50,7 +50,7 @@ public class ConnectorKeyExtractor implements Function<Object, @Nullable ChargeP
 		}
 		EVSE evse = null;
 		if ( o instanceof MeterValuesRequest r ) {
-			return keyFor(intOrZero(r.getEvseId()), 0);
+			return keyFor(0, intOrZero(r.getEvseId()), 0);
 		} else if ( o instanceof StatusNotificationRequest r ) {
 			return keyFor(0, intOrZero(r.getEvseId()), intOrZero(r.getConnectorId()));
 		} else if ( o instanceof TransactionEventRequest r ) {

@@ -23,14 +23,17 @@
 package net.solarnetwork.central.ocpp.dao.mybatis.test;
 
 import static net.solarnetwork.central.test.CommonDbTestUtils.MS_CLOCK;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.BDDAssertions.tuple;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -56,7 +59,7 @@ import net.solarnetwork.ocpp.domain.StatusNotification;
  * Test cases for the {@link MyBatisCentralChargePointConnectorDao} class.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class MyBatisCentralChargePointConnectorDaoTests extends AbstractMyBatisDaoTestSupport {
 
@@ -471,6 +474,38 @@ public class MyBatisCentralChargePointConnectorDaoTests extends AbstractMyBatisD
 	}
 
 	@Test
+	public void saveStatusInfo_evse() {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar", userId, nodeId);
+		final Instant ts = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+		final StatusNotification info1 = StatusNotification.builder().withEvseId(1).withConnectorId(1)
+				.withStatus(ChargePointStatus.Charging).withTimestamp(ts).build();
+		final StatusNotification info2 = StatusNotification.builder().withEvseId(2).withConnectorId(1)
+				.withStatus(ChargePointStatus.Available).withTimestamp(ts).build();
+
+		// WHEN
+		final ChargePointConnectorKey id1 = dao.saveStatusInfo(cp.getId(), info1);
+		final ChargePointConnectorKey id2 = dao.saveStatusInfo(cp.getId(), info2);
+
+		// THEN
+		// @formatter:off
+		then(List.of(id1, id2))
+			.as("Statuses saved for the connector of each EVSE")
+			.containsExactly(new ChargePointConnectorKey(cp.getId(), 1, 1),
+					new ChargePointConnectorKey(cp.getId(), 2, 1))
+			;
+		then(dao.findByChargePointId(cp.getId()))
+			.as("Status of one EVSE does not replace that of the other")
+			.extracting(ChargePointConnector::getId, c -> c.getInfo().getEvseId(),
+					c -> c.getInfo().getStatus())
+			.containsExactly(
+					tuple(id1, 1, ChargePointStatus.Charging),
+					tuple(id2, 2, ChargePointStatus.Available))
+			;
+		// @formatter:on
+	}
+
+	@Test
 	public void saveStatusInfo_update() {
 		// given
 		insert();
@@ -521,6 +556,30 @@ public class MyBatisCentralChargePointConnectorDaoTests extends AbstractMyBatisD
 		CentralChargePointConnector entity = dao.get(userId, last.getId());
 		assertThat("Match", entity, equalTo(last));
 		assertThat("User ID", entity.getUserId(), equalTo(userId));
+	}
+
+	@Test
+	public void findByUserAndId_evse() {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar", userId, nodeId);
+		for ( int evseId : new int[] { 0, 1, 2 } ) {
+			dao.save(createTestConnector(cp.getId(), evseId, 1));
+		}
+
+		// THEN
+		// @formatter:off
+		for ( int evseId : new int[] { 0, 1, 2 } ) {
+			final var id = new ChargePointConnectorKey(cp.getId(), evseId, 1);
+			then(dao.get(userId, id))
+				.as("Connector of EVSE %d returned", evseId)
+				.returns(id, from(ChargePointConnector::getId))
+				;
+		}
+		thenExceptionOfType(DataRetrievalFailureException.class)
+			.as("Connector of another EVSE not returned")
+			.isThrownBy(() -> dao.get(userId, new ChargePointConnectorKey(cp.getId(), 3, 1)))
+			;
+		// @formatter:on
 	}
 
 	@Test

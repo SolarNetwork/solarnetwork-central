@@ -109,7 +109,7 @@
 				<if test="filter.chargePointId != null">
 					AND cc.cp_id = #{filter.chargePointId}
 				</if>
-				<if test="evseId != null and evseId &gt;= 0">
+				<if test="filter.evseId != null and filter.evseId &gt;= 0">
 					AND cc.evse_id = #{filter.evseId}
 				</if>
 				<if test="filter.connectorId != null and filter.connectorId &gt;= 0">

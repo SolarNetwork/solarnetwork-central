@@ -37,7 +37,7 @@ import net.solarnetwork.ocpp.domain.StatusNotification;
  * MyBatis implementation of {@link CentralChargePointConnectorDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class MyBatisCentralChargePointConnectorDao
 		extends BaseMyBatisGenericDaoSupport<ChargePointConnector, ChargePointConnectorKey>
@@ -84,7 +84,7 @@ public class MyBatisCentralChargePointConnectorDao
 	@Override
 	public ChargePointConnectorKey saveStatusInfo(long chargePointId, StatusNotification info) {
 		CentralChargePointConnector cpc = new CentralChargePointConnector(
-				new ChargePointConnectorKey(chargePointId, info.getConnectorId()));
+				new ChargePointConnectorKey(chargePointId, info.getEvseId(), info.getConnectorId()));
 		cpc.setInfo(info);
 		return save(cpc);
 	}
@@ -109,7 +109,7 @@ public class MyBatisCentralChargePointConnectorDao
 		return selectList(getQueryForAll(),
 				singletonMap(FILTER_PROPERTY,
 						new CentralChargePointConnector(
-								new ChargePointConnectorKey(chargePointId, ALL_CONNECTORS))),
+								new ChargePointConnectorKey(chargePointId, ALL_EVSES, ALL_CONNECTORS))),
 				null, null);
 	}
 
@@ -121,9 +121,8 @@ public class MyBatisCentralChargePointConnectorDao
 
 	@Override
 	public Collection<CentralChargePointConnector> findByChargePointId(Long userId, long chargePointId) {
-		return selectList(getQueryForAll(),
-				singletonMap(FILTER_PROPERTY,
-						new CentralChargePointConnector(chargePointId, ALL_CONNECTORS, userId, null)),
+		return selectList(getQueryForAll(), singletonMap(FILTER_PROPERTY,
+				new CentralChargePointConnector(chargePointId, ALL_EVSES, ALL_CONNECTORS, userId, null)),
 				null, null);
 	}
 

@@ -212,7 +212,7 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 		jdbcTemplate.update("""
 				INSERT INTO solarev.ocpp_charge_point_action_status
 					(user_id, cp_id, evse_id, conn_id, action, msg_id, ts)
-				VALUES (?, ?, 0, 1, 'Heartbeat', 'abc', CURRENT_TIMESTAMP)
+				VALUES (?, ?, 2, 1, 'Heartbeat', 'abc', CURRENT_TIMESTAMP)
 				""", userId, chargePointId);
 
 		// WHEN
@@ -226,8 +226,9 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 			;
 		then(result.path("data"))
 			.as("Action status of the user's charger returned")
-			.extracting(n -> n.path("chargePointId").longValue(), n -> n.path("action").stringValue())
-			.containsExactly(tuple(chargePointId, "Heartbeat"))
+			.extracting(n -> n.path("chargePointId").longValue(), n -> n.path("evseId").intValue(),
+					n -> n.path("connectorId").intValue(), n -> n.path("action").stringValue())
+			.containsExactly(tuple(chargePointId, 2, 1, "Heartbeat"))
 			;
 		// @formatter:on
 	}
@@ -593,6 +594,40 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 			.andExpect(jsonPath("$.success", is(false)))
 			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
 			;
+		// @formatter:on
+	}
+
+	/** The same connector number can exist for each EVSE of a charger. */
+	@Test
+	public void viewConnector_evse() throws Exception {
+		// GIVEN
+		for ( int evseId : new int[] { 1, 2 } ) {
+			performForData(HttpMethod.POST, "/connectors", """
+					{"chargePointId":$charger, "evseId":%d, "connectorId":1, "userId":$user,
+					"info":{"info":"EVSE %1$d"}}
+					""".formatted(evseId), 200);
+		}
+
+		// WHEN
+		final JsonNode evse1 = performForData(HttpMethod.GET, "/connectors/$charger/1/1", null, 200);
+		final JsonNode evse2 = performForData(HttpMethod.GET, "/connectors/$charger/2/1", null, 200);
+		final ResultActions unknownEvse = performRequest(HttpMethod.GET, "/connectors/$charger/3/1",
+				null);
+		final ResultActions noEvse = performRequest(HttpMethod.GET, "/connectors/$charger/1", null);
+
+		// THEN
+		// @formatter:off
+		then(List.of(evse1, evse2))
+			.as("Connector of each EVSE returned")
+			.extracting(n -> n.path("evseId").intValue(),
+					n -> n.path("info").path("info").stringValue())
+			.containsExactly(tuple(1, "EVSE 1"), tuple(2, "EVSE 2"))
+			;
+		for ( ResultActions result : List.of(unknownEvse, noEvse) ) {
+			result.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+				;
+		}
 		// @formatter:on
 	}
 

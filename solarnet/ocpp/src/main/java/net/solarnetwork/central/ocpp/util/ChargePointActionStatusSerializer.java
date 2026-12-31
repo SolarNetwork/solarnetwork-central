@@ -34,7 +34,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * JSON serializer for {@link ChargePointActionStatus} objects.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class ChargePointActionStatusSerializer extends StdSerializer<@Nullable ChargePointActionStatus> {
 
@@ -54,7 +54,7 @@ public class ChargePointActionStatusSerializer extends StdSerializer<@Nullable C
 		}
 
 		// @formatter:off
-		final int size = 5
+		final int size = 6
 				+ (status.getCreated() != null ? 1 : 0)
 				+ (status.getTimestamp() != null ? 1 : 0)
 				;
@@ -66,6 +66,7 @@ public class ChargePointActionStatusSerializer extends StdSerializer<@Nullable C
 		}
 		generator.writeNumberProperty("userId", status.getUserId());
 		generator.writeNumberProperty("chargePointId", status.getChargePointId());
+		generator.writeNumberProperty("evseId", status.getEvseId());
 		generator.writeNumberProperty("connectorId", status.getConnectorId());
 		generator.writeStringProperty("action", status.getAction());
 		generator.writeStringProperty("messageId", status.getMessageId());

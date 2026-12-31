@@ -38,7 +38,8 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
  */
 @Schema(name = "OcppChargerActionStatus",
 		description = "The last OCPP message of one kind from a charger.")
-@JsonPropertyOrder({ "created", "userId", "chargePointId", "connectorId", "action", "messageId", "ts" })
+@JsonPropertyOrder({ "created", "userId", "chargePointId", "evseId", "connectorId", "action",
+		"messageId", "ts" })
 public interface OcppChargerActionStatusResponse {
 
 	/**
@@ -67,13 +68,23 @@ public interface OcppChargerActionStatusResponse {
 	Long getChargePointId();
 
 	/**
+	 * Get the EVSE ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = """
+			The ID of the EVSE that the connector belongs to, for OCPP 2. It is `0` for OCPP 1.6, or
+			for a message about the charger as a whole.""", example = "0")
+	Integer getEvseId();
+
+	/**
 	 * Get the connector ID.
 	 *
 	 * @return the value
 	 */
 	@Schema(description = """
-			The number of the connector, or `0` for a message about the charger as a whole.""",
-			example = "1")
+			The number of the connector, or `0` for a message about the charger, or EVSE, as a
+			whole.""", example = "1")
 	Integer getConnectorId();
 
 	/**
