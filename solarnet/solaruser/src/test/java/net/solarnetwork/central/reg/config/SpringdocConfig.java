@@ -85,6 +85,12 @@ import net.solarnetwork.central.domain.SolarNodeMetadata;
 import net.solarnetwork.central.domain.UserMetadataEntity;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.RequestTransformConfiguration;
 import net.solarnetwork.central.inin.domain.TransformConfiguration.ResponseTransformConfiguration;
+import net.solarnetwork.central.ocpp.domain.CentralAuthorization;
+import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
+import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
+import net.solarnetwork.central.ocpp.domain.CentralSystemUser;
+import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
+import net.solarnetwork.central.ocpp.domain.UserSettings;
 import net.solarnetwork.central.reg.web.NewNodeController;
 import net.solarnetwork.central.reg.web.api.v1.AccountController;
 import net.solarnetwork.central.reg.web.api.v1.AccountRegistrationController;
@@ -115,6 +121,7 @@ import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
 import net.solarnetwork.central.reg.web.api.v1.UserInstructionInputController;
 import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
 import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
+import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
 import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.DatumExportProperties;
 import net.solarnetwork.central.reg.web.domain.DatumInsightOverallStatistics;
@@ -192,6 +199,13 @@ import net.solarnetwork.central.reg.web.domain.node.UserNodeInfoResponse;
 import net.solarnetwork.central.reg.web.domain.node.UserNodeResponse;
 import net.solarnetwork.central.reg.web.domain.node.UserNodeTransferResponse;
 import net.solarnetwork.central.reg.web.domain.node.UserResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppAuthorizationResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppChargerResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppChargerSettingsResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppConnectorResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppCredentialResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppSessionResponse;
+import net.solarnetwork.central.reg.web.domain.ocpp.OcppSettingsResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserKeyPairResponse;
 import net.solarnetwork.central.reg.web.domain.secret.UserSecretResponse;
 import net.solarnetwork.central.reg.web.domain.stream.DatumStreamAliasGrantResponse;
@@ -240,6 +254,7 @@ import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
 import net.solarnetwork.domain.datum.ObjectDatumStreamMetadata;
+import net.solarnetwork.ocpp.domain.ChargeSession;
 
 /**
  * Configuration for Springdoc OpenAPI v3 generation.
@@ -306,7 +321,7 @@ public class SpringdocConfig {
 			UserCloudIntegrationsControlsController.class, UserCloudIntegrationsOAuthController.class,
 			UserDatumInputController.class, UserEventController.class, UserFluxSettingsController.class,
 			UserInstructionInputController.class, UserMetadataController.class,
-			UserNodeInstructionsController.class, UserSecretsController.class);
+			UserNodeInstructionsController.class, UserOcppController.class, UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -391,6 +406,13 @@ public class SpringdocConfig {
 				InstructionInputEndpointAuthorizationResponse.class),
 			entry(net.solarnetwork.central.user.inin.domain.TransformOutput.class,
 				InstructionInputPreviewResponse.class),
+			entry(CentralAuthorization.class, OcppAuthorizationResponse.class),
+			entry(CentralChargePoint.class, OcppChargerResponse.class),
+			entry(CentralChargePointConnector.class, OcppConnectorResponse.class),
+			entry(CentralSystemUser.class, OcppCredentialResponse.class),
+			entry(ChargePointSettings.class, OcppChargerSettingsResponse.class),
+			entry(ChargeSession.class, OcppSessionResponse.class),
+			entry(UserSettings.class, OcppSettingsResponse.class),
 			entry(CloudIntegrationConfiguration.class, CloudIntegrationResponse.class),
 			entry(CloudDatumStreamMappingConfiguration.class, CloudDatumStreamMappingResponse.class),
 			entry(CloudDatumStreamPropertyConfiguration.class, CloudDatumStreamPropertyResponse.class),

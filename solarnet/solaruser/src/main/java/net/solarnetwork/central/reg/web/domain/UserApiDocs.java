@@ -154,6 +154,28 @@ public final class UserApiDocs {
 	 */
 	public static final String CLOUD_INTEGRATIONS_GUIDE_URL = ApiDocs.WIKI_URL + "Cloud-Integrations";
 
+	/**
+	 * The SolarUser OCPP API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OCPP_API_URL = ApiDocs.WIKI_URL + "SolarUser-OCPP-API";
+
+	/**
+	 * The SolarUser OCPP API instructions wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OCPP_INSTRUCTIONS_URL = ApiDocs.WIKI_URL
+			+ "SolarUser-OCPP-API-instructions";
+
+	/**
+	 * The OCPP guide wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String OCPP_GUIDE_URL = ApiDocs.WIKI_URL + "OCPP";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 

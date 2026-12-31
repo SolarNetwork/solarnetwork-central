@@ -40,6 +40,7 @@ import net.solarnetwork.central.ocpp.domain.ChargePointActionStatus;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
 import net.solarnetwork.central.ocpp.domain.ChargePointStatus;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.dao.FilterResults;
 import net.solarnetwork.dao.FilteredResultsProcessor;
 import net.solarnetwork.domain.SortDescriptor;
@@ -51,7 +52,7 @@ import net.solarnetwork.ocpp.domain.ChargeSessionEndReason;
  * Service API for SolarUser OCPP support.
  * 
  * @author matt
- * @version 1.4
+ * @version 1.5
  */
 public interface UserOcppBiz {
 
@@ -63,8 +64,8 @@ public interface UserOcppBiz {
 	 * @param username
 	 *        the username to find
 	 * @return the system user
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	CentralSystemUser systemUserForUser(Long userId, String username);
 
@@ -76,8 +77,8 @@ public interface UserOcppBiz {
 	 * @param id
 	 *        the system user ID to find
 	 * @return the system user
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	CentralSystemUser systemUserForUser(Long userId, Long id);
 
@@ -120,8 +121,8 @@ public interface UserOcppBiz {
 	 * @param id
 	 *        the authorization ID to find
 	 * @return the authorization
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	CentralAuthorization authorizationForUser(Long userId, Long id);
 
@@ -200,8 +201,8 @@ public interface UserOcppBiz {
 	 * @param id
 	 *        the charge point ID to find
 	 * @return the charge point
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	CentralChargePoint chargePointForUser(Long userId, Long id);
 
@@ -225,8 +226,8 @@ public interface UserOcppBiz {
 	 * @param id
 	 *        the connector ID to find
 	 * @return the connector
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	CentralChargePointConnector chargePointConnectorForUser(Long userId, ChargePointConnectorKey id);
 
@@ -283,8 +284,8 @@ public interface UserOcppBiz {
 	 * @param chargePointId
 	 *        the charge point ID to find settings for
 	 * @return the settings
-	 * @throws RuntimeException
-	 *         if not available
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have it
 	 */
 	ChargePointSettings chargePointSettingsForUser(Long userId, Long chargePointId);
 

@@ -32,7 +32,9 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.BindException;
@@ -193,6 +195,28 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 		return out;
 	}
 
+	/**
+	 * Get a single entity by its ID.
+	 *
+	 * @param <T>
+	 *        the entity type
+	 * @param id
+	 *        the ID of the entity
+	 * @param query
+	 *        the query to run
+	 * @return the entity
+	 * @throws AuthorizationException
+	 *         with {@link Reason#UNKNOWN_OBJECT} if the query does not find the
+	 *         entity
+	 */
+	private static <T> T entityForId(Object id, Supplier<T> query) {
+		try {
+			return query.get();
+		} catch ( DataRetrievalFailureException e ) {
+			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, id);
+		}
+	}
+
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public CentralSystemUser saveSystemUser(CentralSystemUser systemUser) {
@@ -220,13 +244,13 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public CentralSystemUser systemUserForUser(Long userId, String username) {
-		return systemUserDao.getForUsername(userId, username);
+		return entityForId(username, () -> systemUserDao.getForUsername(userId, username));
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public CentralSystemUser systemUserForUser(Long userId, Long id) {
-		return systemUserDao.get(userId, id);
+		return entityForId(id, () -> systemUserDao.get(userId, id));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -244,7 +268,7 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public CentralAuthorization authorizationForUser(Long userId, Long id) {
-		return authorizationDao.get(userId, id);
+		return entityForId(id, () -> authorizationDao.get(userId, id));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -306,7 +330,7 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public CentralChargePoint chargePointForUser(Long userId, Long id) {
-		return chargePointDao.get(userId, id);
+		return entityForId(id, () -> chargePointDao.get(userId, id));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -319,8 +343,8 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	@Override
 	public CentralChargePointConnector chargePointConnectorForUser(Long userId,
 			ChargePointConnectorKey id) {
-		return connectorDao.get(requireNonNullArgument(userId, "userId"),
-				requireNonNullArgument(id, "id"));
+		return entityForId(requireNonNullArgument(id, "id"),
+				() -> connectorDao.get(requireNonNullArgument(userId, "userId"), id));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -354,7 +378,7 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public ChargePointSettings chargePointSettingsForUser(Long userId, Long chargePointId) {
-		return chargePointSettingsDao.get(userId, chargePointId);
+		return entityForId(chargePointId, () -> chargePointSettingsDao.get(userId, chargePointId));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

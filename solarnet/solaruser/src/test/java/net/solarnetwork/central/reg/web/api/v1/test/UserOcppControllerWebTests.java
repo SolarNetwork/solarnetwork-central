@@ -25,20 +25,39 @@ package net.solarnetwork.central.reg.web.api.v1.test;
 import static net.solarnetwork.central.reg.config.WebSecurityConfig.OCPP_AUTHORITY;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.assertj.core.api.BDDAssertions.tuple;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -46,6 +65,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration;
 import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
@@ -60,7 +80,7 @@ import tools.jackson.databind.ObjectMapper;
  * Web API level integration tests for the {@link UserOcppController} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -73,13 +93,14 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 	private MockMvc mvc;
 
 	private Long userId;
+	private Long nodeId;
 	private Long chargePointId;
 
 	@BeforeEach
 	public void setup() {
 		userId = randomLong();
 		setupTestUser(userId);
-		final Long nodeId = randomLong();
+		nodeId = randomLong();
 		setupTestLocation();
 		setupTestNode(nodeId);
 		setupTestUserNode(userId, nodeId);
@@ -202,6 +223,357 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 			.as("Action status of the user's charger returned")
 			.extracting(n -> n.path("chargePointId").longValue(), n -> n.path("action").stringValue())
 			.containsExactly(tuple(chargePointId, "Heartbeat"))
+			;
+		// @formatter:on
+	}
+
+	private static final String OCPP_PATH = "/api/v1/sec/user/ocpp";
+
+	private static String chars(int count) {
+		return "x".repeat(count);
+	}
+
+	/**
+	 * Replace the {@code $user}, {@code $node}, and {@code $charger} variables
+	 * with the IDs of this test.
+	 */
+	private String resolve(String text) {
+		return text.replace("$user", userId.toString()).replace("$node", nodeId.toString())
+				.replace("$charger", chargePointId.toString());
+	}
+
+	private ResultActions performRequest(HttpMethod method, String path, @Nullable String json)
+			throws Exception {
+		final MockHttpServletRequestBuilder req = request(method, URI.create(OCPP_PATH + resolve(path)))
+				.accept(MediaType.APPLICATION_JSON).with(csrf()).with(authentication(ocppUser()));
+		if ( json != null ) {
+			req.contentType(MediaType.APPLICATION_JSON).content(resolve(json));
+		}
+		return mvc.perform(req);
+	}
+
+	private JsonNode performForData(HttpMethod method, String path, @Nullable String json, int status)
+			throws Exception {
+		final String result = performRequest(method, path, json).andExpect(status().is(status))
+				.andReturn().getResponse().getContentAsString();
+		return JsonUtils.JSON_OBJECT_MAPPER.readTree(result).path("data");
+	}
+
+	private UUID insertSession(Long chargePointId) {
+		final UUID id = UUID.randomUUID();
+		jdbcTemplate.update("""
+				INSERT INTO solarev.ocpp_charge_sess (id, auth_id, cp_id, conn_id, tx_id)
+				VALUES (?, 'abc', ?, 1, '1')
+				""", id, chargePointId);
+		return id;
+	}
+
+	/** The example of the API documentation has no EVSE ID. */
+	@Test
+	public void saveConnector_withoutEvseId() throws Exception {
+		// WHEN
+		final JsonNode result = performForData(HttpMethod.POST, "/connectors", """
+				{"chargePointId":$charger, "connectorId":1, "userId":$user,
+				"info":{"status":"Available", "errorCode":"NoError"}}
+				""", 200);
+
+		// THEN
+		// @formatter:off
+		thenObject(result)
+			.as("Saved for the first EVSE")
+			.returns(0, from(n -> n.path("evseId").intValue()))
+			.returns(1, from(n -> n.path("connectorId").intValue()))
+			.returns("Available", from(n -> n.path("info").path("status").stringValue()))
+			.returns("NoError", from(n -> n.path("info").path("errorCode").stringValue()))
+			;
+		// @formatter:on
+	}
+
+	/** Each saved object is the same as the one that is viewed later. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`',
+			textBlock = """
+					/authorizations    | {"userId":$user, "token":"abc", "enabled":true, "expiryDate":"2030-01-01T00:00:00Z", "parentId":"p"} | 201 | /authorizations/%s
+					/chargers          | {"userId":$user, "nodeId":$node, "enabled":true, "registrationStatus":"Accepted", "connectorCount":2, "info":{"id":"CP1", "chargePointVendor":"V", "chargePointModel":"M", "chargePointSerialNumber":"a", "chargeBoxSerialNumber":"b", "firmwareVersion":"c", "iccid":"d", "imsi":"e", "meterType":"f", "meterSerialNumber":"g"}} | 201 | /chargers/%s
+					/chargers/settings | {"chargePointId":$charger, "userId":$user, "publishToSolarIn":false, "publishToSolarFlux":false, "sourceIdTemplate":"/a/{connectorId}"} | 200 | /chargers/$charger/settings
+					/connectors        | {"chargePointId":$charger, "evseId":1, "connectorId":2, "userId":$user, "info":{"status":"Faulted", "errorCode":"OtherError", "info":"a", "timestamp":"2026-01-01T00:00:00Z", "vendorId":"b", "vendorErrorCode":"c"}} | 200 | /connectors/$charger/1/2
+					/credentials       | {"userId":$user, "username":"$user", "password":"Secret.1", "allowedChargePoints":["CP1","CP2"]} | 201 | /credentials/%s
+					/settings          | {"userId":$user, "publishToSolarIn":false, "publishToSolarFlux":false, "sourceIdTemplate":"/b/{connectorId}"} | 200 | /settings
+					""")
+	public void save(String path, String json, int status, String viewPath) throws Exception {
+		// WHEN
+		final JsonNode saved = performForData(HttpMethod.POST, path, json, status);
+		final JsonNode viewed = performForData(HttpMethod.GET,
+				viewPath.formatted(saved.path("id").asString("")), null, 200);
+
+		// THEN
+		// @formatter:off
+		then(saved)
+			.as("Saved object returned as it is viewed later")
+			.isNotEmpty()
+			.isEqualTo(viewed)
+			;
+		JsonUtils.JSON_OBJECT_MAPPER.readTree(resolve(json)).forEachEntry((name, value) -> {
+			if ( value.isObject() ) {
+				value.forEachEntry(
+						(infoName, infoValue) -> then(dateForm(saved.path(name).path(infoName)))
+					.as("Property %s of %s saved", infoName, name)
+					.isEqualTo(dateForm(infoValue)));
+			} else if ( name.equals("password") ) {
+				then(saved.has(name))
+					.as("Given password not returned")
+					.isFalse()
+					;
+			} else {
+				then(dateForm(saved.path(name)))
+					.as("Property %s saved", name)
+					.isEqualTo(dateForm(value))
+					;
+			}
+		});
+		// @formatter:on
+	}
+
+	/** Dates are accepted with a T, and returned with a space. */
+	private static String dateForm(JsonNode value) {
+		return value.toString().replaceFirst("(\\d{4}-\\d{2}-\\d{2})T", "$1 ");
+	}
+
+	@Test
+	public void saveCredential_generatedPassword() throws Exception {
+		// WHEN
+		final JsonNode created = performForData(HttpMethod.POST, "/credentials", """
+				{"userId":$user, "username":"$user"}
+				""", 201);
+		final JsonNode updated = performForData(HttpMethod.POST, "/credentials", """
+				{"id":%s, "userId":$user, "username":"$user"}
+				""".formatted(created.path("id")), 200);
+
+		// THEN
+		// @formatter:off
+		then(created.path("password").stringValue())
+			.as("Password generated for a new credential")
+			.isNotEmpty()
+			;
+		then(updated.has("password"))
+			.as("No password generated for an update")
+			.isFalse()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/authorizations/-1", "/chargers/-1", "/chargers/-1/settings",
+			"/chargers/$charger/settings", "/connectors/$charger/1", "/connectors/$charger/0/1",
+			"/credentials/-1", "/credentials?username=does-not-exist",
+			"/sessions/00000000-0000-4000-8000-000000000000" })
+	public void view_unknown(String path) throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.GET, path, null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+		// @formatter:on
+	}
+
+	/** An object of another account is like one that does not exist. */
+	@Test
+	public void view_otherAccount() throws Exception {
+		// GIVEN
+		final JsonNode auth = performForData(HttpMethod.POST, "/authorizations", """
+				{"userId":$user, "token":"abc"}
+				""", 201);
+		final JsonNode cred = performForData(HttpMethod.POST, "/credentials", """
+				{"userId":$user, "username":"$user"}
+				""", 201);
+		performForData(HttpMethod.POST, "/chargers/settings", """
+				{"chargePointId":$charger, "userId":$user, "sourceIdTemplate":"/a"}
+				""", 200);
+		performForData(HttpMethod.POST, "/connectors", """
+				{"chargePointId":$charger, "evseId":0, "connectorId":1, "userId":$user, "info":{}}
+				""", 200);
+		final UUID sessionId = insertSession(chargePointId);
+		final List<String> paths = List.of("/authorizations/" + auth.path("id"), "/chargers/$charger",
+				"/chargers/$charger/settings", "/connectors/$charger/1",
+				"/credentials/" + cred.path("id"), "/credentials?username=" + userId,
+				"/sessions/" + sessionId);
+		for ( String path : paths ) {
+			performRequest(HttpMethod.GET, path, null).andExpect(status().isOk());
+		}
+		final List<String> resolvedPaths = paths.stream().map(this::resolve).toList();
+
+		// WHEN
+		userId = randomLong();
+		setupTestUser(userId);
+
+		// THEN
+		for ( String path : resolvedPaths ) {
+			// @formatter:off
+			performRequest(HttpMethod.GET, path, null)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+				;
+			// @formatter:on
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/authorizations/-1", "/chargers/-1", "/chargers/-1/settings",
+			"/connectors/$charger/1", "/connectors/$charger/0/1", "/credentials/-1", "/settings" })
+	public void delete_unknown(String path) throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.DELETE, path, null);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code", is("DAO.00102")))
+			;
+		// @formatter:on
+	}
+
+	private static Stream<Arguments> invalidInputs() {
+		// @formatter:off
+		return Stream.of(
+				arguments("/authorizations", "{}", List.of(
+						"The authorization user ID is required.",
+						"The authorization token is required.")),
+				arguments("/authorizations", """
+						{"userId":$user, "token":"%s", "parentId":"%1$s"}
+						""".formatted(chars(21)), List.of(
+						"The authorization token must be no more than 20 characters long.",
+						"The authorization parent ID must be no more than 20 characters long.")),
+				arguments("/chargers", "{}", List.of(
+						"The charger user ID is required.",
+						"The charger node ID is required.",
+						"The charger info ID is required.",
+						"The charger info charge point vendor is required.",
+						"The charger info charge point model is required.")),
+				arguments("/chargers", """
+						{"userId":$user, "nodeId":$node, "registrationStatus":null, "connectorCount":32768,
+						"info":null}
+						""", List.of(
+						"The charger registration status is required.",
+						"The charger connector count must be no more than 32,767.",
+						"The charger info is required.")),
+				arguments("/chargers", """
+						{"userId":$user, "nodeId":$node, "info":{"id":"%s", "chargePointVendor":"%s",
+						"chargePointModel":"%2$s", "chargePointSerialNumber":"%s", "chargeBoxSerialNumber":"%3$s",
+						"firmwareVersion":"%s", "iccid":"%2$s", "imsi":"%2$s", "meterType":"%3$s",
+						"meterSerialNumber":"%3$s"}}
+						""".formatted(chars(49), chars(21), chars(26), chars(51)), List.of(
+						"The charger info ID must be no more than 48 characters long.",
+						"The charger info charge point vendor must be no more than 20 characters long.",
+						"The charger info charge point model must be no more than 20 characters long.",
+						"The charger info charge point serial number must be no more than 25 characters long.",
+						"The charger info charge box serial number must be no more than 25 characters long.",
+						"The charger info firmware version must be no more than 50 characters long.",
+						"The charger info ICCID must be no more than 20 characters long.",
+						"The charger info IMSI must be no more than 20 characters long.",
+						"The charger info meter type must be no more than 25 characters long.",
+						"The charger info meter serial number must be no more than 25 characters long.")),
+				arguments("/chargers/settings", "{}", List.of(
+						"The settings charger ID is required.",
+						"The settings user ID is required.",
+						"The settings source ID template is required.")),
+				arguments("/chargers/settings", """
+						{"chargePointId":$charger, "userId":$user, "sourceIdTemplate":"%s"}
+						""".formatted(chars(256)), List.of(
+						"The settings source ID template must be no more than 255 characters long.")),
+				arguments("/connectors", "{}", List.of(
+						"The connector charger ID is required.",
+						"The connector ID is required.",
+						"The connector user ID is required.",
+						"The connector info is required.")),
+				arguments("/connectors", """
+						{"chargePointId":$charger, "connectorId":-1, "userId":$user, "info":{"info":"%s",
+						"vendorId":"%s", "vendorErrorCode":"%1$s"}}
+						""".formatted(chars(51), chars(256)), List.of(
+						"The connector ID must be at least 0.",
+						"The connector info text must be no more than 50 characters long.",
+						"The connector info vendor ID must be no more than 255 characters long.",
+						"The connector info vendor error code must be no more than 50 characters long.")),
+				arguments("/credentials", "{}", List.of(
+						"The credentials user ID is required.",
+						"The credentials username is required.")),
+				arguments("/credentials", """
+						{"userId":$user, "username":"%s", "password":"%s", "allowedChargePoints":["%s"]}
+						""".formatted(chars(65), "p".repeat(73), chars(49)), List.of(
+						"The credentials username must be no more than 64 characters long.",
+						"The credentials password must be no more than 72 characters long.",
+						"The credentials allowed charger identifiers must be no more than 48 characters long.")),
+				arguments("/settings", "{}", List.of(
+						"The settings user ID is required.",
+						"The settings source ID template is required.")),
+				arguments("/settings", """
+						{"userId":$user, "sourceIdTemplate":"%s"}
+						""".formatted(chars(256)), List.of(
+						"The settings source ID template must be no more than 255 characters long.")),
+				arguments("/sessions/end", null, List.of(
+						"The session ID is required.",
+						"The session end reason is required.")),
+				arguments("/sessions/end?id=00000000-0000-4000-8000-000000000000&endReason=Local&endAuthId="
+						+ chars(21), null, List.of(
+						"The session end authorization ID must be no more than 20 characters long.")),
+				arguments("/sessions/end?id=x&endReason=x", null, List.of(
+						"The 'id' value is not valid.",
+						"The 'endReason' value is not valid."))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("invalidInputs")
+	public void save_invalid(String path, @Nullable String json, List<String> messages)
+			throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.POST, path, json);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code", is("VAL.00004")))
+			.andExpect(jsonPath("$.errors[*].message", containsInAnyOrder(messages.toArray())))
+			.andExpect(content().string(not(containsString("pppp"))))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void endSession(boolean query) throws Exception {
+		// GIVEN
+		final UUID id = insertSession(chargePointId);
+		final String params = "id=" + id + "&endReason=Remote&endAuthId=def";
+		final MockHttpServletRequestBuilder req = request(HttpMethod.POST,
+				URI.create(OCPP_PATH + "/sessions/end" + (query ? "?" + params : "")))
+						.accept(MediaType.APPLICATION_JSON).with(csrf())
+						.with(authentication(ocppUser()));
+		if ( !query ) {
+			req.contentType(MediaType.APPLICATION_FORM_URLENCODED).content(params);
+		}
+
+		// WHEN
+		final ResultActions result = mvc.perform(req);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data", is(true)))
+			;
+		thenObject(performForData(HttpMethod.GET, "/sessions/" + id, null, 200))
+			.as("Session ended")
+			.returns("Remote", from(n -> n.path("endReason").stringValue()))
+			.returns("def", from(n -> n.path("endAuthId").stringValue()))
+			.returns(true, from(n -> n.has("ended")))
 			;
 		// @formatter:on
 	}

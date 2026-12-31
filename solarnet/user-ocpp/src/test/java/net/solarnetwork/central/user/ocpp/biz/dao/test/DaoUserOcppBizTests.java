@@ -41,6 +41,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +50,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataRetrievalFailureException;
 import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
 import net.solarnetwork.central.ocpp.dao.CentralAuthorizationDao;
 import net.solarnetwork.central.ocpp.dao.CentralChargePointConnectorDao;
@@ -69,6 +72,8 @@ import net.solarnetwork.central.ocpp.domain.ChargePointActionStatus;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
 import net.solarnetwork.central.ocpp.domain.ChargePointStatus;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.ocpp.biz.dao.DaoUserOcppBiz;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
@@ -646,4 +651,39 @@ public class DaoUserOcppBizTests {
 			;
 		// @formatter:on
 	}
+
+	private static void thenUnknownObject(ThrowingCallable call, Object id) {
+		// @formatter:off
+		and.thenThrownBy(call)
+			.as("Missing entity is an unknown object")
+			.asInstanceOf(InstanceOfAssertFactories.type(AuthorizationException.class))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			.returns(id, from(AuthorizationException::getId))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void entityForUser_unknown() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long id = randomLong();
+		final ChargePointConnectorKey connectorId = new ChargePointConnectorKey(id, 1, 2);
+		final var notFound = new DataRetrievalFailureException("Entity not found.");
+		given(systemUserDao.get(userId, id)).willThrow(notFound);
+		given(systemUserDao.getForUsername(userId, "test")).willThrow(notFound);
+		given(authorizationDao.get(userId, id)).willThrow(notFound);
+		given(chargePointDao.get(userId, id)).willThrow(notFound);
+		given(connectorDao.get(userId, connectorId)).willThrow(notFound);
+		given(chargePointSettingsDao.get(userId, id)).willThrow(notFound);
+
+		// WHEN, THEN
+		thenUnknownObject(() -> biz.systemUserForUser(userId, id), id);
+		thenUnknownObject(() -> biz.systemUserForUser(userId, "test"), "test");
+		thenUnknownObject(() -> biz.authorizationForUser(userId, id), id);
+		thenUnknownObject(() -> biz.chargePointForUser(userId, id), id);
+		thenUnknownObject(() -> biz.chargePointConnectorForUser(userId, connectorId), connectorId);
+		thenUnknownObject(() -> biz.chargePointSettingsForUser(userId, id), id);
+	}
+
 }
