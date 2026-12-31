@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.domain.ocpp;
 
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.ocpp.domain.ChargePointInfo;
@@ -41,7 +42,7 @@ public class OcppChargerInfoInput {
 	@Schema(description = """
 			The identifier of the charger, which it uses to connect. It must be unique within the
 			account.""", example = "CP0001")
-	@NotNull
+	@NotBlank
 	@Size(max = 48)
 	private @Nullable String id;
 

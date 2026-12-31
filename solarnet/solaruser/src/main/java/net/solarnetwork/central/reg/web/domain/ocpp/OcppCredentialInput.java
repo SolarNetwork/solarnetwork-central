@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.domain.Secret;
@@ -53,14 +54,14 @@ public class OcppCredentialInput {
 	@Schema(description = """
 			The username, which must be unique among **all** accounts of SolarNetwork.""",
 			example = "supercharger123")
-	@NotNull
+	@NotBlank
 	@Size(max = 64)
 	private @Nullable String username;
 
 	@Schema(description = """
-			The password, of 72 bytes at most. If it is left out, new credentials get a generated
-			password, which is in the response, and existing ones keep the password they have.""",
-			example = "Secret.123", format = "password")
+			The password, of 72 bytes at most. If it is left out or empty, new credentials get a
+			generated password, which is in the response, and existing ones keep the password they
+			have.""", example = "Secret.123", format = "password")
 	@Size(max = 72)
 	@Secret
 	private @Nullable String password;
@@ -161,10 +162,12 @@ public class OcppCredentialInput {
 	 * Set the password.
 	 *
 	 * @param password
-	 *        the password to set
+	 *        the password to set, or {@code null} to generate one for new
+	 *        credentials or keep the existing one; an empty value will be
+	 *        normalized to {@code null}
 	 */
 	public final void setPassword(@Nullable String password) {
-		this.password = password;
+		this.password = (password != null && password.isEmpty() ? null : password);
 	}
 
 	/**

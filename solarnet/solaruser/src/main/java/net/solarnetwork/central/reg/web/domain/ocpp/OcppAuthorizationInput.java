@@ -26,6 +26,7 @@ import static net.solarnetwork.util.ObjectUtils.nonnull;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.ocpp.domain.CentralAuthorization;
@@ -53,7 +54,7 @@ public class OcppAuthorizationInput {
 			unique within the account. The value `vid:*` matches all identifiers that start with
 			`vid:`, in upper or lower case, which some chargers send for the ID of a vehicle.""",
 			example = "E10F2832")
-	@NotNull
+	@NotBlank
 	@Size(max = 20)
 	private @Nullable String token;
 

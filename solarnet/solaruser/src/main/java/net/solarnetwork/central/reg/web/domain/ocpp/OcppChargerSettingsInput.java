@@ -25,6 +25,7 @@ package net.solarnetwork.central.reg.web.domain.ocpp;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
@@ -55,7 +56,7 @@ public class OcppChargerSettingsInput {
 
 	@Schema(description = OcppApiDocs.SOURCE_ID_TEMPLATE,
 			example = "/ocpp/cp/{chargerIdentifier}/{connectorId}/{location}")
-	@NotNull
+	@NotBlank
 	@Size(max = 255)
 	private @Nullable String sourceIdTemplate;
 

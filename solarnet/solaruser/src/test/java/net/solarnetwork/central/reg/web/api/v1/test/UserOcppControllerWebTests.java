@@ -613,6 +613,59 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 		// @formatter:on
 	}
 
+	/** An empty password is the same as one that is left out. */
+	@Test
+	public void saveCredential_emptyPassword() throws Exception {
+		// WHEN
+		final JsonNode created = performForData(HttpMethod.POST, "/credentials", """
+				{"userId":$user, "username":"$user", "password":""}
+				""", 201);
+		final Long id = created.path("id").asLong();
+		final String createdHash = storedPassword(id);
+		final JsonNode updated = performForData(HttpMethod.POST, "/credentials", """
+				{"id":%d, "userId":$user, "username":"$user", "password":""}
+				""".formatted(id), 200);
+
+		// THEN
+		// @formatter:off
+		then(created.path("password").asString(""))
+			.as("Password generated for a new credential")
+			.isNotEmpty()
+			;
+		then(updated.has("password"))
+			.as("No password generated for an update")
+			.isFalse()
+			;
+		then(storedPassword(id))
+			.as("Existing password kept in an update")
+			.isEqualTo(createdHash)
+			;
+		// @formatter:on
+	}
+
+	private @Nullable String storedPassword(Long credentialId) {
+		return jdbcTemplate.queryForObject("SELECT password FROM solarev.ocpp_system_user WHERE id = ?",
+				String.class, credentialId);
+	}
+
+	/** Clients may not know the vendor and model of a charger. */
+	@Test
+	public void saveCharger_emptyVendorAndModel() throws Exception {
+		// WHEN
+		final JsonNode saved = performForData(HttpMethod.POST, "/chargers", """
+				{"userId":$user, "nodeId":$node, "connectorCount":0, "info":{"id":"CP1",
+				"chargePointVendor":"", "chargePointModel":""}}
+				""", 201);
+
+		// THEN
+		// @formatter:off
+		then(saved.path("info").path("id").asString())
+			.as("Charger saved")
+			.isEqualTo("CP1")
+			;
+		// @formatter:on
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "/authorizations/-1", "/chargers/-1", "/chargers/-1/settings",
 			"/chargers/$charger/settings", "/connectors/$charger/1", "/connectors/$charger/0/1",
@@ -741,6 +794,14 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 						""".formatted(chars(21)), List.of(
 						"The authorization token must be no more than 20 characters long.",
 						"The authorization parent ID must be no more than 20 characters long.")),
+				arguments("/authorizations", """
+						{"userId":$user, "token":""}
+						""", List.of(
+						"The authorization token is required.")),
+				arguments("/authorizations", """
+						{"userId":$user, "token":" "}
+						""", List.of(
+						"The authorization token is required.")),
 				arguments("/chargers", "{}", List.of(
 						"The charger user ID is required.",
 						"The charger node ID is required.",
@@ -770,6 +831,12 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 						"The charger info IMSI must be no more than 20 characters long.",
 						"The charger info meter type must be no more than 25 characters long.",
 						"The charger info meter serial number must be no more than 25 characters long.")),
+				arguments("/chargers", """
+						{"userId":$user, "nodeId":$node, "connectorCount":-1, "info":{"id":"",
+						"chargePointVendor":"", "chargePointModel":""}}
+						""", List.of(
+						"The charger connector count must be at least 0.",
+						"The charger info ID is required.")),
 				arguments("/chargers/settings", "{}", List.of(
 						"The settings charger ID is required.",
 						"The settings user ID is required.",
@@ -778,15 +845,20 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 						{"chargePointId":$charger, "userId":$user, "sourceIdTemplate":"%s"}
 						""".formatted(chars(256)), List.of(
 						"The settings source ID template must be no more than 255 characters long.")),
+				arguments("/chargers/settings", """
+						{"chargePointId":$charger, "userId":$user, "sourceIdTemplate":""}
+						""", List.of(
+						"The settings source ID template is required.")),
 				arguments("/connectors", "{}", List.of(
 						"The connector charger ID is required.",
 						"The connector ID is required.",
 						"The connector user ID is required.",
 						"The connector info is required.")),
 				arguments("/connectors", """
-						{"chargePointId":$charger, "connectorId":-1, "userId":$user, "info":{"info":"%s",
-						"vendorId":"%s", "vendorErrorCode":"%1$s"}}
+						{"chargePointId":$charger, "evseId":-1, "connectorId":-1, "userId":$user,
+						"info":{"info":"%s", "vendorId":"%s", "vendorErrorCode":"%1$s"}}
 						""".formatted(chars(51), chars(256)), List.of(
+						"The connector EVSE ID must be at least 0.",
 						"The connector ID must be at least 0.",
 						"The connector info text must be no more than 50 characters long.",
 						"The connector info vendor ID must be no more than 255 characters long.",
@@ -800,6 +872,10 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 						"The credentials username must be no more than 64 characters long.",
 						"The credentials password must be no more than 72 characters long.",
 						"The credentials allowed charger identifiers must be no more than 48 characters long.")),
+				arguments("/credentials", """
+						{"userId":$user, "username":"", "password":"Secret.1"}
+						""", List.of(
+						"The credentials username is required.")),
 				arguments("/settings", "{}", List.of(
 						"The settings user ID is required.",
 						"The settings source ID template is required.")),
@@ -807,6 +883,10 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 						{"userId":$user, "sourceIdTemplate":"%s"}
 						""".formatted(chars(256)), List.of(
 						"The settings source ID template must be no more than 255 characters long.")),
+				arguments("/settings", """
+						{"userId":$user, "sourceIdTemplate":""}
+						""", List.of(
+						"The settings source ID template is required.")),
 				arguments("/sessions/end", null, List.of(
 						"The session ID is required.",
 						"The session end reason is required.")),

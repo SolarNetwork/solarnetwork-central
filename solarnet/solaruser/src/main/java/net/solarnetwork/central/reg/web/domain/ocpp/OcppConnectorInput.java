@@ -47,6 +47,7 @@ public class OcppConnectorInput {
 	@Schema(description = """
 			The ID of the EVSE that the connector belongs to, for OCPP 2. It is `0` if left out, as it
 			is for OCPP 1.6.""", example = "0")
+	@Min(0)
 	private int evseId;
 
 	@Schema(description = """

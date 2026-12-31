@@ -94771,7 +94771,8 @@
             "format" : "int32",
             "description" : "The number of connectors of the charger.",
             "example" : 2,
-            "maximum" : 32767
+            "maximum" : 32767,
+            "minimum" : 0
           },
           "info" : {
             "$ref" : "#/components/schemas/OcppChargerInfoInput",
@@ -95210,7 +95211,8 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "The ID of the EVSE that the connector belongs to, for OCPP 2. It is `0` if left out, as it\nis for OCPP 1.6.",
-            "example" : 0
+            "example" : 0,
+            "minimum" : 0
           },
           "connectorId" : {
             "type" : "integer",
@@ -95376,7 +95378,7 @@
           "password" : {
             "type" : "string",
             "format" : "password",
-            "description" : "The password, of 72 bytes at most. If it is left out, new credentials get a generated\npassword, which is in the response, and existing ones keep the password they have.",
+            "description" : "The password, of 72 bytes at most. If it is left out or empty, new credentials get a\ngenerated password, which is in the response, and existing ones keep the password they\nhave.",
             "example" : "Secret.123",
             "maxLength" : 72,
             "minLength" : 0

@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
 import net.solarnetwork.ocpp.domain.RegistrationStatus;
@@ -68,6 +69,7 @@ public class OcppChargerInput {
 	private RegistrationStatus registrationStatus = RegistrationStatus.Pending;
 
 	@Schema(description = "The number of connectors of the charger.", example = "2")
+	@Min(0)
 	@Max(32767)
 	private int connectorCount;
 
