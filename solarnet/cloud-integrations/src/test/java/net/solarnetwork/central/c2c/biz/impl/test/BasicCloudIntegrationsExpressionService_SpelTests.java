@@ -32,6 +32,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Accumulating;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.mockito.ArgumentMatchers.same;
@@ -40,6 +41,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,8 +69,6 @@ import net.solarnetwork.domain.datum.DatumSamples;
 import net.solarnetwork.domain.datum.DatumSamplesType;
 import net.solarnetwork.domain.datum.GeneralDatum;
 import net.solarnetwork.domain.datum.GeneralDatumMetadata;
-import net.solarnetwork.domain.datum.ObjectDatumKind;
-import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
 import net.solarnetwork.domain.tariff.TariffSchedule;
 
 /**
@@ -94,7 +94,7 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 	private UserSecretAccessDao userSecretAccessDao;
 
 	private SimpleCache<String, Expression> expressionCache;
-	private SimpleCache<ObjectDatumStreamMetadataId, TariffSchedule> tariffScheduleCache;
+	private SimpleCache<String, TariffSchedule> tariffScheduleCache;
 	private BasicCloudIntegrationsExpressionService service;
 
 	@BeforeEach
@@ -296,8 +296,7 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 
 		// THEN
 		// TariffSchedule will have been parsed
-		TariffSchedule schedule = tariffScheduleCache
-				.get(new ObjectDatumStreamMetadataId(ObjectDatumKind.Node, nodeId, tariffSchedulePath));
+		TariffSchedule schedule = cachedTariffSchedule();
 		// @formatter:off
 		then(schedule)
 			.as("Schedule parsed from node metadata and cached")
@@ -344,8 +343,7 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 
 		// THEN
 		// @formatter:off
-		then(tariffScheduleCache
-				.get(new ObjectDatumStreamMetadataId(ObjectDatumKind.Node, nodeId, "/pm/tariffs/foo")))
+		then(cachedTariffSchedule())
 			.as("Schedule cached")
 			.isNotNull()
 			;
@@ -362,6 +360,154 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 			.isNull()
 			;
 		// @formatter:on
+	}
+
+	/** Get the only cached schedule, or {@code null} if there is none. */
+	private TariffSchedule cachedTariffSchedule() {
+		TariffSchedule result = null;
+		for ( var entry : tariffScheduleCache ) {
+			then(result).as("No more than one schedule cached").isNull();
+			result = entry.getValue();
+		}
+		return result;
+	}
+
+	private static String tariffCsv(String rate) {
+		return """
+				Month,Day Range,Day of Week Range,Hour of Day Range,E
+				January-December,,Mon-Sun,0-24,%s
+				""".formatted(rate);
+	}
+
+	private static GeneralDatumMetadata tariffMetadata(Object schedule) {
+		final var result = new GeneralDatumMetadata();
+		result.putInfoValue("tariffs", "foo", schedule);
+		return result;
+	}
+
+	private BigDecimal datumStreamTariffRate(GeneralDatum datum, GeneralDatumMetadata metadata) {
+		final var config = new CloudDatumStreamPropertyConfiguration(randomLong(), randomLong(), 0,
+				now(), Instantaneous, "r", SpelExpression,
+				"resolveTariffScheduleRate(metadata(), '/pm/tariffs/foo')");
+		final DatumExpressionRoot root = service.createDatumExpressionRoot(config.getUserId(),
+				randomLong(), datum, null, metadata, null, null);
+		return service.evaluateDatumPropertyExpression(config, root, null, BigDecimal.class);
+	}
+
+	/**
+	 * The metadata of a node and of each of its datum streams can have a
+	 * different schedule at the same path.
+	 */
+	@Test
+	public void evaluate_tariffSchedule_samePath() {
+		// GIVEN
+		final Long nodeId = randomLong();
+		final var nodeMetadata = new SolarNodeMetadata(nodeId);
+		nodeMetadata.setMeta(tariffMetadata(tariffCsv("1.1")));
+		given(metadataDao.get(nodeId)).willReturn(nodeMetadata);
+		final var nodeConfig = new CloudDatumStreamPropertyConfiguration(randomLong(), randomLong(), 0,
+				now(), Instantaneous, "r", SpelExpression,
+				"resolveTariffScheduleRate(nodeMetadata(), '/pm/tariffs/foo')");
+		final GeneralDatum datum1 = createNodeDatum(nodeId, "/A/1");
+		final GeneralDatum datum2 = createNodeDatum(nodeId, "/A/2");
+
+		// WHEN
+		final BigDecimal nodeRate = tariffRate(nodeConfig, datum1, null);
+		final BigDecimal rate1 = datumStreamTariffRate(datum1, tariffMetadata(tariffCsv("2.2")));
+		final BigDecimal rate2 = datumStreamTariffRate(datum2, tariffMetadata(tariffCsv("3.3")));
+
+		// THEN
+		// @formatter:off
+		then(nodeRate)
+			.as("Rate from node metadata")
+			.isEqualByComparingTo("1.1")
+			;
+		then(rate1)
+			.as("Rate from metadata of first datum stream")
+			.isEqualByComparingTo("2.2")
+			;
+		then(rate2)
+			.as("Rate from metadata of second datum stream")
+			.isEqualByComparingTo("3.3")
+			;
+		// @formatter:on
+	}
+
+	/** A changed schedule is used right away. */
+	@Test
+	public void evaluate_tariffSchedule_changed() {
+		// GIVEN
+		final GeneralDatum datum = createNodeDatum(randomLong(), "/A/1");
+
+		// WHEN
+		final BigDecimal before = datumStreamTariffRate(datum, tariffMetadata(tariffCsv("1.1")));
+		final BigDecimal after = datumStreamTariffRate(datum, tariffMetadata(tariffCsv("2.2")));
+
+		// THEN
+		then(before).as("Rate of first schedule").isEqualByComparingTo("1.1");
+		then(after).as("Rate of changed schedule").isEqualByComparingTo("2.2");
+	}
+
+	/** The rows of a schedule can be given as lists as well. */
+	@Test
+	public void evaluate_tariffSchedule_lists() {
+		// GIVEN
+		final GeneralDatum datum = createNodeDatum(randomLong(), "/A/1");
+		final List<String> header = List.of("Month", "Day Range", "Day of Week Range",
+				"Hour of Day Range", "E");
+
+		// WHEN
+		final BigDecimal rate1 = datumStreamTariffRate(datum, tariffMetadata(
+				List.of(header, List.of("January-December", "", "Mon-Sun", "0-24", "1.1"))));
+		final BigDecimal rate2 = datumStreamTariffRate(datum, tariffMetadata(
+				List.of(header, List.of("January-December", "", "Mon-Sun", "0-24", "2.2"))));
+
+		// THEN
+		then(rate1).as("Rate of first schedule").isEqualByComparingTo("1.1");
+		then(rate2).as("Rate of second schedule").isEqualByComparingTo("2.2");
+	}
+
+	/** The names of months and days depend on the locale. */
+	@Test
+	public void evaluate_tariffSchedule_locale() {
+		// GIVEN
+		final GeneralDatum datum = createNodeDatum(randomLong(), "/A/1");
+		final String csv = """
+				Month,Day Range,Day of Week Range,Hour of Day Range,E
+				janvier-décembre,,lun.-dim.,0-24,1.1
+				""";
+		final GeneralDatumMetadata french = tariffMetadata(csv);
+		french.putInfoValue("tariffs", "locale", "fr");
+
+		// WHEN
+		final BigDecimal rate = datumStreamTariffRate(datum, french);
+		final Throwable thrown = catchThrowable(() -> datumStreamTariffRate(datum, tariffMetadata(csv)));
+
+		// THEN
+		// @formatter:off
+		then(rate)
+			.as("Rate resolved with locale of metadata")
+			.isEqualByComparingTo("1.1")
+			;
+		then(thrown)
+			.as("Schedule cached for another locale not used")
+			.isNotNull()
+			;
+		// @formatter:on
+	}
+
+	/** The same schedule is parsed once, wherever it comes from. */
+	@Test
+	public void evaluate_tariffSchedule_cached() {
+		// GIVEN
+		datumStreamTariffRate(createNodeDatum(randomLong(), "/A/1"), tariffMetadata(tariffCsv("1.1")));
+		final TariffSchedule schedule = cachedTariffSchedule();
+
+		// WHEN
+		datumStreamTariffRate(createNodeDatum(randomLong(), "/A/2"), tariffMetadata(tariffCsv("1.1")));
+
+		// THEN
+		then(cachedTariffSchedule()).as("Cached schedule used").isNotNull().isSameAs(schedule);
 	}
 
 	private BigDecimal tariffRate(CloudDatumStreamPropertyConfiguration config, GeneralDatum datum,
@@ -403,8 +549,7 @@ public class BasicCloudIntegrationsExpressionService_SpelTests {
 
 		// THEN
 		// TariffSchedule will have been parsed
-		TariffSchedule schedule = tariffScheduleCache
-				.get(new ObjectDatumStreamMetadataId(ObjectDatumKind.Node, nodeId, tariffSchedulePath));
+		TariffSchedule schedule = cachedTariffSchedule();
 		// @formatter:off
 		then(schedule)
 			.as("No schedule parsed from node metadata and cached")

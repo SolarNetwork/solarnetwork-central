@@ -47,8 +47,8 @@ import net.solarnetwork.central.domain.SolarNodeOwnership;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.SecurityPolicyEnforcer;
 import net.solarnetwork.central.security.SecurityPolicyMetadataType;
-import net.solarnetwork.central.security.SecurityUtils;
 import net.solarnetwork.central.user.dao.UserSecretAccessDao;
+import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.common.expr.spel.SpelExpressionService;
 import net.solarnetwork.domain.SecurityPolicy;
 import net.solarnetwork.domain.datum.Datum;
@@ -75,7 +75,7 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	private @Nullable UserSecretAccessDao userSecretAccessDao;
 	private @Nullable Cache<String, Expression> expressionCache;
 	private @Nullable SolarNodeMetadataReadOnlyDao metadataDao;
-	private @Nullable Cache<ObjectDatumStreamMetadataId, TariffSchedule> tariffScheduleCache;
+	private @Nullable Cache<String, TariffSchedule> tariffScheduleCache;
 
 	/**
 	 * Constructor.
@@ -156,16 +156,10 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 			}
 		}
 
-		if ( policy == null || SecurityUtils.policyIsUnrestricted(policy) ) {
-			return new DatumExpressionRoot(userId, datum,
-					datum != null ? datum.asSampleOperations() : null, p, metadata, datumStreamsAccessor,
-					this::nodeMetadata, this::cachedTariffSchedule, httpOperations,
-					this::decryptUserSecret);
-		}
 		return new DatumExpressionRoot(userId, datum, datum != null ? datum.asSampleOperations() : null,
-				p, metadata, datumStreamsAccessor, id -> restrictedNodeMetadata(id, policy),
-				BasicCloudIntegrationsExpressionService::tariffSchedule, httpOperations,
-				this::decryptUserSecret);
+				p, metadata, datumStreamsAccessor,
+				policy != null ? id -> restrictedNodeMetadata(id, policy) : this::nodeMetadata,
+				this::tariffSchedule, httpOperations, this::decryptUserSecret);
 	}
 
 	private byte @Nullable [] decryptUserSecret(Long userId, String key) {
@@ -202,34 +196,7 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 		}
 	}
 
-	private @Nullable TariffSchedule cachedTariffSchedule(@Nullable DatumMetadataOperations meta,
-			@Nullable ObjectDatumStreamMetadataId id) {
-		if ( meta == null || id == null || id.getSourceId() == null ) {
-			return null;
-		}
-		final Cache<ObjectDatumStreamMetadataId, TariffSchedule> cache = getTariffScheduleCache();
-		TariffSchedule result = null;
-		if ( cache != null ) {
-			result = cache.get(id);
-		}
-		if ( result == null ) {
-			result = tariffSchedule(meta, id);
-			if ( result != null && cache != null ) {
-				cache.put(id, result);
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * Get a tariff schedule from metadata, without using the cache.
-	 *
-	 * <p>
-	 * The cached schedules can come from metadata that a security policy does
-	 * not allow, so the cache must not be used with a restricted policy.
-	 * </p>
-	 */
-	private static @Nullable TariffSchedule tariffSchedule(@Nullable DatumMetadataOperations meta,
+	private @Nullable TariffSchedule tariffSchedule(@Nullable DatumMetadataOperations meta,
 			@Nullable ObjectDatumStreamMetadataId id) {
 		if ( meta == null || id == null || id.getSourceId() == null ) {
 			return null;
@@ -239,13 +206,42 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 			return null;
 		}
 		final Locale locale = meta.resolveLocale(id.getSourceId());
-		try {
-			return TariffUtils.parseCsvTemporalRangeSchedule(locale, true, true, null, tariffData);
-		} catch ( Exception e ) {
-			String msg = "Error parsing tariff schedule at %s %d metadata path [%s]: %s"
-					.formatted(id.getKind(), id.getObjectId(), id.getSourceId(), e.getMessage());
-			throw new IllegalArgumentException(msg);
+		final Cache<String, TariffSchedule> cache = getTariffScheduleCache();
+		final String cacheKey = (cache != null ? tariffScheduleCacheKey(locale, tariffData) : null);
+		TariffSchedule result = null;
+		if ( cache != null && cacheKey != null ) {
+			result = cache.get(cacheKey);
 		}
+		if ( result == null ) {
+			try {
+				result = TariffUtils.parseCsvTemporalRangeSchedule(locale, true, true, null, tariffData);
+			} catch ( Exception e ) {
+				String msg = "Error parsing tariff schedule at %s %d metadata path [%s]: %s"
+						.formatted(id.getKind(), id.getObjectId(), id.getSourceId(), e.getMessage());
+				throw new IllegalArgumentException(msg);
+			}
+			if ( result != null && cache != null && cacheKey != null ) {
+				cache.put(cacheKey, result);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Get a cache key for a tariff schedule.
+	 *
+	 * <p>
+	 * The key depends only on the schedule data, because the metadata of a node
+	 * and of each of its datum streams can have a different schedule at the
+	 * same path.
+	 * </p>
+	 *
+	 * @return the key, or {@code null} if the data can not be cached
+	 */
+	private static @Nullable String tariffScheduleCacheKey(Locale locale, Object tariffData) {
+		final String json = JsonUtils.getJSONString(tariffData, null);
+		return (json != null ? Base64.getUrlEncoder()
+				.encodeToString(DigestUtils.sha512_224(locale.toLanguageTag() + ' ' + json)) : null);
 	}
 
 	@Override
@@ -319,9 +315,13 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	/**
 	 * Get the tariff schedule cache.
 	 *
+	 * <p>
+	 * The keys of the cache are SHA hashes of the schedule data and its locale.
+	 * </p>
+	 *
 	 * @return the cache
 	 */
-	public final @Nullable Cache<ObjectDatumStreamMetadataId, TariffSchedule> getTariffScheduleCache() {
+	public final @Nullable Cache<String, TariffSchedule> getTariffScheduleCache() {
 		return tariffScheduleCache;
 	}
 
@@ -332,7 +332,7 @@ public class BasicCloudIntegrationsExpressionService implements CloudIntegration
 	 *        the cache to set
 	 */
 	public final void setTariffScheduleCache(
-			@Nullable Cache<ObjectDatumStreamMetadataId, TariffSchedule> tariffScheduleCache) {
+			@Nullable Cache<String, TariffSchedule> tariffScheduleCache) {
 		this.tariffScheduleCache = tariffScheduleCache;
 	}
 

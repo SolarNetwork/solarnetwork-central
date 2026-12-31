@@ -131,10 +131,10 @@ public class CloudIntegrationsConfig implements SolarNetCloudIntegrationsConfigu
 
 	@Bean
 	@Qualifier(CLOUD_INTEGRATIONS_TARIFF)
-	public Cache<ObjectDatumStreamMetadataId, TariffSchedule> cloudIntegrationsTariffCache(
+	public Cache<String, TariffSchedule> cloudIntegrationsTariffCache(
 			@Qualifier(CLOUD_INTEGRATIONS_TARIFF) CacheSettings settings) {
-		return settings.createCache(cacheManager, ObjectDatumStreamMetadataId.class,
-				TariffSchedule.class, CLOUD_INTEGRATIONS_TARIFF + "-cache");
+		return settings.createCache(cacheManager, String.class, TariffSchedule.class,
+				CLOUD_INTEGRATIONS_TARIFF + "-cache");
 	}
 
 	@Bean

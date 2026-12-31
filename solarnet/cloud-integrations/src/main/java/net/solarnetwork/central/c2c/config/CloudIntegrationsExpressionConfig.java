@@ -37,14 +37,13 @@ import net.solarnetwork.central.common.dao.SolarNodeMetadataReadOnlyDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.user.dao.UserSecretAccessDao;
 import net.solarnetwork.common.expr.spel.SpelExpressionService;
-import net.solarnetwork.domain.datum.ObjectDatumStreamMetadataId;
 import net.solarnetwork.domain.tariff.TariffSchedule;
 
 /**
  * Cloud integrations expression configuration.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(CLOUD_INTEGRATIONS)
@@ -66,7 +65,7 @@ public class CloudIntegrationsExpressionConfig implements SolarNetCloudIntegrati
 
 			@Qualifier(CLOUD_INTEGRATIONS_TARIFF)
 			@Autowired(required = false)
-			Cache<ObjectDatumStreamMetadataId, TariffSchedule> tariffScheduleCache,
+			Cache<String, TariffSchedule> tariffScheduleCache,
 
 			@Autowired(required = false)
 			UserSecretAccessDao userSecretAccessDao
