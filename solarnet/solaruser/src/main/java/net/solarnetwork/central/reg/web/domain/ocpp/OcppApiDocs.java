@@ -59,6 +59,15 @@ public final class OcppApiDocs {
 	public static final String UNKNOWN_CHARGER_NOTE = """
 			A charger that does not exist, or belongs to another account, gets a `403` response.""";
 
+	/**
+	 * A note about changing chargers with a token that is limited to some
+	 * nodes, in Markdown, to put after another note.
+	 */
+	public static final String CHARGER_POLICY_NOTE = """
+
+			A charger of a node that the security policy of the token does not allow gets a `403`
+			response.""";
+
 	/** A note about charger settings that do not exist, in Markdown. */
 	public static final String UNKNOWN_CHARGER_SETTINGS_NOTE = """
 			A charger without settings, or that belongs to another account, gets a `403` response.""";

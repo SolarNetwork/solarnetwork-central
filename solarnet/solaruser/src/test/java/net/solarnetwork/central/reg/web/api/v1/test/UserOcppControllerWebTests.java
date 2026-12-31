@@ -44,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -70,10 +71,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration;
 import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
+import net.solarnetwork.central.security.AuthenticatedToken;
 import net.solarnetwork.central.security.AuthenticatedUser;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.codec.jackson.CborUtils;
 import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.domain.BasicSecurityPolicy;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -245,8 +249,13 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 
 	private ResultActions performRequest(HttpMethod method, String path, @Nullable String json)
 			throws Exception {
+		return performRequest(ocppUser(), method, path, json);
+	}
+
+	private ResultActions performRequest(Authentication actor, HttpMethod method, String path,
+			@Nullable String json) throws Exception {
 		final MockHttpServletRequestBuilder req = request(method, URI.create(OCPP_PATH + resolve(path)))
-				.accept(MediaType.APPLICATION_JSON).with(csrf()).with(authentication(ocppUser()));
+				.accept(MediaType.APPLICATION_JSON).with(csrf()).with(authentication(actor));
 		if ( json != null ) {
 			req.contentType(MediaType.APPLICATION_JSON).content(resolve(json));
 		}
@@ -288,6 +297,145 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 			.returns("NoError", from(n -> n.path("info").path("errorCode").stringValue()))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * Get an authentication for a token of the test user that is limited to
+	 * some nodes.
+	 */
+	private Authentication ocppToken(Long... nodeIds) {
+		final var authorities = AuthorityUtils.createAuthorityList("ROLE_USER", OCPP_AUTHORITY);
+		final var principal = new AuthenticatedToken(new User(randomString(20), "", authorities),
+				SecurityTokenType.User, userId,
+				BasicSecurityPolicy.builder().withNodeIds(Set.of(nodeIds)).build());
+		return new UsernamePasswordAuthenticationToken(principal, "", authorities);
+	}
+
+	/**
+	 * A token that is limited to some nodes can change the chargers of those
+	 * nodes only, and move them between those nodes only.
+	 */
+	@Test
+	public void saveCharger_nodeLimitedToken() throws Exception {
+		// GIVEN
+		final Long nodeId2 = randomLong();
+		final Long nodeId3 = randomLong();
+		for ( Long id : List.of(nodeId2, nodeId3) ) {
+			setupTestNode(id);
+			setupTestUserNode(userId, id);
+		}
+		final Authentication token = ocppToken(nodeId, nodeId2);
+		final String json = """
+				{"id":%s, "userId":$user, "nodeId":%s,
+				"info":{"id":"%s", "chargePointVendor":"V", "chargePointModel":"M"}}
+				""";
+
+		// WHEN
+		final ResultActions created = performRequest(token, HttpMethod.POST, "/chargers",
+				json.formatted(null, nodeId2, "new"));
+		final ResultActions createdDenied = performRequest(token, HttpMethod.POST, "/chargers",
+				json.formatted(null, nodeId3, "denied"));
+		final ResultActions moved = performRequest(token, HttpMethod.POST, "/chargers",
+				json.formatted(chargePointId, nodeId2, "moved"));
+		final ResultActions movedDenied = performRequest(token, HttpMethod.POST, "/chargers",
+				json.formatted(chargePointId, nodeId3, "denied"));
+		// the owner moves the charger to a node the token is not allowed to use
+		final ResultActions movedByUser = performRequest(HttpMethod.POST, "/chargers",
+				json.formatted(chargePointId, nodeId3, "user"));
+		final ResultActions takenBack = performRequest(token, HttpMethod.POST, "/chargers",
+				json.formatted(chargePointId, nodeId2, "denied"));
+
+		// THEN
+		// @formatter:off
+		created.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.data.nodeId", is(nodeId2)))
+			;
+		moved.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.nodeId", is(nodeId2)))
+			;
+		movedByUser.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.nodeId", is(nodeId3)))
+			;
+		for ( ResultActions denied : List.of(createdDenied, movedDenied, takenBack) ) {
+			denied.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message", is("ACCESS_DENIED")))
+				;
+		}
+		then(jdbcTemplate.queryForList(
+				"SELECT node_id, ident FROM solarev.ocpp_charge_point WHERE user_id = ? ORDER BY ident",
+				userId))
+			.as("Nothing saved by the requests that were denied")
+			.extracting(row -> row.get("node_id"), row -> row.get("ident"))
+			.containsExactly(tuple(nodeId2, "new"), tuple(nodeId3, "user"))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A token that is limited to some nodes can change the settings and
+	 * connectors of the chargers of those nodes only, and delete those chargers
+	 * only.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', nullValues = "-",
+			textBlock = """
+					POST   | /chargers/settings           | {"chargePointId":$charger, "userId":$user, "sourceIdTemplate":"/new"}
+					DELETE | /chargers/$charger/settings  | -
+					POST   | /connectors                  | {"chargePointId":$charger, "connectorId":1, "userId":$user, "info":{"info":"new"}}
+					POST   | /connectors                  | {"chargePointId":$charger, "connectorId":2, "userId":$user, "info":{"info":"new"}}
+					DELETE | /connectors/$charger/1       | -
+					DELETE | /connectors/$charger/0/1     | -
+					DELETE | /chargers/$charger           | -
+					""")
+	public void changeCharger_nodeLimitedToken(String method, String path, @Nullable String json)
+			throws Exception {
+		// GIVEN
+		final Long otherNodeId = randomLong();
+		setupTestNode(otherNodeId);
+		setupTestUserNode(userId, otherNodeId);
+		performForData(HttpMethod.POST, "/chargers/settings", """
+				{"chargePointId":$charger, "userId":$user, "sourceIdTemplate":"/old"}
+				""", 200);
+		performForData(HttpMethod.POST, "/connectors", """
+				{"chargePointId":$charger, "connectorId":1, "userId":$user, "info":{"info":"old"}}
+				""", 200);
+		final List<Map<String, Object>> before = chargerRows();
+
+		// WHEN
+		final ResultActions denied = performRequest(ocppToken(otherNodeId), HttpMethod.valueOf(method),
+				path, json);
+		final List<Map<String, Object>> afterDenied = chargerRows();
+		final ResultActions allowed = performRequest(ocppToken(otherNodeId, nodeId),
+				HttpMethod.valueOf(method), path, json);
+		final List<Map<String, Object>> afterAllowed = chargerRows();
+
+		// THEN
+		// @formatter:off
+		denied.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.message", is("ACCESS_DENIED")))
+			;
+		then(afterDenied)
+			.as("Charger of another node not changed")
+			.isEqualTo(before)
+			;
+		allowed.andExpect(status().isOk());
+		then(afterAllowed)
+			.as("Charger of an allowed node changed")
+			.isNotEqualTo(before)
+			;
+		// @formatter:on
+	}
+
+	/** Get the chargers of the test user with their settings and connectors. */
+	private List<Map<String, Object>> chargerRows() {
+		return jdbcTemplate.queryForList("""
+				SELECT cp.id, cps.source_id_tmpl, cc.conn_id, cc.info
+				FROM solarev.ocpp_charge_point cp
+				LEFT OUTER JOIN solarev.ocpp_charge_point_settings cps ON cps.cp_id = cp.id
+				LEFT OUTER JOIN solarev.ocpp_charge_point_conn cc ON cc.cp_id = cp.id
+				WHERE cp.user_id = ?
+				ORDER BY cp.id, cc.conn_id
+				""", userId);
 	}
 
 	private List<Map<String, Object>> connectorRows() {
@@ -495,9 +643,15 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 	public void delete_unknown(String path) throws Exception {
 		// WHEN
 		final ResultActions result = performRequest(HttpMethod.DELETE, path, null);
+		final ResultActions tokenResult = performRequest(ocppToken(nodeId), HttpMethod.DELETE, path,
+				null);
 
 		// THEN
 		// @formatter:off
+		tokenResult
+			.andExpect(status().isNotFound())
+			.andExpect(content().json(result.andReturn().getResponse().getContentAsString()))
+			;
 		result
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code", is("DAO.00102")))

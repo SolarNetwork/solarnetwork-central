@@ -242,6 +242,11 @@ app:
       mqtt-topic: "instr/OCPP_v16"
       publish-only: true
       publish-qos-level: 1
+  ocpp.v201:
+    mqtt.instr-handler:
+      mqtt-topic: "instr/OCPP_v201"
+      publish-only: true
+      publish-qos-level: 1
   query-cache:
     enabled: false
     cache:  

@@ -61,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Manage OCPP 2.0.1 interactions.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class OcppController extends BaseOcppController {
 
@@ -98,12 +98,12 @@ public class OcppController extends BaseOcppController {
 		final String topic = instruction.getInstruction().getTopic();
 		final Long nodeId = instruction.getNodeId();
 		log.trace("Inspecting {} instruction for node {}", topic, nodeId);
-		if ( !OcppInstructionUtils.OCPP_V16_TOPIC.equals(topic) || nodeId == null ) {
+		if ( !OcppInstructionUtils.OCPP_V201_TOPIC.equals(topic) || nodeId == null ) {
 			return instruction;
 		}
 		UserNode userNode = userNodeDao.get(nodeId);
 		if ( userNode == null ) {
-			log.trace("UserNode not found for node {}; ignoring OCPPv16 instruction {}", nodeId, topic);
+			log.trace("UserNode not found for node {}; ignoring OCPPv201 instruction {}", nodeId, topic);
 			return instruction;
 		}
 		Map<String, String> params = instructionParameterMap(instruction);
@@ -155,7 +155,7 @@ public class OcppController extends BaseOcppController {
 
 		final ActionMessageProcessor<JsonNode, Void> handler = getInstructionHandler();
 		if ( handler != null ) {
-			log.trace("Passing OCPPv16 instruction {} to processor {}", instructionId, handler);
+			log.trace("Passing OCPPv201 instruction {} to processor {}", instructionId, handler);
 			BasicActionMessage<JsonNode> cpMsg = new BasicActionMessage<>(instr.chargePointIdentity,
 					instr.id().toString(), instr.action, instr.jsonPayload);
 			ActionMessageResultHandler<JsonNode, Void> processor = (_, _, err) -> {
@@ -197,14 +197,14 @@ public class OcppController extends BaseOcppController {
 			return;
 		}
 
-		log.info("Sending OCPPv16 {} to charge point {}", instr.action, instr.chargePointIdentity);
+		log.info("Sending OCPPv201 {} to charge point {}", instr.action, instr.chargePointIdentity);
 		sendToChargePoint(instr.chargePointIdentity, instr.action, instr.payload, (_, res, err) -> {
 			if ( err != null ) {
 				Throwable root = err;
 				while ( root.getCause() != null ) {
 					root = root.getCause();
 				}
-				log.info("Failed to send OCPPv16 {} to charge point {}: {}", instr.action,
+				log.info("Failed to send OCPPv201 {} to charge point {}: {}", instr.action,
 						instr.chargePointIdentity, root.getMessage());
 				Map<String, Object> data = singletonMap("error",
 						"Error handling OCPP action: " + root.getMessage());
@@ -219,7 +219,7 @@ public class OcppController extends BaseOcppController {
 				if ( res != null ) {
 					resultParameters = JsonUtils.getStringMapFromTree(objectMapper.valueToTree(res));
 				}
-				log.info("Sent OCPPv16 {} to charge point {}", instr.action, instr.chargePointIdentity);
+				log.info("Sent OCPPv201 {} to charge point {}", instr.action, instr.chargePointIdentity);
 				instructionDao.compareAndUpdateInstructionState(instructionId, nodeId, instrState,
 						InstructionState.Completed, resultParameters);
 				if ( userId != null ) {

@@ -68,6 +68,10 @@ app:
       send-buffer-size-limit: "512KB"
       send-overflow-strategy: "TERMINATE"
   ocpp.v201:
+    mqtt.instr-handler:
+      mqtt-topic: "instr/OCPP_v201"
+      subscribe-timeout: 30
+      publish-only: false
     ws:
       partial-message-maximum-size: 1048576
       pending-message-timeout: 120000

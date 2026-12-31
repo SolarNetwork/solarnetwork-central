@@ -38,6 +38,7 @@ The following Spring runtime profiles are available:
 | `node-service-auditor` | Enables auditing node service events like instruction counts. See [InstructorBizConfig][InstructorBizConfig], [JdbcNodeServiceAuditorConfig][JdbcNodeServiceAuditorConfig].|
 | `no-solarflux` | Disable SolarFlux MQTT integration when `mqtt` profile is active. |
 | `ocpp-v16` | Enables OCPP v1.6 integration. See references to [SolarNetOcppConfiguration][SolarNetOcppConfiguration]. |
+| `ocpp-v201` | Enables OCPP v2.0.1 integration. See references to [SolarNetOcppConfiguration][SolarNetOcppConfiguration]. |
 | `oscp-v20`    | Enable OSCP v2.0 integration. See references to [SolarNetOscpConfiguration][SolarNetOscpConfiguration]. |
 | `rate-limit` | Enables rate-limiting API access. See [RateLimitConfig][RateLimitConfig]. |
 | `snf-billing` | Enable SNF billing. See [SnfBillingConfig][SnfBillingConfig]. |

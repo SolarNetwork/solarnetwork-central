@@ -73827,7 +73827,7 @@
       "post" : {
         "tags" : [ "ocpp" ],
         "summary" : "Create or update a charger",
-        "description" : "Create a charger, or update the one with the `id` given. An update replaces the\ncomplete charger, so give all of its values, not only the changed ones. An `info.id`\nthat the account already has gets a `422` response with the code `DAO.00101`.\n\nA node that does not belong to the account, or that the security policy of the token\ndoes not allow, gets a `403` response.\nA charger that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Create a charger, or update the one with the `id` given. An update replaces the\ncomplete charger, so give all of its values, not only the changed ones. An `info.id`\nthat the account already has gets a `422` response with the code `DAO.00101`.\n\nA node that does not belong to the account, or that the security policy of the token\ndoes not allow, gets a `403` response.\nA charger that does not exist, or belongs to another account, gets a `403` response.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Chargers save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#chargers-save"
@@ -74975,7 +74975,7 @@
       "post" : {
         "tags" : [ "ocpp" ],
         "summary" : "Save charger settings",
-        "description" : "Create or replace the settings of one charger, which it uses in place of those of\nthe account.\nA charger that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Create or replace the settings of one charger, which it uses in place of those of\nthe account.\nA charger that does not exist, or belongs to another account, gets a `403` response.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Charger settings save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#charger-settings-save"
@@ -75777,7 +75777,7 @@
       "delete" : {
         "tags" : [ "ocpp" ],
         "summary" : "Delete a charger",
-        "description" : "Delete a charger, with its connectors, settings, and statuses, and **all of its\ncharge sessions**. Datum are kept.\nIf there is nothing to delete the response is a `404`.",
+        "description" : "Delete a charger, with its connectors, settings, and statuses, and **all of its\ncharge sessions**. Datum are kept.\nIf there is nothing to delete the response is a `404`.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Chargers delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#chargers-delete"
@@ -76239,7 +76239,7 @@
       "delete" : {
         "tags" : [ "ocpp" ],
         "summary" : "Delete charger settings",
-        "description" : "Delete the settings of one charger, so that it uses those of the account.\nIf there is nothing to delete the response is a `404`.",
+        "description" : "Delete the settings of one charger, so that it uses those of the account.\nIf there is nothing to delete the response is a `404`.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Charger settings delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#charger-settings-delete"
@@ -76696,7 +76696,7 @@
       "post" : {
         "tags" : [ "ocpp" ],
         "summary" : "Create or update a connector",
-        "description" : "Create a connector of a charger, or update the one with the same `chargePointId`,\n`evseId`, and `connectorId`.\n\nThere is generally no need for this: SolarNetwork creates and updates the connectors\nwith the statuses that a charger sends.\n\nA charger that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Create a connector of a charger, or update the one with the same `chargePointId`,\n`evseId`, and `connectorId`.\n\nThere is generally no need for this: SolarNetwork creates and updates the connectors\nwith the statuses that a charger sends.\n\nA charger that does not exist, or belongs to another account, gets a `403` response.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Connectors save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#connectors-save"
@@ -77444,7 +77444,7 @@
       "delete" : {
         "tags" : [ "ocpp" ],
         "summary" : "Delete a connector",
-        "description" : "Delete the connector of a charger that has `0` as its `evseId`, as with OCPP 1.6.\nIf there is nothing to delete the response is a `404`.",
+        "description" : "Delete the connector of a charger that has `0` as its `evseId`, as with OCPP 1.6.\nIf there is nothing to delete the response is a `404`.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Connectors delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#connectors-delete"
@@ -77942,7 +77942,7 @@
       "delete" : {
         "tags" : [ "ocpp" ],
         "summary" : "Delete a connector of an EVSE",
-        "description" : "Delete a connector of one EVSE of a charger, for OCPP 2.\nIf there is nothing to delete the response is a `404`.",
+        "description" : "Delete a connector of one EVSE of a charger, for OCPP 2.\nIf there is nothing to delete the response is a `404`.\nA charger of a node that the security policy of the token does not allow gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Connectors delete OCPP 2",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#connectors-delete-ocpp-2"

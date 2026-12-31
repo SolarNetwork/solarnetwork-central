@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.ocpp.config;
 
 import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V16;
+import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V201;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,10 +64,10 @@ import net.solarnetwork.service.PasswordEncoder;
  * Configuration for User OCPP services.
  * 
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Configuration(proxyBeanMethods = false)
-@Profile(OCPP_V16)
+@Profile({ OCPP_V16, OCPP_V201 })
 public class UserOcppBizConfig {
 
 	/** A qualifier used for charge point status filter components. */

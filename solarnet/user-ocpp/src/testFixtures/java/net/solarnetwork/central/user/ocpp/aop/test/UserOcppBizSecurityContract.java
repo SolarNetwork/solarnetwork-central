@@ -23,15 +23,19 @@
 package net.solarnetwork.central.user.ocpp.aop.test;
 
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
+import net.solarnetwork.central.ocpp.dao.CentralChargePointDao;
 import net.solarnetwork.central.ocpp.domain.CentralAuthorization;
 import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
 import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
 import net.solarnetwork.central.ocpp.domain.CentralSystemUser;
 import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
 import net.solarnetwork.central.ocpp.domain.UserSettings;
+import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.aop.SecurityContract;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
@@ -45,11 +49,13 @@ import net.solarnetwork.ocpp.domain.ChargeSessionEndReason;
  *
  * <p>
  * The contract is enforced by {@code UserOcppSecurityAspect}. Saving a charge
- * point also requires write access to its node.
+ * point also requires write access to its node. A token that is limited to some
+ * nodes can only change the charge points of those nodes, with their settings
+ * and connectors.
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UserOcppBizSecurityContract {
 
@@ -71,6 +77,10 @@ public final class UserOcppBizSecurityContract {
 		final Long userId = a.userId();
 		final Long id = randomLong();
 		final ChargePointConnectorKey connectorId = new ChargePointConnectorKey(id, 1);
+
+		final Consumer<SecuredProxy<UserOcppBiz>> otherNode = p -> given(
+				p.mock(CentralChargePointDao.class).get(userId, id))
+						.willReturn(new CentralChargePoint(id, userId, a.privateNodeId()));
 
 		// @formatter:off
 		return SecurityContract.forApi(UserOcppBiz.class, tenants)
@@ -94,17 +104,43 @@ public final class UserOcppBizSecurityContract {
 				.allowing(biz -> biz.saveChargePoint(new CentralChargePoint(userId, b.privateNodeId())))
 					.as("other user node")
 				.userRead(biz -> biz.chargePointForUser(userId, id))
+				.allowing(biz -> biz.saveChargePoint(new CentralChargePoint(id, userId,
+						a.otherPrivateNodeId())),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("existing node outside policy")
 				.userWrite(biz -> biz.deleteUserChargePoint(userId, id))
+				.allowing(biz -> biz.deleteUserChargePoint(userId, id),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("node outside policy")
 				.userRead(biz -> biz.chargePointConnectorForUser(userId, connectorId))
 				.userWrite(biz -> biz.deleteUserChargePointConnector(userId, connectorId))
+				.allowing(biz -> biz.deleteUserChargePointConnector(userId, connectorId),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("node outside policy")
 				.userRead(biz -> biz.chargePointConnectorsForUser(userId))
 				.userRead(biz -> biz.chargePointConnectorsForUser(userId, id))
 				.userWrite(biz -> biz.saveChargePointConnector(
 						new CentralChargePointConnector(connectorId, userId)))
+				.allowing(biz -> biz.saveChargePointConnector(
+						new CentralChargePointConnector(connectorId, userId)),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("node outside policy")
 				.userRead(biz -> biz.chargePointSettingsForUser(userId, id))
 				.userWrite(biz -> biz.deleteUserChargePointSettings(userId, id))
+				.allowing(biz -> biz.deleteUserChargePointSettings(userId, id),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("node outside policy")
 				.userRead(biz -> biz.chargePointSettingsForUser(userId))
 				.userWrite(biz -> biz.saveChargePointSettings(new ChargePointSettings(id, userId)))
+				.allowing(biz -> biz.saveChargePointSettings(new ChargePointSettings(id, userId)),
+						a.userActor(), a.tokenActor())
+					.given(otherNode)
+					.as("node outside policy")
 				.userRead(biz -> biz.findFilteredChargePointStatus(filter(userId),
 						mock(FilteredResultsProcessor.class), null, null, null))
 				.userRead(biz -> biz.findFilteredChargePointActionStatus(filter(userId),

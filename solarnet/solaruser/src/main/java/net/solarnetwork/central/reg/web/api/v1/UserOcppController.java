@@ -23,6 +23,7 @@
 package net.solarnetwork.central.reg.web.api.v1;
 
 import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V16;
+import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V201;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
 import static net.solarnetwork.central.user.ocpp.config.UserOcppBizConfig.CHARGE_POINT_ACTION_STATUS_FILTER;
 import static net.solarnetwork.central.user.ocpp.config.UserOcppBizConfig.CHARGE_POINT_STATUS_FILTER;
@@ -118,7 +119,7 @@ import tools.jackson.databind.ObjectMapper;
  * @author matt
  * @version 3.3
  */
-@Profile(OCPP_V16)
+@Profile({ OCPP_V16, OCPP_V201 })
 @GlobalExceptionRestController
 @RestController("v1OcppController")
 @RequestMapping(value = { "/u/sec/ocpp", "/api/v1/sec/user/ocpp" })
@@ -389,7 +390,7 @@ public class UserOcppController {
 
 					A node that does not belong to the account, or that the security policy of the token
 					does not allow, gets a `403` response.
-					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE,
+					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Chargers save",
 					url = UserApiDocs.OCPP_API_URL + "#chargers-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -448,7 +449,7 @@ public class UserOcppController {
 			description = """
 					Delete a charger, with its connectors, settings, and statuses, and **all of its
 					charge sessions**. Datum are kept.
-					""" + OcppApiDocs.NOT_FOUND_NOTE,
+					""" + OcppApiDocs.NOT_FOUND_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Chargers delete",
 					url = UserApiDocs.OCPP_API_URL + "#chargers-delete"))
 	@ApiResponse(responseCode = "200", description = "The charger was deleted.",
@@ -501,7 +502,7 @@ public class UserOcppController {
 			description = """
 					Create or replace the settings of one charger, which it uses in place of those of
 					the account.
-					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE,
+					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Charger settings save",
 					url = UserApiDocs.OCPP_API_URL + "#charger-settings-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -558,7 +559,7 @@ public class UserOcppController {
 			summary = "Delete charger settings",
 			description = """
 					Delete the settings of one charger, so that it uses those of the account.
-					""" + OcppApiDocs.NOT_FOUND_NOTE,
+					""" + OcppApiDocs.NOT_FOUND_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Charger settings delete",
 					url = UserApiDocs.OCPP_API_URL + "#charger-settings-delete"))
 	@ApiResponse(responseCode = "200", description = "The settings were deleted.",
@@ -744,7 +745,7 @@ public class UserOcppController {
 					There is generally no need for this: SolarNetwork creates and updates the connectors
 					with the statuses that a charger sends.
 
-					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE,
+					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Connectors save",
 					url = UserApiDocs.OCPP_API_URL + "#connectors-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -838,7 +839,7 @@ public class UserOcppController {
 			summary = "Delete a connector",
 			description = """
 					Delete the connector of a charger that has `0` as its `evseId`, as with OCPP 1.6.
-					""" + OcppApiDocs.NOT_FOUND_NOTE,
+					""" + OcppApiDocs.NOT_FOUND_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Connectors delete",
 					url = UserApiDocs.OCPP_API_URL + "#connectors-delete"))
 	@ApiResponse(responseCode = "200", description = "The connector was deleted.",
@@ -914,7 +915,7 @@ public class UserOcppController {
 			summary = "Delete a connector of an EVSE",
 			description = """
 					Delete a connector of one EVSE of a charger, for OCPP 2.
-					""" + OcppApiDocs.NOT_FOUND_NOTE,
+					""" + OcppApiDocs.NOT_FOUND_NOTE + OcppApiDocs.CHARGER_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Connectors delete OCPP 2",
 					url = UserApiDocs.OCPP_API_URL + "#connectors-delete-ocpp-2"))
 	@ApiResponse(responseCode = "200", description = "The connector was deleted.",

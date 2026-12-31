@@ -22,35 +22,62 @@
 
 package net.solarnetwork.central.user.ocpp.aop;
 
+import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V16;
+import static net.solarnetwork.central.ocpp.config.SolarNetOcppConfiguration.OCPP_V201;
+import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.annotation.Pointcut;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.stereotype.Component;
 import net.solarnetwork.central.common.dao.UserCriteria;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.domain.NodeIdRelated;
 import net.solarnetwork.central.domain.UserIdRelated;
+import net.solarnetwork.central.ocpp.dao.CentralChargePointDao;
+import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
+import net.solarnetwork.central.ocpp.domain.CentralChargePointConnector;
+import net.solarnetwork.central.ocpp.domain.ChargePointSettings;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.user.ocpp.biz.UserOcppBiz;
+import net.solarnetwork.domain.SecurityPolicy;
+import net.solarnetwork.ocpp.domain.ChargePointConnectorKey;
 
 /**
  * Security enforcing AOP aspect for {@link UserOcppBiz}.
  *
+ * <p>
+ * A token whose policy restricts nodes can only change the charge points of
+ * those nodes, along with their settings and connectors.
+ * </p>
+ *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Aspect
 @Component
+@Profile({ OCPP_V16, OCPP_V201 })
 public class UserOcppSecurityAspect extends AuthorizationSupport {
+
+	private final CentralChargePointDao chargePointDao;
 
 	/**
 	 * Constructor.
 	 *
 	 * @param nodeOwnershipDao
 	 *        the node ownership DAO
+	 * @param chargePointDao
+	 *        the charge point DAO
+	 * @throws IllegalArgumentException
+	 *         if {@code chargePointDao} is {@code null}
 	 */
-	public UserOcppSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao) {
+	public UserOcppSecurityAspect(SolarNodeOwnershipDao nodeOwnershipDao,
+			CentralChargePointDao chargePointDao) {
 		super(nodeOwnershipDao);
+		this.chargePointDao = requireNonNullArgument(chargePointDao, "chargePointDao");
 	}
 
 	/**
@@ -114,6 +141,32 @@ public class UserOcppSecurityAspect extends AuthorizationSupport {
 	public void deleteUserRelatedEntityById(Long userId) {
 	}
 
+	/**
+	 * Match deleting a charge point, or its settings.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param chargePointId
+	 *        the charge point ID
+	 * @since 2.4
+	 */
+	@Pointcut("(execution(* net.solarnetwork.central.user.ocpp.biz.UserOcppBiz.deleteUserChargePoint(..)) || execution(* net.solarnetwork.central.user.ocpp.biz.UserOcppBiz.deleteUserChargePointSettings(..))) && args(userId,chargePointId)")
+	public void deleteChargePoint(Long userId, Long chargePointId) {
+	}
+
+	/**
+	 * Match deleting a charge point connector.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param connectorId
+	 *        the connector ID
+	 * @since 2.4
+	 */
+	@Pointcut("execution(* net.solarnetwork.central.user.ocpp.biz.UserOcppBiz.deleteUserChargePointConnector(..)) && args(userId,connectorId)")
+	public void deleteChargePointConnector(Long userId, ChargePointConnectorKey connectorId) {
+	}
+
 	@Pointcut("execution(* net.solarnetwork.central.user.ocpp.biz.UserOcppBiz.findFiltered*(..)) && args(filter,..)")
 	public void filterSearch(UserCriteria filter) {
 	}
@@ -129,6 +182,72 @@ public class UserOcppSecurityAspect extends AuthorizationSupport {
 			throw new IllegalArgumentException("The entity's userId parameter must not be null.");
 		}
 		requireUserWriteAccess(entity.getUserId());
+
+		// for a charge point this is the existing node, if any; the node it is saved with is verified
+		// by userNodeWriteAccessCheck()
+		final Long chargePointId = switch (entity) {
+			case CentralChargePoint chargePoint -> chargePoint.getId();
+			case ChargePointSettings settings -> settings.getId();
+			case CentralChargePointConnector connector -> connector.id().getChargePointId();
+			default -> null;
+		};
+		if ( chargePointId != null ) {
+			try {
+				requirePolicyChargePointWriteAccess(entity.getUserId(), chargePointId);
+			} catch ( DataRetrievalFailureException e ) {
+				throw new AuthorizationException(Reason.UNKNOWN_OBJECT, chargePointId);
+			}
+		}
+	}
+
+	/**
+	 * Require write access to the node of an existing charge point, if the
+	 * active policy restricts nodes.
+	 *
+	 * @param userId
+	 *        the owner of the charge point, that the active user must have
+	 *        access to
+	 * @param chargePointId
+	 *        the ID of the charge point
+	 * @throws AuthorizationException
+	 *         if access is denied
+	 * @throws DataRetrievalFailureException
+	 *         if the policy restricts nodes and the charge point does not exist
+	 */
+	private void requirePolicyChargePointWriteAccess(Long userId, Long chargePointId) {
+		final SecurityPolicy policy = getActiveSecurityPolicy();
+		if ( policy != null && policy.getNodeIds() != null ) {
+			requireNodeWriteAccess(chargePointDao.get(userId, chargePointId).getNodeId());
+		}
+	}
+
+	/**
+	 * Verify a charge point, or its settings, can be deleted.
+	 *
+	 * @param userId
+	 *        the owner ID
+	 * @param chargePointId
+	 *        the charge point ID
+	 * @since 2.4
+	 */
+	@Before(value = "deleteChargePoint(userId, chargePointId)", argNames = "userId,chargePointId")
+	public void deleteChargePointAccessCheck(Long userId, Long chargePointId) {
+		requireUserWriteAccess(userId);
+		requirePolicyChargePointWriteAccess(userId, chargePointId);
+	}
+
+	/**
+	 * Verify a charge point connector can be deleted.
+	 *
+	 * @param userId
+	 *        the owner ID
+	 * @param connectorId
+	 *        the connector ID
+	 * @since 2.4
+	 */
+	@Before(value = "deleteChargePointConnector(userId, connectorId)", argNames = "userId,connectorId")
+	public void deleteChargePointConnectorAccessCheck(Long userId, ChargePointConnectorKey connectorId) {
+		deleteChargePointAccessCheck(userId, connectorId.getChargePointId());
 	}
 
 	@Before(value = "saveUserNodeRelatedEntity(entity)", argNames = "entity")

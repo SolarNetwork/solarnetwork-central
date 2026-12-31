@@ -25,12 +25,16 @@ package net.solarnetwork.central.user.ocpp.aop.test;
 import static net.solarnetwork.central.test.aop.AspectPointcuts.unmatchedPointcuts;
 import static net.solarnetwork.central.test.aop.SecuredProxies.securedProxy;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
+import net.solarnetwork.central.ocpp.dao.CentralChargePointDao;
+import net.solarnetwork.central.ocpp.domain.CentralChargePoint;
 import net.solarnetwork.central.test.aop.SecuredProxy;
 import net.solarnetwork.central.test.tenant.SecurityContextExtension;
 import net.solarnetwork.central.test.tenant.TestTenants;
@@ -43,7 +47,7 @@ import net.solarnetwork.central.user.ocpp.biz.dao.DaoUserOcppBiz;
  * the {@code UserOcppSecurityAspect} aspect applied.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(SecurityContextExtension.class)
 public class UserOcppBizSecurityContractTests {
@@ -51,8 +55,13 @@ public class UserOcppBizSecurityContractTests {
 	private final TestTenants tenants = new TestTenants();
 
 	private SecuredProxy<UserOcppBiz> proxy() {
+		final CentralChargePointDao chargePointDao = mock(CentralChargePointDao.class);
+		// cases without other setup are for a charge point of a node any token is allowed to use
+		given(chargePointDao.get(any(), any())).willReturn(
+				new CentralChargePoint(tenants.a().userId(), tenants.a().otherPrivateNodeId()));
 		return securedProxy((UserOcppBiz) mock(DaoUserOcppBiz.class),
-				new UserOcppSecurityAspect(tenants.ownershipDao()));
+				new UserOcppSecurityAspect(tenants.ownershipDao(), chargePointDao))
+						.withMock(CentralChargePointDao.class, chargePointDao);
 	}
 
 	@TestFactory
