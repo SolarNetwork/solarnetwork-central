@@ -273,6 +273,9 @@ public interface UserOcppBiz {
 	 *        the details to save
 	 * @return the persisted connector, with any default values populated and ID
 	 *         assigned if creating a new entity
+	 * @throws AuthorizationException
+	 *         with {@code UNKNOWN_OBJECT} if the user does not have the charge
+	 *         point of the connector
 	 */
 	CentralChargePointConnector saveChargePointConnector(CentralChargePointConnector connector);
 

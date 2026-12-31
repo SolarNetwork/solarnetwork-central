@@ -76696,7 +76696,7 @@
       "post" : {
         "tags" : [ "ocpp" ],
         "summary" : "Create or update a connector",
-        "description" : "Create a connector of a charger, or update the one with the same `chargePointId`,\n`evseId`, and `connectorId`.\n\nThere is generally no need for this: SolarNetwork creates and updates the connectors\nwith the statuses that a charger sends.",
+        "description" : "Create a connector of a charger, or update the one with the same `chargePointId`,\n`evseId`, and `connectorId`.\n\nThere is generally no need for this: SolarNetwork creates and updates the connectors\nwith the statuses that a charger sends.\n\nA charger that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Connectors save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OCPP-API#connectors-save"

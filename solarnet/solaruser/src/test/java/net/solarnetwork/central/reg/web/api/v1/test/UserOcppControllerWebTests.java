@@ -43,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -285,6 +286,72 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 			.returns(1, from(n -> n.path("connectorId").intValue()))
 			.returns("Available", from(n -> n.path("info").path("status").stringValue()))
 			.returns("NoError", from(n -> n.path("info").path("errorCode").stringValue()))
+			;
+		// @formatter:on
+	}
+
+	private List<Map<String, Object>> connectorRows() {
+		return jdbcTemplate.queryForList("""
+				SELECT cp_id, evse_id, conn_id, status, info
+				FROM solarev.ocpp_charge_point_conn
+				ORDER BY cp_id, evse_id, conn_id
+				""");
+	}
+
+	/**
+	 * A connector can only be saved for a charger of the account: neither
+	 * updated nor created for a charger of another account.
+	 *
+	 * @param connectorId
+	 *        the connector ID; connector 1 exists already
+	 */
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 2 })
+	public void saveConnector_otherAccount(int connectorId) throws Exception {
+		// GIVEN
+		performForData(HttpMethod.POST, "/connectors", """
+				{"chargePointId":$charger, "connectorId":1, "userId":$user,
+				"info":{"status":"Available", "info":"a"}}
+				""", 200);
+		final List<Map<String, Object>> rows = connectorRows();
+
+		userId = randomLong();
+		setupTestUser(userId);
+
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.POST, "/connectors", """
+				{"chargePointId":$charger, "connectorId":%d, "userId":$user,
+				"info":{"status":"Faulted", "info":"b"}}
+				""".formatted(connectorId));
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
+			;
+		then(connectorRows())
+			.as("Connectors of the other account not changed")
+			.isNotEmpty()
+			.isEqualTo(rows)
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void saveConnector_unknownCharger() throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.POST, "/connectors", """
+				{"chargePointId":-1, "connectorId":1, "userId":$user, "info":{}}
+				""");
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is("UNKNOWN_OBJECT")))
 			;
 		// @formatter:on
 	}

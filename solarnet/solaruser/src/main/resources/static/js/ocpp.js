@@ -408,8 +408,8 @@ function ocppManagement() {
 			errorMessageGenerator: function(_xhr, json, form) {
 				var msg;
 				if ( json ) {
-					if ( json.code === 'DAO.00105' ) {
-						// assume this means the given charger ID is not valid
+					if ( json.message === 'UNKNOWN_OBJECT' ) {
+						// this means the given charger ID is not valid
 						msg = form.elements['chargePointId'].dataset['errorInvalidText'];
 					}
 				}

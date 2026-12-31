@@ -371,6 +371,10 @@ public class DaoUserOcppBiz implements UserOcppBiz {
 	public CentralChargePointConnector saveChargePointConnector(CentralChargePointConnector entity) {
 		entity = requireNonNullArgument(entity, "entity");
 		validateInput(entity, "connector");
+
+		// the connector DAO does not verify the owner, so the user must have the charge point
+		chargePointForUser(entity.getUserId(), nonnull(entity.getId(), "ID").getChargePointId());
+
 		return (CentralChargePointConnector) nonnull(connectorDao.get(connectorDao.save(entity)),
 				"Entity");
 	}

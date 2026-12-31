@@ -686,4 +686,45 @@ public class DaoUserOcppBizTests {
 		thenUnknownObject(() -> biz.chargePointSettingsForUser(userId, id), id);
 	}
 
+	@Test
+	public void saveChargePointConnector() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long chargePointId = randomLong();
+		final var id = new ChargePointConnectorKey(chargePointId, 1, 2);
+		final var entity = new CentralChargePointConnector(id, userId);
+		final var saved = new CentralChargePointConnector(id, userId);
+		given(chargePointDao.get(userId, chargePointId))
+				.willReturn(new CentralChargePoint(chargePointId, userId, randomLong()));
+		given(connectorDao.save(entity)).willReturn(id);
+		given(connectorDao.get(id)).willReturn(saved);
+
+		// WHEN
+		CentralChargePointConnector result = biz.saveChargePointConnector(entity);
+
+		// THEN
+		// @formatter:off
+		and.then(result)
+			.as("Saved entity returned")
+			.isSameAs(saved)
+			;
+		// @formatter:on
+	}
+
+	/** A connector has no owner of its own: the user must own the charger. */
+	@Test
+	public void saveChargePointConnector_chargerNotOwned() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long chargePointId = randomLong();
+		final var id = new ChargePointConnectorKey(chargePointId, 1, 2);
+		final var entity = new CentralChargePointConnector(id, userId);
+		given(chargePointDao.get(userId, chargePointId))
+				.willThrow(new DataRetrievalFailureException("Entity not found."));
+
+		// WHEN, THEN
+		thenUnknownObject(() -> biz.saveChargePointConnector(entity), chargePointId);
+		then(connectorDao).shouldHaveNoInteractions();
+	}
+
 }

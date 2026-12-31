@@ -742,7 +742,9 @@ public class UserOcppController {
 					`evseId`, and `connectorId`.
 
 					There is generally no need for this: SolarNetwork creates and updates the connectors
-					with the statuses that a charger sends.""",
+					with the statuses that a charger sends.
+
+					""" + OcppApiDocs.UNKNOWN_CHARGER_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Connectors save",
 					url = UserApiDocs.OCPP_API_URL + "#connectors-save"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
