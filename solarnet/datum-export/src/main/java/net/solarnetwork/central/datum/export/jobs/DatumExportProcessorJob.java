@@ -81,7 +81,7 @@ public class DatumExportProcessorJob extends JobSupport {
 	@Override
 	public void run() {
 		final int max = getMaximumIterations();
-		for ( int i = 0; i < max; i++ ) {
+		for ( int i = 0; i < max && !isStopRequested(); i++ ) {
 			DatumExportTaskInfo task = taskDao.claimQueuedTask();
 			if ( task == null ) {
 				// nothing left to claim

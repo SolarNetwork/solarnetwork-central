@@ -58,7 +58,7 @@ public class DatumImportProcessorJob extends JobSupport {
 	@Override
 	public void run() {
 		final int max = getMaximumIterations();
-		for ( int i = 0; i < max; i++ ) {
+		for ( int i = 0; i < max && !isStopRequested(); i++ ) {
 			DatumImportJobInfo info = importJobBiz.claimQueuedJob();
 			if ( info == null ) {
 				// nothing left to claim

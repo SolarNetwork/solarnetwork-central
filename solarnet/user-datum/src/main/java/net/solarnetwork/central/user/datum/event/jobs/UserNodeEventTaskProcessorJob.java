@@ -25,10 +25,13 @@ package net.solarnetwork.central.user.datum.event.jobs;
 import static java.lang.String.format;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
+import java.io.Serial;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,7 +52,7 @@ import net.solarnetwork.central.user.datum.event.domain.UserNodeEventTaskState;
  * the {@link UserNodeEventHookService} instance they are configured for.
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class UserNodeEventTaskProcessorJob extends JobSupport {
 
@@ -63,6 +66,21 @@ public class UserNodeEventTaskProcessorJob extends JobSupport {
 
 	/** The default {@code maximumClaimCount} property value. */
 	public static final int DEFAULT_MAX_CLAIM_COUNT = 1000;
+
+	/**
+	 * Thrown when the executor did not start a task, most likely because it is
+	 * shutting down.
+	 */
+	private static final class TaskNotStartedException extends RepeatableTaskException {
+
+		@Serial
+		private static final long serialVersionUID = -6188417526109327450L;
+
+		private TaskNotStartedException(String msg, Throwable t) {
+			super(msg, t);
+		}
+
+	}
 
 	private final @Nullable TransactionTemplate transactionTemplate;
 	private final UserNodeEventTaskDao taskDao;
@@ -120,6 +138,12 @@ public class UserNodeEventTaskProcessorJob extends JobSupport {
 				} else {
 					processed = execute();
 				}
+			} catch ( TaskNotStartedException e ) {
+				// the task is back in the queue: do not claim any more, as that could be the same task
+				log.debug(e.getMessage(), e);
+				log.info("{}; returned to queue", e.getMessage());
+				remainingIterations.set(0);
+				break;
 			} catch ( RepeatableTaskException e ) {
 				log.debug(e.getMessage(), e);
 				log.info("Error processing user node event task; will re-try later: {}", e.getMessage());
@@ -171,11 +195,22 @@ public class UserNodeEventTaskProcessorJob extends JobSupport {
 			}
 			final AsyncTaskExecutor executor = getParallelTaskExecutor();
 			if ( executor != null ) {
-				Future<Boolean> future = executor.submit(() -> execute(config, task, service));
+				final Future<Boolean> future;
+				try {
+					future = executor.submit(() -> execute(config, task, service));
+				} catch ( RejectedExecutionException e ) {
+					throw new TaskNotStartedException(
+							format("User node event task %s not accepted", event.getId()), e);
+				}
 				try {
 					success = future.get(serviceTimeout, TimeUnit.MILLISECONDS);
 				} catch ( ExecutionException e ) {
 					throw e.getCause();
+				} catch ( CancellationException e ) {
+					// an executor cancels the tasks it has not started when it shuts down
+					throw new TaskNotStartedException(
+							format("User node event task %s cancelled before it started", event.getId()),
+							e);
 				}
 			} else {
 				success = execute(config, task, service);

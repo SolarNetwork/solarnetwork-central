@@ -41,6 +41,10 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.Trigger;
 import net.solarnetwork.service.PingTest;
@@ -50,10 +54,17 @@ import net.solarnetwork.service.ServiceLifecycleObserver;
 /**
  * Implementation of {@link SchedulerManager} using a {@link TaskScheduler}.
  *
+ * <p>
+ * When the application context starts to close, all jobs are unscheduled and
+ * any executing jobs are requested to stop, before any other service is
+ * stopped.
+ * </p>
+ *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
-public class SimpleSchedulerManager implements SchedulerManager, PingTest, ServiceLifecycleObserver {
+public class SimpleSchedulerManager implements SchedulerManager, PingTest, ServiceLifecycleObserver,
+		ApplicationContextAware, ApplicationListener<ContextClosedEvent> {
 
 	/**
 	 * The {@code pingTestMaximumExecutionMilliseconds} property default value.
@@ -78,9 +89,10 @@ public class SimpleSchedulerManager implements SchedulerManager, PingTest, Servi
 	private long pingTestMaximumExecutionMilliseconds = DEFAULT_PING_TEST_MAX_EXECUTION;
 	private Duration scheduleDelay = DEFAULT_SCHEDULE_DELAY;
 
-	private SchedulerStatus status = SchedulerStatus.Starting;
+	private volatile SchedulerStatus status = SchedulerStatus.Starting;
 
 	private @Nullable List<StartupScheduledFuture> startupFutures;
+	private @Nullable ApplicationContext applicationContext;
 
 	/**
 	 * Constructor.
@@ -108,7 +120,60 @@ public class SimpleSchedulerManager implements SchedulerManager, PingTest, Servi
 
 	@Override
 	public void serviceDidShutdown() {
+		stopJobs();
+	}
+
+	@Override
+	public void setApplicationContext(ApplicationContext applicationContext) {
+		this.applicationContext = applicationContext;
+	}
+
+	@Override
+	public void onApplicationEvent(ContextClosedEvent event) {
+		// ignore events from child contexts
+		if ( event.getApplicationContext() == applicationContext ) {
+			stopJobs();
+		}
+	}
+
+	@Override
+	public boolean supportsAsyncExecution() {
+		// jobs must be stopped before the context starts to stop other services
+		return false;
+	}
+
+	/**
+	 * Unschedule all jobs, and request any executing jobs to stop.
+	 *
+	 * <p>
+	 * This method does not wait for executing jobs to complete. No more jobs
+	 * can be scheduled after calling this method.
+	 * </p>
+	 *
+	 * @since 1.3
+	 */
+	public synchronized void stopJobs() {
+		if ( status == SchedulerStatus.Destroyed ) {
+			return;
+		}
 		status = SchedulerStatus.Destroyed;
+		startupFutures = null;
+		log.info("Stopping {} scheduled jobs", jobs.size());
+		for ( ScheduledJob job : jobs.values() ) {
+			try {
+				job.requestStop();
+				ScheduledFuture<?> f = job.getFuture();
+				if ( f != null ) {
+					// let the job complete if it is executing
+					f.cancel(false);
+				}
+				if ( job.isExecuting() ) {
+					log.info("Requested executing job {} to stop", job.getKey().getDescription());
+				}
+			} catch ( RuntimeException e ) {
+				log.warn("Error stopping job {}: {}", job.getKey().getDescription(), e.toString(), e);
+			}
+		}
 	}
 
 	@Override
@@ -151,6 +216,10 @@ public class SimpleSchedulerManager implements SchedulerManager, PingTest, Servi
 
 	private synchronized @Nullable ScheduledFuture<?> scheduleJob(JobKey key, Runnable task,
 			Trigger trigger) {
+		if ( this.status == SchedulerStatus.Destroyed ) {
+			log.info("Not scheduling job {} because the scheduler is shut down", key.getDescription());
+			return null;
+		}
 		if ( this.status == SchedulerStatus.Starting ) {
 			if ( startupFutures == null ) {
 				startupFutures = new ArrayList<>();
@@ -171,6 +240,10 @@ public class SimpleSchedulerManager implements SchedulerManager, PingTest, Servi
 
 	private synchronized @Nullable ScheduledFuture<?> scheduleJobInternal(final JobKey key,
 			final Runnable task, final Trigger trigger) {
+		if ( status == SchedulerStatus.Destroyed ) {
+			// shut down during the schedule delay
+			return null;
+		}
 		try {
 			unscheduleJob(key);
 			log.info("Scheduling job {} @ {}", key.getDescription(),

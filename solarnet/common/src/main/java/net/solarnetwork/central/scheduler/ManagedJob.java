@@ -26,7 +26,7 @@ package net.solarnetwork.central.scheduler;
  * A managed job.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface ManagedJob extends Runnable {
 
@@ -50,5 +50,26 @@ public interface ManagedJob extends Runnable {
 	 * @return the job schedule
 	 */
 	String getSchedule();
+
+	/**
+	 * Request the job to stop.
+	 *
+	 * <p>
+	 * This is called when the application starts to shut down. If the job is
+	 * executing it should finish the work it has already started, without
+	 * starting any more, and return from {@link #run()} as soon as it can. This
+	 * method must not wait for that to happen. The job will not be executed
+	 * again.
+	 * </p>
+	 *
+	 * <p>
+	 * This implementation does nothing.
+	 * </p>
+	 *
+	 * @since 1.1
+	 */
+	default void requestStop() {
+		// nothing
+	}
 
 }

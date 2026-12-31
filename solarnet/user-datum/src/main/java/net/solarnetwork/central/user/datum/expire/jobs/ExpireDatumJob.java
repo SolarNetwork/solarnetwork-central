@@ -82,6 +82,9 @@ public class ExpireDatumJob extends JobSupport implements DatumExpireUserEvents 
 			return;
 		}
 		for ( ExpireUserDataConfiguration config : configs ) {
+			if ( isStopRequested() ) {
+				break;
+			}
 			if ( !config.isActive() ) {
 				continue;
 			}

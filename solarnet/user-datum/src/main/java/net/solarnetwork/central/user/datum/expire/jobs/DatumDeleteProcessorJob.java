@@ -34,7 +34,7 @@ import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobStatus;
  * Job to claim datum delete jobs for processing and submit them for execution.
  * 
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 public class DatumDeleteProcessorJob extends JobSupport {
 
@@ -63,7 +63,7 @@ public class DatumDeleteProcessorJob extends JobSupport {
 	@Override
 	public void run() {
 		final int max = getMaximumIterations();
-		for ( int i = 0; i < max; i++ ) {
+		for ( int i = 0; i < max && !isStopRequested(); i++ ) {
 			DatumDeleteJobInfo info = jobInfoDao.claimQueuedJob();
 			if ( info == null ) {
 				// nothing left to claim

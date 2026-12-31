@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javax.cache.Cache;
@@ -69,7 +70,7 @@ import net.solarnetwork.central.user.datum.event.jobs.UserNodeEventTaskProcessor
  * Test cases for the {@link UserNodeEventTaskProcessorJob} class.
  * 
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class UserNodeEventTaskProcessorJobTests {
 
@@ -355,6 +356,101 @@ public class UserNodeEventTaskProcessorJobTests {
 		// WHEN
 		replayAll(tx, tx2);
 		job.run();
+
+		// THEN
+		assertTaskNotCompleted(task);
+	}
+
+	/**
+	 * A task the executor does not accept, because it is shutting down, goes
+	 * back to the queue, and nothing more is claimed.
+	 */
+	@Test
+	public void run_singleThread_rejected() throws Exception {
+		// GIVEN
+		job.setParallelism(1);
+
+		final var executor = new ThreadPoolTaskExecutor();
+		executor.initialize();
+		executor.shutdown();
+		job.setParallelTaskExecutor(executor);
+
+		TransactionStatus tx = EasyMock.createMock(TransactionStatus.class);
+		expect(txManager.getTransaction(EasyMock.anyObject())).andReturn(tx);
+
+		var conf = new UserNodeEventHookConfiguration(randomLong(), TEST_USER_ID, now(), "",
+				TEST_SERVICE_ID);
+		var event = new UserNodeEvent(randomUUID(), now());
+		var task = new UserNodeEventTask(event.getId(), event.getCreated(), randomLong(),
+				conf.getConfigurationId());
+		event.setTask(task);
+		event.setConfig(conf);
+
+		// claim task, once only
+		expect(taskDao.claimQueuedTask(DEFAULT_TOPIC)).andReturn(event);
+		expect(hookService.getId()).andReturn(TEST_SERVICE_ID).atLeastOnce();
+
+		// rollback, to return task to queue
+		txManager.rollback(tx);
+
+		// WHEN
+		replayAll(tx);
+		job.run();
+
+		// THEN
+		assertTaskNotCompleted(task);
+	}
+
+	/**
+	 * A task the executor accepted, but had not started before it was shut
+	 * down, goes back to the queue, and nothing more is claimed.
+	 */
+	@Test
+	public void run_singleThread_cancelledBeforeStarting() throws Exception {
+		// GIVEN
+		job.setParallelism(1);
+
+		final var executor = new ThreadPoolTaskExecutor();
+		executor.setCorePoolSize(1);
+		executor.initialize();
+		job.setParallelTaskExecutor(executor);
+
+		// keep the only thread busy, so the hook task has to wait
+		executor.execute(() -> {
+			try {
+				new CountDownLatch(1).await();
+			} catch ( InterruptedException e ) {
+				// shut down
+			}
+		});
+
+		TransactionStatus tx = EasyMock.createMock(TransactionStatus.class);
+		expect(txManager.getTransaction(EasyMock.anyObject())).andReturn(tx);
+
+		var conf = new UserNodeEventHookConfiguration(randomLong(), TEST_USER_ID, now(), "",
+				TEST_SERVICE_ID);
+		var event = new UserNodeEvent(randomUUID(), now());
+		var task = new UserNodeEventTask(event.getId(), event.getCreated(), randomLong(),
+				conf.getConfigurationId());
+		event.setTask(task);
+		event.setConfig(conf);
+
+		// claim task, once only
+		expect(taskDao.claimQueuedTask(DEFAULT_TOPIC)).andReturn(event);
+		expect(hookService.getId()).andReturn(TEST_SERVICE_ID).atLeastOnce();
+
+		// rollback, to return task to queue
+		txManager.rollback(tx);
+
+		// WHEN
+		replayAll(tx);
+		final var execution = CompletableFuture.runAsync(job);
+		final long expires = System.currentTimeMillis() + 5000L;
+		while ( executor.getQueueSize() < 1 && System.currentTimeMillis() < expires ) {
+			Thread.sleep(5);
+		}
+		executor.shutdown();
+		execution.get(10, TimeUnit.SECONDS);
 
 		// THEN
 		assertTaskNotCompleted(task);
