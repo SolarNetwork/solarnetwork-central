@@ -32,6 +32,7 @@ import static net.solarnetwork.central.domain.UserIdentifiableSystem.userIdSyste
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import static org.apache.commons.codec.digest.DigestUtils.md5Hex;
+import static org.apache.commons.codec.digest.DigestUtils.sha256Hex;
 import static org.springframework.web.util.UriComponentsBuilder.fromUriString;
 import java.net.URI;
 import java.time.Duration;
@@ -94,6 +95,9 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 
 	// use hard-coded access token TTL that eGauge appears to use
 	private static final Duration ACCESS_TOKEN_TTL = Duration.ofMinutes(10);
+
+	// the number of characters of a base URL digest to use in access token registration IDs
+	private static final int BASE_URL_DIGEST_LENGTH = 32;
 
 	private static final String REALM_PROPERTY = "rlm";
 	private static final String NONCE_PROPERTY = "nnc";
@@ -160,14 +164,16 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 			if ( configuration instanceof CloudDatumStreamConfiguration datumStream
 					&& e.getCause() instanceof HttpClientErrorException ex
 					&& HttpStatus.UNAUTHORIZED.isSameCodeAs(ex.getStatusCode()) ) {
-				final UserStringStringCompositePK accessTokenId = accessTokenId(datumStream);
+				final CloudIntegrationConfiguration integration = integrationDao
+						.integrationForDatumStream(datumStream.id());
+				final UserStringStringCompositePK accessTokenId = accessTokenId(datumStream,
+						integration);
 				if ( accessTokenId != null ) {
 					ClientAccessTokenEntity registration = clientAccessTokenDao.get(accessTokenId);
 					if ( registration != null ) {
 						clientAccessTokenDao.delete(registration);
 						JsonNode realm = ex.getResponseBodyAs(JsonNode.class);
 						return super.httpGet(description, configuration, responseType, (headers) -> {
-							var integration = integrationDao.integrationForDatumStream(datumStream.id());
 							if ( integration != null && realm != null ) {
 								addEgaugeBearerAuthorization(integration, datumStream, headers,
 										accessTokenId, realm);
@@ -185,27 +191,41 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 	 * Get the ID of the client registration that access tokens are saved with.
 	 *
 	 * <p>
-	 * An access token is for a device, so all datum streams of an account with
-	 * the same device and username share it.
+	 * An access token is for a device on a server, so all datum streams of an
+	 * account with the same device, username, and base URL share it. It must
+	 * not be shared by integrations with different base URLs, as then it would
+	 * be sent to another server than the one it is from.
 	 * </p>
 	 *
 	 * @param config
 	 *        the datum stream
+	 * @param integration
+	 *        the integration of the datum stream, or {@code null} if it has
+	 *        none
 	 * @return the registration ID, or {@code null} if the datum stream has no
 	 *         device ID
 	 * @since 1.1
 	 */
-	public static @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration config) {
+	public static @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration config,
+			@Nullable CloudIntegrationConfiguration integration) {
 		final String deviceId = nonEmptyString(config.serviceProperty(DEVICE_ID_FILTER, String.class));
-		return (deviceId != null
-				? userIdSystemIdentifier(config.getUserId(), CLOUD_INTEGRATION_SYSTEM_IDENTIFIER,
-						deviceId)
-				: null);
+		if ( deviceId == null ) {
+			return null;
+		}
+		final String baseUrl = resolveBaseUrl(integration, BASE_URI_TEMPLATE);
+		if ( BASE_URI_TEMPLATE.equals(baseUrl) ) {
+			return userIdSystemIdentifier(config.getUserId(), CLOUD_INTEGRATION_SYSTEM_IDENTIFIER,
+					deviceId);
+		}
+		// use a digest of the URL, as that could be longer than a registration ID can be
+		return userIdSystemIdentifier(config.getUserId(), CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId,
+				sha256Hex(baseUrl).substring(0, BASE_URL_DIGEST_LENGTH));
 	}
 
-	private @Nullable UserStringStringCompositePK accessTokenId(CloudDatumStreamConfiguration config) {
+	private static @Nullable UserStringStringCompositePK accessTokenId(
+			CloudDatumStreamConfiguration config, @Nullable CloudIntegrationConfiguration integration) {
 		final String username = nonEmptyString(config.serviceProperty(USERNAME_SETTING, String.class));
-		final String registrationId = accessTokenRegistrationId(config);
+		final String registrationId = accessTokenRegistrationId(config, integration);
 		if ( username == null || registrationId == null ) {
 			return null;
 		}
@@ -233,7 +253,9 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 	 *         if authorization fails
 	 */
 	public void addEgaugeBearerAuthorization(CloudDatumStreamConfiguration config, HttpHeaders headers) {
-		final UserStringStringCompositePK accessTokenId = accessTokenId(config);
+		final CloudIntegrationConfiguration integration = integrationDao
+				.integrationForDatumStream(config.id());
+		final UserStringStringCompositePK accessTokenId = accessTokenId(config, integration);
 		if ( accessTokenId == null ) {
 			return;
 		}
@@ -244,8 +266,6 @@ public class EgaugeRestClientHelper extends RestClientHelper {
 			return;
 		}
 
-		final CloudIntegrationConfiguration integration = integrationDao
-				.integrationForDatumStream(config.id());
 		if ( integration == null ) {
 			return;
 		}

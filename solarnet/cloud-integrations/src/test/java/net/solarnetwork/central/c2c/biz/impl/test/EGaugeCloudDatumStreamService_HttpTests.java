@@ -28,6 +28,7 @@ import static net.solarnetwork.central.c2c.biz.impl.EgaugeCloudDatumStreamServic
 import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.AUTH_LOGIN_PATH;
 import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.AUTH_UNAUTHORIZED_PATH;
 import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.CLOUD_INTEGRATION_SYSTEM_IDENTIFIER;
+import static net.solarnetwork.central.c2c.biz.impl.EgaugeRestClientHelper.accessTokenRegistrationId;
 import static net.solarnetwork.central.c2c.domain.CloudDataValue.dataValue;
 import static net.solarnetwork.central.c2c.domain.CloudDatumStreamValueType.Reference;
 import static net.solarnetwork.central.domain.UserIdentifiableSystem.userIdSystemIdentifier;
@@ -36,11 +37,13 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.CommonTestUtils.utf8StringResource;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static org.springframework.http.MediaType.TEXT_HTML_VALUE;
@@ -53,9 +56,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +80,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.threeten.extra.MutableClock;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
+import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationsExpressionService;
 import net.solarnetwork.central.c2c.biz.impl.BaseCloudDatumStreamService;
@@ -92,6 +98,8 @@ import net.solarnetwork.central.c2c.domain.CloudDatumStreamPropertyConfiguration
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
+import net.solarnetwork.central.domain.UserStringStringCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.support.SimpleCache;
 import net.solarnetwork.domain.datum.Datum;
@@ -340,9 +348,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
-				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
-				"owner", Instant.now(), "Bearer", "TOKEN".getBytes(StandardCharsets.UTF_8),
-				clock.instant().minus(5L, ChronoUnit.MINUTES),
+				accessTokenRegistrationId(datumStream, integration), "owner", Instant.now(), "Bearer",
+				"TOKEN".getBytes(StandardCharsets.UTF_8), clock.instant().minus(5L, ChronoUnit.MINUTES),
 				clock.instant().plus(1, ChronoUnit.HOURS));
 		given(clientAccessTokenDao.get(accessToken.getId())).willReturn(accessToken);
 
@@ -457,6 +464,116 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		// @formatter:on
 	}
 
+	private CloudIntegrationConfiguration integration(String path) {
+		final var result = new CloudIntegrationConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), randomString());
+		result.setServiceProps(Map.of(CloudIntegrationService.BASE_URL_SETTING,
+				server.url(path).toString() + "/{deviceId}"));
+		return result;
+	}
+
+	private CloudDatumStreamConfiguration datumStream(CloudIntegrationConfiguration integration,
+			String deviceId) {
+		final var result = new CloudDatumStreamConfiguration(TEST_USER_ID, randomLong(), now(),
+				randomString(), randomString(), ObjectDatumKind.Node);
+		result.setDatumStreamMappingId(randomLong());
+		result.setObjectId(randomLong());
+		result.setSourceId(randomString());
+		// @formatter:off
+		result.setServiceProps(Map.of(
+				EgaugeCloudDatumStreamService.DEVICE_ID_FILTER, deviceId,
+				CloudIntegrationService.USERNAME_SETTING, "owner",
+				CloudIntegrationService.PASSWORD_SETTING, "Secret123"
+		));
+		// @formatter:on
+		given(datumStreamDao.get(result.getId())).willReturn(result);
+		given(integrationDao.integrationForDatumStream(result.getId())).willReturn(integration);
+		return result;
+	}
+
+	/**
+	 * The login of a datum stream is not sent to the server of an integration
+	 * it does not use.
+	 */
+	@Test
+	public void dataValues_otherIntegration() {
+		// GIVEN
+		final CloudIntegrationConfiguration integration = integration("own");
+		final CloudIntegrationConfiguration otherIntegration = integration("other");
+		final CloudDatumStreamConfiguration datumStream = datumStream(integration, randomString());
+		given(integrationDao.get(otherIntegration.getId())).willReturn(otherIntegration);
+
+		// a saved login that is not expired
+		lenient().when(clientAccessTokenDao.get(any())).thenAnswer(invocation -> {
+			final UserStringStringCompositePK id = invocation.getArgument(0);
+			return new ClientAccessTokenEntity(id, clock.instant(), "Bearer",
+					"TOKEN".getBytes(StandardCharsets.UTF_8), clock.instant(),
+					clock.instant().plus(1, ChronoUnit.HOURS));
+		});
+		server.enqueue(new MockResponse().setResponseCode(HttpStatus.OK.value())
+				.setHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE).setBody("{}"));
+
+		// WHEN
+		final Map<String, ?> filters = Map.of(CloudDatumStreamService.DATUM_STREAM_ID_FILTER,
+				datumStream.getConfigId());
+		final Throwable thrown = catchThrowable(
+				() -> service.dataValues(otherIntegration.getId(), filters));
+
+		// THEN
+		// @formatter:off
+		and.then(server.getRequestCount())
+			.as("Nothing sent to the server of the other integration")
+			.isZero()
+			;
+		and.then(thrown)
+			.as("Datum stream does not exist in the integration")
+			.isInstanceOf(AuthorizationException.class)
+			.hasFieldOrPropertyWithValue("reason", AuthorizationException.Reason.UNKNOWN_OBJECT)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A login of the same device and user on another server is not used.
+	 */
+	@Test
+	public void dataValues_loginOfOtherServer() throws Exception {
+		// GIVEN
+		final String deviceId = randomString();
+		final CloudIntegrationConfiguration integration = integration("own");
+		final CloudDatumStreamConfiguration datumStream = datumStream(integration, deviceId);
+		given(integrationDao.get(integration.getId())).willReturn(integration);
+
+		// a saved login of the default eGauge server that is not expired
+		final var savedLogin = new ClientAccessTokenEntity(TEST_USER_ID,
+				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
+				"owner", clock.instant(), "Bearer", "TOKEN".getBytes(StandardCharsets.UTF_8),
+				clock.instant(), clock.instant().plus(1, ChronoUnit.HOURS));
+		given(clientAccessTokenDao.get(any())).willAnswer(
+				invocation -> savedLogin.getId().equals(invocation.getArgument(0)) ? savedLogin : null);
+
+		for ( String body : List.of("{\"rlm\":\"r\",\"nnc\":\"n\"}", "{\"jwt\":\"NEW\"}", "{}") ) {
+			server.enqueue(new MockResponse().setResponseCode(HttpStatus.OK.value())
+					.setHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE).setBody(body));
+		}
+
+		// WHEN
+		service.dataValues(integration.getId(),
+				Map.of(CloudDatumStreamService.DATUM_STREAM_ID_FILTER, datumStream.getConfigId()));
+
+		// THEN
+		final List<@Nullable String> authorizations = new ArrayList<>();
+		for ( int i = 0, len = server.getRequestCount(); i < len; i++ ) {
+			authorizations.add(server.takeRequest().getHeader(HttpHeaders.AUTHORIZATION));
+		}
+		// @formatter:off
+		and.then(authorizations)
+			.as("Logged in to the server of the integration, whose login is used")
+			.containsExactly(null, null, "Bearer NEW")
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void datum_registers404() throws Exception {
 		// GIVEN
@@ -507,6 +624,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 		));
 		// @formatter:on
 
+		given(integrationDao.integrationForDatumStream(datumStream.getId())).willReturn(integration);
+
 		// pre-populate device register cache to avoid HTTP request
 		CloudDataValue tempReg = dataValue(List.of(deviceId, "temp"), "temp",
 				Map.of("type", "T", "idx", 8));
@@ -514,9 +633,8 @@ public class EGaugeCloudDatumStreamService_HttpTests {
 
 		// make access token available
 		ClientAccessTokenEntity accessToken = new ClientAccessTokenEntity(TEST_USER_ID,
-				userIdSystemIdentifier(TEST_USER_ID, CLOUD_INTEGRATION_SYSTEM_IDENTIFIER, deviceId),
-				"owner", Instant.now(), "Bearer", "TOKEN".getBytes(StandardCharsets.UTF_8),
-				clock.instant().minus(5L, ChronoUnit.MINUTES),
+				accessTokenRegistrationId(datumStream, integration), "owner", Instant.now(), "Bearer",
+				"TOKEN".getBytes(StandardCharsets.UTF_8), clock.instant().minus(5L, ChronoUnit.MINUTES),
 				clock.instant().plus(1, ChronoUnit.HOURS));
 		given(clientAccessTokenDao.get(accessToken.getId())).willReturn(accessToken);
 

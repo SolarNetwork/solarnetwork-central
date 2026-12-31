@@ -31,33 +31,41 @@ import static net.solarnetwork.central.c2c.biz.CloudIntegrationService.PASSWORD_
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.c2c.biz.CloudDatumStreamService;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamFilter;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamMappingConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamPollTaskDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamPropertyConfigurationDao;
@@ -66,6 +74,7 @@ import net.solarnetwork.central.c2c.dao.CloudDatumStreamSettingsEntityDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
 import net.solarnetwork.central.c2c.dao.UserSettingsEntityDao;
 import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamMappingConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.dao.ModifiableServicePropertiesDao.MergeMode;
@@ -74,7 +83,9 @@ import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
 import net.solarnetwork.central.user.c2c.domain.CloudDatumStreamConfigurationInput;
+import net.solarnetwork.central.user.c2c.domain.CloudDatumStreamMappingConfigurationInput;
 import net.solarnetwork.central.user.c2c.domain.CloudIntegrationConfigurationInput;
+import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
@@ -141,6 +152,12 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 	@Captor
 	private ArgumentCaptor<ClientAccessTokenEntity> accessTokenCaptor;
 
+	@Captor
+	private ArgumentCaptor<CloudDatumStreamConfiguration> datumStreamCaptor;
+
+	@Captor
+	private ArgumentCaptor<CloudDatumStreamFilter> filterCaptor;
+
 	private final PrefixedTextEncryptor textEncryptor = PrefixedTextEncryptor
 			.aesTextEncryptor(randomString(), randomString());
 
@@ -163,6 +180,10 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 		given(datumStreamService.getId()).willReturn(DATUM_STREAM_SERVICE_ID);
 		given(datumStreamService.getSettingUid()).willReturn(DATUM_STREAM_SERVICE_ID);
 		given(datumStreamService.getSettingSpecifiers()).willReturn(settings);
+
+		// no datum streams use an integration or mapping by default
+		lenient().when(datumStreamDao.findFiltered(any()))
+				.thenReturn(new BasicFilterResults<>(List.of()));
 
 		biz = new DaoUserCloudIntegrationsBiz(Clock.fixed(EPOCH, UTC), userSettingsDao, integrationDao,
 				datumStreamDao, datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao,
@@ -259,7 +280,8 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 	@CsvSource({ "password=p2,true", "username=u2,true", "oauthClientId=c2,true",
 			"oauthClientSecret=s2,true", "password=-,true", "partnerId=1,false", "password=p,false",
 			// the login is for the server it was made with, also if the password is given again
-			"baseUrl=https://example.com,true", "baseUrl=https://example.com;password=p,true" })
+			"baseUrl=https://example.com;password=p;oauthClientSecret=s,true",
+			"baseUrl=https://example.com;password=-;oauthClientSecret=-,true" })
 	public void updateIntegration_password(String changes, boolean deleted) {
 		for ( boolean merge : new boolean[] { false, true } ) {
 			// GIVEN
@@ -276,8 +298,10 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 	private static final String REFRESH_TOKEN_LOGIN = "oauthClientId=c;oauthClientSecret=s;oauthAccessToken=a;oauthRefreshToken=r";
 
 	@ParameterizedTest
-	@CsvSource({ "oauthClientId=c2,true", "oauthRefreshToken=-,true", "baseUrl=https://example.com,true",
-			"authBaseUrl=https://example.com,true",
+	@CsvSource({ "oauthClientId=c2,true", "oauthRefreshToken=-,true",
+			// the new server gives new tokens, so they can not be asked for
+			"baseUrl=https://example.com;oauthClientSecret=s,true",
+			"authBaseUrl=https://example.com;oauthClientSecret=s,true",
 			// the saved login has the only valid refresh token, and can be used with a new client secret
 			"oauthClientSecret=s2,false", "apiKey=1,false" })
 	public void updateIntegration_refreshToken(String changes, boolean deleted) {
@@ -312,7 +336,7 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 
 	@ParameterizedTest
 	@CsvSource({ "oauthClientId=c2;oauthAccessToken=a2;oauthRefreshToken=r2,c2",
-			"baseUrl=https://example.com;oauthAccessToken=a2;oauthRefreshToken=r2,c" })
+			"baseUrl=https://example.com;oauthClientSecret=s;oauthAccessToken=a2;oauthRefreshToken=r2,c" })
 	public void updateIntegration_newTokens(String changes, String clientId) {
 		// GIVEN
 		lenient().when(clientAccessTokenDao.save(any())).thenReturn(null);
@@ -380,7 +404,8 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "password=p2,true", "username=u2,true", "deviceId=d2,true", "granularity=1,false" })
+	@CsvSource({ "password=p2,true", "username=u2,true", "deviceId=d2;password=p,true",
+			"granularity=1,false" })
 	public void updateDatumStream(String changes, boolean deleted) {
 		givenDatumStreamServiceWithAccessTokens();
 		for ( boolean merge : new boolean[] { false, true } ) {
@@ -415,6 +440,248 @@ public class DaoUserCloudIntegrationsBiz_AccessTokensTests {
 				then(clientAccessTokenDao).shouldHaveNoInteractions();
 			}
 		}
+	}
+
+	private static void thenPasswordRequired(@Nullable Throwable thrown) {
+		// @formatter:off
+		and.then(thrown)
+			.as("Refused without the password, because that would be sent to another server")
+			.isInstanceOf(ValidationException.class)
+			.extracting(t -> ((ValidationException)t).getErrors().getAllErrors(), list(ObjectError.class))
+			.extracting(ObjectError::getDefaultMessage)
+			.containsExactly("The password setting must be given again, because the server it is sent to is changed.")
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The password of a datum stream is not sent to another server, unless it
+	 * is given again.
+	 */
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			deviceId=d2,             -,  true
+			deviceId=d2;password=p2, p2, false
+			deviceId=d2;password=-,  -,  false
+			username=u2,             p,  false
+			""")
+	public void updateDatumStream_password(String changes, @Nullable String password, boolean refused) {
+		givenDatumStreamServiceWithAccessTokens();
+		for ( boolean merge : new boolean[] { false, true } ) {
+			// GIVEN
+			clearInvocations(datumStreamDao);
+			final Map<String, Object> before = settings("deviceId=d;username=u;password=p");
+			final Map<String, Object> given = settings(changes);
+			given(datumStreamDao.get(pk)).willAnswer(_ -> datumStream(before));
+			lenient().when(datumStreamDao.save(any())).thenReturn(pk);
+			lenient().when(datumStreamDao.mergeServiceProperties(any(), any(), any()))
+					.thenReturn(Map.of());
+			final Map<String, Object> all = new LinkedHashMap<>(before);
+			all.remove(PASSWORD_SETTING);
+			all.putAll(given);
+
+			// WHEN
+			final Throwable thrown = catchThrowable(() -> {
+				if ( merge ) {
+					biz.mergeConfigurationServiceProperties(pk, MergeMode.Simple, given,
+							CloudDatumStreamConfiguration.class);
+				} else {
+					biz.saveConfiguration(pk, datumStreamInput(null, all));
+				}
+			});
+
+			// THEN
+			if ( refused ) {
+				thenPasswordRequired(thrown);
+				then(datumStreamDao).should(never()).save(any());
+				then(datumStreamDao).should(never()).mergeServiceProperties(any(), any(), any());
+				continue;
+			}
+			and.then(thrown).isNull();
+			if ( merge && password != null ) {
+				then(datumStreamDao).should(never()).save(any());
+			} else {
+				then(datumStreamDao).should().save(datumStreamCaptor.capture());
+				and.then(password(datumStreamCaptor.getValue()))
+						.as("Password kept for the same device, given again, or removed")
+						.isEqualTo(password);
+			}
+		}
+	}
+
+	private static CloudDatumStreamConfigurationInput datumStreamInput(@Nullable Long mappingId,
+			Map<String, Object> settings) {
+		final var input = new CloudDatumStreamConfigurationInput();
+		input.setName("Test");
+		input.setServiceIdentifier(DATUM_STREAM_SERVICE_ID);
+		input.setKind(ObjectDatumKind.Node);
+		input.setDatumStreamMappingId(mappingId);
+		input.setServiceProperties(settings);
+		return input;
+	}
+
+	private @Nullable String password(CloudDatumStreamConfiguration conf) {
+		final String result = conf.serviceProperty(PASSWORD_SETTING, String.class);
+		return (result != null ? textEncryptor.decrypt(result) : null);
+	}
+
+	/**
+	 * Set up a datum stream service whose access tokens are for a server, that
+	 * the mapping decides.
+	 *
+	 * @param servers
+	 *        the server of each mapping, or none for the default one
+	 */
+	private void givenDatumStreamServiceWithServers(Map<Long, String> servers) {
+		given(datumStreamService.accessTokenRegistrationId(any())).willAnswer(invocation -> {
+			final CloudDatumStreamConfiguration conf = invocation.getArgument(0);
+			return "server-" + servers.get(conf.getDatumStreamMappingId());
+		});
+	}
+
+	/**
+	 * The mapping of a datum stream decides which integration, and so which
+	 * server, it uses.
+	 */
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			1, -,  -,  true
+			1, p2, p2, false
+			2, -,  p,  false
+			""")
+	public void updateDatumStream_otherMapping(Long mappingId, @Nullable String givenPassword,
+			@Nullable String password, boolean refused) {
+		// GIVEN
+		givenDatumStreamServiceWithServers(Map.of(0L, "a", 1L, "b", 2L, "a"));
+		final CloudDatumStreamConfiguration existing = datumStream(settings("username=u;password=p"));
+		existing.setDatumStreamMappingId(0L);
+		given(datumStreamDao.get(pk)).willReturn(existing);
+		lenient().when(datumStreamDao.save(any())).thenReturn(pk);
+
+		// WHEN
+		final Map<String, Object> settings = settings("username=u");
+		if ( givenPassword != null ) {
+			settings.put(PASSWORD_SETTING, givenPassword);
+		}
+		final Throwable thrown = catchThrowable(
+				() -> biz.saveConfiguration(pk, datumStreamInput(mappingId, settings)));
+
+		// THEN
+		if ( refused ) {
+			thenPasswordRequired(thrown);
+			then(datumStreamDao).should(never()).save(any());
+			return;
+		}
+		and.then(thrown).isNull();
+		// @formatter:off
+		then(datumStreamDao).should().save(datumStreamCaptor.capture());
+		and.then(password(datumStreamCaptor.getValue()))
+			.as("Password kept for the same server only, or given along with the new one")
+			.isEqualTo(password)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Set up a datum stream whose server is another one after a DAO method
+	 * saves a configuration.
+	 */
+	private CloudDatumStreamConfiguration givenDatumStreamOfOtherServerAfterSave(AtomicBoolean saved) {
+		given(datumStreamService.accessTokenRegistrationId(any()))
+				.willAnswer(_ -> saved.get() ? "server-b" : "server-a");
+		final var id = new UserLongCompositePK(pk.getUserId(), randomLong());
+		final CloudDatumStreamConfiguration result = datumStream(settings("username=u;password=p"))
+				.copyWithId(id);
+		given(datumStreamDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of(result)));
+		return result;
+	}
+
+	private void thenPasswordRemovedAndLoginDeleted(CloudDatumStreamConfiguration datumStream) {
+		// @formatter:off
+		then(datumStreamDao).should().save(datumStreamCaptor.capture());
+		and.then(datumStreamCaptor.getValue())
+			.as("Datum stream that uses the integration is saved")
+			.returns(datumStream.id(), from(CloudDatumStreamConfiguration::id))
+			.as("Password removed, so it can not be sent to the new server")
+			.returns(settings("username=u"), from(CloudDatumStreamConfiguration::getServiceProps))
+			;
+		then(clientAccessTokenDao).should().deleteForRegistration(pk.getUserId(), "server-a");
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateIntegration_otherUrl_datumStreamPassword(boolean merge) {
+		// GIVEN
+		final var saved = new AtomicBoolean();
+		final CloudDatumStreamConfiguration datumStream = givenDatumStreamOfOtherServerAfterSave(saved);
+		if ( merge ) {
+			given(integrationDao.get(pk)).willAnswer(_ -> integration(Map.of()));
+			given(integrationDao.mergeServiceProperties(any(), any(), any())).willAnswer(_ -> {
+				saved.set(true);
+				return settings("baseUrl=https://example.com");
+			});
+
+			// WHEN
+			biz.mergeConfigurationServiceProperties(pk, MergeMode.Simple,
+					settings("baseUrl=https://example.com"), CloudIntegrationConfiguration.class);
+		} else {
+			given(integrationDao.get(pk)).willReturn(integration(Map.of()),
+					integration(settings("baseUrl=https://example.com")));
+			given(integrationDao.save(any())).willAnswer(_ -> {
+				saved.set(true);
+				return pk;
+			});
+			final var input = new CloudIntegrationConfigurationInput();
+			input.setName("Test");
+			input.setServiceIdentifier(SERVICE_ID);
+			input.setServiceProperties(settings("baseUrl=https://example.com"));
+
+			// WHEN
+			biz.saveConfiguration(pk, input);
+		}
+
+		// THEN
+		then(datumStreamDao).should().findFiltered(filterCaptor.capture());
+		and.then(filterCaptor.getValue()).as("Datum streams of the integration")
+				.returns(pk.getUserId(), from(CloudDatumStreamFilter::getUserId))
+				.returns(pk.getEntityId(), from(CloudDatumStreamFilter::getIntegrationId));
+		thenPasswordRemovedAndLoginDeleted(datumStream);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateMapping_datumStreamPassword(boolean otherIntegration) {
+		// GIVEN
+		final Long integrationId = randomLong();
+		final var existing = new CloudDatumStreamMappingConfiguration(pk, EPOCH, "Test", integrationId);
+		given(datumStreamMappingDao.get(pk)).willReturn(existing);
+		final var saved = new AtomicBoolean();
+		final CloudDatumStreamConfiguration datumStream = (otherIntegration
+				? givenDatumStreamOfOtherServerAfterSave(saved)
+				: null);
+		given(datumStreamMappingDao.save(any())).willAnswer(_ -> {
+			saved.set(true);
+			return pk;
+		});
+
+		final var input = new CloudDatumStreamMappingConfigurationInput();
+		input.setName("New name");
+		input.setIntegrationId(otherIntegration ? randomLong() : integrationId);
+
+		// WHEN
+		biz.saveConfiguration(pk, input);
+
+		// THEN
+		if ( datumStream == null ) {
+			then(datumStreamDao).shouldHaveNoInteractions();
+			return;
+		}
+		then(datumStreamDao).should().findFiltered(filterCaptor.capture());
+		and.then(filterCaptor.getValue()).as("Datum streams of the mapping")
+				.returns(pk.getUserId(), from(CloudDatumStreamFilter::getUserId))
+				.returns(pk.getEntityId(), from(CloudDatumStreamFilter::getDatumStreamMappingId));
+		thenPasswordRemovedAndLoginDeleted(datumStream);
 	}
 
 	@Test

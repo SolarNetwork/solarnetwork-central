@@ -39,6 +39,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.central.test.CommonTestUtils.utf8StringResource;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Accumulating;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
+import static org.apache.commons.codec.digest.DigestUtils.sha256Hex;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -57,6 +58,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -105,6 +107,7 @@ import net.solarnetwork.central.datum.v2.dao.DatumEntity;
 import net.solarnetwork.central.datum.v2.dao.DatumEntityDao;
 import net.solarnetwork.central.datum.v2.domain.DatumPK;
 import net.solarnetwork.central.domain.LogEventInfo;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.support.SimpleCache;
 import net.solarnetwork.central.test.MockRestClient;
@@ -683,10 +686,22 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		final CloudDatumStreamConfiguration datumStream = new CloudDatumStreamConfiguration(TEST_USER_ID,
 				randomLong(), now(), randomString(), randomString(), ObjectDatumKind.Node);
 
+		datumStream.setDatumStreamMappingId(randomLong());
+		final CloudIntegrationConfiguration integration = new CloudIntegrationConfiguration(TEST_USER_ID,
+				randomLong(), now(), randomString(), randomString());
+		given(integrationDao.integrationForDatumStreamMapping(
+				new UserLongCompositePK(TEST_USER_ID, datumStream.getDatumStreamMappingId())))
+						.willReturn(integration);
+
 		// WHEN
 		final String noDevice = service.accessTokenRegistrationId(datumStream);
 		datumStream.setServiceProps(Map.of(DEVICE_ID_FILTER, "egauge123"));
 		final String device = service.accessTokenRegistrationId(datumStream);
+		final List<String> otherServers = new ArrayList<>();
+		for ( String url : List.of("https://example.com", "https://example.com/{deviceId}") ) {
+			integration.setServiceProps(Map.of(CloudIntegrationService.BASE_URL_SETTING, url));
+			otherServers.add(service.accessTokenRegistrationId(datumStream));
+		}
 
 		// THEN
 		// @formatter:off
@@ -697,6 +712,13 @@ public class EGaugeCloudDatumStreamServiceTests implements CloudIntegrationsUser
 		and.then(device)
 			.as("Access tokens saved for the device")
 			.isEqualTo(TEST_USER_ID + ":c2c-ds-egauge:egauge123")
+			;
+		and.then(otherServers)
+			.as("Access tokens of another server saved separately, with the start of the SHA-256 of its URL")
+			.containsExactly(
+				TEST_USER_ID + ":c2c-ds-egauge:egauge123:" + sha256Hex("https://example.com").substring(0, 32),
+				TEST_USER_ID + ":c2c-ds-egauge:egauge123:" + sha256Hex("https://example.com/{deviceId}").substring(0, 32)
+			)
 			;
 		// @formatter:on
 	}

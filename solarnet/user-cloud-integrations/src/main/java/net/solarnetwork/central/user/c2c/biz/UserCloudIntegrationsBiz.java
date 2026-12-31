@@ -176,9 +176,12 @@ public interface UserCloudIntegrationsBiz {
 	 * except for sensitive ones like passwords: one that is not given, or given
 	 * as the digest returned in its place, keeps its value, as long as the
 	 * service identifier stays the same. A sensitive property given as
-	 * {@code null} or a blank value is removed. If a URL of an integration is
-	 * changed, its sensitive properties that are not given again are removed as
-	 * well, so they are not sent to another server.
+	 * {@code null} or a blank value is removed. If an integration or datum
+	 * stream is changed so that its sensitive properties are sent to another
+	 * server, they must be given again, or as {@code null} to remove them.
+	 * OAuth tokens that are not given again are removed. If an integration or
+	 * mapping is changed so that a datum stream uses another server, the
+	 * sensitive properties of that datum stream are removed.
 	 * </p>
 	 *
 	 * @param <T>
@@ -251,9 +254,11 @@ public interface UserCloudIntegrationsBiz {
 	 * @param serviceProperties
 	 *        the service properties to merge; a sensitive property given as the
 	 *        digest returned in its place is ignored, so it keeps its value; if
-	 *        a URL of an integration is changed, its sensitive properties that
-	 *        are not given again are removed
+	 *        the server they are sent to is changed, they must be given again,
+	 *        or as {@code null} to remove them
 	 * @return the saved service properties
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if a sensitive property must be given again, and is not
 	 * @since 1.9
 	 */
 	<C extends CloudIntegrationsConfigurationEntity<C, K> & ServiceConfiguration, K extends UserRelatedCompositeKey<K>> Map<String, ?> mergeConfigurationServiceProperties(

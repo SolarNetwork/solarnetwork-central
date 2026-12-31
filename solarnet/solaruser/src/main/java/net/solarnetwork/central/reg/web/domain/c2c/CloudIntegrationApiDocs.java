@@ -187,9 +187,37 @@ public final class CloudIntegrationApiDocs {
 
 	/** A note about changing a URL of an integration, in Markdown. */
 	public static final String URL_CHANGE_NOTE = """
-			If the `baseUrl` or `authBaseUrl` is changed, all secret settings must be given again, in the
-			same request. Those that are left out are removed, so that they are not sent to another
-			server.""";
+			If the `baseUrl` or `authBaseUrl` is changed, all secret settings that have a value must be
+			given again, in the same request, or as `null` to remove them. Otherwise the response is a
+			`422`, and nothing is changed. That way secrets are not sent to another server without the
+			client knowing them. An `oauthAccessToken` and `oauthRefreshToken` that are not given again
+			are removed, as new ones come from the new server.""";
+
+	/**
+	 * A note about datum streams with a password when a URL of their
+	 * integration is changed, in Markdown.
+	 */
+	public static final String INTEGRATION_DATUM_STREAM_PASSWORD_NOTE = """
+			An eGauge datum stream has a password of its own. That is removed if the `baseUrl` of its
+			integration is changed, so that it is not sent to another server. Update the datum stream
+			after that to give it again.""";
+
+	/**
+	 * A note about datum streams with a password when their mapping gets
+	 * another integration, in Markdown.
+	 */
+	public static final String MAPPING_DATUM_STREAM_PASSWORD_NOTE = """
+			An eGauge datum stream has a password of its own. That is removed if its mapping gets a cloud
+			integration with another `baseUrl`, so that it is not sent to another server. Update the datum
+			stream after that to give it again.""";
+
+	/** A note about changing the server of a datum stream, in Markdown. */
+	public static final String DATUM_STREAM_PASSWORD_NOTE = """
+			An eGauge datum stream has a password of its own. If the `deviceId` is changed, or the
+			`datumStreamMappingId` to a mapping whose integration has another `baseUrl`, the password must
+			be given again, in the same request, or as `null` to remove it. Otherwise the response is a
+			`422`, and nothing is changed. That way it is not sent to another server without the client
+			knowing it.""";
 
 	/** A note about the access tokens saved for an integration, in Markdown. */
 	public static final String ACCESS_TOKEN_NOTE = """

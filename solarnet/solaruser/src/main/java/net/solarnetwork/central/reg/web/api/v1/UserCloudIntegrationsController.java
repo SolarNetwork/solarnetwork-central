@@ -558,7 +558,8 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.UPDATE_NOTE + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + "\n\n"
-							+ CloudIntegrationApiDocs.URL_CHANGE_NOTE + """
+							+ CloudIntegrationApiDocs.URL_CHANGE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.INTEGRATION_DATUM_STREAM_PASSWORD_NOTE + """
 
 
 					To change some settings only, use the method to merge settings.
@@ -609,6 +610,7 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.URL_CHANGE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.INTEGRATION_DATUM_STREAM_PASSWORD_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.ACCESS_TOKEN_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.INTEGRATION_POLICY_NOTE,
@@ -791,7 +793,7 @@ public class UserCloudIntegrationsController {
 					""" + CloudIntegrationApiDocs.UNKNOWN_INTEGRATION_NOTE + """
 
 					A datum stream service that the cloud integration does not support gets a `422`
-					response, or a `403` if it does not exist.""",
+					response, or a `403` if it does not exist, or does not use this integration.""",
 			externalDocs = @ExternalDocumentation(description = "Cloud Integration data values",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-integration-data-values"),
 			parameters = {
@@ -982,6 +984,7 @@ public class UserCloudIntegrationsController {
 
 					A cloud integration that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.MAPPING_DATUM_STREAM_PASSWORD_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.MAPPING_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream Mapping update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-mapping-update"))
@@ -1493,6 +1496,7 @@ public class UserCloudIntegrationsController {
 					A mapping that the account does not have
 					""" + CloudIntegrationApiDocs.UNKNOWN_REFERENCE_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.SECRET_UPDATE_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.DATUM_STREAM_PASSWORD_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update"))
@@ -1536,6 +1540,7 @@ public class UserCloudIntegrationsController {
 					stream.
 					""" + CloudIntegrationApiDocs.MERGE_DESCRIPTION + "\n"
 							+ CloudIntegrationApiDocs.UNKNOWN_DATUM_STREAM_NOTE + "\n\n"
+							+ CloudIntegrationApiDocs.DATUM_STREAM_PASSWORD_NOTE + "\n\n"
 							+ CloudIntegrationApiDocs.DATUM_STREAM_POLICY_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Cloud Datum Stream update service properties",
 					url = UserApiDocs.CLOUD_INTEGRATIONS_API_URL + "#cloud-datum-stream-update-service-properties"))

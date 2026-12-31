@@ -327,6 +327,14 @@ public interface CloudDatumStreamService
 	 * its credentials change.
 	 * </p>
 	 *
+	 * <p>
+	 * The ID must be another one if the datum stream, its mapping, or its
+	 * integration is changed so that requests are sent to another server. The
+	 * sensitive service properties of the datum stream are only kept as long as
+	 * the ID stays the same, so that they are not sent to another server than
+	 * the one they were given for.
+	 * </p>
+	 *
 	 * @param datumStream
 	 *        the datum stream
 	 * @return the registration ID, or {@code null} if the service has no access

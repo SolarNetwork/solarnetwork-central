@@ -688,7 +688,12 @@ public class DatumExportController {
 					A secret setting, such as a password, keeps its value in an update if it is left out,
 					or given as an empty value, or as the digest that the responses have in its place. It
 					is removed if it is given as a single space, or left out when the `serviceIdentifier`
-					is changed."""
+					is changed.
+
+					If the `url` is changed, a secret setting that has a value must be given again, in the
+					same request, or as a single space to remove it. Otherwise the response is a `422`, and
+					nothing is changed. That way it is not sent to another server without the client
+					knowing it."""
 					+ "\n\n" + ExportApiDocs.SAVED_TOKEN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "SolarUser datum export API",
 					url = UserApiDocs.DATUM_EXPORT_API_URL))

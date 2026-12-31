@@ -27,6 +27,7 @@ import static net.solarnetwork.central.test.CommonDbTestUtils.insertUserNode;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.codec.jackson.JsonUtils.getJSONString;
+import static org.assertj.core.api.BDDAssertions.entry;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.allOf;
@@ -50,12 +51,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.hamcrest.Matcher;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -73,8 +76,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import com.jayway.jsonpath.JsonPath;
+import net.solarnetwork.central.c2c.biz.impl.EgaugeCloudDatumStreamService;
+import net.solarnetwork.central.c2c.biz.impl.EgaugeCloudIntegrationService;
 import net.solarnetwork.central.c2c.config.SolarNetCloudIntegrationsConfiguration;
+import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudIntegrationConfigurationDao;
+import net.solarnetwork.central.c2c.domain.CloudDatumStreamConfiguration;
 import net.solarnetwork.central.c2c.domain.CloudIntegrationConfiguration;
 import net.solarnetwork.central.common.config.SolarNetCommonConfiguration;
 import net.solarnetwork.central.domain.UserLongCompositePK;
@@ -82,6 +89,7 @@ import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
 import net.solarnetwork.central.security.AuthenticatedUser;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Web API level tests for the {@link UserCloudIntegrationsController} and
@@ -116,6 +124,9 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 
 	@Autowired
 	private CloudIntegrationConfigurationDao integrationDao;
+
+	@Autowired
+	private CloudDatumStreamConfigurationDao datumStreamDao;
 
 	@Autowired
 	@Qualifier(SolarNetCloudIntegrationsConfiguration.CLOUD_INTEGRATIONS)
@@ -160,6 +171,14 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 					.content(body instanceof String s ? s : getJSONString(body, null));
 		}
 		return mvc.perform(req);
+	}
+
+	/**
+	 * Get JSON with {@code null} values, which
+	 * {@code JsonUtils.getJSONString()} leaves out.
+	 */
+	private static String jsonWithNulls(Object body) {
+		return JsonMapper.builder().build().writeValueAsString(body);
 	}
 
 	private String create(String path, Map<String, ?> body) throws Exception {
@@ -520,9 +539,30 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 				.andExpect(jsonPath("$.data.results[0]", onlyDocumentedProperties));
 	}
 
+	private static String secretRequiredMessage(String setting) {
+		return "The %s setting must be given again, because the server it is sent to is changed."
+				.formatted(setting);
+	}
+
+	private static void thenRefused(ResultActions result, String message) throws Exception {
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.success", is(false)))
+			.andExpect(jsonPath("$.message", is(message)))
+			;
+		// @formatter:on
+	}
+
 	@ParameterizedTest
-	@ValueSource(booleans = { true, false })
-	public void updateIntegration_otherUrl(boolean merge) throws Exception {
+	@CsvSource(nullValues = "-", textBlock = """
+			true,  secret, password
+			false, secret, password
+			true,  -,      oauthClientSecret password
+			false, -,      oauthClientSecret password
+			""")
+	public void updateIntegration_otherUrl(boolean merge, @Nullable String clientSecret, String missing)
+			throws Exception {
 		// GIVEN
 		final Map<String, Object> props = Map.of("username", "user", "password", "password",
 				"oauthClientId", "client", "oauthClientSecret", "secret");
@@ -531,38 +571,111 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		final String id = create(INTEGRATIONS_PATH, input);
 		final String path = INTEGRATIONS_PATH + "/" + id;
 		saveLogin(userId + ":c2c-i9n:" + id, "user");
+		final Map<String, Object> saved = JsonPath.read(
+				perform(GET, path, null).andReturn().getResponse().getContentAsString(),
+				"$.data.serviceProperties");
 
 		// WHEN
-		// give a new URL, and the client secret but not the password
-		final Map<String, Object> changes = Map.of("baseUrl", "https://example.com", "oauthClientSecret",
-				"secret");
+		// give a new URL, and the password as its digest only
+		final Map<String, Object> changes = new HashMap<>(
+				Map.of("baseUrl", "https://example.com", "password", saved.get("password")));
+		if ( clientSecret != null ) {
+			changes.put("oauthClientSecret", clientSecret);
+		}
+		final ResultActions result;
 		if ( merge ) {
-			perform(PATCH, path + "/serviceProperties", changes).andExpect(status().isOk());
+			result = perform(PATCH, path + "/serviceProperties", changes);
 		} else {
-			input.put("serviceProperties", Map.of("username", "user", "oauthClientId", "client",
-					"baseUrl", "https://example.com", "oauthClientSecret", "secret"));
-			perform(PUT, path, input).andExpect(status().isOk());
+			changes.putAll(Map.of("username", "user", "oauthClientId", "client"));
+			input.put("serviceProperties", changes);
+			result = perform(PUT, path, input);
 		}
 
 		// THEN
+		thenRefused(result,
+				Arrays.stream(missing.split(" "))
+						.map(UserCloudIntegrationsControllerApiWebTests::secretRequiredMessage)
+						.collect(Collectors.joining(" ")));
 		// @formatter:off
-		perform(GET, path, null)
-			.andExpect(jsonPath("$.data.serviceProperties.username", is("user")))
-			.andExpect(jsonPath("$.data.serviceProperties.baseUrl", is("https://example.com")))
-			.andExpect(jsonPath("$.data.serviceProperties.oauthClientSecret", startsWith("{SSHA-256}")))
-			.andExpect(jsonPath("$.data.serviceProperties.password").doesNotHaveJsonPath())
+		then(integrationProperties(id))
+			.as("Nothing changed")
+			.containsExactlyInAnyOrderEntriesOf(props)
 			;
+		then(savedLogins())
+			.as("Saved login kept")
+			.hasSize(1)
+			;
+		// @formatter:on
+	}
+
+	private Map<String, Object> integrationProperties(String id) {
 		final CloudIntegrationConfiguration saved = integrationDao
 				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
-		then(saved.hasServiceProperty("password"))
-			.as("Password removed, so it can not be sent to the new URL")
-			.isFalse()
+		saved.unmaskSensitiveInformation(_ -> Set.of("password", "oauthClientSecret"), encryptor);
+		return saved.getServiceProps();
+	}
+
+	/**
+	 * A secret can be removed along with a change of the URL, by giving it as
+	 * {@code null}.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void updateIntegration_otherUrl_secretRemoved(boolean merge) throws Exception {
+		// GIVEN
+		final Map<String, Object> props = new HashMap<>(
+				Map.of("username", "user", "password", "password"));
+		final Map<String, Object> input = new HashMap<>(Map.of("name", "Test", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", props));
+		final String id = create(INTEGRATIONS_PATH, input);
+		final String path = INTEGRATIONS_PATH + "/" + id;
+		saveLogin(userId + ":c2c-i9n:" + id, "user");
+
+		// WHEN
+		final Map<String, Object> changes = new HashMap<>();
+		changes.put("baseUrl", "https://example.com");
+		changes.put("password", null);
+		props.putAll(changes);
+		final ResultActions result = (merge
+				? perform(PATCH, path + "/serviceProperties", jsonWithNulls(changes))
+				: perform(PUT, path, jsonWithNulls(input)));
+
+		// THEN
+		// @formatter:off
+		result.andExpect(status().isOk());
+		perform(GET, path, null)
+			.andExpect(jsonPath("$.data.serviceProperties.password").doesNotHaveJsonPath())
+			;
+		then(integrationProperties(id))
+			.as("URL changed, and password removed")
+			.containsOnly(entry("username", "user"), entry("baseUrl", "https://example.com"))
 			;
 		then(savedLogins())
 			.as("Saved login deleted, so it can not be sent to the new URL")
 			.isEmpty()
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * A merge ignores {@code null} for other settings, so the URL is not
+	 * changed.
+	 */
+	@Test
+	public void updateIntegration_mergeNullUrl() throws Exception {
+		// GIVEN
+		final Map<String, Object> props = Map.of("baseUrl", "https://example.com", "username", "user",
+				"password", "password");
+		final String id = create(INTEGRATIONS_PATH, Map.of("name", "Test", "serviceIdentifier",
+				SECRETS_INTEGRATION_SERVICE, "serviceProperties", props));
+
+		// WHEN
+		final ResultActions result = perform(PATCH, INTEGRATIONS_PATH + "/" + id + "/serviceProperties",
+				"{\"baseUrl\":null}");
+
+		// THEN
+		result.andExpect(status().isOk());
+		then(integrationProperties(id)).as("Nothing changed").containsExactlyInAnyOrderEntriesOf(props);
 	}
 
 	@ParameterizedTest
@@ -587,12 +700,167 @@ public class UserCloudIntegrationsControllerApiWebTests extends AbstractJUnit5Ce
 		// THEN
 		// @formatter:off
 		result.andExpect(status().isOk());
-		final CloudIntegrationConfiguration saved = integrationDao
-				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
-		saved.unmaskSensitiveInformation(_ -> Set.of("password", "oauthClientSecret"), encryptor);
-		then(saved.getServiceProps())
+		then(integrationProperties(id))
 			.as("URL and secrets given in the same request are all saved")
 			.containsExactlyInAnyOrderEntriesOf(props)
+			;
+		// @formatter:on
+	}
+
+	/** The types of change that give a datum stream another server. */
+	private enum ServerChange {
+
+		IntegrationUrl,
+		IntegrationUrlMerge,
+		MappingIntegration,
+		DatumStreamMapping,
+		DatumStreamDevice,
+		DatumStreamDeviceMerge;
+
+		/**
+		 * Test if the request is for the datum stream, so it can have a
+		 * password.
+		 */
+		private boolean isDatumStreamChange() {
+			return name().startsWith("DatumStream");
+		}
+	}
+
+	private String createEgaugeMapping(@Nullable String baseUrl) throws Exception {
+		final String integrationId = create(INTEGRATIONS_PATH,
+				Map.of("name", "Test", "serviceIdentifier",
+						EgaugeCloudIntegrationService.SERVICE_IDENTIFIER, "serviceProperties",
+						baseUrl != null ? Map.of("baseUrl", baseUrl) : Map.of()));
+		return create(MAPPINGS_PATH, Map.of("name", "Test", "integrationId", integrationId));
+	}
+
+	private String integrationIdForMapping(String mappingId) throws Exception {
+		return JsonPath.read(perform(GET, MAPPINGS_PATH + "/" + mappingId, null).andReturn()
+				.getResponse().getContentAsString(), "$.data.integrationId").toString();
+	}
+
+	private @Nullable String datumStreamPassword(String id) {
+		final CloudDatumStreamConfiguration saved = datumStreamDao
+				.get(new UserLongCompositePK(userId, Long.valueOf(id)));
+		saved.unmaskSensitiveInformation(_ -> Set.of("password"), encryptor);
+		return saved.serviceProperty("password", String.class);
+	}
+
+	/**
+	 * The password and login of an eGauge datum stream are not used with
+	 * another server. A change of the datum stream is refused without the
+	 * password, while a change of its mapping or integration removes it.
+	 */
+	@ParameterizedTest
+	@EnumSource(ServerChange.class)
+	public void datumStreamPassword_otherServer(ServerChange change) throws Exception {
+		// GIVEN
+		final String mappingId = createEgaugeMapping(null);
+		final String otherMappingId = createEgaugeMapping("https://example.com");
+		final String integrationId = integrationIdForMapping(mappingId);
+		final String otherIntegrationId = integrationIdForMapping(otherMappingId);
+
+		final Map<String, Object> props = new HashMap<>(
+				Map.of("deviceId", "egauge123", "username", "user", "password", "secret"));
+		final Map<String, Object> input = datumStreamInput();
+		input.putAll(Map.of("serviceIdentifier", EgaugeCloudDatumStreamService.SERVICE_IDENTIFIER,
+				"datumStreamMappingId", mappingId, "serviceProperties", props));
+		final String id = create(DATUM_STREAMS_PATH, input);
+		final String path = DATUM_STREAMS_PATH + "/" + id;
+
+		// a datum stream of another integration
+		input.put("datumStreamMappingId", createEgaugeMapping(null));
+		final String otherId = create(DATUM_STREAMS_PATH, input);
+		input.put("datumStreamMappingId", mappingId);
+
+		saveLogin(userId + ":c2c-ds-egauge:egauge123", "user");
+		props.remove("password");
+
+		// WHEN
+		final ResultActions result = switch (change) {
+			case IntegrationUrl -> perform(PUT, INTEGRATIONS_PATH + "/" + integrationId,
+					Map.of("name", "Test", "serviceIdentifier",
+							EgaugeCloudIntegrationService.SERVICE_IDENTIFIER, "serviceProperties",
+							Map.of("baseUrl", "https://example.com")));
+			case IntegrationUrlMerge -> perform(PATCH,
+					INTEGRATIONS_PATH + "/" + integrationId + "/serviceProperties",
+					Map.of("baseUrl", "https://example.com"));
+			case MappingIntegration -> perform(PUT, MAPPINGS_PATH + "/" + mappingId,
+					Map.of("name", "Test", "integrationId", otherIntegrationId));
+			case DatumStreamMapping -> {
+				input.put("datumStreamMappingId", otherMappingId);
+				yield perform(PUT, path, input);
+			}
+			case DatumStreamDevice -> {
+				props.put("deviceId", "example.com/");
+				yield perform(PUT, path, input);
+			}
+			case DatumStreamDeviceMerge -> perform(PATCH, path + "/serviceProperties",
+					Map.of("deviceId", "example.com/"));
+		};
+
+		// THEN
+		if ( change.isDatumStreamChange() ) {
+			thenRefused(result, secretRequiredMessage("password"));
+			then(datumStreamPassword(id)).as("Password kept").isEqualTo("secret");
+			then(savedLogins()).as("Saved login kept").hasSize(1);
+			perform(GET, path, null)
+					.andExpect(jsonPath("$.data.serviceProperties.deviceId", is("egauge123")));
+			return;
+		}
+		// @formatter:off
+		result.andExpect(status().isOk());
+		perform(GET, path, null)
+			.andExpect(jsonPath("$.data.serviceProperties.username", is("user")))
+			.andExpect(jsonPath("$.data.serviceProperties.password").doesNotHaveJsonPath())
+			;
+		then(datumStreamPassword(id))
+			.as("Password removed, so it can not be sent to the new server")
+			.isNull()
+			;
+		then(datumStreamPassword(otherId))
+			.as("Password of a datum stream that is not changed is kept")
+			.isEqualTo("secret")
+			;
+		then(savedLogins())
+			.as("Saved login deleted")
+			.isEmpty()
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			true,  other secret
+			false, other secret
+			true,  -
+			false, -
+			""")
+	public void datumStreamPassword_otherServer_passwordGiven(boolean merge, @Nullable String password)
+			throws Exception {
+		// GIVEN
+		final Map<String, Object> props = new HashMap<>(
+				Map.of("deviceId", "egauge123", "username", "user", "password", "secret"));
+		final Map<String, Object> input = datumStreamInput();
+		input.putAll(Map.of("serviceIdentifier", EgaugeCloudDatumStreamService.SERVICE_IDENTIFIER,
+				"datumStreamMappingId", createEgaugeMapping(null), "serviceProperties", props));
+		final String id = create(DATUM_STREAMS_PATH, input);
+		final String path = DATUM_STREAMS_PATH + "/" + id;
+
+		// WHEN
+		final Map<String, Object> changes = new HashMap<>(Map.of("deviceId", "egauge456"));
+		changes.put("password", password);
+		props.putAll(changes);
+		final ResultActions result = (merge
+				? perform(PATCH, path + "/serviceProperties", jsonWithNulls(changes))
+				: perform(PUT, path, jsonWithNulls(input)));
+
+		// THEN
+		// @formatter:off
+		result.andExpect(status().isOk());
+		then(datumStreamPassword(id))
+			.as("Password given in the same request is saved, or removed if it is null")
+			.isEqualTo(password)
 			;
 		// @formatter:on
 	}

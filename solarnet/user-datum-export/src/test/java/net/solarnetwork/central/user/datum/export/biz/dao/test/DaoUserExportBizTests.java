@@ -26,10 +26,15 @@ import static net.solarnetwork.central.domain.UserLongCompositePK.UNASSIGNED_ENT
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
@@ -46,10 +51,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.datum.export.biz.DatumExportDestinationService;
 import net.solarnetwork.central.datum.export.biz.DatumExportOutputFormatService;
 import net.solarnetwork.central.datum.export.domain.OutputCompressionType;
@@ -429,6 +437,78 @@ public class DaoUserExportBizTests {
 		and.then(conf.getServiceProps())
 			.as("Secure setting of the other service not kept")
 			.isEqualTo(Map.of("foo", 2))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A secure setting is not sent to another server, unless it is given again.
+	 */
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", textBlock = """
+			https://example.com/other, -,      refused
+			https://example.com/other, '',     refused
+			https://example.com/other, digest, refused
+			https://example.com/other, new,    new
+			https://example.com/other, ' ',    -
+			-,                         -,      refused
+			-,                         ' ',    -
+			https://example.com/a,     -,      bing
+			https://example.com/a,     '',     bing
+			https://example.com/a,     digest, bing
+			""")
+	public void destinationConfiguration_update_url(@Nullable String url, @Nullable String secret,
+			@Nullable String expectedSecret) {
+		// GIVEN
+		final var pk = new UserLongCompositePK(randomLong(), randomLong());
+		final UserDestinationConfiguration existing = existingDestination(pk,
+				TEST_DESTINATION_SERVICE_ID);
+		existing.setServiceProps(Map.of("url", "https://example.com/a", TEST_SECURE_SETTING,
+				textEncryptor.encrypt("bing")));
+
+		final var props = new HashMap<String, Object>(Map.of("foo", 2));
+		if ( url != null ) {
+			props.put("url", url);
+		}
+		if ( secret != null ) {
+			props.put(TEST_SECURE_SETTING,
+					"digest".equals(secret) ? "{SSHA-256}Gl9p/0cjezVUpYfN+izVW8aLqMRqWe4c" : secret);
+		}
+		final var conf = new UserDestinationConfiguration(pk, Instant.now(), randomString(),
+				TEST_DESTINATION_SERVICE_ID);
+		conf.setServiceProps(props);
+		lenient().when(destinationConfigDao.save(same(conf))).thenReturn(pk);
+
+		// WHEN
+		final Throwable thrown = catchThrowable(() -> biz.saveConfiguration(conf));
+
+		// THEN
+		if ( "refused".equals(expectedSecret) ) {
+			// @formatter:off
+			and.then(thrown)
+				.as("Refused without the secure setting, because that would be sent to another server")
+				.isInstanceOf(ValidationException.class)
+				.extracting(t -> ((ValidationException)t).getErrors().getAllErrors(), list(ObjectError.class))
+				.extracting(ObjectError::getDefaultMessage)
+				.containsExactly("The %s setting must be given again, because the url is changed."
+						.formatted(TEST_SECURE_SETTING))
+				;
+			// @formatter:on
+			then(destinationConfigDao).should(never()).save(any());
+			return;
+		}
+		and.then(thrown).isNull();
+		final var expected = new HashMap<String, Object>(Map.of("foo", 2));
+		if ( url != null ) {
+			expected.put("url", url);
+		}
+		if ( expectedSecret != null ) {
+			expected.put(TEST_SECURE_SETTING, expectedSecret);
+		}
+		// @formatter:off
+		and.then(SecurityUtils.decryptedMap(conf.getServiceProps(), Set.of(TEST_SECURE_SETTING), textEncryptor))
+			.as("Secure setting kept for the same URL, given along with the new one, or removed")
+			.isEqualTo(expected)
 			;
 		// @formatter:on
 	}

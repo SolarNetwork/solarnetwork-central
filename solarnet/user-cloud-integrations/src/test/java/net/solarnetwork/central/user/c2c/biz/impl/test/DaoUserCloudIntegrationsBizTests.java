@@ -42,6 +42,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static net.solarnetwork.domain.datum.DatumSamplesType.Instantaneous;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.as;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.catchThrowableOfType;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
@@ -52,6 +53,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import java.time.Instant;
 import java.time.Period;
@@ -246,6 +249,10 @@ public class DaoUserCloudIntegrationsBizTests {
 		List<SettingSpecifier> settings = Arrays.asList(new BasicTextFieldSettingSpecifier("foo", null),
 				new BasicTextFieldSettingSpecifier(TEST_SECURE_SETTING, null, true));
 		given(integrationService.getSettingSpecifiers()).willReturn(settings);
+
+		// no datum streams use an integration or mapping by default
+		lenient().when(datumStreamDao.findFiltered(any()))
+				.thenReturn(new BasicFilterResults<>(List.of()));
 
 		biz = createBiz();
 	}
@@ -789,7 +796,7 @@ public class DaoUserCloudIntegrationsBizTests {
 			conf.setServiceProps(new LinkedHashMap<>(serviceProperties));
 			return conf;
 		});
-		given(integrationDao.save(any())).willReturn(pk);
+		lenient().when(integrationDao.save(any())).thenReturn(pk);
 	}
 
 	private Map<String, Object> savedIntegrationProperties() {
@@ -961,16 +968,17 @@ public class DaoUserCloudIntegrationsBizTests {
 		final Map<String, Object> given = new LinkedHashMap<>(
 				biz.configurationForId(pk, CloudIntegrationConfiguration.class).getServiceProps());
 		given.put(setting, url);
-		biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, given));
+		final Throwable thrown = catchThrowable(
+				() -> biz.saveConfiguration(pk, integrationInput(TEST_SERVICE_ID, given)));
 
 		// THEN
 		// @formatter:off
-		and.then(savedIntegrationProperties())
-			.as("Secret not kept, because it would be sent to another server")
-			.doesNotContainKey(TEST_SECURE_SETTING)
-			.containsEntry("foo", "bar")
+		and.then(thrown)
+			.as("Refused without the secret, because that would be sent to another server")
+			.isInstanceOf(ValidationException.class)
 			;
 		// @formatter:on
+		then(integrationDao).should(never()).save(any());
 	}
 
 	@Test

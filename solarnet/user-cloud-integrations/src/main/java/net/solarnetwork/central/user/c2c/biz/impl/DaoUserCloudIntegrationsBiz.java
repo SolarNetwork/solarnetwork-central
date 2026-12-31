@@ -46,6 +46,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,7 @@ import java.util.Map.Entry;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -62,7 +64,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.Errors;
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
@@ -151,6 +155,10 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	 */
 	private static final Set<String> CLOUD_SERVICE_URL_SETTINGS = Set.of(BASE_URL_SETTING,
 			AUTHORIZATION_BASE_URL_SETTING);
+
+	/** The sensitive settings that come from logging in to the server. */
+	private static final Set<String> OAUTH_TOKEN_SETTINGS = Set.of(OAUTH_ACCESS_TOKEN_SETTING,
+			OAUTH_REFRESH_TOKEN_SETTING);
 
 	/** The start of the digest a client gets in place of a sensitive value. */
 	private static final String SENSITIVE_VALUE_DIGEST_PREFIX = "{SSHA-256}";
@@ -379,8 +387,11 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		@SuppressWarnings("unchecked")
 		GenericDao<C, K> dao = genericDao((Class<C>) config.getClass());
 
+		final Object configObject = config;
 		final Object existing = (id.allKeyComponentsAreAssigned()
-				&& config instanceof IdentifiableConfiguration ? dao.get(id) : null);
+				&& (configObject instanceof IdentifiableConfiguration
+						|| configObject instanceof CloudDatumStreamMappingConfiguration) ? dao.get(id)
+								: null);
 
 		// find the existing sensitive properties to keep
 		final Map<String, Object> keptSensitiveProps = resolveSensitiveProperties(config, existing);
@@ -400,10 +411,13 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		// add after masking, as these are encrypted already
 		addServiceProperties(config, keptSensitiveProps);
 
+		final List<DatumStreamLogin> datumStreamLogins = datumStreamLoginsForChange(existing, config);
+
 		K updatedId = requireNonNullObject(dao.save(config), id);
 		C result = dao.get(updatedId);
 
 		deleteOutdatedAccessTokens(existing, result);
+		removeOutdatedDatumStreamLogins(datumStreamLogins);
 
 		if ( result instanceof UserIdentifiableSystem uis ) {
 			saveOAuthTokens(uis, oauthTokenProperties);
@@ -419,9 +433,13 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	 * Clients never get sensitive values, only a digest of them. So if an
 	 * existing configuration is updated, the sensitive properties that are not
 	 * given, or given as a digest, must keep the values they have, as long as
-	 * the service stays the same, and no URL they are sent to is changed. A
-	 * digest is never saved as the value. Sensitive properties given as
-	 * {@code null} or a blank value are removed.
+	 * the service stays the same. A digest is never saved as the value.
+	 * Sensitive properties given as {@code null} or a blank value are removed.
+	 * </p>
+	 *
+	 * <p>
+	 * If the change causes them to be sent to another server, then they must be
+	 * given again.
 	 * </p>
 	 *
 	 * @param config
@@ -431,6 +449,8 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	 *        the existing configuration, or {@code null} if there is none
 	 * @return the existing sensitive properties to keep, with their encrypted
 	 *         values; never {@code null}
+	 * @throws ValidationException
+	 *         if the sensitive properties must be given again, and are not
 	 */
 	private Map<String, Object> resolveSensitiveProperties(Object config,
 			@Nullable Object existingConfig) {
@@ -448,13 +468,15 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		final Map<String, Object> result = new LinkedHashMap<>(secureKeys.size());
 		if ( existingConfig instanceof BaseIdentifiableUserModifiableEntity<?, ?> existing
 				&& existing.getServiceProps() != null
-				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier())
-				&& !(config instanceof CloudIntegrationConfiguration
-						&& cloudServiceUrlChanged(existing.getServiceProps(), props)) ) {
-			for ( Entry<String, Object> e : existing.getServiceProps().entrySet() ) {
-				if ( e.getValue() != null && secureKeys.contains(e.getKey())
-						&& !props.containsKey(e.getKey()) ) {
-					result.put(e.getKey(), e.getValue());
+				&& conf.getServiceIdentifier().equals(existing.getServiceIdentifier()) ) {
+			if ( serverChanged(existing, config) ) {
+				requireSensitiveProperties(existing, props, secureKeys);
+			} else {
+				for ( Entry<String, Object> e : existing.getServiceProps().entrySet() ) {
+					if ( e.getValue() != null && secureKeys.contains(e.getKey())
+							&& !props.containsKey(e.getKey()) ) {
+						result.put(e.getKey(), e.getValue());
+					}
 				}
 			}
 		}
@@ -494,39 +516,208 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 	}
 
 	/**
-	 * Remove the saved sensitive properties of an integration that are not
-	 * given again, if a URL they are sent to is about to be changed.
+	 * Test if a change of a configuration causes its sensitive properties to be
+	 * sent to another server.
+	 *
+	 * @param existingConfig
+	 *        the existing configuration
+	 * @param updatedConfig
+	 *        the configuration after the change
+	 * @return {@code true} if the sensitive properties are sent to another
+	 *         server
+	 */
+	private boolean serverChanged(@Nullable Object existingConfig, @Nullable Object updatedConfig) {
+		if ( existingConfig instanceof CloudIntegrationConfiguration existing
+				&& updatedConfig instanceof CloudIntegrationConfiguration updated ) {
+			return cloudServiceUrlChanged(
+					Objects.requireNonNullElseGet(existing.getServiceProps(), Map::of),
+					Objects.requireNonNullElseGet(updated.getServiceProps(), Map::of));
+		} else if ( existingConfig instanceof CloudDatumStreamConfiguration existing
+				&& updatedConfig instanceof CloudDatumStreamConfiguration updated ) {
+			return !Objects.equals(accessTokenRegistrationId(existing),
+					accessTokenRegistrationId(updated));
+		}
+		return false;
+	}
+
+	/**
+	 * Verify that the sensitive properties of a configuration are given again,
+	 * for a change that causes them to be sent to another server.
 	 *
 	 * <p>
-	 * They are removed from the saved integration, because a merge of service
-	 * properties can only add or replace properties.
+	 * A sensitive property that is given as {@code null} is fine, as then it is
+	 * removed. The OAuth tokens are not required, because they come from the
+	 * server: new ones are only available after the change.
 	 * </p>
 	 *
-	 * @param integration
-	 *        the existing integration
+	 * @param existing
+	 *        the existing configuration
 	 * @param givenProperties
-	 *        the service properties that are going to be merged
+	 *        the given service properties, without digests
 	 * @param secureKeys
 	 *        the keys of the sensitive properties
+	 * @throws ValidationException
+	 *         if a sensitive property is not given
 	 */
-	private void removeSensitivePropertiesForUrlChange(CloudIntegrationConfiguration integration,
+	private static void requireSensitiveProperties(BaseIdentifiableUserModifiableEntity<?, ?> existing,
 			Map<String, Object> givenProperties, Set<String> secureKeys) {
-		final Map<String, Object> existingProps = integration.getServiceProps();
+		final Map<String, Object> existingProps = existing.getServiceProps();
 		if ( existingProps == null ) {
 			return;
 		}
-		final Map<String, Object> updatedProps = new HashMap<>(existingProps);
-		updatedProps.putAll(givenProperties);
-		if ( !cloudServiceUrlChanged(existingProps, updatedProps) ) {
+		final Errors errors = new BindException(existing, "configuration");
+		for ( String key : new TreeSet<>(secureKeys) ) {
+			if ( !OAUTH_TOKEN_SETTINGS.contains(key) && !givenProperties.containsKey(key)
+					&& nonEmptyString(getMapString(key, existingProps)) != null ) {
+				errors.reject("error.c2c.secret.required", new Object[] { key },
+						"The %s setting must be given again, because the server it is sent to is changed."
+								.formatted(key));
+			}
+		}
+		if ( errors.hasErrors() ) {
+			throw new ValidationException(errors);
+		}
+	}
+
+	/**
+	 * Get a copy of a configuration that has its own server, with service
+	 * properties merged into the existing ones.
+	 *
+	 * <p>
+	 * Properties given as {@code null} are ignored, like the DAO does.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration
+	 * @param properties
+	 *        the service properties to merge
+	 * @return the copy, or {@code null} if {@code config} is not an integration
+	 *         or datum stream
+	 */
+	private static @Nullable BaseIdentifiableUserModifiableEntity<?, ?> copyWithServiceProperties(
+			Object config, Map<String, Object> properties) {
+		final BaseIdentifiableUserModifiableEntity<?, ?> result = switch (config) {
+			case CloudIntegrationConfiguration c -> c.copyWithId(c.id());
+			case CloudDatumStreamConfiguration c -> c.copyWithId(c.id());
+			default -> null;
+		};
+		if ( result != null ) {
+			final Map<String, Object> props = new LinkedHashMap<>(
+					Objects.requireNonNullElseGet(result.getServiceProps(), Map::of));
+			for ( Entry<String, Object> e : properties.entrySet() ) {
+				if ( e.getValue() != null ) {
+					props.put(e.getKey(), e.getValue());
+				}
+			}
+			result.setServiceProps(props);
+		}
+		return result;
+	}
+
+	/**
+	 * Remove sensitive properties from a saved configuration.
+	 *
+	 * <p>
+	 * They are removed from the saved configuration, because a merge of service
+	 * properties can only add or replace properties.
+	 * </p>
+	 *
+	 * @param config
+	 *        the existing configuration
+	 * @param keysToRemove
+	 *        the keys of the sensitive properties to remove
+	 */
+	private void removeSavedServiceProperties(Object config, Set<String> keysToRemove) {
+		final BaseIdentifiableUserModifiableEntity<?, ?> update = copyWithServiceProperties(config,
+				Map.of());
+		if ( update == null || update.getServiceProps() == null
+				|| Collections.disjoint(update.getServiceProps().keySet(), keysToRemove) ) {
 			return;
 		}
-		final Map<String, Object> keptProps = new LinkedHashMap<>(existingProps);
-		if ( keptProps.keySet()
-				.removeIf(key -> secureKeys.contains(key) && !givenProperties.containsKey(key)) ) {
-			final CloudIntegrationConfiguration update = integration.copyWithId(integration.id());
-			update.setModified(clock.instant());
-			update.setServiceProps(keptProps);
-			integrationDao.save(update);
+		final Map<String, Object> keptProps = new LinkedHashMap<>(update.getServiceProps());
+		keptProps.keySet().removeAll(keysToRemove);
+		update.setServiceProps(keptProps);
+		update.setModified(clock.instant());
+		if ( update instanceof CloudIntegrationConfiguration integration ) {
+			integrationDao.save(integration);
+		} else if ( update instanceof CloudDatumStreamConfiguration datumStream ) {
+			datumStreamDao.save(datumStream);
+		}
+	}
+
+	/**
+	 * A datum stream that has sensitive properties of its own.
+	 *
+	 * @param datumStream
+	 *        the datum stream
+	 * @param registrationId
+	 *        the ID its access tokens are saved with, which depends on the
+	 *        server they are for
+	 */
+	private record DatumStreamLogin(CloudDatumStreamConfiguration datumStream,
+			@Nullable String registrationId) {
+	}
+
+	/**
+	 * Get the datum streams with sensitive properties of their own, that a
+	 * change of an integration or a mapping can cause to use another server.
+	 *
+	 * <p>
+	 * This must be called before the change is saved.
+	 * </p>
+	 *
+	 * @param existingConfig
+	 *        the existing configuration, or {@code null} if there is none
+	 * @param updatedConfig
+	 *        the configuration after the change
+	 * @return the datum streams to pass to
+	 *         {@link #removeOutdatedDatumStreamLogins(List)} after the change;
+	 *         never {@code null}
+	 */
+	private List<DatumStreamLogin> datumStreamLoginsForChange(@Nullable Object existingConfig,
+			@Nullable Object updatedConfig) {
+		final var filter = new BasicFilter();
+		if ( existingConfig instanceof CloudIntegrationConfiguration existing
+				&& serverChanged(existing, updatedConfig) ) {
+			filter.setUserId(existing.getUserId());
+			filter.setIntegrationId(existing.getConfigId());
+		} else if ( existingConfig instanceof CloudDatumStreamMappingConfiguration existing
+				&& updatedConfig instanceof CloudDatumStreamMappingConfiguration updated
+				&& !Objects.equals(existing.getIntegrationId(), updated.getIntegrationId()) ) {
+			filter.setUserId(existing.getUserId());
+			filter.setDatumStreamMappingId(existing.getConfigId());
+		} else {
+			return List.of();
+		}
+		final List<DatumStreamLogin> result = new ArrayList<>();
+		for ( CloudDatumStreamConfiguration datumStream : datumStreamDao.findFiltered(filter) ) {
+			final Set<String> secureKeys = serviceSecureKeys.get(datumStream.getServiceIdentifier());
+			if ( secureKeys != null && !secureKeys.isEmpty() ) {
+				result.add(new DatumStreamLogin(datumStream, accessTokenRegistrationId(datumStream)));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Remove the sensitive properties and saved access tokens of datum streams
+	 * that use another server after a change of their integration or mapping.
+	 *
+	 * @param logins
+	 *        the datum streams, from before the change
+	 */
+	private void removeOutdatedDatumStreamLogins(List<DatumStreamLogin> logins) {
+		for ( DatumStreamLogin login : logins ) {
+			final CloudDatumStreamConfiguration datumStream = login.datumStream();
+			final String registrationId = login.registrationId();
+			if ( Objects.equals(registrationId, accessTokenRegistrationId(datumStream)) ) {
+				continue;
+			}
+			removeSavedServiceProperties(datumStream,
+					serviceSecureKeys.getOrDefault(datumStream.getServiceIdentifier(), Set.of()));
+			if ( registrationId != null ) {
+				clientAccessTokenDao.deleteForRegistration(datumStream.getUserId(), registrationId);
+			}
 		}
 	}
 
@@ -857,9 +1048,17 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 		final Map<String, Object> givenProperties = withoutSensitiveDigests(serviceProperties,
 				secureKeys);
 
-		if ( config instanceof CloudIntegrationConfiguration integration && secureKeys != null ) {
-			removeSensitivePropertiesForUrlChange(integration, givenProperties, secureKeys);
+		final Object merged = copyWithServiceProperties(config, givenProperties);
+		if ( secureKeys != null && serverChanged(config, merged)
+				&& (Object) config instanceof BaseIdentifiableUserModifiableEntity<?, ?> existing ) {
+			requireSensitiveProperties(existing, givenProperties, secureKeys);
+
+			// a merge ignores null values, so those must be removed here as well
+			final Set<String> outdatedKeys = new HashSet<>(secureKeys);
+			outdatedKeys.removeIf(key -> givenProperties.get(key) != null);
+			removeSavedServiceProperties(config, outdatedKeys);
 		}
+		final List<DatumStreamLogin> datumStreamLogins = datumStreamLoginsForChange(config, merged);
 
 		// handle OAuth raw token values
 		Map<String, Object> oauthTokenProperties = null;
@@ -890,6 +1089,7 @@ public class DaoUserCloudIntegrationsBiz implements UserCloudIntegrationsBiz {
 			conf.setServiceProps(result);
 			deleteOutdatedAccessTokens(config, updated);
 		}
+		removeOutdatedDatumStreamLogins(datumStreamLogins);
 
 		if ( oauthTokenProperties != null && config instanceof UserIdentifiableSystem oauthConfig ) {
 			saveOAuthTokens(oauthConfig, oauthTokenProperties);

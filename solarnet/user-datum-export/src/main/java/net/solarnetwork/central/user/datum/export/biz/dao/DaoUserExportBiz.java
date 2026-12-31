@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -100,6 +101,12 @@ import net.solarnetwork.util.StringUtils;
  * @version 2.6
  */
 public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
+
+	/**
+	 * The service property of destinations with the URL of the server that
+	 * data, along with any credentials, is sent to.
+	 */
+	private static final String URL_SETTING = "url";
 
 	private final Logger log = LoggerFactory.getLogger(getClass());
 
@@ -390,6 +397,46 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		}
 	}
 
+	private static @Nullable String urlSetting(@Nullable Map<String, Object> serviceProps) {
+		final Object url = (serviceProps != null ? serviceProps.get(URL_SETTING) : null);
+		return StringUtils.nonEmptyString(url != null ? url.toString() : null);
+	}
+
+	/**
+	 * Verify that sensitive properties are given again.
+	 *
+	 * @param entity
+	 *        the configuration to save
+	 * @param existingServiceProps
+	 *        the existing service properties
+	 * @param givenServiceProps
+	 *        the given service properties
+	 * @param secureKeys
+	 *        the keys of the sensitive properties
+	 * @throws ValidationException
+	 *         if an existing sensitive property is not given, or given as an
+	 *         empty value or a digest
+	 */
+	private static void requireSensitiveProperties(BaseExportConfigurationEntity<?> entity,
+			Map<String, Object> existingServiceProps, Map<String, Object> givenServiceProps,
+			Set<String> secureKeys) {
+		final Errors errors = new BindException(entity, "configuration");
+		for ( String key : new TreeSet<>(secureKeys) ) {
+			final Object existing = existingServiceProps.get(key);
+			final Object given = givenServiceProps.get(key);
+			if ( existing != null && !existing.toString().isBlank()
+					&& (given == null || given.toString().isEmpty()
+							|| StringUtils.DIGEST_PREFIX_PATTERN.matcher(given.toString()).matches()) ) {
+				errors.reject("error.export.secret.required", new Object[] { key },
+						"The %s setting must be given again, because the url is changed."
+								.formatted(key));
+			}
+		}
+		if ( errors.hasErrors() ) {
+			throw new ValidationException(errors);
+		}
+	}
+
 	/**
 	 * Merge the service properties of a configuration to save with those of the
 	 * existing configuration it updates, if it has an assigned primary key.
@@ -400,6 +447,13 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * or a digest. It is removed if it is given as only white space.
 	 * </p>
 	 *
+	 * <p>
+	 * A sensitive property is not kept if the service is changed. If the
+	 * {@code url} property is changed then it must be given again, or as only
+	 * white space to remove it, as it must not be sent to another server than
+	 * the one it was given for.
+	 * </p>
+	 *
 	 * @param <T>
 	 *        the configuration type
 	 * @param entity
@@ -408,6 +462,8 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 	 * @throws net.solarnetwork.central.security.AuthorizationException
 	 *         if {@code entity} has an assigned primary key, and the user has
 	 *         no configuration with that key
+	 * @throws ValidationException
+	 *         if a sensitive property must be given again, and is not
 	 */
 	private <T extends BaseExportConfigurationEntity<?>> T mergeServiceProperties(@Nullable T entity) {
 		entity = requireNonNullArgument(entity, "entity");
@@ -418,9 +474,16 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 		final Map<String, Object> givenServiceProps = Objects
 				.requireNonNullElseGet(entity.getServiceProps(), Map::of);
 		final Map<String, Object> serviceProps = new LinkedHashMap<>(givenServiceProps);
-		final Map<String, Object> existingServiceProps = (existing != null ? existing.getServiceProps()
-				: null);
+		final Map<String, Object> existingServiceProps = (existing != null
+				&& Objects.equals(entity.getServiceIdentifier(), existing.getServiceIdentifier())
+						? existing.getServiceProps()
+						: null);
 		final Set<String> secureEntrySettings = serviceSecureKeys.get(entity.getServiceIdentifier());
+		if ( secureEntrySettings != null && existingServiceProps != null
+				&& !Objects.equals(urlSetting(givenServiceProps), urlSetting(existingServiceProps)) ) {
+			requireSensitiveProperties(entity, existingServiceProps, givenServiceProps,
+					secureEntrySettings);
+		}
 		for ( Iterator<Entry<String, Object>> propItr = serviceProps.entrySet().iterator(); propItr
 				.hasNext(); ) {
 			Entry<String, Object> prop = propItr.next();
@@ -449,8 +512,7 @@ public class DaoUserExportBiz implements UserExportBiz, AppEventHandler {
 			}
 		}
 
-		if ( secureEntrySettings != null && existing != null && existingServiceProps != null
-				&& Objects.equals(entity.getServiceIdentifier(), existing.getServiceIdentifier()) ) {
+		if ( secureEntrySettings != null && existingServiceProps != null ) {
 			for ( String propName : secureEntrySettings ) {
 				final Object existingVal = existingServiceProps.get(propName);
 				if ( !givenServiceProps.containsKey(propName) && existingVal != null

@@ -81,6 +81,8 @@ import net.solarnetwork.central.common.dao.ClientAccessTokenDao;
 import net.solarnetwork.central.datum.domain.DatumValidationType;
 import net.solarnetwork.central.datum.support.OrderedDatumSamplesBuffer;
 import net.solarnetwork.central.domain.UserLongCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.domain.BasicLocalizedServiceInfo;
 import net.solarnetwork.domain.LocalizedServiceInfo;
 import net.solarnetwork.domain.datum.Datum;
@@ -275,6 +277,14 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 		final String deviceId = requireNonNullArgument(
 				datumStream.serviceProperty(DEVICE_ID_FILTER, String.class),
 				"datumStream.serviceProperties.deviceId");
+
+		// the login of the datum stream must only be sent to the server of its own integration
+		final CloudIntegrationConfiguration datumStreamIntegration = integrationDao
+				.integrationForDatumStream(datumStream.id());
+		if ( datumStreamIntegration == null || !integration.id().equals(datumStreamIntegration.id()) ) {
+			throw new AuthorizationException(Reason.UNKNOWN_OBJECT, datumStreamId);
+		}
+
 		List<CloudDataValue> result = deviceRegisters(integration, datumStream, deviceId);
 		result.sort(null);
 		return result;
@@ -282,7 +292,12 @@ public class EgaugeCloudDatumStreamService extends BaseRestClientCloudDatumStrea
 
 	@Override
 	public @Nullable String accessTokenRegistrationId(CloudDatumStreamConfiguration datumStream) {
-		return EgaugeRestClientHelper.accessTokenRegistrationId(datumStream);
+		final Long mappingId = datumStream.getDatumStreamMappingId();
+		final CloudIntegrationConfiguration integration = (mappingId != null
+				? integrationDao.integrationForDatumStreamMapping(
+						new UserLongCompositePK(datumStream.getUserId(), mappingId))
+				: null);
+		return EgaugeRestClientHelper.accessTokenRegistrationId(datumStream, integration);
 	}
 
 	@Override

@@ -28,6 +28,7 @@ import static java.time.ZoneOffset.UTC;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.catchThrowable;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -55,6 +57,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.threeten.extra.MutableClock;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.c2c.biz.CloudIntegrationService;
 import net.solarnetwork.central.c2c.dao.CloudControlConfigurationDao;
 import net.solarnetwork.central.c2c.dao.CloudDatumStreamConfigurationDao;
@@ -75,6 +78,7 @@ import net.solarnetwork.central.domain.UserStringStringCompositePK;
 import net.solarnetwork.central.security.ClientAccessTokenEntity;
 import net.solarnetwork.central.security.PrefixedTextEncryptor;
 import net.solarnetwork.central.user.c2c.biz.impl.DaoUserCloudIntegrationsBiz;
+import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.domain.datum.ObjectDatumKind;
 import net.solarnetwork.settings.SettingSpecifier;
 import net.solarnetwork.settings.support.BasicTextFieldSettingSpecifier;
@@ -160,9 +164,6 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 	@Captor
 	private ArgumentCaptor<ClientAccessTokenEntity> clientAccessTokenCaptor;
 
-	@Captor
-	private ArgumentCaptor<CloudIntegrationConfiguration> integrationCaptor;
-
 	private MutableClock clock = MutableClock.of(Instant.now().truncatedTo(ChronoUnit.DAYS), UTC);
 
 	private PrefixedTextEncryptor textEncryptor = PrefixedTextEncryptor.aesTextEncryptor(randomString(),
@@ -179,6 +180,10 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 		List<SettingSpecifier> settings = Arrays.asList(new BasicTextFieldSettingSpecifier("foo", null),
 				new BasicTextFieldSettingSpecifier(TEST_SECURE_SETTING, null, true));
 		given(integrationService.getSettingSpecifiers()).willReturn(settings);
+
+		// no datum streams use an integration or mapping by default
+		lenient().when(datumStreamDao.findFiltered(any()))
+				.thenReturn(new BasicFilterResults<>(List.of()));
 
 		biz = new DaoUserCloudIntegrationsBiz(clock, userSettingsDao, integrationDao, datumStreamDao,
 				datumStreamSettingsDao, datumStreamMappingDao, datumStreamPropertyDao, controlDao,
@@ -317,7 +322,7 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 	@ParameterizedTest
 	@CsvSource({ "baseUrl,https://example.com,true", "authBaseUrl,https://example.com,true",
 			"baseUrl,https://cloud.example.com,false", "foo,https://example.com,false" })
-	public void integrationConfiguration_url(String setting, String value, boolean secretRemoved) {
+	public void integrationConfiguration_url(String setting, String value, boolean refused) {
 		// GIVEN
 		final UserLongCompositePK pk = new UserLongCompositePK(randomLong(), randomLong());
 		final CloudIntegrationConfiguration conf = new CloudIntegrationConfiguration(pk, now(),
@@ -326,28 +331,27 @@ public class DaoUserCloudIntegrationsBiz_MergeServicePropsTests {
 				textEncryptor.encrypt("boom")));
 
 		given(integrationDao.get(pk)).willReturn(conf);
-		given(integrationDao.mergeServiceProperties(eq(pk), eq(MergeMode.Simple), any()))
-				.willReturn(Map.of());
+		lenient().when(integrationDao.mergeServiceProperties(any(), any(), any())).thenReturn(Map.of());
 
 		// WHEN
-		biz.mergeConfigurationServiceProperties(pk, MergeMode.Simple,
-				Map.of(setting, value, TEST_SECURE_SETTING, StringUtils.sha256Base64Value("boom")),
-				CloudIntegrationConfiguration.class);
+		final Throwable thrown = catchThrowable(
+				() -> biz.mergeConfigurationServiceProperties(pk, MergeMode.Simple,
+						Map.of(setting, value, TEST_SECURE_SETTING,
+								StringUtils.sha256Base64Value("boom")),
+						CloudIntegrationConfiguration.class));
 
 		// THEN
-		// @formatter:off
-		if ( secretRemoved ) {
-			then(integrationDao).should().save(integrationCaptor.capture());
-			and.then(integrationCaptor.getValue().getServiceProps())
-				.as("Secret removed from the saved integration before the merge")
-				.containsOnly(Map.entry("baseUrl", "https://cloud.example.com"))
-				;
+		then(integrationDao).should(never()).save(any());
+		if ( refused ) {
+			and.then(thrown)
+					.as("Refused without the secret, because that would be sent to another server")
+					.isInstanceOf(ValidationException.class);
+			then(integrationDao).should(never()).mergeServiceProperties(any(), any(), any());
 		} else {
-			then(integrationDao).should(never()).save(any());
+			and.then(thrown).isNull();
+			then(integrationDao).should().mergeServiceProperties(eq(pk), eq(MergeMode.Simple),
+					eq(Map.of(setting, value)));
 		}
-		then(integrationDao).should().mergeServiceProperties(eq(pk), eq(MergeMode.Simple),
-				eq(Map.of(setting, value)));
-		// @formatter:on
 	}
 
 	@Test
