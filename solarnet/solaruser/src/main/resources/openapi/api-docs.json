@@ -79354,12 +79354,12 @@
         }, {
           "name" : "orderBy",
           "in" : "query",
-          "description" : "A comma-delimited list of sort keys to sort the results by. Add `~` to the end of a key\nto sort by it in descending order. See [order by parameter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#order-by-parameter). The keys are `CHARGER`, `EVSE`, `CONNECTOR`,\n`DATE`, and `ID`, in upper case.\nIf no keys are given, the results are sorted by charger,\nEVSE, connector, and start date.",
+          "description" : "A comma-delimited list of sort keys to sort the results by. Add `~` to the end of a key\nto sort by it in descending order. See [order by parameter](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#order-by-parameter). The keys are `charger`, `evse`, `connector`,\n`date`, and `id`, in lower or upper case.\nIf no keys are given, the results are sorted by charger,\nEVSE, connector, and start date.",
           "style" : "form",
           "explode" : true,
           "schema" : {
             "type" : "array",
-            "example" : [ "DATE~" ],
+            "example" : [ "date~" ],
             "items" : {
               "type" : "string"
             }

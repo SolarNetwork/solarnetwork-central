@@ -314,6 +314,32 @@ public class UserOcppControllerWebTests extends AbstractJUnit5CentralTransaction
 		// @formatter:on
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			orderBy=charger&max=2           | 0 | 2
+			orderBy=DATE~&max=2&offset=2    | 2 | 1
+			orderBy=foo,date&max=2&offset=2 | 2 | 1
+			""")
+	public void listSessions_page(String query, long offset, int count) throws Exception {
+		// GIVEN
+		for ( String transactionId : List.of("1", "2", "3") ) {
+			insertSession(chargePointId, transactionId);
+		}
+
+		// WHEN
+		final JsonNode result = performForData(HttpMethod.GET, "/sessions?" + query, null, 200);
+
+		// THEN
+		// @formatter:off
+		thenObject(result)
+			.as("Offset of the page returned")
+			.returns(offset, from(n -> n.path("startingOffset").asLong()))
+			.as("Count of the page returned")
+			.returns(count, from(n -> n.path("returnedResultCount").asInt()))
+			;
+		// @formatter:on
+	}
+
 	/** The example of the API documentation has no EVSE ID. */
 	@Test
 	public void saveConnector_withoutEvseId() throws Exception {

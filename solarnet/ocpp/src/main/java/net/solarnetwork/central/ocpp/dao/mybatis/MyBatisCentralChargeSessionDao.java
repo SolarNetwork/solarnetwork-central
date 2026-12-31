@@ -50,7 +50,7 @@ import net.solarnetwork.util.ObjectUtils;
  * MyBatis implementation of {@link CentralChargeSessionDao}.
  *
  * @author matt
- * @version 1.5
+ * @version 1.6
  */
 public class MyBatisCentralChargeSessionDao extends BaseMyBatisGenericDaoSupport<ChargeSession, UUID>
 		implements CentralChargeSessionDao {
@@ -201,7 +201,9 @@ public class MyBatisCentralChargeSessionDao extends BaseMyBatisGenericDaoSupport
 			@Nullable List<SortDescriptor> sorts, @Nullable Long offset, @Nullable Integer max) {
 		List<ChargeSession> results = selectList(QueryName.FindFiltered.getQueryName(), filter, null,
 				null);
-		return new BasicFilterResults<>(results, null, offset != null ? offset.intValue() : 0,
+		// the query uses the pagination of the filter
+		final Long filterOffset = filter.getOffset();
+		return new BasicFilterResults<>(results, null, filterOffset != null ? filterOffset : 0,
 				results.size());
 	}
 

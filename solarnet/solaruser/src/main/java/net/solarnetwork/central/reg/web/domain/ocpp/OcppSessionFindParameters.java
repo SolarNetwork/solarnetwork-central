@@ -184,10 +184,10 @@ public interface OcppSessionFindParameters extends DateRangeParameters, PagingPa
 	 * @return the value
 	 */
 	@Schema(description = ApiDocs.ORDER_BY_DESCRIPTION + """
-			 The keys are `CHARGER`, `EVSE`, `CONNECTOR`,
-			`DATE`, and `ID`, in upper case.
+			 The keys are `charger`, `evse`, `connector`,
+			`date`, and `id`, in lower or upper case.
 			If no keys are given, the results are sorted by charger,
-			EVSE, connector, and start date.""", example = "[\"DATE~\"]")
+			EVSE, connector, and start date.""", example = "[\"date~\"]")
 	String[] getOrderBy();
 
 }

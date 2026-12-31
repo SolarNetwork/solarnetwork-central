@@ -122,8 +122,23 @@
 		</if>
 	</sql>
 
+	<sql id="fragment-findall-CentralChargeSession-order-columns">
+		ocpp_charge_sess_cp_id, ocpp_charge_sess_evse_id, ocpp_charge_sess_conn_id, ocpp_charge_sess_created
+	</sql>
+
 	<sql id="fragment-findall-CentralChargeSession-order">
-		ORDER BY ocpp_charge_sess_cp_id, ocpp_charge_sess_evse_id, ocpp_charge_sess_conn_id, ocpp_charge_sess_created
+		ORDER BY <include refid="fragment-findall-CentralChargeSession-order-columns"/>
+	</sql>
+
+	<!-- The column of a sort key, or nothing if the key is not supported. -->
+	<sql id="fragment-find-CentralChargeSession-sort-column">
+		<choose>
+			<when test="&quot;charger&quot;.equalsIgnoreCase(item.sortKey)">ocpp_charge_sess_cp_id</when>
+			<when test="&quot;evse&quot;.equalsIgnoreCase(item.sortKey)">ocpp_charge_sess_evse_id</when>
+			<when test="&quot;connector&quot;.equalsIgnoreCase(item.sortKey)">ocpp_charge_sess_conn_id</when>
+			<when test="&quot;date&quot;.equalsIgnoreCase(item.sortKey)">ocpp_charge_sess_created</when>
+			<when test="&quot;id&quot;.equalsIgnoreCase(item.sortKey)">ocpp_charge_sess_id</when>
+		</choose>
 	</sql>
 
 	<select id="findall-CentralChargeSession" resultMap="CentralChargeSession-FullResult"  fetchSize="100" resultSetType="FORWARD_ONLY">
@@ -270,22 +285,25 @@
 				AND cs.created &lt; #{endDate,jdbcType=TIMESTAMP}
 			</if>
 		</where>
-		<choose>
-			<when test="sorts != null and sorts.size &gt; 0">
-				ORDER BY
-				 <foreach collection="sorts" item="item" separator=",">
-					<if test="item.sortKey == &quot;CHARGER&quot;">ocpp_charge_sess_cp_id</if>
-					<if test="item.sortKey == &quot;EVSE&quot;">ocpp_charge_sess_evse_id</if>
-					<if test="item.sortKey == &quot;CONNECTOR&quot;">ocpp_charge_sess_conn_id</if>
-					<if test="item.sortKey == &quot;DATE&quot;">ocpp_charge_sess_created</if>
-					<if test="item.sortKey == &quot;ID&quot;">ocpp_charge_sess_id</if>
-					<if test="item.descending">DESC</if>
+		ORDER BY
+		<if test="sorts != null">
+			<!-- the trim and foreach elements add nothing for a sort key that is not supported -->
+			<trim suffix=",">
+				<foreach collection="sorts" item="item" separator=",">
+					<choose>
+						<when test="item.descending">
+							<trim suffix="DESC">
+								<include refid="fragment-find-CentralChargeSession-sort-column"/>
+							</trim>
+						</when>
+						<otherwise>
+							<include refid="fragment-find-CentralChargeSession-sort-column"/>
+						</otherwise>
+					</choose>
 				</foreach>
-			</when>
-			<otherwise>
-				<include refid="fragment-findall-CentralChargeSession-order"/>
-			</otherwise>
-		</choose>
+			</trim>
+		</if>
+		<include refid="fragment-findall-CentralChargeSession-order-columns"/>
 		<if test="max != null">
 			LIMIT #{max}
 		</if>

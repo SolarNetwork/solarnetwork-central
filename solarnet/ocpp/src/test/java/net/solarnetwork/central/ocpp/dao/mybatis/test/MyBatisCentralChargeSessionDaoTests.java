@@ -26,6 +26,7 @@ import static java.lang.Integer.parseInt;
 import static java.util.stream.StreamSupport.stream;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
@@ -39,13 +40,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import net.solarnetwork.central.ocpp.dao.BasicOcppCriteria;
 import net.solarnetwork.central.ocpp.dao.mybatis.MyBatisCentralChargePointDao;
@@ -675,6 +680,105 @@ public class MyBatisCentralChargeSessionDaoTests extends AbstractMyBatisDaoTestS
 
 		expected = new ChargeSession[] { sessions.get(2) };
 		assertThat("Results 2", stream(results2.spliterator(), false).toList(), contains(expected));
+	}
+
+	/**
+	 * Sort keys work in upper and lower case, and unknown ones are ignored. The
+	 * default order is used for sessions that are equal otherwise.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			                       | b,a,c,d
+			CHARGER                | b,a,c,d
+			charger                | b,a,c,d
+			charger~               | c,d,b,a
+			EVSE                   | b,c,a,d
+			evse~                  | a,d,b,c
+			CONNECTOR              | a,c,b,d
+			connector~             | d,b,a,c
+			DATE                   | c,d,a,b
+			date                   | c,d,a,b
+			Date~                  | b,a,d,c
+			ID                     | d,a,c,b
+			id~                    | b,c,a,d
+			foo                    | b,a,c,d
+			foo~                   | b,a,c,d
+			foo~,date              | c,d,a,b
+			date,foo~              | c,d,a,b
+			foo,evse,bar~,connector~ | b,c,d,a
+			""")
+	public void findFiltered_sort(@Nullable String orderBy, String expected) {
+		// GIVEN
+		final ChargePoint cp1 = createAndSaveTestChargePoint("foo", "bar");
+		final ChargePoint cp2 = createAndSaveTestChargePoint("foo", "bar");
+		final long idPrefix = UUID.randomUUID().getLeastSignificantBits();
+		final Map<UUID, String> names = new LinkedHashMap<>(4);
+		names.put(saveSession(idPrefix, 2, cp1, 2, 1, 3), "a");
+		names.put(saveSession(idPrefix, 4, cp1, 1, 2, 4), "b");
+		names.put(saveSession(idPrefix, 3, cp2, 1, 1, 1), "c");
+		names.put(saveSession(idPrefix, 1, cp2, 2, 3, 2), "d");
+
+		final BasicOcppCriteria filter = new BasicOcppCriteria();
+		filter.setUserId(userId);
+		if ( orderBy != null ) {
+			filter.setOrderBy(List.of(orderBy.split(",")));
+		}
+
+		// WHEN
+		final FilterResults<ChargeSession, UUID> results = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(results)
+			.as("Sessions sorted by %s", orderBy)
+			.extracting(s -> names.get(s.getId()))
+			.containsExactly(expected.split(","))
+			;
+		// @formatter:on
+	}
+
+	private UUID saveSession(long idPrefix, long idSuffix, ChargePoint cp, int evseId, int connectorId,
+			int day) {
+		return dao.save(new CentralChargeSession(new UUID(idPrefix, idSuffix),
+				Instant.parse("2026-01-01T00:00:00Z").plus(day, ChronoUnit.DAYS), "abc", cp.getId(),
+				evseId, connectorId, ""));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			  |   | 0 | 3
+			2 |   | 0 | 2
+			2 | 0 | 0 | 2
+			2 | 2 | 2 | 1
+			  | 1 | 1 | 2
+			2 | 5 | 5 | 0
+			""")
+	public void findFiltered_startingOffset(@Nullable Integer max, @Nullable Long offset,
+			long expectedOffset, int expectedCount) {
+		// GIVEN
+		final ChargePoint cp = createAndSaveTestChargePoint("foo", "bar");
+		final long idPrefix = UUID.randomUUID().getLeastSignificantBits();
+		for ( int i = 1; i <= 3; i++ ) {
+			saveSession(idPrefix, i, cp, 0, 1, i);
+		}
+
+		final BasicOcppCriteria filter = new BasicOcppCriteria();
+		filter.setUserId(userId);
+		filter.setMax(max);
+		filter.setOffset(offset);
+
+		// WHEN
+		final FilterResults<ChargeSession, UUID> results = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		thenObject(results)
+			.as("Offset of the page returned")
+			.returns(expectedOffset, from(FilterResults::getStartingOffset))
+			.as("Count of the page returned")
+			.returns(expectedCount, from(FilterResults::getReturnedResultCount))
+			;
+		// @formatter:on
 	}
 
 	@Test
