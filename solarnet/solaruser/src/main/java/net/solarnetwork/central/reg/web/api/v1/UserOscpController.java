@@ -344,7 +344,7 @@ public class UserOscpController {
 			summary = "Delete a capacity provider",
 			description = """
 					Delete a capacity provider, with **the capacity groups that use it**, their settings, and
-					their assets.
+					their assets. The system can not authenticate in SolarNetwork any more.
 					""" + OscpApiDocs.DELETE_UNKNOWN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Capacity Providers delete",
 					url = UserApiDocs.OSCP_API_URL + "#capacity-providers-delete"))
@@ -491,7 +491,7 @@ public class UserOscpController {
 			summary = "Delete a capacity optimizer",
 			description = """
 					Delete a capacity optimizer, with **the capacity groups that use it**, their settings, and
-					their assets.
+					their assets. The system can not authenticate in SolarNetwork any more.
 					""" + OscpApiDocs.DELETE_UNKNOWN_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Capacity Optimizers delete",
 					url = UserApiDocs.OSCP_API_URL + "#capacity-optimizers-delete"))

@@ -92,16 +92,37 @@ public class DeleteAuthTokenTests {
 		// @formatter:on
 	}
 
+	/** A token of SolarNetwork itself is only deleted if no system uses it. */
 	@Test
-	public void flexibilityProvider() {
+	public void delete_flexibilityProvider() throws SQLException {
 		// GIVEN
 		final var id = new UserLongCompositePK(randomLong(), randomLong());
+		given(con.prepareStatement(any())).willReturn(stmt);
+
+		// WHEN
+		new DeleteAuthToken(OscpRole.FlexibilityProvider, id).createPreparedStatement(con);
 
 		// THEN
+		then(con).should().prepareStatement(sqlCaptor.capture());
+		then(stmt).should().setObject(1, id.getUserId(), Types.BIGINT);
+		then(stmt).should().setObject(2, id.getEntityId(), Types.BIGINT);
 		// @formatter:off
-		thenIllegalArgumentException()
-			.as("Tokens of SolarNetwork itself are not supported")
-			.isThrownBy(() -> new DeleteAuthToken(OscpRole.FlexibilityProvider, id))
+		and.then(sqlCaptor.getValue())
+			.as("SQL generated")
+			.isEqualTo("""
+				DELETE FROM solaroscp.oscp_fp_token t
+				WHERE t.user_id = ? AND t.id = ?
+					AND NOT EXISTS (
+						SELECT 1
+						FROM solaroscp.oscp_cp_conf c
+						WHERE c.user_id = t.user_id AND c.fp_id = t.id
+					)
+					AND NOT EXISTS (
+						SELECT 1
+						FROM solaroscp.oscp_co_conf c
+						WHERE c.user_id = t.user_id AND c.fp_id = t.id
+					)
+				""")
 			;
 		// @formatter:on
 	}

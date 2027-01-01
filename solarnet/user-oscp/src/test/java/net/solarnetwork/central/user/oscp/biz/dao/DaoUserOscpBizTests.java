@@ -920,6 +920,42 @@ public class DaoUserOscpBizTests {
 		then(secretBiz).shouldHaveNoMoreInteractions();
 	}
 
+	/** The token that the system authenticates with is of no use without it. */
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void deleteSystem_tokenDeleted(OscpRole role) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), new HashMap<>());
+
+		// WHEN
+		deleteSystem(role, conf.getId());
+
+		// THEN
+		final InOrder order = inOrder(systemDao(role), flexibilityProviderDao);
+		then(systemDao(role)).should(order).delete(any());
+		then(flexibilityProviderDao).should(order).deleteAuthToken(
+				new UserLongCompositePK(conf.getUserId(), conf.getFlexibilityProviderId()));
+		then(secretBiz).should().deleteSecret(secretName(role, conf));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void deleteSystem_unknown(OscpRole role) {
+		// WHEN
+		deleteSystem(role, new UserLongCompositePK(randomLong(), randomLong()));
+
+		// THEN
+		then(flexibilityProviderDao).shouldHaveNoInteractions();
+	}
+
+	private void deleteSystem(OscpRole role, UserLongCompositePK id) {
+		if ( role == OscpRole.CapacityProvider ) {
+			biz.deleteCapacityProvider(id.getUserId(), id.getEntityId());
+		} else {
+			biz.deleteCapacityOptimizer(id.getUserId(), id.getEntityId());
+		}
+	}
+
 	/** An empty secret, or empty settings, are the same as none. */
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', nullValues = "null", textBlock = """

@@ -30,6 +30,7 @@ import org.springframework.jdbc.core.JdbcOperations;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.FlexibilityProviderDao;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.CreateAuthToken;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.DeleteAuthToken;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectAuthRoleInfo;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectAuthTokenId;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.UpdateAuthToken;
@@ -40,7 +41,7 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
  * JDBC implementation of {@link FlexibilityProviderDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcFlexibilityProviderDao implements FlexibilityProviderDao {
 
@@ -71,6 +72,11 @@ public class JdbcFlexibilityProviderDao implements FlexibilityProviderDao {
 			cs.execute();
 			return cs.getString(1);
 		});
+	}
+
+	@Override
+	public boolean deleteAuthToken(UserLongCompositePK id) {
+		return jdbcOps.update(new DeleteAuthToken(OscpRole.FlexibilityProvider, id)) > 0;
 	}
 
 	@Override

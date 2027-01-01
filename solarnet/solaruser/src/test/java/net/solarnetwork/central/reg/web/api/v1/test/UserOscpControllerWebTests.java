@@ -302,6 +302,31 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 		performRequest(userId, HttpMethod.DELETE, path, null).andExpect(status().isOk());
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "/capacity-providers/$cp,cp", "/capacity-optimizers/$co,co" })
+	public void deleteSystem(String path, String type) throws Exception {
+		// GIVEN
+		final Long tokenId = insertedId(
+				"SELECT fp_id FROM solaroscp.oscp_%s_conf WHERE user_id = ?".formatted(type), userId);
+
+		// WHEN
+		performRequest(userId, HttpMethod.DELETE, path, null).andExpect(status().isOk());
+
+		// THEN
+		// @formatter:off
+		then(insertedId("SELECT count(*) FROM solaroscp.oscp_%s_conf WHERE user_id = ?".formatted(type), userId))
+			.as("System deleted")
+			.isZero()
+			;
+		then(jdbcTemplate.queryForList("SELECT id FROM solaroscp.oscp_fp_token WHERE user_id = ?",
+				Long.class, userId))
+			.as("Token of the system deleted, and that of the other system kept")
+			.hasSize(1)
+			.doesNotContain(tokenId)
+			;
+		// @formatter:on
+	}
+
 	/** One account can not see, change or delete what another one has. */
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """

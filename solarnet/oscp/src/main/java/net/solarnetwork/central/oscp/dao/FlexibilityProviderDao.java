@@ -28,7 +28,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DAO API for flexibility provider authorization.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface FlexibilityProviderDao extends AuthTokenAuthorizationDao {
 
@@ -45,5 +45,15 @@ public interface FlexibilityProviderDao extends AuthTokenAuthorizationDao {
 	 * @return the new token
 	 */
 	String createAuthToken(UserLongCompositePK id);
+
+	/**
+	 * Delete an authorization token, unless an external system still uses it.
+	 *
+	 * @param id
+	 *        the ID of the authorization token to delete
+	 * @return {@code true} if the token was deleted
+	 * @since 1.1
+	 */
+	boolean deleteAuthToken(UserLongCompositePK id);
 
 }

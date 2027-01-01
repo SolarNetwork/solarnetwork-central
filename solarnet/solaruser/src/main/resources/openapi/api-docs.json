@@ -85548,7 +85548,7 @@
       "delete" : {
         "tags" : [ "oscp" ],
         "summary" : "Delete a capacity optimizer",
-        "description" : "Delete a capacity optimizer, with **the capacity groups that use it**, their settings, and\ntheir assets.\nWhat does not exist is ignored.",
+        "description" : "Delete a capacity optimizer, with **the capacity groups that use it**, their settings, and\ntheir assets. The system can not authenticate in SolarNetwork any more.\nWhat does not exist is ignored.",
         "externalDocs" : {
           "description" : "Capacity Optimizers delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-optimizers-delete"
@@ -86802,7 +86802,7 @@
       "delete" : {
         "tags" : [ "oscp" ],
         "summary" : "Delete a capacity provider",
-        "description" : "Delete a capacity provider, with **the capacity groups that use it**, their settings, and\ntheir assets.\nWhat does not exist is ignored.",
+        "description" : "Delete a capacity provider, with **the capacity groups that use it**, their settings, and\ntheir assets. The system can not authenticate in SolarNetwork any more.\nWhat does not exist is ignored.",
         "externalDocs" : {
           "description" : "Capacity Providers delete",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-providers-delete"

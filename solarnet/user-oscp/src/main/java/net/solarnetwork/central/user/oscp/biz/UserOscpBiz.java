@@ -137,6 +137,10 @@ public interface UserOscpBiz {
 	/**
 	 * Delete a capacity provider configuration for a given user.
 	 *
+	 * <p>
+	 * The token that the system authenticates with is deleted, too.
+	 * </p>
+	 *
 	 * @param userId
 	 *        the ID of the user to get the configuration for
 	 * @param entityId
@@ -148,7 +152,11 @@ public interface UserOscpBiz {
 	void deleteCapacityProvider(Long userId, Long entityId);
 
 	/**
-	 * Get a capacity optimizer configuration for a given user.
+	 * Delete a capacity optimizer configuration for a given user.
+	 *
+	 * <p>
+	 * The token that the system authenticates with is deleted, too.
+	 * </p>
 	 *
 	 * @param userId
 	 *        the ID of the user to delete the configuration for

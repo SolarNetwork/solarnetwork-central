@@ -33,7 +33,14 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.domain.OscpRole;
 
 /**
- * Delete an authorization token of an external system.
+ * Delete an authorization token.
+ *
+ * <p>
+ * For a capacity provider or optimizer this is the token of the external
+ * system. For a flexibility provider it is the token that an external system
+ * authenticates with in SolarNetwork, which is not deleted as long as a system
+ * uses it.
+ * </p>
  *
  * <p>
  * The token itself must not be selected, because SolarUser has no access to it.
@@ -51,12 +58,12 @@ public final class DeleteAuthToken implements PreparedStatementCreator, SqlProvi
 	 * Constructor.
 	 *
 	 * @param type
-	 *        the type of system
+	 *        the type of token to delete
 	 * @param id
-	 *        the ID of the system
+	 *        the ID associated with the token
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}, or the {@code id} is not
-	 *         assigned, or {@code type} is not an external system
+	 *         assigned
 	 */
 	public DeleteAuthToken(OscpRole type, UserLongCompositePK id) {
 		super();
@@ -64,13 +71,27 @@ public final class DeleteAuthToken implements PreparedStatementCreator, SqlProvi
 		this.id = requireNonNullArgument(id, "id");
 		if ( !id.entityIdIsAssigned() ) {
 			throw new IllegalArgumentException("The entity ID must be assigned.");
-		} else if ( type == OscpRole.FlexibilityProvider ) {
-			throw new IllegalArgumentException("Flexibility Provider tokens cannot be deleted.");
 		}
 	}
 
 	@Override
 	public String getSql() {
+		if ( type == OscpRole.FlexibilityProvider ) {
+			return """
+					DELETE FROM solaroscp.oscp_fp_token t
+					WHERE t.user_id = ? AND t.id = ?
+						AND NOT EXISTS (
+							SELECT 1
+							FROM solaroscp.oscp_cp_conf c
+							WHERE c.user_id = t.user_id AND c.fp_id = t.id
+						)
+						AND NOT EXISTS (
+							SELECT 1
+							FROM solaroscp.oscp_co_conf c
+							WHERE c.user_id = t.user_id AND c.fp_id = t.id
+						)
+					""";
+		}
 		return """
 				DELETE FROM solaroscp.oscp_%s_token
 				WHERE user_id = ? AND id = ?

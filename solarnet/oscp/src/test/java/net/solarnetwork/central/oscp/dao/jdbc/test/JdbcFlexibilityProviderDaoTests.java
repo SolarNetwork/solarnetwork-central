@@ -100,6 +100,48 @@ public class JdbcFlexibilityProviderDaoTests extends AbstractJUnit5JdbcDaoTestSu
 	}
 
 	@Test
+	public void deleteAuthToken() {
+		// GIVEN
+		insert_authToken();
+		final String otherToken = dao.createAuthToken(UserLongCompositePK.unassignedEntityIdKey(userId));
+
+		// WHEN
+		final boolean result = dao.deleteAuthToken(lastAuthId);
+		final boolean again = dao.deleteAuthToken(lastAuthId);
+
+		// THEN
+		assertThat("Token deleted", result, is(equalTo(true)));
+		assertThat("No token left to delete", again, is(equalTo(false)));
+		List<Map<String, Object>> data = allTokenData(jdbcTemplate, OscpRole.FlexibilityProvider);
+		assertThat("Other token kept", data, hasSize(1));
+		assertThat("Other token", data.get(0), hasEntry("token", otherToken));
+	}
+
+	@Test
+	public void deleteAuthToken_used() {
+		// GIVEN
+		insert_authToken();
+		final var providerDao = new JdbcCapacityProviderConfigurationDao(jdbcTemplate);
+		final UserLongCompositePK providerId = providerDao.create(userId, OscpJdbcTestUtils
+				.newCapacityProviderConf(userId, lastAuthId.getEntityId(), MS_CLOCK.instant()));
+		final var optimizerDao = new JdbcCapacityOptimizerConfigurationDao(jdbcTemplate);
+		final UserLongCompositePK optimizerId = optimizerDao.create(userId, OscpJdbcTestUtils
+				.newCapacityOptimizerConf(userId, lastAuthId.getEntityId(), MS_CLOCK.instant()));
+
+		// WHEN
+		final boolean usedByBoth = dao.deleteAuthToken(lastAuthId);
+		providerDao.delete(providerDao.entityKey(providerId));
+		final boolean usedByOptimizer = dao.deleteAuthToken(lastAuthId);
+		optimizerDao.delete(optimizerDao.entityKey(optimizerId));
+		final boolean notUsed = dao.deleteAuthToken(lastAuthId);
+
+		// THEN
+		assertThat("Token of two systems kept", usedByBoth, is(equalTo(false)));
+		assertThat("Token of one system kept", usedByOptimizer, is(equalTo(false)));
+		assertThat("Token that is not used deleted", notUsed, is(equalTo(true)));
+	}
+
+	@Test
 	public void idForToken() {
 		// GIVEN
 		insert_authToken();

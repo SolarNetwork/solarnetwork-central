@@ -210,17 +210,34 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public void deleteCapacityProvider(Long userId, Long entityId) {
-		final var key = capacityProviderDao.entityKey(new UserLongCompositePK(userId, entityId));
-		capacityProviderDao.delete(key);
+		final var id = new UserLongCompositePK(userId, entityId);
+		final CapacityProviderConfiguration existing = capacityProviderDao.get(id);
+		capacityProviderDao.delete(capacityProviderDao.entityKey(id));
+		deleteFlexibilityProviderToken(existing);
 		deleteOauthClientSecret(OscpRole.CapacityProvider, userId, entityId);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public void deleteCapacityOptimizer(Long userId, Long entityId) {
-		final var key = capacityOptimizerDao.entityKey(new UserLongCompositePK(userId, entityId));
-		capacityOptimizerDao.delete(key);
+		final var id = new UserLongCompositePK(userId, entityId);
+		final CapacityOptimizerConfiguration existing = capacityOptimizerDao.get(id);
+		capacityOptimizerDao.delete(capacityOptimizerDao.entityKey(id));
+		deleteFlexibilityProviderToken(existing);
 		deleteOauthClientSecret(OscpRole.CapacityOptimizer, userId, entityId);
+	}
+
+	/**
+	 * Delete the token that a deleted system authenticated with.
+	 *
+	 * @param conf
+	 *        the deleted configuration, or {@code null} if there was none
+	 */
+	private void deleteFlexibilityProviderToken(@Nullable BaseOscpExternalSystemConfiguration<?> conf) {
+		if ( conf != null ) {
+			flexibilityProviderDao.deleteAuthToken(
+					new UserLongCompositePK(conf.getUserId(), conf.getFlexibilityProviderId()));
+		}
 	}
 
 	private void deleteOauthClientSecret(OscpRole role, Long userId, Long entityId) {
