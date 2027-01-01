@@ -51,7 +51,7 @@ import net.solarnetwork.central.test.CommonDbTestUtils;
  * Test cases for the {@link JdbcServerAuthConfigurationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcServerAuthConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -149,8 +149,43 @@ public class JdbcServerAuthConfigurationDaoTests extends AbstractJUnit5JdbcDaoTe
 		then(updated).as("Retrieved entity matches updated source")
 			.isEqualTo(conf)
 			.as("Entity saved updated values")
-			.matches(c -> c.isSameAs(updated));
+			.matches(c -> c.isSameAs(conf));
 		// @formatter:on
+	}
+
+	@Test
+	public void get_severalForServer() {
+		// GIVEN
+		insert();
+		final List<ServerAuthConfiguration> confs = new ArrayList<>();
+		for ( String identifier : List.of("CN=aaa", "CN=zzz") ) {
+			var conf = new ServerAuthConfiguration(userId, lastServer.getServerId(), identifier,
+					MS_CLOCK.instant(), randomString());
+			conf.setModified(conf.getCreated());
+			dao.save(conf);
+			confs.add(conf);
+		}
+
+		// WHEN
+		final List<ServerAuthConfiguration> results = confs.stream().map(c -> dao.get(c.getId()))
+				.toList();
+
+		// THEN
+		then(results).as("Entity of given identifier returned, not any of the server")
+				.containsExactlyElementsOf(confs);
+	}
+
+	@Test
+	public void get_otherIdentifier() {
+		// GIVEN
+		insert();
+
+		// WHEN
+		final ServerAuthConfiguration result = dao
+				.get(new UserLongStringCompositePK(userId, lastServer.getServerId(), randomString()));
+
+		// THEN
+		then(result).as("Entity of another identifier of the server not returned").isNull();
 	}
 
 	@Test

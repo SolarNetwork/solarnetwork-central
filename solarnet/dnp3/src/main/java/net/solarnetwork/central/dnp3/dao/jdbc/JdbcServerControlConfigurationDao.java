@@ -46,7 +46,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link ServerControlConfigurationDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcServerControlConfigurationDao implements ServerControlConfigurationDao {
 
@@ -115,6 +115,7 @@ public class JdbcServerControlConfigurationDao implements ServerControlConfigura
 
 	private static final String TABLE_NAME = "solardnp3.dnp3_server_ctrl";
 	private static final String SERVER_ID_COLUMN_NAME = "server_id";
+	private static final String SOURCE_ID_COLUMN_NAME = "control_id";
 	private static final String[] PK_COLUMN_NAMES = new String[] { "user_id", SERVER_ID_COLUMN_NAME,
 			"idx" };
 
@@ -137,8 +138,8 @@ public class JdbcServerControlConfigurationDao implements ServerControlConfigura
 	@Override
 	public int updateEnabledStatus(Long userId, @Nullable ServerDataPointFilter filter,
 			boolean enabled) {
-		var sql = new UpdateEnabledServerDataPointFilter(TABLE_NAME, SERVER_ID_COLUMN_NAME, userId,
-				filter, enabled);
+		var sql = new UpdateEnabledServerDataPointFilter(TABLE_NAME, SERVER_ID_COLUMN_NAME,
+				SOURCE_ID_COLUMN_NAME, userId, filter, enabled);
 		return jdbcOps.update(sql);
 	}
 

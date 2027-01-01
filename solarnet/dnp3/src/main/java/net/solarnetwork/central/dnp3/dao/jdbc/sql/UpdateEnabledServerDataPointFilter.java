@@ -37,12 +37,13 @@ import net.solarnetwork.central.dnp3.dao.ServerDataPointFilter;
  * Update the enabled flag of server data point-related entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpdateEnabledServerDataPointFilter implements PreparedStatementCreator, SqlProvider {
 
 	private final String tableName;
 	private final String serverIdColumnName;
+	private final String sourceIdColumnName;
 	private final Long userId;
 	private final @Nullable ServerDataPointFilter filter;
 	private final boolean enabled;
@@ -54,6 +55,8 @@ public final class UpdateEnabledServerDataPointFilter implements PreparedStateme
 	 *        the table name to update
 	 * @param serverIdColumnName
 	 *        the server ID column name
+	 * @param sourceIdColumnName
+	 *        the source ID (or control ID) column name
 	 * @param userId
 	 *        the user ID of the entity to update
 	 * @param filter
@@ -63,11 +66,13 @@ public final class UpdateEnabledServerDataPointFilter implements PreparedStateme
 	 * @throws IllegalArgumentException
 	 *         if any argument other than {@code filter} is {@code null}
 	 */
-	public UpdateEnabledServerDataPointFilter(String tableName, String serverIdColumnName, Long userId,
-			@Nullable ServerDataPointFilter filter, boolean enabled) {
+	public UpdateEnabledServerDataPointFilter(String tableName, String serverIdColumnName,
+			String sourceIdColumnName, Long userId, @Nullable ServerDataPointFilter filter,
+			boolean enabled) {
 		super();
 		this.tableName = requireNonNullArgument(tableName, "tableName");
 		this.serverIdColumnName = requireNonNullArgument(serverIdColumnName, "serverIdColumnName");
+		this.sourceIdColumnName = requireNonNullArgument(sourceIdColumnName, "sourceIdColumnName");
 		this.userId = requireNonNullArgument(userId, "userId");
 		this.filter = filter;
 		this.enabled = enabled;
@@ -107,7 +112,7 @@ public final class UpdateEnabledServerDataPointFilter implements PreparedStateme
 			whereOptimizedArrayContains(filter.getNodeIds(), "node_id", where);
 		}
 		if ( filter.hasSourceCriteria() ) {
-			whereOptimizedArrayContains(filter.getSourceIds(), "source_id", where);
+			whereOptimizedArrayContains(filter.getSourceIds(), sourceIdColumnName, where);
 		}
 		if ( filter.hasEnabledCriteria() ) {
 			where.append("\tAND enabled = ?\n");

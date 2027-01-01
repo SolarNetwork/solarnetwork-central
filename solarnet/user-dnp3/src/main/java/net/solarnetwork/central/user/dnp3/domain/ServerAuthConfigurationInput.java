@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.dnp3.domain;
 
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -34,17 +35,25 @@ import net.solarnetwork.central.domain.UserLongStringCompositePK;
  * DTO for DNP3 server auth configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "Dnp3ServerAuthorizationInput",
+		description = "A server authorization to save, which its `identifier` identifies.")
 public class ServerAuthConfigurationInput
 		extends BaseDnp3ConfigurationInput<ServerAuthConfiguration, UserLongStringCompositePK> {
 
+	@Schema(description = """
+			The subject distinguished name of the client certificate that can connect, in RFC 2253 form,
+			without spaces after the commas. `openssl x509 -noout -subject -nameopt RFC2253,-esc_msb`
+			shows that of a certificate, after `subject=`. Any other form is saved, but does not match
+			the certificate.""", example = "CN=example.com,C=NZ")
 	@NotNull
 	@NotBlank
 	@Size(max = 512)
 	private @Nullable String identifier;
 
+	@Schema(description = "A name, for display.", example = "Test Server Auth")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)

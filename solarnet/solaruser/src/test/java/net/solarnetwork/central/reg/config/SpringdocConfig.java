@@ -75,6 +75,11 @@ import net.solarnetwork.central.din.domain.CredentialConfiguration;
 import net.solarnetwork.central.din.domain.EndpointAuthConfiguration;
 import net.solarnetwork.central.din.domain.EndpointConfiguration;
 import net.solarnetwork.central.din.domain.TransformConfiguration;
+import net.solarnetwork.central.dnp3.domain.ServerAuthConfiguration;
+import net.solarnetwork.central.dnp3.domain.ServerConfiguration;
+import net.solarnetwork.central.dnp3.domain.ServerControlConfiguration;
+import net.solarnetwork.central.dnp3.domain.ServerMeasurementConfiguration;
+import net.solarnetwork.central.dnp3.domain.TrustedIssuerCertificate;
 import net.solarnetwork.central.domain.HttpRequestInfo;
 import net.solarnetwork.central.domain.LocationRequest;
 import net.solarnetwork.central.domain.LocationRequestInfo;
@@ -121,6 +126,7 @@ import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
 import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsOAuthController;
 import net.solarnetwork.central.reg.web.api.v1.UserDatumInputController;
+import net.solarnetwork.central.reg.web.api.v1.UserDnp3Controller;
 import net.solarnetwork.central.reg.web.api.v1.UserEventController;
 import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
 import net.solarnetwork.central.reg.web.api.v1.UserInstructionInputController;
@@ -168,6 +174,12 @@ import net.solarnetwork.central.reg.web.domain.din.DatumInputEndpointAuthorizati
 import net.solarnetwork.central.reg.web.domain.din.DatumInputEndpointResponse;
 import net.solarnetwork.central.reg.web.domain.din.DatumInputTransformPreviewResponse;
 import net.solarnetwork.central.reg.web.domain.din.DatumInputTransformResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerAuthorizationResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerControlResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerDataPointsResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerMeasurementResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerResponse;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3TrustedIssuerCertificateResponse;
 import net.solarnetwork.central.reg.web.domain.expire.DatumDeleteJobResponse;
 import net.solarnetwork.central.reg.web.domain.expire.DatumExpirePolicyResponse;
 import net.solarnetwork.central.reg.web.domain.expire.DatumIdResponse;
@@ -237,6 +249,7 @@ import net.solarnetwork.central.user.datum.expire.domain.DatumDeleteJobInfo;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxAggregatePublishConfiguration;
 import net.solarnetwork.central.user.datum.flux.domain.UserFluxDefaultAggregatePublishConfiguration;
 import net.solarnetwork.central.user.din.domain.TransformOutput;
+import net.solarnetwork.central.user.dnp3.domain.ServerConfigurations;
 import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
 import net.solarnetwork.central.user.domain.User;
 import net.solarnetwork.central.user.domain.UserAuthToken;
@@ -330,10 +343,10 @@ public class SpringdocConfig {
 			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
 			NodesController.class, UserAuthTokenController.class, UserCloudIntegrationsController.class,
 			UserCloudIntegrationsControlsController.class, UserCloudIntegrationsOAuthController.class,
-			UserDatumInputController.class, UserEventController.class, UserFluxSettingsController.class,
-			UserInstructionInputController.class, UserMetadataController.class,
-			UserNodeInstructionsController.class, UserOcppController.class, UserOscpController.class,
-			UserSecretsController.class);
+			UserDatumInputController.class, UserDnp3Controller.class, UserEventController.class,
+			UserFluxSettingsController.class, UserInstructionInputController.class,
+			UserMetadataController.class, UserNodeInstructionsController.class, UserOcppController.class,
+			UserOscpController.class, UserSecretsController.class);
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -425,6 +438,12 @@ public class SpringdocConfig {
 			entry(ChargePointSettings.class, OcppChargerSettingsResponse.class),
 			entry(ChargeSession.class, OcppSessionResponse.class),
 			entry(UserSettings.class, OcppSettingsResponse.class),
+			entry(ServerAuthConfiguration.class, Dnp3ServerAuthorizationResponse.class),
+			entry(ServerConfiguration.class, Dnp3ServerResponse.class),
+			entry(ServerConfigurations.class, Dnp3ServerDataPointsResponse.class),
+			entry(ServerControlConfiguration.class, Dnp3ServerControlResponse.class),
+			entry(ServerMeasurementConfiguration.class, Dnp3ServerMeasurementResponse.class),
+			entry(TrustedIssuerCertificate.class, Dnp3TrustedIssuerCertificateResponse.class),
 			entry(AssetConfiguration.class, OscpAssetResponse.class),
 			entry(CapacityGroupConfiguration.class, OscpCapacityGroupResponse.class),
 			entry(CapacityGroupSettings.class, OscpCapacityGroupSettingsResponse.class),

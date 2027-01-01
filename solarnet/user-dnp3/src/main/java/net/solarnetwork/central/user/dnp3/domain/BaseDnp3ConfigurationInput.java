@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.dnp3.domain;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import io.swagger.v3.oas.annotations.media.Schema;
 import net.solarnetwork.central.dao.BaseUserModifiableEntity;
 import net.solarnetwork.central.domain.UserRelatedCompositeKey;
 
@@ -34,11 +35,13 @@ import net.solarnetwork.central.domain.UserRelatedCompositeKey;
  * @param <K>
  *        the key type
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public abstract class BaseDnp3ConfigurationInput<C extends BaseUserModifiableEntity<C, K>, K extends UserRelatedCompositeKey<K>>
 		implements Dnp3ConfigurationInput<C, K> {
 
+	@Schema(description = """
+			`true` if it can be used. It is `false` if left out, also in an update.""", example = "true")
 	private boolean enabled;
 
 	/**

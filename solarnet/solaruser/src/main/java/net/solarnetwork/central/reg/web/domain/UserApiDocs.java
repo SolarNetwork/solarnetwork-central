@@ -205,6 +205,20 @@ public final class UserApiDocs {
 	 */
 	public static final String OSCP_GUIDE_URL = ApiDocs.WIKI_URL + "OSCP";
 
+	/**
+	 * The SolarUser DNP3 API wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DNP3_API_URL = ApiDocs.WIKI_URL + "SolarUser-DNP3-API";
+
+	/**
+	 * The DNP3 guide wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String DNP3_GUIDE_URL = ApiDocs.WIKI_URL + "DNP3";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 

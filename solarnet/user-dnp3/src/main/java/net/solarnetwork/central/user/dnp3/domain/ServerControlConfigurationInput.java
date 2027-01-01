@@ -22,9 +22,14 @@
 
 package net.solarnetwork.central.user.dnp3.domain;
 
+import static net.solarnetwork.central.domain.EntityConstants.SOURCE_ID_MAX_LENGTH;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.dnp3.domain.ControlType;
 import net.solarnetwork.central.dnp3.domain.ServerControlConfiguration;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
@@ -33,8 +38,11 @@ import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
  * DTO for DNP3 server control configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
+@SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "Dnp3ServerControlInput",
+		description = "A server control to save: a DNP3 data point that clients can read, and operate.")
 public class ServerControlConfigurationInput
 		extends BaseServerDatumStreamConfigurationInput<ServerControlConfiguration, ControlType> {
 
@@ -48,6 +56,35 @@ public class ServerControlConfigurationInput
 	}
 
 	/**
+	 * Get the source ID.
+	 * <p>
+	 * This is an alias for {@link #getControlId()}, and documented as that
+	 * only.
+	 * </p>
+	 *
+	 * @return the source ID
+	 */
+	@Schema(hidden = true)
+	@Override
+	public @Nullable String getSourceId() {
+		return super.getSourceId();
+	}
+
+	/**
+	 * Get the datum property name.
+	 *
+	 * @return the property
+	 */
+	@Schema(description = """
+			The property of the datum that the value comes from. Without one it is `val`, or else `value`,
+			or else the first status property of the datum.""",
+			example = "val")
+	@Override
+	public @Nullable String getProperty() {
+		return super.getProperty();
+	}
+
+	/**
 	 * Get the control ID.
 	 * <p>
 	 * This is an alias for {@link #getSourceId()}.
@@ -55,6 +92,12 @@ public class ServerControlConfigurationInput
 	 *
 	 * @return the control ID
 	 */
+	@Schema(description = """
+			The control to operate, which is also the source of the datum stream that the value comes
+			from.""", example = "switch/1")
+	@NotNull
+	@NotBlank
+	@Size(max = SOURCE_ID_MAX_LENGTH)
 	public final @Nullable String getControlId() {
 		return getSourceId();
 	}

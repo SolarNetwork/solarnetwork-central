@@ -37,7 +37,7 @@ import net.solarnetwork.central.dnp3.domain.ServerAuthConfiguration;
  * Support for INSERT ... ON CONFLICT {@link ServerAuthConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpsertServerAuthConfiguration implements PreparedStatementCreator, SqlProvider {
 
@@ -52,7 +52,7 @@ public final class UpsertServerAuthConfiguration implements PreparedStatementCre
 			ON CONFLICT (user_id, server_id, ident) DO UPDATE
 				SET modified = COALESCE(EXCLUDED.modified, CURRENT_TIMESTAMP)
 					, enabled = EXCLUDED.enabled
-					, ident = EXCLUDED.ident
+					, cname = EXCLUDED.cname
 			""";
 
 	private final Long userId;

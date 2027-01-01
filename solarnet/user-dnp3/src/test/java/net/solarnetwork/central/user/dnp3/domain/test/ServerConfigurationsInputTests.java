@@ -44,7 +44,7 @@ import net.solarnetwork.central.user.dnp3.domain.ServerMeasurementConfigurationI
  * Test cases for the {@link ServerConfigurationsInput} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class ServerConfigurationsInputTests {
 
@@ -110,7 +110,7 @@ public class ServerConfigurationsInputTests {
 			.map(Object::toString)
 			.containsExactlyInAnyOrder(
 				"measurementConfigs[1].sourceId",
-				"controlConfigs[0].sourceId"
+				"controlConfigs[0].controlId"
 			)
 			;
 		// @formatter:on

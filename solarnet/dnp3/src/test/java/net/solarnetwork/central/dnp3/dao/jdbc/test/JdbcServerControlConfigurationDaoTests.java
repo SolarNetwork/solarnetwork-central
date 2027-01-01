@@ -64,7 +64,7 @@ import net.solarnetwork.central.user.domain.UserNodePK;
  * Test cases for the {@link JdbcServerControlConfigurationDao} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcServerControlConfigurationDaoTests extends AbstractJUnit5JdbcDaoTestSupport {
 
@@ -492,6 +492,73 @@ public class JdbcServerControlConfigurationDaoTests extends AbstractJUnit5JdbcDa
 						&& groupId.equals(e.getServerId()) && e.getIndex().intValue() < 2)
 				.toArray(ServerControlConfiguration[]::new);
 		then(results).as("Results for group returned after deletion").contains(expected);
+	}
+
+	private ServerControlConfiguration insertControl(Long serverId, int index, String controlId) {
+		var conf = new ServerControlConfiguration(userId, serverId, index, MS_CLOCK.instant(),
+				randomLong(), controlId, ControlType.Binary);
+		conf.setModified(conf.getCreated());
+		conf.setEnabled(true);
+		dao.save(conf);
+		return conf;
+	}
+
+	@Test
+	public void findFiltered_controlIds() {
+		// GIVEN
+		final Long serverId = serverDao
+				.create(userId, Dnp3JdbcTestUtils.newServerConfiguration(userId, randomString()))
+				.getEntityId();
+		final ServerControlConfiguration conf1 = insertControl(serverId, 0, "switch/1");
+		final ServerControlConfiguration conf2 = insertControl(serverId, 1, "switch/2");
+		insertControl(serverId, 2, "switch/3");
+
+		// WHEN
+		final BasicFilter oneFilter = new BasicFilter();
+		oneFilter.setUserId(userId);
+		oneFilter.setSourceId("switch/2");
+		final var oneResult = dao.findFiltered(oneFilter);
+
+		final BasicFilter severalFilter = new BasicFilter();
+		severalFilter.setUserId(userId);
+		severalFilter.setSourceIds(new String[] { "switch/1", "switch/2" });
+		final var severalResult = dao.findFiltered(severalFilter);
+
+		// THEN
+		then(oneResult).as("Control with given ID returned").containsExactly(conf2);
+		then(severalResult).as("Controls with any given ID returned").containsExactly(conf1, conf2);
+	}
+
+	@Test
+	public void updateEnabledStatus_controlIds() {
+		// GIVEN
+		final Long serverId = serverDao
+				.create(userId, Dnp3JdbcTestUtils.newServerConfiguration(userId, randomString()))
+				.getEntityId();
+		insertControl(serverId, 0, "switch/1");
+		insertControl(serverId, 1, "switch/2");
+		insertControl(serverId, 2, "switch/3");
+
+		// WHEN
+		final BasicFilter oneFilter = new BasicFilter();
+		oneFilter.setSourceId("switch/2");
+		final int oneResult = dao.updateEnabledStatus(userId, oneFilter, false);
+
+		final BasicFilter severalFilter = new BasicFilter();
+		severalFilter.setSourceIds(new String[] { "switch/1", "switch/2" });
+		severalFilter.setEnabled(true);
+		final int severalResult = dao.updateEnabledStatus(userId, severalFilter, false);
+
+		// THEN
+		then(oneResult).as("Control with given ID updated").isOne();
+		then(severalResult).as("Enabled control with any given ID updated").isOne();
+		// @formatter:off
+		then(dao.findAll(userId, serverId, null))
+			.as("Only controls with given IDs disabled")
+			.extracting(ServerControlConfiguration::isEnabled)
+			.containsExactly(false, false, true)
+			;
+		// @formatter:on
 	}
 
 }

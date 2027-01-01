@@ -57,7 +57,7 @@ import net.solarnetwork.dao.FilterResults;
  * Service API for SolarUser DNP3 support.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface UserDnp3Biz {
 
@@ -68,7 +68,7 @@ public interface UserDnp3Biz {
 	 *        the user to save the certificates for
 	 * @param certificates
 	 *        the certificates to save
-	 * @return the saved certificate entities
+	 * @return the saved certificate entities, as stored
 	 */
 	Collection<TrustedIssuerCertificate> saveTrustedIssuerCertificates(Long userId,
 			X509Certificate[] certificates);
@@ -398,6 +398,10 @@ public interface UserDnp3Biz {
 	 * @return the generated server configurations
 	 * @throws IOException
 	 *         if an IO error occurs
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if a
+	 *         server entity matching {@code userId} and {@code serverId} does
+	 *         not exist
 	 * @throws IllegalArgumentException
 	 *         if a parsing error occurs
 	 * @throws jakarta.validation.ConstraintViolationException
@@ -409,6 +413,11 @@ public interface UserDnp3Biz {
 	/**
 	 * Export server measurement and control configurations as CSV.
 	 *
+	 * <p>
+	 * Nothing is written to {@code out} until all configurations have been
+	 * loaded.
+	 * </p>
+	 *
 	 * @param userId
 	 *        the ID of the user to import configurations for
 	 * @param filter
@@ -417,6 +426,10 @@ public interface UserDnp3Biz {
 	 *        the output stream to write to
 	 * @param locale
 	 *        a locale for messages, or {@code null} to use the runtime default
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
+	 *         {@code filter} has a server ID, and a server entity matching
+	 *         {@code userId} and that ID does not exist
 	 * @throws IOException
 	 *         if an IO error occurs
 	 * @see #importServerConfigurationsCsv(Long, Long, InputStreamSource,

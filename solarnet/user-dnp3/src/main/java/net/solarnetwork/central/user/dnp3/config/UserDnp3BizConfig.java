@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.dnp3.config;
 
 import static net.solarnetwork.central.dnp3.config.SolarNetDnp3Configuration.DNP3;
+import java.time.InstantSource;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,7 @@ import net.solarnetwork.central.user.dnp3.biz.dao.DaoUserDnp3Biz;
  * Configuration for User DNP3 services.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 @Profile(DNP3)
@@ -81,8 +82,8 @@ public class UserDnp3BizConfig {
 	@Bean
 	public DaoUserDnp3Biz userDnp3Biz(
 			@Qualifier("server-import-csv-example-resources") Map<String, String> exampleResoruces) {
-		var biz = new DaoUserDnp3Biz(trustedCertDao, serverDao, serverAuthDao, serverMeasurementDao,
-				serverControlDao, resourceLoader);
+		var biz = new DaoUserDnp3Biz(InstantSource.system(), trustedCertDao, serverDao, serverAuthDao,
+				serverMeasurementDao, serverControlDao, resourceLoader);
 		biz.setValidator(validator);
 		if ( exampleResoruces != null && !exampleResoruces.isEmpty() ) {
 			biz.setCsvImportExampleResources(exampleResoruces);

@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -86,10 +87,11 @@ import net.solarnetwork.dao.FilterResults;
  * DAO-based implementation of {@link UserDnp3Biz}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class DaoUserDnp3Biz implements UserDnp3Biz {
 
+	private final InstantSource clock;
 	private final TrustedIssuerCertificateDao trustedCertDao;
 	private final ServerConfigurationDao serverDao;
 	private final ServerAuthConfigurationDao serverAuthDao;
@@ -104,6 +106,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	/**
 	 * Constructor.
 	 *
+	 * @param clock
+	 *        the clock to use
 	 * @param trustedCertDao
 	 *        the trusted certificate DAO to use
 	 * @param serverDao
@@ -119,11 +123,12 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	 * @throws IllegalArgumentException
 	 *         if any argument is {@code null}
 	 */
-	public DaoUserDnp3Biz(TrustedIssuerCertificateDao trustedCertDao, ServerConfigurationDao serverDao,
-			ServerAuthConfigurationDao serverAuthDao,
+	public DaoUserDnp3Biz(InstantSource clock, TrustedIssuerCertificateDao trustedCertDao,
+			ServerConfigurationDao serverDao, ServerAuthConfigurationDao serverAuthDao,
 			ServerMeasurementConfigurationDao serverMeasurementDao,
 			ServerControlConfigurationDao serverControlDao, ResourceLoader resourceLoader) {
 		super();
+		this.clock = requireNonNullArgument(clock, "clock");
 		this.trustedCertDao = requireNonNullArgument(trustedCertDao, "trustedCertDao");
 		this.serverDao = requireNonNullArgument(serverDao, "serverDao");
 		this.serverAuthDao = requireNonNullArgument(serverAuthDao, "serverAuthDao");
@@ -143,19 +148,33 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 		this.csvImportExampleResources = importExampleMapping;
 	}
 
+	/**
+	 * Require a server of an account to exist.
+	 *
+	 * @param userId
+	 *        the account ID
+	 * @param serverId
+	 *        the server ID
+	 * @throws AuthorizationException
+	 *         if the server does not exist
+	 */
+	private void requireServer(Long userId, Long serverId) {
+		requireNonNullObject(serverDao.get(new UserLongCompositePK(userId, serverId)), serverId);
+	}
+
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Collection<TrustedIssuerCertificate> saveTrustedIssuerCertificates(Long userId,
 			X509Certificate[] certificates) {
 		requireNonEmptyArgument(certificates, "certificates");
 		List<TrustedIssuerCertificate> result = new ArrayList<>(certificates.length);
-		Instant now = Instant.now();
+		final Instant now = clock.instant();
 		for ( X509Certificate cert : certificates ) {
 			TrustedIssuerCertificate trusted = new TrustedIssuerCertificate(userId, cert, now);
 			trusted.setModified(now);
 			trusted.setEnabled(true);
-			trustedCertDao.save(trusted);
-			result.add(trusted);
+			final UserStringCompositePK pk = trustedCertDao.save(trusted);
+			result.add(requireNonNullObject(trustedCertDao.get(pk), pk));
 		}
 		return result;
 	}
@@ -163,7 +182,7 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public void deleteTrustedIssuerCertificate(Long userId, String subjectDn) {
-		trustedCertDao.delete(new TrustedIssuerCertificate(userId, subjectDn, Instant.now()));
+		trustedCertDao.delete(new TrustedIssuerCertificate(userId, subjectDn, Instant.EPOCH));
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
@@ -179,7 +198,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerConfiguration createServer(Long userId, ServerConfigurationInput input) {
 		UserLongCompositePK unassignedId = unassignedEntityIdKey(userId);
-		ServerConfiguration conf = requireNonNullArgument(input, "input").toEntity(unassignedId);
+		ServerConfiguration conf = requireNonNullArgument(input, "input").toEntity(unassignedId,
+				clock.instant());
 
 		UserLongCompositePK pk = serverDao.create(userId, conf);
 		return requireNonNullObject(serverDao.get(pk), pk);
@@ -189,7 +209,7 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerConfiguration updateServer(Long userId, Long serverId, ServerConfigurationInput input) {
 		ServerConfiguration conf = requireNonNullArgument(input, "input")
-				.toEntity(new UserLongCompositePK(userId, serverId));
+				.toEntity(new UserLongCompositePK(userId, serverId), clock.instant());
 
 		UserLongCompositePK pk = requireNonNullObject(serverDao.save(conf), serverId);
 		return requireNonNullObject(serverDao.get(pk), pk);
@@ -214,8 +234,9 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerAuthConfiguration saveServerAuth(Long userId, Long serverId, String identity,
 			ServerAuthConfigurationInput input) {
+		requireServer(userId, serverId);
 		ServerAuthConfiguration conf = requireNonNullArgument(input, "input")
-				.toEntity(new UserLongStringCompositePK(userId, serverId, identity));
+				.toEntity(new UserLongStringCompositePK(userId, serverId, identity), clock.instant());
 
 		UserLongStringCompositePK pk = requireNonNullObject(serverAuthDao.save(conf), serverId);
 		return requireNonNullObject(serverAuthDao.get(pk), pk);
@@ -241,8 +262,9 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerMeasurementConfiguration saveServerMeasurement(Long userId, Long serverId,
 			Integer index, ServerMeasurementConfigurationInput input) {
+		requireServer(userId, serverId);
 		ServerMeasurementConfiguration conf = requireNonNullArgument(input, "input")
-				.toEntity(new UserLongIntegerCompositePK(userId, serverId, index));
+				.toEntity(new UserLongIntegerCompositePK(userId, serverId, index), clock.instant());
 
 		UserLongIntegerCompositePK pk = requireNonNullObject(serverMeasurementDao.save(conf), serverId);
 		return requireNonNullObject(serverMeasurementDao.get(pk), pk);
@@ -269,8 +291,9 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerControlConfiguration saveServerControl(Long userId, Long serverId, Integer index,
 			ServerControlConfigurationInput input) {
+		requireServer(userId, serverId);
 		ServerControlConfiguration conf = requireNonNullArgument(input, "input")
-				.toEntity(new UserLongIntegerCompositePK(userId, serverId, index));
+				.toEntity(new UserLongIntegerCompositePK(userId, serverId, index), clock.instant());
 
 		UserLongIntegerCompositePK pk = requireNonNullObject(serverControlDao.save(conf), serverId);
 		return requireNonNullObject(serverControlDao.get(pk), pk);
@@ -346,7 +369,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerConfigurations importServerConfigurationsCsv(Long userId, Long serverId,
 			InputStreamSource csv, Locale locale) throws IOException {
-		final Instant date = Instant.now();
+		requireServer(userId, serverId);
+		final Instant date = clock.instant();
 		ServerConfigurationsInput result;
 		try (CsvReader<CsvRecord> in = CsvReader.builder().allowExtraFields(true)
 				.allowMissingFields(true)
@@ -402,12 +426,18 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public void exportServerConfigurationsCsv(Long userId, @Nullable ServerDataPointFilter filter,
 			OutputStream out, Locale locale) throws IOException {
+		if ( filter != null && filter.hasServerCriteria() ) {
+			for ( Long serverId : filter.serverIds() ) {
+				requireServer(userId, serverId);
+			}
+		}
+		// load everything before opening the writer, because closing that completes the output: after an
+		// error the output would look like that of a server without any data points
+		final var confs = new ServerConfigurations(serverMeasurementsForUser(userId, filter),
+				serverControlsForUser(userId, filter));
 		try (CsvWriter csv = CsvWriter.builder().build(out)) {
-			var measurements = serverMeasurementsForUser(userId, filter);
-			var controls = serverControlsForUser(userId, filter);
 			new ServerConfigurationsCsvWriter(csv, csvImportMessageSource,
-					locale != null ? locale : Locale.getDefault())
-							.generateCsv(new ServerConfigurations(measurements, controls));
+					locale != null ? locale : Locale.getDefault()).generateCsv(confs);
 		}
 	}
 

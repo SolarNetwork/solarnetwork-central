@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.dnp3.domain;
 
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -34,12 +35,17 @@ import net.solarnetwork.central.domain.UserStringCompositePK;
  * DTO for DNP3 trusted issuer certificate configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "Dnp3TrustedIssuerCertificateInput",
+		description = "The enabled status to give a trusted issuer certificate.")
 public class TrustedIssuerCertificateInput
 		extends BaseDnp3ConfigurationInput<TrustedIssuerCertificate, UserStringCompositePK> {
 
+	@Schema(description = """
+			The subject distinguished name of the certificate, exactly as in the list of certificates.""",
+			example = "CN=Example Root CA,OU=Example Certification Authority,O=Example Dot Com")
 	@NotNull
 	@NotBlank
 	@Size(max = 512)

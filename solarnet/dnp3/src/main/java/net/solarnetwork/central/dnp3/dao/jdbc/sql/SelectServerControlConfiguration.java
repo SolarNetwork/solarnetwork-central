@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link ServerControlConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectServerControlConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -113,7 +113,7 @@ public final class SelectServerControlConfiguration
 			idx += whereOptimizedArrayContains(filter.getNodeIds(), "dsc.node_id", where);
 		}
 		if ( filter.hasSourceCriteria() ) {
-			idx += whereOptimizedArrayContains(filter.getSourceIds(), "dsc.source_id", where);
+			idx += whereOptimizedArrayContains(filter.getSourceIds(), "dsc.control_id", where);
 		}
 		if ( filter.hasEnabledCriteria() ) {
 			where.append("\tAND dsc.enabled = ?\n");

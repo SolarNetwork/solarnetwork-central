@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
+import de.siegmar.fastcsv.reader.CsvParseException;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import net.solarnetwork.central.dnp3.domain.ControlType;
@@ -73,7 +74,7 @@ import net.solarnetwork.domain.CodedValue;
  * </ol>
  *
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 public class ServerConfigurationsCsvParser {
 
@@ -113,7 +114,14 @@ public class ServerConfigurationsCsvParser {
 		if ( csv == null ) {
 			return null;
 		}
-		csv.skipLines(1); // skip header
+		try {
+			csv.skipLines(1); // skip header
+		} catch ( CsvParseException e ) {
+			throw new IllegalArgumentException(
+					messageSource.getMessage("dnp3.config.import.csv.error.empty", null,
+							"The CSV is empty: it must have a header row.", locale),
+					e);
+		}
 		int rowNum = 1;
 		for ( CsvRecord row : csv ) {
 			rowNum++;

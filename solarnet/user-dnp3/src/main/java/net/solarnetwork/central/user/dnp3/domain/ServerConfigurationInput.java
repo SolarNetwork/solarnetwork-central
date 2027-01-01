@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.dnp3.domain;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -35,12 +36,14 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * DTO for DNP3 server configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
+@Schema(name = "Dnp3ServerInput", description = "A server to save.")
 public class ServerConfigurationInput
 		extends BaseDnp3ConfigurationInput<ServerConfiguration, UserLongCompositePK> {
 
+	@Schema(description = "A name, for display.", example = "Test Server")
 	@NotNull
 	@NotBlank
 	@Size(max = 64)

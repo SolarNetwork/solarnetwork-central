@@ -46,7 +46,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link ServerAuthConfigurationDao}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class JdbcServerAuthConfigurationDao implements ServerAuthConfigurationDao {
 
@@ -100,7 +100,7 @@ public class JdbcServerAuthConfigurationDao implements ServerAuthConfigurationDa
 		filter.setUserId(
 				requireNonNullArgument(requireNonNullArgument(id, "id").getUserId(), "id.userId"));
 		filter.setServerId(requireNonNullArgument(id.getGroupId(), "id.groupId"));
-		filter.setSubjectDn(requireNonNullArgument(id.getEntityId(), "id.entityId"));
+		filter.setIdentifier(requireNonNullArgument(id.getEntityId(), "id.entityId"));
 		var sql = new SelectServerAuthConfiguration(filter);
 		var results = executeFilterQuery(jdbcOps, filter, sql,
 				ServerAuthConfigurationRowMapper.INSTANCE);

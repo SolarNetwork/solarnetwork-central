@@ -23,13 +23,24 @@
 package net.solarnetwork.central.user.dnp3.biz.dao.test;
 
 import static java.util.Arrays.asList;
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
+import static org.assertj.core.api.BDDAssertions.thenThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -38,21 +49,32 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.dao.DataAccessResourceFailureException;
 import net.solarnetwork.central.dnp3.dao.BasicFilter;
 import net.solarnetwork.central.dnp3.dao.ServerAuthConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.ServerConfigurationDao;
@@ -62,13 +84,21 @@ import net.solarnetwork.central.dnp3.dao.ServerMeasurementConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.TrustedIssuerCertificateDao;
 import net.solarnetwork.central.dnp3.domain.ControlType;
 import net.solarnetwork.central.dnp3.domain.MeasurementType;
+import net.solarnetwork.central.dnp3.domain.ServerConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerControlConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerMeasurementConfiguration;
 import net.solarnetwork.central.dnp3.domain.TrustedIssuerCertificate;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
+import net.solarnetwork.central.domain.UserStringCompositePK;
+import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.security.CertificateUtils;
 import net.solarnetwork.central.user.dnp3.biz.dao.DaoUserDnp3Biz;
+import net.solarnetwork.central.user.dnp3.domain.ServerAuthConfigurationInput;
 import net.solarnetwork.central.user.dnp3.domain.ServerConfigurations;
+import net.solarnetwork.central.user.dnp3.domain.ServerControlConfigurationInput;
+import net.solarnetwork.central.user.dnp3.domain.ServerMeasurementConfigurationInput;
 import net.solarnetwork.central.user.dnp3.support.test.ServerConfigurationsCsvParserTests;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.Entity;
@@ -78,7 +108,7 @@ import net.solarnetwork.pki.bc.BCCertificateService;
  * Test cases for the {@link DaoUserDnp3Biz} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class DaoUserDnp3BizTests {
@@ -136,8 +166,8 @@ public class DaoUserDnp3BizTests {
 		caCert = certService.generateCertificationAuthorityCertificate(TEST_CA_DN, caKey.getPublic(),
 				caKey.getPrivate());
 
-		service = new DaoUserDnp3Biz(trustedCertDao, serverDao, serverAuthDao, serverMeasurementDao,
-				serverControlDao, resourceLoader);
+		service = new DaoUserDnp3Biz(InstantSource.system(), trustedCertDao, serverDao, serverAuthDao,
+				serverMeasurementDao, serverControlDao, resourceLoader);
 	}
 
 	private X509Certificate[] generateCertificates(String name, int start, int count) {
@@ -154,6 +184,12 @@ public class DaoUserDnp3BizTests {
 		return result;
 	}
 
+	/** Set the server of an account up as one that exists. */
+	private void givenServer(Long userId, Long serverId) {
+		final var pk = new UserLongCompositePK(userId, serverId);
+		given(serverDao.get(pk)).willReturn(new ServerConfiguration(pk, Instant.now(), randomString()));
+	}
+
 	@Test
 	public void importCerts() {
 		// GIVEN
@@ -161,9 +197,14 @@ public class DaoUserDnp3BizTests {
 		final int count = 3;
 		final X509Certificate[] certs = generateCertificates("Test Client", 1, count);
 
+		final Map<UserStringCompositePK, TrustedIssuerCertificate> stored = new HashMap<>(count);
 		given(trustedCertDao.save(any())).will(i -> {
-			return i.getArgument(0, TrustedIssuerCertificate.class).getId();
+			final var cert = i.getArgument(0, TrustedIssuerCertificate.class);
+			stored.put(cert.getId(), cert);
+			return cert.getId();
 		});
+		given(trustedCertDao.get(any()))
+				.will(i -> stored.get(i.getArgument(0, UserStringCompositePK.class)));
 
 		// WHEN
 		Collection<TrustedIssuerCertificate> result = service.saveTrustedIssuerCertificates(userId,
@@ -190,7 +231,92 @@ public class DaoUserDnp3BizTests {
 		// @formatter:on
 	}
 
-	private Resource csvResource(String resource) {
+	@Test
+	public void importCerts_existing() {
+		// GIVEN
+		final Long userId = randomLong();
+		final X509Certificate[] certs = generateCertificates("Test Client", 1, 1);
+		final Instant storedDate = Instant.now().minusSeconds(3600L);
+		final var stored = new TrustedIssuerCertificate(userId, certs[0], storedDate);
+
+		given(trustedCertDao.save(any())).willReturn(stored.getId());
+		given(trustedCertDao.get(stored.getId())).willReturn(stored);
+
+		// WHEN
+		final Collection<TrustedIssuerCertificate> result = service.saveTrustedIssuerCertificates(userId,
+				certs);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Stored certificate returned, with its original creation date")
+			.containsExactly(stored)
+			.extracting(TrustedIssuerCertificate::getCreated)
+			.containsExactly(storedDate)
+			;
+		// @formatter:on
+	}
+
+	private static Stream<Arguments> serverOperations() {
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final var auth = new ServerAuthConfigurationInput();
+		auth.setIdentifier("CN=Test");
+		auth.setName(randomString());
+		final var measurement = new ServerMeasurementConfigurationInput();
+		measurement.setNodeId(randomLong());
+		measurement.setSourceId(randomString());
+		measurement.setProperty(randomString());
+		measurement.setType(MeasurementType.AnalogInput);
+		final var control = new ServerControlConfigurationInput();
+		control.setNodeId(randomLong());
+		control.setControlId(randomString());
+		control.setType(ControlType.Binary);
+		final var filter = new BasicFilter();
+		filter.setServerId(serverId);
+		final ThrowingConsumer<DaoUserDnp3Biz> saveAuth = biz -> biz.saveServerAuth(userId, serverId,
+				"CN=Test", auth);
+		final ThrowingConsumer<DaoUserDnp3Biz> saveMeasurement = biz -> biz.saveServerMeasurement(userId,
+				serverId, 0, measurement);
+		final ThrowingConsumer<DaoUserDnp3Biz> saveControl = biz -> biz.saveServerControl(userId,
+				serverId, 0, control);
+		final ThrowingConsumer<DaoUserDnp3Biz> importCsv = biz -> biz.importServerConfigurationsCsv(
+				userId, serverId, csvResource("server-confs-example-01.csv"), Locale.ENGLISH);
+		final ThrowingConsumer<DaoUserDnp3Biz> importEmptyCsv = biz -> biz.importServerConfigurationsCsv(
+				userId, serverId, new ByteArrayResource("Node ID\n".getBytes(StandardCharsets.UTF_8)),
+				Locale.ENGLISH);
+		final ThrowingConsumer<DaoUserDnp3Biz> exportCsv = biz -> biz.exportServerConfigurationsCsv(
+				userId, filter, OutputStream.nullOutputStream(), Locale.ENGLISH);
+		// @formatter:off
+		return Stream.of(
+				arguments(named("save auth", saveAuth)),
+				arguments(named("save measurement", saveMeasurement)),
+				arguments(named("save control", saveControl)),
+				arguments(named("import CSV", importCsv)),
+				arguments(named("import CSV without data points", importEmptyCsv)),
+				arguments(named("export CSV", exportCsv))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("serverOperations")
+	public void unknownServer_denied(ThrowingConsumer<DaoUserDnp3Biz> operation) {
+		// WHEN
+		// @formatter:off
+		thenThrownBy(() -> operation.accept(service))
+			.as("Server that does not exist is denied")
+			.isInstanceOf(AuthorizationException.class)
+			.asInstanceOf(type(AuthorizationException.class))
+			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+
+		// THEN
+		verifyNoInteractions(serverAuthDao, serverMeasurementDao, serverControlDao);
+	}
+
+	private static Resource csvResource(String resource) {
 		return new ClassPathResource(resource, ServerConfigurationsCsvParserTests.class);
 	}
 
@@ -200,6 +326,8 @@ public class DaoUserDnp3BizTests {
 		final Long userId = UUID.randomUUID().getMostSignificantBits();
 		final Long serverId = UUID.randomUUID().getMostSignificantBits();
 		final UserLongIntegerCompositePK minIndex = new UserLongIntegerCompositePK(userId, serverId, 2);
+
+		givenServer(userId, serverId);
 
 		given(serverMeasurementDao.save(any())).willAnswer((i) -> {
 			return ((Entity<?>) i.getArgument(0)).getId();
@@ -253,6 +381,8 @@ public class DaoUserDnp3BizTests {
 		final Long userId = UUID.randomUUID().getMostSignificantBits();
 		final Long serverId = UUID.randomUUID().getMostSignificantBits();
 
+		givenServer(userId, serverId);
+
 		final ServerMeasurementConfiguration m = new ServerMeasurementConfiguration(userId, serverId, 0,
 				Instant.now(), 123L, "foo", MeasurementType.FrozenCounter, "bar");
 		m.setEnabled(true);
@@ -293,6 +423,49 @@ public class DaoUserDnp3BizTests {
 			.allMatch(e -> serverId.equals(e.getServerId()))
 			;
 		// @formatter:on
+	}
+
+	@Test
+	public void importCsv_emptyFile() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+
+		givenServer(userId, serverId);
+
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("A file without even a header row is not CSV")
+			.isThrownBy(() -> service.importServerConfigurationsCsv(userId, serverId,
+					new ByteArrayResource(new byte[0]), Locale.ENGLISH))
+			;
+		// @formatter:on
+		verifyNoInteractions(serverMeasurementDao, serverControlDao);
+	}
+
+	@Test
+	public void exportCsv_queryFails() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final BasicFilter filter = new BasicFilter();
+		filter.setServerId(serverId);
+		final OutputStream out = mock(OutputStream.class);
+		final RuntimeException error = new DataAccessResourceFailureException("Boom!");
+
+		givenServer(userId, serverId);
+		given(serverMeasurementDao.findFiltered(any())).willReturn(new BasicFilterResults<>(List.of()));
+		given(serverControlDao.findFiltered(any())).willThrow(error);
+
+		// THEN
+		// @formatter:off
+		thenThrownBy(() -> service.exportServerConfigurationsCsv(userId, filter, out, Locale.ENGLISH))
+			.as("Query error thrown")
+			.isSameAs(error)
+			;
+		// @formatter:on
+		verifyNoInteractions(out);
 	}
 
 }
