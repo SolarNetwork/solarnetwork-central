@@ -1027,6 +1027,7 @@ public class UserDnp3Controller {
 					Create a control of a server, or replace the one with the same index.
 
 					""" + Dnp3ApiDocs.DATA_POINT_NUMBERS_NOTE + " " + Dnp3ApiDocs.CONTROL_NUMBERS_NOTE + "\n\n"
+					+ Dnp3ApiDocs.CONTROL_OPERATION_NOTE + "\n\n"
 					+ Dnp3ApiDocs.UNKNOWN_SERVER_NOTE + "\n\n"
 					+ Dnp3ApiDocs.CONNECTED_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Server Control Save",

@@ -65,13 +65,13 @@ public abstract class BaseServerDatumStreamConfigurationInput<C extends BaseServ
 	@Schema(description = "A number to multiply a numeric value by, for DNP3.", example = "0.001")
 	private @Nullable BigDecimal multiplier;
 
-	@Schema(description = "A number to add to a numeric value, for DNP3.", example = "0")
+	@Schema(description = "A number to add to a numeric value, after the `multiplier`, for DNP3.",
+			example = "0")
 	private @Nullable BigDecimal offset;
 
 	@Schema(description = """
-			The most decimal places to round a numeric value to, for DNP3. Without one, or with a negative
-			one, the value is not rounded.""",
-			example = "3")
+			The most decimal places to round a numeric value to, after the `multiplier` and `offset`, for
+			DNP3. Without one, or with a negative one, the value is not rounded.""", example = "3")
 	private @Nullable Integer scale;
 
 	@SuppressWarnings("NullAway")

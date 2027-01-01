@@ -55132,7 +55132,7 @@
       "put" : {
         "tags" : [ "dnp3" ],
         "summary" : "Save a server control",
-        "description" : "Create a control of a server, or replace the one with the same index.\n\nIn DNP3 the data points of each type are numbered from `0`, in the order of their `index`. Only\nthose that are enabled, and have a node that the account owns, are counted. So the `index` can\nbe another number than in DNP3. The value of a control is a data point of the type binary output status, or analog output\nstatus. These are numbered after the measurements with the type `BinaryOutputStatus` or\n`AnalogOutputStatus` of the server.\n\nA server that does not exist, or belongs to another account, gets a `403` response.\n\nA client that is connected already is not affected until it connects again.",
+        "description" : "Create a control of a server, or replace the one with the same index.\n\nIn DNP3 the data points of each type are numbered from `0`, in the order of their `index`. Only\nthose that are enabled, and have a node that the account owns, are counted. So the `index` can\nbe another number than in DNP3. The value of a control is a data point of the type binary output status, or analog output\nstatus. These are numbered after the measurements with the type `BinaryOutputStatus` or\n`AnalogOutputStatus` of the server.\n\nWhen a client operates an analog control, its value is converted back: the `offset` is\nsubtracted, and the result divided by the `multiplier`. So with a `multiplier` of `0.1`, a\nclient that reads `50` and writes `60` sets the control to `600`. With a `multiplier` of `0`\nthe control cannot be operated. An operation on a binary control sets it to `true` or\n`false`.\n\nA server that does not exist, or belongs to another account, gets a `403` response.\n\nA client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server Control Save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-control-save"
@@ -104917,13 +104917,13 @@
           },
           "offset" : {
             "type" : "number",
-            "description" : "A number that is added to a numeric value, for DNP3.",
+            "description" : "A number that is added to a numeric value, after the `multiplier`, for DNP3.",
             "example" : 0
           },
           "scale" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "The most decimal places that a numeric value is rounded to, for DNP3. Without one, or with a\nnegative one, the value is not rounded.",
+            "description" : "The most decimal places that a numeric value is rounded to, after the `multiplier` and\n`offset`, for DNP3. Without one, or with a negative one, the value is not rounded.",
             "example" : 3
           }
         }
@@ -104962,13 +104962,13 @@
           },
           "offset" : {
             "type" : "number",
-            "description" : "A number to add to a numeric value, for DNP3.",
+            "description" : "A number to add to a numeric value, after the `multiplier`, for DNP3.",
             "example" : 0
           },
           "scale" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "The most decimal places to round a numeric value to, for DNP3. Without one, or with a negative\none, the value is not rounded.",
+            "description" : "The most decimal places to round a numeric value to, after the `multiplier` and `offset`, for\nDNP3. Without one, or with a negative one, the value is not rounded.",
             "example" : 3
           },
           "controlId" : {
@@ -105277,13 +105277,13 @@
           },
           "offset" : {
             "type" : "number",
-            "description" : "A number that is added to a numeric value, for DNP3.",
+            "description" : "A number that is added to a numeric value, after the `multiplier`, for DNP3.",
             "example" : 0
           },
           "scale" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "The most decimal places that a numeric value is rounded to, for DNP3. Without one, or with a\nnegative one, the value is not rounded.",
+            "description" : "The most decimal places that a numeric value is rounded to, after the `multiplier` and\n`offset`, for DNP3. Without one, or with a negative one, the value is not rounded.",
             "example" : 3
           }
         }
@@ -105329,13 +105329,13 @@
           },
           "offset" : {
             "type" : "number",
-            "description" : "A number to add to a numeric value, for DNP3.",
+            "description" : "A number to add to a numeric value, after the `multiplier`, for DNP3.",
             "example" : 0
           },
           "scale" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "The most decimal places to round a numeric value to, for DNP3. Without one, or with a negative\none, the value is not rounded.",
+            "description" : "The most decimal places to round a numeric value to, after the `multiplier` and `offset`, for\nDNP3. Without one, or with a negative one, the value is not rounded.",
             "example" : 3
           }
         },

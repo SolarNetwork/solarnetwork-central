@@ -140,7 +140,8 @@ public interface Dnp3ServerMeasurementResponse {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A number that is added to a numeric value, for DNP3.", example = "0")
+	@Schema(description = "A number that is added to a numeric value, after the `multiplier`, for DNP3.",
+			example = "0")
 	BigDecimal getOffset();
 
 	/**
@@ -149,8 +150,9 @@ public interface Dnp3ServerMeasurementResponse {
 	 * @return the value
 	 */
 	@Schema(description = """
-			The most decimal places that a numeric value is rounded to, for DNP3. Without one, or with a
-			negative one, the value is not rounded.""", example = "3")
+			The most decimal places that a numeric value is rounded to, after the `multiplier` and
+			`offset`, for DNP3. Without one, or with a negative one, the value is not rounded.""",
+			example = "3")
 	Integer getScale();
 
 }

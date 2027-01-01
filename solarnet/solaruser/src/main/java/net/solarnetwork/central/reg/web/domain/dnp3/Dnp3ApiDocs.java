@@ -83,6 +83,14 @@ public final class Dnp3ApiDocs {
 			status. These are numbered after the measurements with the type `BinaryOutputStatus` or
 			`AnalogOutputStatus` of the server.""";
 
+	/** A note about operating an analog control, in Markdown. */
+	public static final String CONTROL_OPERATION_NOTE = """
+			When a client operates an analog control, its value is converted back: the `offset` is
+			subtracted, and the result divided by the `multiplier`. So with a `multiplier` of `0.1`, a
+			client that reads `50` and writes `60` sets the control to `600`. With a `multiplier` of `0`
+			the control cannot be operated. An operation on a binary control sets it to `true` or
+			`false`.""";
+
 	/** A note about the columns of the CSV, in Markdown. */
 	public static final String CSV_COLUMNS_NOTE = """
 			The CSV has a header row, and then a row for each data point, with these columns:

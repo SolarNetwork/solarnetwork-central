@@ -27,14 +27,18 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.atLeastOnce;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +49,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.automatak.dnp3.AnalogInput;
 import com.automatak.dnp3.AnalogOutputDouble64;
 import com.automatak.dnp3.AnalogOutputFloat32;
 import com.automatak.dnp3.AnalogOutputInt16;
@@ -55,6 +60,7 @@ import com.automatak.dnp3.ChangeSet;
 import com.automatak.dnp3.Channel;
 import com.automatak.dnp3.CommandHandler;
 import com.automatak.dnp3.ControlRelayOutputBlock;
+import com.automatak.dnp3.Counter;
 import com.automatak.dnp3.DNP3Exception;
 import com.automatak.dnp3.DNP3Manager;
 import com.automatak.dnp3.Database;
@@ -66,6 +72,7 @@ import com.automatak.dnp3.enums.TripCloseCode;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatum;
 import net.solarnetwork.central.dnp3.app.service.OutstationService;
+import net.solarnetwork.central.dnp3.domain.BaseServerDatumStreamConfiguration;
 import net.solarnetwork.central.dnp3.domain.ControlType;
 import net.solarnetwork.central.dnp3.domain.Dnp3UserEvents;
 import net.solarnetwork.central.dnp3.domain.MeasurementType;
@@ -128,6 +135,18 @@ public class OutstationServiceTests {
 	@Captor
 	private ArgumentCaptor<Integer> indexCaptor;
 
+	@Captor
+	private ArgumentCaptor<AnalogInput> analogInputCaptor;
+
+	@Captor
+	private ArgumentCaptor<Counter> counterCaptor;
+
+	@Captor
+	private ArgumentCaptor<AnalogOutputStatus> analogOutputCaptor;
+
+	@Captor
+	private ArgumentCaptor<BinaryOutputStatus> binaryOutputCaptor;
+
 	private final List<ServerMeasurementConfiguration> measurements = new ArrayList<>(4);
 	private final List<ServerControlConfiguration> controls = new ArrayList<>(4);
 
@@ -148,13 +167,44 @@ public class OutstationServiceTests {
 	}
 
 	private void givenMeasurement(MeasurementType type) {
-		measurements.add(new ServerMeasurementConfiguration(TEST_USER_ID, TEST_SERVER_ID,
-				measurements.size(), Instant.now(), TEST_NODE_ID, randomString(), type, "val"));
+		givenMeasurement(randomString(), type);
 	}
 
-	private void givenControl(String controlId, ControlType type) {
-		controls.add(new ServerControlConfiguration(TEST_USER_ID, TEST_SERVER_ID, controls.size(),
-				Instant.now(), TEST_NODE_ID, controlId, type));
+	private ServerMeasurementConfiguration givenMeasurement(String sourceId, MeasurementType type) {
+		final var conf = new ServerMeasurementConfiguration(TEST_USER_ID, TEST_SERVER_ID,
+				measurements.size(), Instant.now(), TEST_NODE_ID, sourceId, type, "val");
+		measurements.add(conf);
+		return conf;
+	}
+
+	private ServerControlConfiguration givenControl(String controlId, ControlType type) {
+		final var conf = new ServerControlConfiguration(TEST_USER_ID, TEST_SERVER_ID, controls.size(),
+				Instant.now(), TEST_NODE_ID, controlId, type);
+		controls.add(conf);
+		return conf;
+	}
+
+	private static void setNumbers(BaseServerDatumStreamConfiguration<?, ?> conf,
+			@Nullable BigDecimal multiplier, @Nullable BigDecimal offset, @Nullable Integer scale) {
+		conf.setMultiplier(multiplier);
+		conf.setOffset(offset);
+		conf.setScale(scale);
+	}
+
+	/** Publish a datum, and apply the resulting changes to the database. */
+	private void publishDatum(OutstationService service, String sourceId, Object value) {
+		final var samples = new DatumSamples();
+		samples.putStatusSampleValue("val", value);
+		service.accept(new ObjectDatum(DatumId.nodeId(TEST_NODE_ID, sourceId, Instant.now()), samples,
+				TEST_USER_ID, UUID.randomUUID(), new DatumProperties()));
+		then(outstation).should().apply(changesCaptor.capture());
+		changesCaptor.getValue().apply(database);
+	}
+
+	private CommandStatus operateAnalog(double value) {
+		return commandHandlerCaptor.getValue().operate(
+				new AnalogOutputDouble64(value, CommandStatus.SUCCESS), 0, database,
+				OperateType.DirectOperate);
 	}
 
 	/** Controls of both types, mixed as the rows of a CSV file can be. */
@@ -330,12 +380,7 @@ public class OutstationServiceTests {
 		givenInstructionsQueued();
 		final OutstationService service = startService();
 
-		final var samples = new DatumSamples();
-		samples.putStatusSampleValue("val", 1);
-		service.accept(new ObjectDatum(DatumId.nodeId(TEST_NODE_ID, controlId, Instant.now()), samples,
-				TEST_USER_ID, UUID.randomUUID(), new DatumProperties()));
-		then(outstation).should().apply(changesCaptor.capture());
-		changesCaptor.getValue().apply(database);
+		publishDatum(service, controlId, 1);
 		if ( type == ControlType.Analog ) {
 			then(database).should().update(any(AnalogOutputStatus.class), indexCaptor.capture(), any());
 		} else {
@@ -349,6 +394,208 @@ public class OutstationServiceTests {
 		then(instructorBiz).should().queueInstruction(any(), instructionCaptor.capture());
 		and.then(instructionCaptor.getValue().getParameters()).as("Control of the value operated")
 				.extracting(InstructionParameter::getName).containsExactly(controlId);
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			// value, multiplier, offset, scale, expected
+			"5000,,,,5000", "5000,0.001,,,5", "5000,,100,,5100", "5000,,-100,,4900",
+			"5000,0.001,100,,105", "1234,0.001,0.5,2,1.73", "1234,0.001,0.005,2,1.24",
+			"1234,0.001,0.5,-1,1.734", "1.25,1,0,1,1.3" })
+	public void readMeasurement_numbers(BigDecimal value, @Nullable BigDecimal multiplier,
+			@Nullable BigDecimal offset, @Nullable Integer scale, double expected) {
+		// GIVEN
+		setNumbers(givenMeasurement("/power/1", MeasurementType.AnalogInput), multiplier, offset, scale);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "/power/1", value);
+
+		// THEN
+		then(database).should().update(analogInputCaptor.capture(), eq(0), any());
+		and.then(analogInputCaptor.getValue().value)
+				.as("Value multiplied, then offset added, then rounded").isEqualTo(expected);
+	}
+
+	@Test
+	public void readMeasurement_counterOffset() {
+		// GIVEN
+		setNumbers(givenMeasurement("/meter/1", MeasurementType.Counter), null, new BigDecimal(100),
+				null);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "/meter/1", 23);
+
+		// THEN
+		then(database).should().update(counterCaptor.capture(), eq(0), any());
+		and.then(counterCaptor.getValue().value).as("Offset added").isEqualTo(123L);
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			// value, multiplier, offset, scale, expected
+			"500,,,,500", "500,0.1,,,50", "500,,100,,600", "500,0.1,100,,150", "512,0.1,0.25,1,51.5" })
+	public void readAnalogControl_numbers(BigDecimal value, @Nullable BigDecimal multiplier,
+			@Nullable BigDecimal offset, @Nullable Integer scale, double expected) {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), multiplier, offset, scale);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "setpoint/1", value);
+
+		// THEN
+		then(database).should().update(analogOutputCaptor.capture(), eq(0), any());
+		and.then(analogOutputCaptor.getValue().value)
+				.as("Value multiplied, then offset added, then rounded").isEqualTo(expected);
+		then(userEventAppenderBiz).should().addEvent(any(), eventCaptor.capture());
+		and.then(eventCaptor.getValue().getData()).as("User event has the value the client reads")
+				.contains("\"value\":"
+						+ BigDecimal.valueOf(expected).stripTrailingZeros().toPlainString());
+	}
+
+	/** The value of a control can be text, such as a status property. */
+	@Test
+	public void readAnalogControl_text() {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), new BigDecimal("0.1"),
+				new BigDecimal("100"), null);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "setpoint/1", "500");
+
+		// THEN
+		then(database).should().update(analogOutputCaptor.capture(), eq(0), any());
+		and.then(analogOutputCaptor.getValue().value).as("Number of the text converted")
+				.isEqualTo(150.0);
+	}
+
+	@Test
+	public void readAnalogControl_notNumber() {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), new BigDecimal("0.1"), null, null);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "setpoint/1", "off");
+
+		// THEN
+		then(database).shouldHaveNoInteractions();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "1,,true", "0,,false", "1,-1,false", "true,-1,true" })
+	public void readBinaryControl_numbers(String value, @Nullable BigDecimal offset, boolean expected) {
+		// GIVEN
+		setNumbers(givenControl("switch/1", ControlType.Binary), null, offset, null);
+		final OutstationService service = startService();
+
+		// WHEN
+		publishDatum(service, "switch/1", "true".equals(value) ? Boolean.TRUE : Integer.valueOf(value));
+
+		// THEN
+		then(database).should().update(binaryOutputCaptor.capture(), eq(0), any());
+		and.then(binaryOutputCaptor.getValue().value).as("Only numbers are converted")
+				.isEqualTo(expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			// value, multiplier, offset, scale, expected
+			"50,0.1,,,500", "150,0.1,100,,500", "600,,100,,500", "-2.5,0.5,,,-5",
+			"51.5,0.1,0.25,1,512.5", "10,3,,,3.333333333333333", "42,1,0,,42", "0,0.001,,,0",
+			"50000,0.01,,,5000000" })
+	public void operateAnalog_numbers(double value, @Nullable BigDecimal multiplier,
+			@Nullable BigDecimal offset, @Nullable Integer scale, String expected) {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), multiplier, offset, scale);
+		givenInstructionsQueued();
+		startService();
+
+		// WHEN
+		final CommandStatus result = operateAnalog(value);
+
+		// THEN
+		and.then(result).as("Operation accepted").isEqualTo(CommandStatus.SUCCESS);
+		thenControlOperated("setpoint/1", expected);
+	}
+
+	/** A 32-bit float must not add digits that the client did not send. */
+	@Test
+	public void operateAnalog_float() {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), new BigDecimal("0.1"), null, null);
+		givenInstructionsQueued();
+		startService();
+
+		// WHEN
+		commandHandlerCaptor.getValue().operate(new AnalogOutputFloat32(42.1f, CommandStatus.SUCCESS), 0,
+				database, OperateType.DirectOperate);
+
+		// THEN
+		thenControlOperated("setpoint/1", "421");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "50,0", "NaN,0.1", "Infinity,0.1" })
+	public void operateAnalog_notConvertible(double value, BigDecimal multiplier) {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), multiplier, null, null);
+		startService();
+
+		// WHEN
+		final CommandStatus result = operateAnalog(value);
+
+		// THEN
+		and.then(result).as("Operation refused").isEqualTo(CommandStatus.OUT_OF_RANGE);
+		then(instructorBiz).shouldHaveNoInteractions();
+		then(userEventAppenderBiz).should(atLeastOnce()).addEvent(any(), eventCaptor.capture());
+		// @formatter:off
+		and.then(eventCaptor.getValue())
+			.as("User event tells that the value cannot be converted")
+			.satisfies(event -> {
+				and.then(event.getMessage()).contains("cannot be converted");
+				and.then(event.getTags()).contains(Dnp3UserEvents.ERROR_TAG);
+			})
+			;
+		// @formatter:on
+	}
+
+	/** An operation on a binary control has no number to convert. */
+	@Test
+	public void operateBinary_numbers() {
+		// GIVEN
+		setNumbers(givenControl("switch/1", ControlType.Binary), BigDecimal.ZERO, BigDecimal.ONE, 1);
+		givenInstructionsQueued();
+		startService();
+
+		// WHEN
+		final CommandStatus result = operate(ControlType.Binary, 0);
+
+		// THEN
+		and.then(result).as("Operation accepted").isEqualTo(CommandStatus.SUCCESS);
+		thenControlOperated("switch/1", "true");
+	}
+
+	/** Writing the value that was read does not change the control. */
+	@ParameterizedTest
+	@CsvSource({ "500,0.1,", "512.5,0.1,100", "-7,0.25,-3", "20,,5", "1234567,0.001,0.5" })
+	public void operateAnalog_valueThatWasRead(String value, @Nullable BigDecimal multiplier,
+			@Nullable BigDecimal offset) {
+		// GIVEN
+		setNumbers(givenControl("setpoint/1", ControlType.Analog), multiplier, offset, null);
+		givenInstructionsQueued();
+		final OutstationService service = startService();
+		publishDatum(service, "setpoint/1", new BigDecimal(value));
+		then(database).should().update(analogOutputCaptor.capture(), eq(0), any());
+
+		// WHEN
+		operateAnalog(analogOutputCaptor.getValue().value);
+
+		// THEN
+		thenControlOperated("setpoint/1", value);
 	}
 
 }

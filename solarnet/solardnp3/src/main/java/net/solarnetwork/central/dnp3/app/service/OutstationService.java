@@ -29,6 +29,7 @@ import static net.solarnetwork.domain.InstructionStatus.createStatus;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -81,6 +82,7 @@ import com.automatak.dnp3.enums.OperateType;
 import com.automatak.dnp3.enums.ServerAcceptMode;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
 import net.solarnetwork.central.datum.v2.domain.ObjectDatum;
+import net.solarnetwork.central.dnp3.domain.BaseServerDatumStreamConfiguration;
 import net.solarnetwork.central.dnp3.domain.ControlType;
 import net.solarnetwork.central.dnp3.domain.Dnp3UserEvents;
 import net.solarnetwork.central.dnp3.domain.MeasurementType;
@@ -341,9 +343,20 @@ public class OutstationService
 			userEventAppenderBiz.addEvent(auth.getUserId(), Dnp3UserEvents.eventWithEntity(config,
 					INSTRUCTION_TAGS, opDescription + " control operation request received."));
 
+			final String controlValue;
+			try {
+				controlValue = controlValueForDnp3Value(config, value);
+			} catch ( ArithmeticException | NumberFormatException e ) {
+				userEventAppenderBiz.addEvent(auth.getUserId(),
+						Dnp3UserEvents.eventWithEntity(config, INSTRUCTION_TAGS,
+								opDescription + " value cannot be converted to a control value.",
+								Map.of(VALUE_DATA_KEY, value.toString()), ERROR_TAG));
+				return CommandStatus.OUT_OF_RANGE;
+			}
+
 			final Runnable task = () -> {
 				try {
-					operateAnalogControl(index, opDescription, config, value);
+					operateAnalogControl(index, opDescription, config, controlValue);
 				} catch ( Exception e ) {
 					userEventAppenderBiz.addEvent(auth.getUserId(),
 							Dnp3UserEvents.eventWithEntity(config, INSTRUCTION_TAGS,
@@ -415,9 +428,9 @@ public class OutstationService
 	}
 
 	private @Nullable InstructionStatus operateAnalogControl(int index, String opDescription,
-			ServerControlConfiguration config, Number value) {
+			ServerControlConfiguration config, String controlValue) {
 		Instruction instr = new Instruction(INSTRUCTION_TOPIC_SET_CONTROL_PARAMETER, now());
-		instr.addParameter(config.getControlId(), value.toString());
+		instr.addParameter(config.getControlId(), controlValue);
 		return issueInstruction(opDescription, index, config, instr);
 	}
 
@@ -528,13 +541,7 @@ public class OutstationService
 			}
 			Object propVal = datum.asSampleOperations().findSampleValue(config.getProperty());
 			if ( propVal instanceof Number propNum ) {
-				if ( config.getMultiplier() != null ) {
-					propNum = applyUnitMultiplier(propNum, config.getMultiplier());
-				}
-				if ( config.getScale() != null ) {
-					propNum = applyDecimalScale(propNum, config.getScale());
-				}
-				propVal = propNum;
+				propVal = dnp3Value(config, propNum);
 			}
 			final int idx = nonNullList(measurementTypes.get(config.getType())).indexOf(config);
 			if ( idx < 0 ) {
@@ -600,7 +607,19 @@ public class OutstationService
 				measurementTypes);
 
 		for ( ServerControlConfiguration config : controlConfigs ) {
-			final Object controlVal = controlValue(datum, config.getProperty());
+			Object controlVal = controlValue(datum, config.getProperty());
+			if ( config.getType() == ControlType.Analog && controlVal != null
+					&& !(controlVal instanceof Number) ) {
+				try {
+					controlVal = new BigDecimal(controlVal.toString());
+				} catch ( NumberFormatException e ) {
+					log.warn("Cannot convert control [{}] value [{}] to number: {}", sourceId,
+							controlVal, e.getMessage());
+				}
+			}
+			if ( controlVal instanceof Number controlNum ) {
+				controlVal = dnp3Value(config, controlNum);
+			}
 			final int idx = nonNullList(controlTypes.get(config.getType())).indexOf(config);
 			if ( idx < 0 ) {
 				// really shouldn't be here
@@ -617,23 +636,11 @@ public class OutstationService
 			updatedValues.put(config, controlVal);
 			switch (config.getType()) {
 				case Analog -> {
-					try {
-						Number n;
-						if ( controlVal == null ) {
-							n = null;
-						} else if ( controlVal instanceof Number controlNum ) {
-							n = controlNum;
-						} else {
-							n = new BigDecimal(controlVal.toString());
-						}
-						if ( n != null ) {
-							changes.update(new AnalogOutputStatus(n.doubleValue(),
-									new Flags((byte) AnalogOutputStatusQuality.ONLINE.toType()), ts),
-									index);
-						}
-					} catch ( NumberFormatException e ) {
-						log.warn("Cannot convert control [{}] value [{}] to number: {}", sourceId,
-								controlVal, e.getMessage());
+					if ( controlVal instanceof Number controlNum ) {
+						changes.update(
+								new AnalogOutputStatus(controlNum.doubleValue(),
+										new Flags((byte) AnalogOutputStatusQuality.ONLINE.toType()), ts),
+								index);
 					}
 				}
 
@@ -712,6 +719,72 @@ public class OutstationService
 		}
 	}
 
+	/**
+	 * Get the DNP3 value of a datum value.
+	 *
+	 * <p>
+	 * The value is multiplied with the configured multiplier, the offset is
+	 * added, and then the result is rounded to the scale.
+	 * </p>
+	 *
+	 * @param config
+	 *        the configuration
+	 * @param value
+	 *        the datum value
+	 * @return the DNP3 value
+	 * @see #controlValueForDnp3Value(ServerControlConfiguration, Number)
+	 */
+	private Number dnp3Value(BaseServerDatumStreamConfiguration<?, ?> config, Number value) {
+		Number result = value;
+		if ( config.getMultiplier() != null ) {
+			result = applyUnitMultiplier(result, config.getMultiplier());
+		}
+		if ( config.getOffset() != null ) {
+			result = applyUnitOffset(result, config.getOffset());
+		}
+		if ( config.getScale() != null ) {
+			result = applyDecimalScale(result, config.getScale());
+		}
+		return result;
+	}
+
+	/**
+	 * Get the value to set an analog control to, for the DNP3 value of an
+	 * operation.
+	 *
+	 * <p>
+	 * This is the reverse of
+	 * {@link #dnp3Value(BaseServerDatumStreamConfiguration, Number)}, apart
+	 * from the rounding, so that a client that writes the value it reads does
+	 * not change the control.
+	 * </p>
+	 *
+	 * @param config
+	 *        the control configuration
+	 * @param value
+	 *        the DNP3 value
+	 * @return the control value
+	 * @throws ArithmeticException
+	 *         if the configured multiplier is {@code 0}
+	 * @throws NumberFormatException
+	 *         if {@code value} is not a finite number, and must be converted
+	 */
+	private static String controlValueForDnp3Value(ServerControlConfiguration config, Number value) {
+		final BigDecimal multiplier = config.getMultiplier();
+		final BigDecimal offset = config.getOffset();
+		if ( multiplier == null && offset == null ) {
+			return value.toString();
+		}
+		BigDecimal v = nonnull(NumberUtils.bigDecimalForNumber(value), "Value");
+		if ( offset != null ) {
+			v = v.subtract(offset);
+		}
+		if ( multiplier != null ) {
+			v = v.divide(multiplier, MathContext.DECIMAL64);
+		}
+		return v.stripTrailingZeros().toPlainString();
+	}
+
 	private Number applyDecimalScale(Number value, int decimalScale) {
 		if ( decimalScale < 0 ) {
 			return value;
@@ -729,6 +802,14 @@ public class OutstationService
 		}
 		BigDecimal v = nonnull(NumberUtils.bigDecimalForNumber(value), "Value");
 		return v.multiply(multiplier);
+	}
+
+	private Number applyUnitOffset(Number value, BigDecimal offset) {
+		if ( offset.signum() == 0 ) {
+			return value;
+		}
+		BigDecimal v = nonnull(NumberUtils.bigDecimalForNumber(value), "Value");
+		return v.add(offset);
 	}
 
 	private @Nullable Outstation createOutstation() {
