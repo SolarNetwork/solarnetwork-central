@@ -102579,7 +102579,7 @@
       },
       "OscpAssetInput" : {
         "type" : "object",
-        "description" : "An asset of a capacity group to save. Its measurements are sent even if it is not `enabled`.\nSolarNetwork does not use its `serviceProps`.",
+        "description" : "An asset of a capacity group to save. It is only measured if it is `enabled`. SolarNetwork does\nnot use its `serviceProps`.",
         "properties" : {
           "name" : {
             "type" : "string",
@@ -102854,7 +102854,7 @@
       },
       "OscpCapacityGroupInput" : {
         "type" : "object",
-        "description" : "A capacity group to save. Without `enabled` no OSCP instructions are accepted for it, but its\nmeasurements are still sent. The `serviceProps` can have `group-combined-asset-id`: an asset\nidentifier, to send the measurements of all assets of the group combined as those of one asset.",
+        "description" : "A capacity group to save. Without `enabled` no measurements are sent for it, and no OSCP\ninstructions are accepted, but capacity forecasts are still passed on. A group that is enabled\nagain catches up on the measurements that it missed.\n\nThe `serviceProps` can have `group-combined-asset-id`: an asset identifier, to send the\nmeasurements of all assets of the group combined as those of one asset.",
         "properties" : {
           "name" : {
             "type" : "string",

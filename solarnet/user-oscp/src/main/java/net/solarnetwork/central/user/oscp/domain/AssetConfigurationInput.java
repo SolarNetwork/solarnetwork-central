@@ -46,8 +46,8 @@ import net.solarnetwork.central.oscp.domain.Phase;
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "OscpAssetInput", description = """
-		An asset of a capacity group to save. Its measurements are sent even if it is not `enabled`.
-		SolarNetwork does not use its `serviceProps`.""")
+		An asset of a capacity group to save. It is only measured if it is `enabled`. SolarNetwork does
+		not use its `serviceProps`.""")
 public class AssetConfigurationInput extends BaseOscpConfigurationInput<AssetConfiguration> {
 
 	@Schema(description = "The ID of the capacity group that the asset belongs to.", example = "1")

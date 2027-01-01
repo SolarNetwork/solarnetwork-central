@@ -46,8 +46,8 @@ import net.solarnetwork.dao.jdbc.CommonSqlUtils;
  *
  * <p>
  * The {@code next_at} date is the earliest one to try, so the query also
- * verifies that a measurement is due. Groups without any asset for the type of
- * system are left out.
+ * verifies that a measurement is due. Groups that are not enabled, or without
+ * any enabled asset for the type of system, are left out.
  * </p>
  *
  * @author matt
@@ -96,11 +96,13 @@ public final class SelectExternalSystemForMeasurement implements PreparedStateme
 							WHERE g.user_id = m.user_id AND g.id = m.cg_id
 								AND c.reg_status = ascii('r')
 								AND c.enabled = TRUE
+								AND g.enabled = TRUE
 								AND (m.meas_at IS NULL OR m.meas_at + (g.%1$s_meas_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)
 								AND EXISTS (
 									SELECT 1
 									FROM solaroscp.oscp_asset_conf a
 									WHERE a.user_id = g.user_id AND a.cg_id = g.id AND a.audience = %2$d
+										AND a.enabled = TRUE
 								)
 							LIMIT 1
 						) s ON TRUE

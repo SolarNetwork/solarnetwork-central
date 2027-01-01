@@ -136,7 +136,7 @@ public class CapacityGroupMeasurementJob extends BaseExternalSystemJob {
 
 			List<AssetConfiguration> assets = assetDao
 					.findAllForCapacityGroup(group.getUserId(), group.getEntityId(), null).stream()
-					.filter(e -> role == e.getAudience()).toList();
+					.filter(e -> e.isEnabled() && role == e.getAudience()).toList();
 
 			Instant startDate = ctx.taskDate();
 			Instant endDate = period.nextPeriodStart(startDate);

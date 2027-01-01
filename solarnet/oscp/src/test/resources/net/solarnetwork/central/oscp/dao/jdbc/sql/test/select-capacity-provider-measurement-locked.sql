@@ -13,11 +13,13 @@ INNER JOIN LATERAL (
 	WHERE g.user_id = m.user_id AND g.id = m.cg_id
 		AND c.reg_status = ascii('r')
 		AND c.enabled = TRUE
+		AND g.enabled = TRUE
 		AND (m.meas_at IS NULL OR m.meas_at + (g.cp_meas_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)
 		AND EXISTS (
 			SELECT 1
 			FROM solaroscp.oscp_asset_conf a
 			WHERE a.user_id = g.user_id AND a.cg_id = g.id AND a.audience = 112
+				AND a.enabled = TRUE
 		)
 	LIMIT 1
 ) s ON TRUE

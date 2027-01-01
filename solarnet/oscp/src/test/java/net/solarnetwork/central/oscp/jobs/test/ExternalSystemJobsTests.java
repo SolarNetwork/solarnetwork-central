@@ -48,6 +48,7 @@ import net.solarnetwork.central.oscp.dao.jdbc.JdbcCapacityOptimizerConfiguration
 import net.solarnetwork.central.oscp.dao.jdbc.JdbcCapacityProviderConfigurationDao;
 import net.solarnetwork.central.oscp.dao.jdbc.JdbcFlexibilityProviderDao;
 import net.solarnetwork.central.oscp.dao.jdbc.test.OscpJdbcTestUtils;
+import net.solarnetwork.central.oscp.domain.AssetConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
@@ -314,6 +315,92 @@ public class ExternalSystemJobsTests extends AbstractJUnit5JdbcDaoTestSupport {
 		then(systems)
 			.as("Oldest date first, and late system goes behind others that are due after each period")
 			.containsExactly("late", "new", "a", "late", "late")
+			;
+		// @formatter:on
+	}
+
+	private void setEnabled(String table, Long id, boolean enabled) {
+		jdbcTemplate.update("UPDATE solaroscp.%s SET enabled = ? WHERE id = ?".formatted(table), enabled,
+				id);
+	}
+
+	/**
+	 * A group is only measured if it is enabled, and has an enabled asset for
+	 * the type of system.
+	 */
+	@ParameterizedTest
+	@EnumSource(names = { "CapacityProvider", "CapacityOptimizer" })
+	public void measurements_notEnabled(OscpRole role) {
+		// GIVEN
+		final Instant date = FiveMinute.previousPeriodStart(now);
+		final var group = createSystemWithMeasurement(role, "group", date, now.minusSeconds(3));
+		setEnabled("oscp_cg_conf", group.getEntityId(), false);
+		final var asset = createSystemWithMeasurement(role, "asset", date, now.minusSeconds(2));
+		final Long assetId = assetDao.findAll(asset.getUserId(), null).iterator().next().getEntityId();
+		setEnabled("oscp_asset_conf", assetId, false);
+		// an asset for the other type of system does not count
+		assetDao.create(asset.getUserId(),
+				OscpJdbcTestUtils.newAssetConfiguration(asset.getUserId(), now, asset.getEntityId(),
+						role == OscpRole.CapacityProvider ? OscpRole.CapacityOptimizer
+								: OscpRole.CapacityProvider));
+		createSystemWithMeasurement(role, "enabled", date, now.minusSeconds(1));
+		final CapacityGroupMeasurementJob job = measurementJob(role, (_, _) -> List.of());
+
+		// WHEN
+		job.run();
+
+		// THEN
+		// @formatter:off
+		then(systems)
+			.as("Only the group that is enabled, and has an enabled asset, is measured")
+			.containsExactly("enabled")
+			;
+		for ( CapacityGroupConfiguration g : List.of(group, asset) ) {
+			then(measurementDate(role, g, "meas_at"))
+				.as("Date not changed")
+				.isEqualTo(date)
+				;
+		}
+		// @formatter:on
+
+		// WHEN
+		systems.clear();
+		setEnabled("oscp_cg_conf", group.getEntityId(), true);
+		setEnabled("oscp_asset_conf", assetId, true);
+		job.run();
+
+		// THEN
+		then(systems).as("Measured once enabled").containsExactly("group", "asset");
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "CapacityProvider", "CapacityOptimizer" })
+	public void measurements_assetNotEnabled(OscpRole role) {
+		// GIVEN
+		final var group = createSystemWithMeasurement(role, "a", FiveMinute.previousPeriodStart(now),
+				now.minusSeconds(1));
+		final Long assetId = assetDao.findAll(group.getUserId(), null).iterator().next().getEntityId();
+		final AssetConfiguration disabled = OscpJdbcTestUtils.newAssetConfiguration(group.getUserId(),
+				now, group.getEntityId(), role);
+		disabled.setEnabled(false);
+		assetDao.create(group.getUserId(), disabled);
+
+		// WHEN
+		final List<Long> measured = new ArrayList<>();
+		measurementJob(role, (a, _) -> {
+			measured.add(a.getEntityId());
+			return List.of();
+		}).run();
+
+		// THEN
+		// @formatter:off
+		then(systems)
+			.as("Measurements of the group sent")
+			.containsExactly("a")
+			;
+		then(measured)
+			.as("Asset that is not enabled is left out")
+			.containsExactly(assetId)
 			;
 		// @formatter:on
 	}
