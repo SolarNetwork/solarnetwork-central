@@ -165,16 +165,32 @@ public class OutstationServiceTests {
 	}
 
 	private OutstationService startService() {
-		final var auth = new ServerAuthConfiguration(TEST_USER_ID, TEST_SERVER_ID, "CN=Test",
-				Instant.now(), randomString());
-		final var service = new OutstationService(manager, userEventAppenderBiz, instructorBiz, auth,
-				"127.0.0.1", 12345, measurements, controls);
+		final OutstationService service = createService();
 		service.serviceDidStartup();
 		return service;
 	}
 
+	private OutstationService createService() {
+		final var auth = new ServerAuthConfiguration(TEST_USER_ID, TEST_SERVER_ID, "CN=Test",
+				Instant.now(), randomString());
+		return new OutstationService(manager, userEventAppenderBiz, instructorBiz, auth, "127.0.0.1",
+				12345, measurements, controls);
+	}
+
 	private void givenMeasurement(MeasurementType type) {
 		givenMeasurement(randomString(), type);
+	}
+
+	private void givenMeasurements(MeasurementType type, int count) {
+		for ( int i = 0; i < count; i++ ) {
+			givenMeasurement(type);
+		}
+	}
+
+	private void givenControls(ControlType type, int count) {
+		for ( int i = 0; i < count; i++ ) {
+			givenControl(randomString(), type);
+		}
 	}
 
 	private ServerMeasurementConfiguration givenMeasurement(String sourceId, MeasurementType type) {
@@ -293,21 +309,16 @@ public class OutstationServiceTests {
 	@Test
 	public void frozenCounters_moreThanEventBuffer() {
 		// GIVEN
-		for ( int i = 0; i < 31; i++ ) {
-			givenMeasurement(MeasurementType.Counter);
-		}
+		givenMeasurements(MeasurementType.Counter, 31);
 
 		// WHEN
 		startService();
 
 		// THEN
-		final OutstationStackConfig config = stackConfigCaptor.getValue();
 		// @formatter:off
-		and.then(config.eventBufferConfig)
+		and.then(stackConfigCaptor.getValue().eventBufferConfig)
 			.as("Event buffer has room for an event of every frozen counter")
 			.returns(31, from(c -> c.maxFrozenCounterEvents))
-			.as("Event buffer of counters is not changed")
-			.returns(30, from(c -> c.maxCounterEvents))
 			;
 		// @formatter:on
 	}
@@ -330,6 +341,116 @@ public class OutstationServiceTests {
 		and.then(config.eventBufferConfig)
 			.as("No buffer for events of frozen counters")
 			.returns(0, from(c -> c.maxFrozenCounterEvents))
+			;
+		// @formatter:on
+	}
+
+	/** All data points of a type can change before the client asks. */
+	@ParameterizedTest
+	@CsvSource({ "1,30", "30,30", "31,31", "100,100" })
+	public void eventBuffer_measurements(int count, int expected) {
+		// GIVEN
+		for ( MeasurementType type : MeasurementType.values() ) {
+			givenMeasurements(type, count);
+		}
+
+		// WHEN
+		startService();
+
+		// THEN
+		thenEventBuffer(expected, expected, expected, expected, expected, expected, expected);
+	}
+
+	/** Each type has its own number of data points. */
+	@Test
+	public void eventBuffer_eachType() {
+		// GIVEN
+		int count = 31;
+		for ( MeasurementType type : List.of(MeasurementType.BinaryInput,
+				MeasurementType.DoubleBitBinaryInput, MeasurementType.AnalogInput,
+				MeasurementType.Counter, MeasurementType.BinaryOutputStatus,
+				MeasurementType.AnalogOutputStatus) ) {
+			givenMeasurements(type, count++);
+		}
+
+		// WHEN
+		startService();
+
+		// THEN
+		thenEventBuffer(31, 32, 33, 34, 34, 35, 36);
+	}
+
+	/** Controls are output status data points, like the measurements. */
+	@Test
+	public void eventBuffer_controlsAndMeasurements() {
+		// GIVEN
+		givenMeasurements(MeasurementType.BinaryOutputStatus, 20);
+		givenControls(ControlType.Binary, 20);
+		givenControls(ControlType.Analog, 32);
+
+		// WHEN
+		startService();
+
+		// THEN
+		thenEventBuffer(0, 0, 0, 0, 0, 40, 32);
+	}
+
+	/** Types without data points do not need a buffer. */
+	@Test
+	public void eventBuffer_unusedTypes() {
+		// GIVEN
+		givenMeasurement(MeasurementType.AnalogInput);
+		givenControl("switch/1", ControlType.Binary);
+
+		// WHEN
+		startService();
+
+		// THEN
+		thenEventBuffer(0, 0, 30, 0, 0, 30, 0);
+	}
+
+	@Test
+	public void eventBuffer_configuredSize() {
+		// GIVEN
+		givenMeasurements(MeasurementType.AnalogInput, 31);
+		givenMeasurements(MeasurementType.BinaryInput, 101);
+		final OutstationService service = createService();
+		service.setEventBufferSize(100);
+
+		// WHEN
+		service.serviceDidStartup();
+
+		// THEN
+		thenEventBuffer(101, 0, 100, 0, 0, 0, 0);
+	}
+
+	/** A size of zero turns events off. */
+	@Test
+	public void eventBuffer_off() {
+		// GIVEN
+		givenMeasurements(MeasurementType.Counter, 31);
+		givenControls(ControlType.Analog, 31);
+		final OutstationService service = createService();
+		service.setEventBufferSize(0);
+
+		// WHEN
+		service.serviceDidStartup();
+
+		// THEN
+		thenEventBuffer(0, 0, 0, 0, 0, 0, 0);
+	}
+
+	private void thenEventBuffer(int binary, int doubleBinary, int analog, int counter,
+			int frozenCounter, int binaryOutput, int analogOutput) {
+		// @formatter:off
+		and.then(stackConfigCaptor.getValue().eventBufferConfig)
+			.as("Buffer of binary inputs").returns(binary, from(c -> c.maxBinaryEvents))
+			.as("Buffer of double bit binary inputs").returns(doubleBinary, from(c -> c.maxDoubleBinaryEvents))
+			.as("Buffer of analog inputs").returns(analog, from(c -> c.maxAnalogEvents))
+			.as("Buffer of counters").returns(counter, from(c -> c.maxCounterEvents))
+			.as("Buffer of frozen counters").returns(frozenCounter, from(c -> c.maxFrozenCounterEvents))
+			.as("Buffer of binary outputs").returns(binaryOutput, from(c -> c.maxBinaryOutputStatusEvents))
+			.as("Buffer of analog outputs").returns(analogOutput, from(c -> c.maxAnalogOutputStatusEvents))
 			;
 		// @formatter:on
 	}

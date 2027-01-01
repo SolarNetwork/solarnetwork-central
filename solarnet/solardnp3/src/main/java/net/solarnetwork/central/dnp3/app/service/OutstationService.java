@@ -828,9 +828,8 @@ public class OutstationService
 	}
 
 	private OutstationStackConfig createOutstationStackConfig() {
-		OutstationStackConfig config = new OutstationStackConfig(
-				createDatabaseConfig(measurementTypes, controlTypes),
-				createEventBufferConfig(measurementTypes, controlTypes));
+		final DatabaseConfig db = createDatabaseConfig(measurementTypes, controlTypes);
+		OutstationStackConfig config = new OutstationStackConfig(db, createEventBufferConfig(db));
 		copySettings(getLinkLayerConfig(), config.linkConfig);
 		copySettings(getOutstationConfig(), config.outstationConfig);
 		return config;
@@ -993,72 +992,30 @@ public class OutstationService
 				frozenCounterCount, boStatusCount, aoStatusCount);
 	}
 
-	@SuppressWarnings("StatementSwitchToExpressionSwitch")
-	private EventBufferConfig createEventBufferConfig(
-			Map<MeasurementType, List<ServerMeasurementConfiguration>> configs,
-			Map<ControlType, List<ServerControlConfiguration>> controlConfigs) {
-		EventBufferConfig config = EventBufferConfig.allTypes(0);
+	private EventBufferConfig createEventBufferConfig(DatabaseConfig db) {
+		return new EventBufferConfig(eventBufferSize(db.binary.size()),
+				eventBufferSize(db.doubleBinary.size()), eventBufferSize(db.analog.size()),
+				eventBufferSize(db.counter.size()), eventBufferSize(db.frozenCounter.size()),
+				eventBufferSize(db.boStatus.size()), eventBufferSize(db.aoStatus.size()));
+	}
+
+	/**
+	 * Get the event buffer size for a number of data points of one type.
+	 *
+	 * <p>
+	 * All data points of a type can change before a client asks for the
+	 * changes, for example when the initial data is loaded, so this allows for
+	 * an event of each.
+	 * </p>
+	 *
+	 * @param dataPointCount
+	 *        the number of data points
+	 * @return the size, or {@code 0} if there are no data points or events are
+	 *         turned off
+	 */
+	private int eventBufferSize(int dataPointCount) {
 		final int size = getEventBufferSize();
-		if ( configs != null ) {
-			for ( Map.Entry<MeasurementType, List<ServerMeasurementConfiguration>> me : configs
-					.entrySet() ) {
-				MeasurementType type = me.getKey();
-				List<ServerMeasurementConfiguration> list = me.getValue();
-				if ( type == null || list == null || list.isEmpty() ) {
-					continue;
-				}
-				switch (type) {
-					case AnalogInput:
-						config.maxAnalogEvents = size;
-						break;
-
-					case AnalogOutputStatus:
-						config.maxAnalogOutputStatusEvents = size;
-						break;
-
-					case BinaryInput:
-						config.maxBinaryEvents = size;
-						break;
-
-					case BinaryOutputStatus:
-						config.maxBinaryOutputStatusEvents = size;
-						break;
-
-					case Counter:
-						config.maxCounterEvents = size;
-						if ( size > 0 ) {
-							// a client can freeze all counters at once, so allow for an event of each
-							config.maxFrozenCounterEvents = Math.max(size, list.size());
-						}
-						break;
-
-					case DoubleBitBinaryInput:
-						config.maxDoubleBinaryEvents = size;
-						break;
-				}
-			}
-		}
-		if ( controlConfigs != null ) {
-			for ( Map.Entry<ControlType, List<ServerControlConfiguration>> me : controlConfigs
-					.entrySet() ) {
-				ControlType type = me.getKey();
-				List<ServerControlConfiguration> list = me.getValue();
-				if ( type == null || list == null || list.isEmpty() ) {
-					continue;
-				}
-				switch (type) {
-					case Analog:
-						config.maxAnalogOutputStatusEvents = size;
-						break;
-
-					case Binary:
-						config.maxBinaryOutputStatusEvents = size;
-						break;
-
-				}
-			}
-		}
-		return config;
+		return (size < 1 || dataPointCount < 1 ? 0 : Math.max(size, dataPointCount));
 	}
 
 	/**
@@ -1129,7 +1086,9 @@ public class OutstationService
 	 * Get the event buffer size.
 	 *
 	 * <p>
-	 * This buffer is used by DNP3 to hold updated values.
+	 * This buffer is used by DNP3 to hold updated values. Each type of data
+	 * point has its own buffer, which is larger than this if there are more
+	 * data points of that type. If {@code 0} then no updated values are held.
 	 * </p>
 	 *
 	 * @return the buffer size, defaults to {@link #DEFAULT_EVENT_BUFFER_SIZE}
