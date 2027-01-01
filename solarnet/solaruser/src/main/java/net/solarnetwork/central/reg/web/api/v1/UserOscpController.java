@@ -107,7 +107,8 @@ import net.solarnetwork.domain.Result;
 		The account needs the `ROLE_OSCP` authority for these methods, which SolarNetwork grants on
 		request. Without it, they get a `403` response.
 
-		""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE,
+		""" + UserApiDocs.UNRESTRICTED_TOKEN_NOTE
+				+ " The same is true for instructions with the `OSCP_v20` topic.",
 		externalDocs = @ExternalDocumentation(description = "OSCP guide",
 				url = UserApiDocs.OSCP_GUIDE_URL))
 // @formatter:on

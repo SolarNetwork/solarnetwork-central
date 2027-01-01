@@ -115,7 +115,12 @@ import tools.jackson.databind.ObjectMapper;
 // @formatter:off
 @Tag(name = "node-instruction", description = """
 		Methods to give instructions to nodes, such as to turn a switch on or change a setting, and to
-		view their progress and results.""",
+		view their progress and results.
+
+		An instruction with the `OSCP_v20` topic sends an
+		[OSCP message](""" + UserApiDocs.OSCP_INSTRUCTIONS_URL + """
+		), which can be about any capacity group of the account. So a token whose security policy has more
+		than `notAfter` and `refreshAllowed` gets a `403` response for it.""",
 		externalDocs = @ExternalDocumentation(description = "Node instruction topics",
 				url = UserApiDocs.ENUMERATED_TYPES_URL + "#node-instruction-topics"))
 // @formatter:on

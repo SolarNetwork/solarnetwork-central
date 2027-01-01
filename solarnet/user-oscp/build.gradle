@@ -23,6 +23,7 @@ base {
 
 dependencies {
 	implementation project(':solarnet-common')
+	implementation project(':solarnet-instructor')
 	implementation project(':solarnet-oscp')
 	implementation project(':solarnet-user')
 

@@ -35,6 +35,7 @@ import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -64,6 +66,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockAsyncContext;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -74,6 +80,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.instructor.dao.NodeInstructionDao;
 import net.solarnetwork.central.instructor.domain.NodeInstruction;
 import net.solarnetwork.central.reg.web.api.v1.NodeInstructionController;
+import net.solarnetwork.central.security.AuthenticatedToken;
 import net.solarnetwork.central.security.SecurityTokenStatus;
 import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
@@ -135,6 +142,68 @@ public class NodeInstructionControllerWebTests extends AbstractJUnit5CentralTran
 		setupTestUser(userId, userId + "@localhost");
 		final Long nodeId = setupTestUserNode(userId);
 		return new UserLongCompositePK(userId, nodeId);
+	}
+
+	/**
+	 * Get an authentication for a token that is limited to the test node.
+	 */
+	private Authentication limitedToken() {
+		final var authorities = AuthorityUtils.createAuthorityList("ROLE_USER");
+		final var principal = new AuthenticatedToken(new User(randomString(20), "", authorities),
+				SecurityTokenType.User, TEST_USER_ID,
+				BasicSecurityPolicy.builder().withNodeIds(Set.of(nodeId)).build());
+		return new UsernamePasswordAuthenticationToken(principal, "", authorities);
+	}
+
+	private int instructionCount() {
+		return jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM solarnet.sn_node_instruction WHERE node_id = ?", Integer.class,
+				nodeId);
+	}
+
+	/**
+	 * An OSCP instruction sends a message about any group of the account, so a
+	 * token whose policy has the node is denied, too.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			/add?nodeId=$node&topic=OSCP_v20        |
+			/add/OSCP_v20?nodeId=$node              |
+			/add?nodeIds=$node&topic=OSCP_v20       |
+			/add/OSCP_v20?nodeIds=$node             |
+			/add                                    | {"nodeId":$node,"topic":"OSCP_v20"}
+			/exec?nodeId=$node&topic=OSCP_v20       |
+			/exec/OSCP_v20?nodeIds=$node            |
+			/exec                                   | {"nodeId":$node,"topic":"OSCP_v20"}
+			""")
+	public void queue_oscp_limitedToken_denied(String path, @Nullable String json) throws Exception {
+		// GIVEN
+		final MockHttpServletRequestBuilder req = post(
+				URI.create("/api/v1/sec/instr" + path.replace("$node", nodeId.toString())))
+						.contentType(json != null ? MediaType.APPLICATION_JSON
+								: MediaType.APPLICATION_FORM_URLENCODED)
+						.accept(MediaType.APPLICATION_JSON).with(csrf())
+						.with(authentication(limitedToken()));
+		if ( json != null ) {
+			req.content(json.replace("$node", nodeId.toString()));
+		}
+
+		// WHEN
+		mvc.perform(req).andExpect(status().isForbidden());
+
+		// THEN
+		then(instructionCount()).as("No instruction saved").isZero();
+	}
+
+	@Test
+	public void queue_otherTopic_limitedToken_allowed() throws Exception {
+		// WHEN
+		mvc.perform(post("/api/v1/sec/instr/add/SetControlParameter").param("nodeId", nodeId.toString())
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED).accept(MediaType.APPLICATION_JSON)
+				.with(csrf()).with(authentication(limitedToken()))).andExpect(status().isOk());
+
+		// THEN
+		then(instructionCount()).as("Instruction saved").isOne();
 	}
 
 	@Test
