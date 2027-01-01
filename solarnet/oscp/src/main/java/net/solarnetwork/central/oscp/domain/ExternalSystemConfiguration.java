@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * Read-only API for an external system configuration.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface ExternalSystemConfiguration {
 
@@ -90,6 +90,15 @@ public interface ExternalSystemConfiguration {
 	 */
 	@Nullable
 	OAuthClientSettings oauthClientSettings();
+
+	/**
+	 * Get the base URL to the OSCP API of the system.
+	 *
+	 * @return the base URL, or {@code null} if not available
+	 * @since 1.2
+	 */
+	@Nullable
+	String getBaseUrl();
 
 	/**
 	 * Flag to indicate if asset measurement messages should be used in place of

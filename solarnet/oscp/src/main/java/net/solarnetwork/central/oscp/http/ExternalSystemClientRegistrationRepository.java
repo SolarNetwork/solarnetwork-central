@@ -23,6 +23,7 @@
 package net.solarnetwork.central.oscp.http;
 
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import static org.apache.commons.codec.digest.DigestUtils.sha256Hex;
 import java.util.Map;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -44,13 +45,20 @@ import net.solarnetwork.central.oscp.util.AuthRoleSecretKeyFormatter;
  *
  * <p>
  * The {@code registrationId} passed to {@link #findByRegistrationId(String)}
- * must be in the form as returned by {@link AuthRoleInfo#asIdentifier()}.
+ * must be in the form as returned by
+ * {@link #registrationId(ExternalSystemConfiguration)}. It changes with the
+ * URLs of a system, so that anything saved by registration ID, such as the
+ * secret or an access token, is not used for other servers than it was given
+ * for.
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class ExternalSystemClientRegistrationRepository implements ClientRegistrationRepository {
+
+	private static final char URLS_DELIMITER = '@';
+	private static final int URLS_DIGEST_LENGTH = 32;
 
 	private final ExternalSystemSupportDao systemSupportDao;
 	private @Nullable Function<AuthRoleInfo, String> secretsKeyFormatter;
@@ -69,9 +77,29 @@ public class ExternalSystemClientRegistrationRepository implements ClientRegistr
 		this.systemSupportDao = requireNonNullArgument(systemSupportDao, "systemSupportDao");
 	}
 
+	/**
+	 * Get the client registration ID of a system.
+	 *
+	 * @param conf
+	 *        the configuration of the system
+	 * @return the ID, which is unique to the system and its URLs
+	 * @since 1.2
+	 */
+	public static String registrationId(ExternalSystemConfiguration conf) {
+		final OAuthClientSettings settings = conf.oauthClientSettings();
+		final String urls = "%s\n%s".formatted(conf.getBaseUrl(),
+				settings != null ? settings.tokenUrl() : null);
+		return conf.getAuthRole().asIdentifier() + URLS_DELIMITER
+				+ sha256Hex(urls).substring(0, URLS_DIGEST_LENGTH);
+	}
+
 	@Override
 	public @Nullable ClientRegistration findByRegistrationId(String registrationId) {
-		AuthRoleInfo role = AuthRoleInfo.forIdentifier(registrationId);
+		final int urlsIndex = registrationId.lastIndexOf(URLS_DELIMITER);
+		if ( urlsIndex < 0 ) {
+			throw new IllegalArgumentException("Invalid registration ID [%s]".formatted(registrationId));
+		}
+		AuthRoleInfo role = AuthRoleInfo.forIdentifier(registrationId.substring(0, urlsIndex));
 		ExternalSystemConfiguration conf = systemSupportDao.externalSystemConfiguration(role.role(),
 				role.id());
 		if ( conf == null ) {
@@ -82,6 +110,10 @@ public class ExternalSystemClientRegistrationRepository implements ClientRegistr
 		if ( settings == null ) {
 			throw new IllegalArgumentException("%s %s configuration does not support OAuth."
 					.formatted(role.role(), role.id().ident()));
+		}
+		if ( !registrationId.equals(registrationId(conf)) ) {
+			throw new IllegalStateException(
+					"The URLs of %s %s have changed.".formatted(role.role(), role.id().ident()));
 		}
 		String secret = settings.clientSecret();
 		if ( secret == null && secretsBiz != null && secretsKeyFormatter != null ) {
@@ -111,6 +143,11 @@ public class ExternalSystemClientRegistrationRepository implements ClientRegistr
 
 	/**
 	 * Set the secrets service.
+	 *
+	 * <p>
+	 * The service must not cache secrets, because otherwise a former secret
+	 * could be sent to a new URL. Client registrations can be cached.
+	 * </p>
 	 *
 	 * <p>
 	 * If {@link #setSecretsKeyFormatter(Function)} has not been called when

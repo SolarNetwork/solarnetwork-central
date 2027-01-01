@@ -68,8 +68,17 @@ public final class OscpApiDocs {
 
 	/** A note about updating a system, in Markdown. */
 	public static final String UPDATE_SYSTEM_NOTE = """
-			Without a `registrationStatus` the status does not change, and without an
-			`oauth-client-secret` the saved secret is kept.""";
+			Without a `registrationStatus` the status does not change.
+
+			Without an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the
+			`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the
+			secret must be given in the same request, or as `null`. Otherwise the response is a `422`, and
+			nothing is changed. That way a secret is not sent to another server without the client knowing
+			it.
+
+			If the `baseUrl` is changed, the token that the system gave when it registered with
+			SolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The
+			same URL as the saved one is not a change.""";
 
 	/** A note about the node of an asset, in Markdown. */
 	public static final String ASSET_NODE_NOTE = """

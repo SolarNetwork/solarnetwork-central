@@ -37,7 +37,7 @@ import net.solarnetwork.util.StringUtils;
  * Base OSCP configuration entity.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @JsonPropertyOrder({ "userId", "configId", "created", "modified", "enabled", "name", "token", "baseUrl",
 		"oscpVersion", "flexibilityProviderId", "registrationStatus", "settings", "heartbeatDate",
@@ -168,6 +168,7 @@ public abstract class BaseOscpExternalSystemConfiguration<C extends BaseOscpExte
 	 *
 	 * @return the baseUrl the base URL
 	 */
+	@Override
 	public final @Nullable String getBaseUrl() {
 		return baseUrl;
 	}

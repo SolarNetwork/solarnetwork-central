@@ -87,10 +87,6 @@ app:
       region: "us-west-2"
       access-token: "TOKEN_HERE"
       access-secret: "SECRET_HERE"
-    cache:
-      ttl: 900
-      heap-max-entries: 500
-      disk-max-size-mb: 1
     simple:
       dir: "var/secrets"
       password: "Secret.123"

@@ -22,13 +22,8 @@
 
 package net.solarnetwork.central.oscp.fp.config;
 
-import static net.solarnetwork.central.biz.SecretsBiz.SECRETS;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import javax.cache.Cache;
-import javax.cache.CacheManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -38,32 +33,22 @@ import net.solarnetwork.central.biz.SecretsBiz;
 import net.solarnetwork.central.biz.SimpleSecretsBiz;
 import net.solarnetwork.central.cloud.aws.biz.AwsSecretsBiz;
 import net.solarnetwork.central.cloud.domain.CloudAccessSettings;
-import net.solarnetwork.central.support.CacheSettings;
 
 /**
  * Secret management configuration.
  *
+ * <p>
+ * Secrets are not cached here. SolarUser changes them, and can change the URL
+ * they are sent to at the same time, so a former secret must not be used any
+ * more. The OAuth client registrations, which have the secrets, are cached
+ * instead: see {@link OAuthClientCacheConfig}.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Configuration(proxyBeanMethods = false)
 public class SecretsConfig {
-
-	@Autowired
-	private CacheManager cacheManager;
-
-	@Bean
-	@Qualifier(SECRETS)
-	@ConfigurationProperties(prefix = "app.secrets.cache")
-	public CacheSettings secretsCacheSettings() {
-		return new CacheSettings();
-	}
-
-	@Bean
-	@Qualifier(SECRETS)
-	public Cache<String, String> secretsCache(@Qualifier(SECRETS) CacheSettings settings) {
-		return settings.createCache(cacheManager, String.class, String.class, SECRETS);
-	}
 
 	@Configuration(proxyBeanMethods = false)
 	@Profile("aws-secrets")
@@ -76,12 +61,9 @@ public class SecretsConfig {
 		}
 
 		@Bean
-		public SecretsBiz awsSecretsBiz(@Qualifier(SECRETS) Cache<String, String> cache,
-				CloudAccessSettings settings) {
-			AwsSecretsBiz biz = new AwsSecretsBiz(settings.getRegion(), settings.getAccessToken(),
+		public SecretsBiz awsSecretsBiz(CloudAccessSettings settings) {
+			return new AwsSecretsBiz(settings.getRegion(), settings.getAccessToken(),
 					settings.getAccessSecret());
-			biz.setSecretCache(cache);
-			return biz;
 		}
 
 	}

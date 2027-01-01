@@ -32,6 +32,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -41,6 +42,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import java.net.URI;
 import java.util.ArrayList;
@@ -49,13 +52,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.validation.ObjectError;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.SecretsBiz;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.AssetConfigurationDao;
@@ -63,13 +74,18 @@ import net.solarnetwork.central.oscp.dao.CapacityGroupConfigurationDao;
 import net.solarnetwork.central.oscp.dao.CapacityGroupSettingsDao;
 import net.solarnetwork.central.oscp.dao.CapacityOptimizerConfigurationDao;
 import net.solarnetwork.central.oscp.dao.CapacityProviderConfigurationDao;
+import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
 import net.solarnetwork.central.oscp.dao.FlexibilityProviderDao;
 import net.solarnetwork.central.oscp.dao.UserSettingsDao;
 import net.solarnetwork.central.oscp.domain.AssetConfiguration;
+import net.solarnetwork.central.oscp.domain.AuthRoleInfo;
+import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
+import net.solarnetwork.central.oscp.domain.OscpRole;
 import net.solarnetwork.central.oscp.domain.RegistrationStatus;
+import net.solarnetwork.central.oscp.util.AuthRoleSecretKeyFormatter;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.central.user.oscp.domain.BaseOscpExternalSystemConfigurationInput;
@@ -489,6 +505,332 @@ public class DaoUserOscpBizTests {
 			.returns(Reason.UNKNOWN_OBJECT, from(AuthorizationException::getReason))
 			;
 		then(capacityGroupSettingsDao).should(never()).save(any());
+		// @formatter:on
+	}
+
+	private static final String BASE_URL = "https://oscp.example.com/2.0";
+	private static final String TOKEN_URL = "https://auth.example.com/token";
+
+	/** Get service properties, without the ones given as {@code "-"}. */
+	private static Map<String, Object> oauthProps(String tokenUrl, String clientId, Object secret) {
+		final Map<String, Object> result = new HashMap<>(4);
+		if ( !"-".equals(tokenUrl) ) {
+			result.put(OAUTH_TOKEN_URL, tokenUrl);
+		}
+		if ( !"-".equals(clientId) ) {
+			result.put(OAUTH_CLIENT_ID, clientId);
+		}
+		if ( !"-".equals(secret) ) {
+			result.put(OAUTH_CLIENT_SECRET, secret);
+		}
+		return result;
+	}
+
+	private <T extends BaseOscpExternalSystemConfigurationInput<?>> T systemInput(T input,
+			String baseUrl, Map<String, Object> serviceProps) {
+		input.setName("Test");
+		input.setBaseUrl(URI.create(baseUrl));
+		input.setServiceProps(serviceProps);
+		return input;
+	}
+
+	private BaseOscpExternalSystemConfiguration<?> givenSystem(OscpRole role, Long userId,
+			Map<String, Object> serviceProps) {
+		if ( role == OscpRole.CapacityProvider ) {
+			final CapacityProviderConfiguration conf = newProvider(userId,
+					RegistrationStatus.Registered);
+			conf.setBaseUrl(BASE_URL);
+			conf.setServiceProps(serviceProps);
+			given(capacityProviderDao.get(conf.getId())).willReturn(conf);
+			lenient().when(capacityProviderDao.save(any())).thenReturn(conf.getId());
+			return conf;
+		}
+		final CapacityOptimizerConfiguration conf = newOptimizer(userId, RegistrationStatus.Registered);
+		conf.setBaseUrl(BASE_URL);
+		conf.setServiceProps(serviceProps);
+		given(capacityOptimizerDao.get(conf.getId())).willReturn(conf);
+		lenient().when(capacityOptimizerDao.save(any())).thenReturn(conf.getId());
+		return conf;
+	}
+
+	private void updateSystem(BaseOscpExternalSystemConfiguration<?> conf, String baseUrl,
+			Map<String, Object> serviceProps) {
+		if ( conf instanceof CapacityProviderConfiguration ) {
+			biz.updateCapacityProvider(conf.getUserId(), conf.getEntityId(),
+					systemInput(new CapacityProviderConfigurationInput(), baseUrl, serviceProps));
+		} else {
+			biz.updateCapacityOptimizer(conf.getUserId(), conf.getEntityId(),
+					systemInput(new CapacityOptimizerConfigurationInput(), baseUrl, serviceProps));
+		}
+	}
+
+	private BaseOscpExternalSystemConfiguration<?> savedSystem(OscpRole role) {
+		if ( role == OscpRole.CapacityProvider ) {
+			then(capacityProviderDao).should().save(cpConfCaptor.capture());
+			return cpConfCaptor.getValue();
+		}
+		then(capacityOptimizerDao).should().save(coConfCaptor.capture());
+		return coConfCaptor.getValue();
+	}
+
+	private ExternalSystemConfigurationDao<?> systemDao(OscpRole role) {
+		return (role == OscpRole.CapacityProvider ? capacityProviderDao : capacityOptimizerDao);
+	}
+
+	private static String secretName(OscpRole role, BaseOscpExternalSystemConfiguration<?> conf) {
+		return AuthRoleSecretKeyFormatter.INSTANCE.apply(new AuthRoleInfo(conf.getId(), role));
+	}
+
+	private void thenNothingSaved() {
+		then(secretBiz).shouldHaveNoInteractions();
+		then(flexibilityProviderDao).shouldHaveNoInteractions();
+		then(capacityProviderDao).should(never()).save(any());
+		then(capacityProviderDao).should(never()).create(any(), any());
+		then(capacityOptimizerDao).should(never()).save(any());
+		then(capacityOptimizerDao).should(never()).create(any(), any());
+	}
+
+	/**
+	 * The saved secret must not be sent to another server than it was given
+	 * for.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|',
+			textBlock = """
+					CapacityProvider  | https://auth.example.com/token | https://oscp.example.com/2.0 | https://other.example.com/token
+					CapacityProvider  | https://auth.example.com/token | https://other.example.com    | https://auth.example.com/token
+					CapacityProvider  | -                              | https://oscp.example.com/2.0 | https://other.example.com/token
+					CapacityOptimizer | https://auth.example.com/token | https://oscp.example.com/2.0 | https://other.example.com/token
+					CapacityOptimizer | https://auth.example.com/token | https://other.example.com    | https://auth.example.com/token
+					CapacityOptimizer | -                              | https://oscp.example.com/2.0 | https://other.example.com/token
+					""")
+	public void updateSystem_otherUrl_withoutSecret(OscpRole role, String existingTokenUrl,
+			String baseUrl, String tokenUrl) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(existingTokenUrl, "client", "-"));
+
+		// WHEN, THEN
+		// @formatter:off
+		thenExceptionOfType(ValidationException.class)
+			.as("Secret must be given for another URL")
+			.isThrownBy(() -> updateSystem(conf, baseUrl, oauthProps(tokenUrl, "client", "-")))
+			.extracting(e -> e.getErrors().getAllErrors(), list(ObjectError.class))
+			.singleElement()
+			.returns("error.oscp.secret.required", from(ObjectError::getCode))
+			.returns(new Object[] { OAUTH_CLIENT_SECRET }, from(ObjectError::getArguments))
+			;
+		// @formatter:on
+		thenNothingSaved();
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void updateSystem_otherUrl_withSecret(OscpRole role) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+		final String tokenUrl = "https://other.example.com/token";
+		final Map<String, Object> props = oauthProps(tokenUrl, "client", "new");
+
+		// WHEN
+		updateSystem(conf, "https://other.example.com", new HashMap<>(props));
+
+		// THEN
+		then(secretBiz).should().putSecret(secretName(role, conf), props);
+		// @formatter:off
+		and.then(savedSystem(role))
+			.as("New URL saved")
+			.returns("https://other.example.com", from(BaseOscpExternalSystemConfiguration::getBaseUrl))
+			.as("Secret is not in the configuration")
+			.returns(oauthProps(tokenUrl, "client", "-"),
+					from(BaseOscpExternalSystemConfiguration::getServiceProps))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The token that a system gave when it registered must not be sent to
+	 * another server.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			CapacityProvider  | https://other.example.com    | true
+			CapacityProvider  | https://oscp.example.com/3.0 | true
+			CapacityProvider  | https://oscp.example.com/2.0 | false
+			CapacityOptimizer | https://other.example.com    | true
+			CapacityOptimizer | https://oscp.example.com/2.0 | false
+			""")
+	public void updateSystem_registrationToken(OscpRole role, String baseUrl, boolean removed) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), new HashMap<>());
+
+		// WHEN
+		updateSystem(conf, baseUrl, null);
+
+		// THEN
+		final var dao = systemDao(role);
+		if ( removed ) {
+			final InOrder order = inOrder(dao);
+			then(dao).should(order).save(any());
+			then(dao).should(order).deleteExternalSystemAuthToken(conf.getId());
+		} else {
+			then(dao).should().save(any());
+			then(dao).should(never()).deleteExternalSystemAuthToken(any());
+		}
+	}
+
+	/**
+	 * A change of only the OAuth token URL does not affect the registration.
+	 */
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void updateSystem_otherTokenUrl_registrationTokenKept(OscpRole role) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+
+		// WHEN
+		updateSystem(conf, BASE_URL, oauthProps("https://other.example.com/token", "client", "new"));
+
+		// THEN
+		then(systemDao(role)).should(never()).deleteExternalSystemAuthToken(any());
+	}
+
+	/** An update that fails must not leave the new secret with the old URL. */
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void updateSystem_failed_secretNotSaved(OscpRole role) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+		final var failure = new DuplicateKeyException("URL");
+		given(systemDao(role).save(any())).willThrow(failure);
+
+		// WHEN, THEN
+		// @formatter:off
+		thenExceptionOfType(DuplicateKeyException.class)
+			.as("Failure of save thrown")
+			.isThrownBy(() -> updateSystem(conf, "https://other.example.com",
+					oauthProps(TOKEN_URL, "client", "new")))
+			.isSameAs(failure)
+			;
+		// @formatter:on
+		then(secretBiz).shouldHaveNoInteractions();
+		then(systemDao(role)).should(never()).deleteExternalSystemAuthToken(any());
+	}
+
+	/** An empty secret removes the saved one, and lets the URL be changed. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "null", quoteCharacter = '"', textBlock = """
+			CapacityProvider  | https://auth.example.com/token  | null
+			CapacityProvider  | https://other.example.com/token | null
+			CapacityProvider  | https://other.example.com/token | " "
+			CapacityOptimizer | https://other.example.com/token | null
+			""")
+	public void updateSystem_removeSecret(OscpRole role, String tokenUrl, String secret) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+
+		// WHEN
+		updateSystem(conf, BASE_URL, oauthProps(tokenUrl, "client", secret));
+
+		// THEN
+		final Map<String, Object> expected = oauthProps(tokenUrl, "client", "-");
+		then(secretBiz).should().putSecret(secretName(role, conf), expected);
+		// @formatter:off
+		and.then(savedSystem(role))
+			.as("Secret is not in the configuration")
+			.returns(expected, from(BaseOscpExternalSystemConfiguration::getServiceProps))
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void updateSystem_sameUrl_withoutSecret(OscpRole role) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+
+		// WHEN
+		updateSystem(conf, BASE_URL, oauthProps(TOKEN_URL, "other", "-"));
+
+		// THEN
+		then(secretBiz).shouldHaveNoInteractions();
+		// @formatter:off
+		and.then(savedSystem(role))
+			.as("Client ID saved")
+			.returns(oauthProps(TOKEN_URL, "other", "-"),
+					from(BaseOscpExternalSystemConfiguration::getServiceProps))
+			;
+		// @formatter:on
+	}
+
+	/** Without the other settings the secret would be saved as plain text. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "null", quoteCharacter = '"', textBlock = """
+			CapacityProvider  | -                              | -
+			CapacityProvider  | https://auth.example.com/token | -
+			CapacityProvider  | -                              | client
+			CapacityProvider  | null                           | client
+			CapacityProvider  | https://auth.example.com/token | " "
+			CapacityOptimizer | -                              | -
+			CapacityOptimizer | https://auth.example.com/token | -
+			""")
+	public void saveSystem_secretAlone(OscpRole role, String tokenUrl, String clientId) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+		final Map<String, Object> props = oauthProps(tokenUrl, clientId, "secret");
+
+		// WHEN, THEN
+		for ( ThrowingCallable save : List.<ThrowingCallable> of(
+				() -> updateSystem(conf, BASE_URL, new HashMap<>(props)),
+				() -> createSystem(role, conf.getUserId(), new HashMap<>(props))) ) {
+			// @formatter:off
+			thenExceptionOfType(ValidationException.class)
+				.as("Secret needs the other OAuth settings")
+				.isThrownBy(save)
+				.extracting(e -> e.getErrors().getAllErrors(), list(ObjectError.class))
+				.singleElement()
+				.returns("error.oscp.oauth.incomplete", from(ObjectError::getCode))
+				;
+			// @formatter:on
+		}
+		thenNothingSaved();
+	}
+
+	private void createSystem(OscpRole role, Long userId, Map<String, Object> serviceProps) {
+		if ( role == OscpRole.CapacityProvider ) {
+			biz.createCapacityProvider(userId,
+					systemInput(new CapacityProviderConfigurationInput(), BASE_URL, serviceProps));
+		} else {
+			biz.createCapacityOptimizer(userId,
+					systemInput(new CapacityOptimizerConfigurationInput(), BASE_URL, serviceProps));
+		}
+	}
+
+	/** An empty secret, or empty settings, are the same as none. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "null", textBlock = """
+			https://auth.example.com/token | client
+			null                           | client
+			null                           | null
+			""")
+	public void createCapacityProvider_emptySecret(String tokenUrl, String clientId) {
+		// GIVEN
+		final Long userId = randomLong();
+		givenNewToken(userId);
+		final CapacityProviderConfiguration conf = newProvider(userId, RegistrationStatus.Pending);
+		given(capacityProviderDao.create(eq(userId), any())).willReturn(conf.getId());
+		given(capacityProviderDao.get(conf.getId())).willReturn(conf);
+
+		// WHEN
+		createSystem(OscpRole.CapacityProvider, userId, oauthProps(tokenUrl, clientId, null));
+
+		// THEN
+		then(secretBiz).shouldHaveNoInteractions();
+		then(capacityProviderDao).should().create(eq(userId), cpConfCaptor.capture());
+		// @formatter:off
+		and.then(cpConfCaptor.getValue().getServiceProps())
+			.as("Empty secret is not saved")
+			.isEqualTo(oauthProps(tokenUrl, clientId, "-"))
+			;
 		// @formatter:on
 	}
 

@@ -189,6 +189,27 @@ public class JdbcCapacityOptimizerConfigurationDaoTests extends AbstractJUnit5Jd
 	}
 
 	@Test
+	public void delete_authToken() {
+		// GIVEN
+		insert();
+		dao.saveExternalSystemAuthToken(last.getId(), randomUUID().toString());
+		final UserLongCompositePK otherId = dao.create(last.getUserId(), newCapacityOptimizerConf(
+				last.getUserId(), last.getFlexibilityProviderId(), Instant.now()));
+		dao.saveExternalSystemAuthToken(otherId, "other");
+
+		// WHEN
+		final boolean result = dao.deleteExternalSystemAuthToken(last.getId());
+		final boolean again = dao.deleteExternalSystemAuthToken(last.getId());
+
+		// THEN
+		assertThat("Token deleted", result, is(equalTo(true)));
+		assertThat("No token left to delete", again, is(equalTo(false)));
+		List<Map<String, Object>> data = allTokenData(jdbcTemplate, OscpRole.CapacityOptimizer);
+		assertThat("Token of other system kept", data, hasSize(1));
+		assertThat("Token of other system", data.get(0), hasEntry("token", "other"));
+	}
+
+	@Test
 	public void get() {
 		// GIVEN
 		insert();

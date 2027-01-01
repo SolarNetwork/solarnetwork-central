@@ -38,9 +38,12 @@ import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
 		A capacity provider to save. The `serviceProps` can have:
 
 		- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth
-		  client credentials. The secret is never given back. An update without it keeps the saved one.
+		  client credentials. The secret needs the other two, and is never given back. An update
+		  without it keeps the saved one, as long as the `baseUrl` and `oauth-token-url` are not
+		  changed.
 		- `http-headers`: an object of extra HTTP headers to send to the system.
 		- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.
+		  They are added to the `baseUrl`, and must not lead to another server.
 		- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of
 		  the group as a whole.
 		- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a

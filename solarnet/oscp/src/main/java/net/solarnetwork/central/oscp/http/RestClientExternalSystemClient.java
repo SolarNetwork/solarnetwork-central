@@ -58,7 +58,6 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.UnknownContentTypeException;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
-import net.solarnetwork.central.oscp.domain.AuthRoleInfo;
 import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.ExternalSystemConfigurationException;
 import net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties;
@@ -70,7 +69,7 @@ import net.solarnetwork.central.oscp.web.OscpWebUtils;
  * Implementation of {@link ExternalSystemClient} using {@link RestClient}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class RestClientExternalSystemClient implements ExternalSystemClient {
 
@@ -189,9 +188,9 @@ public class RestClientExternalSystemClient implements ExternalSystemClient {
 		try {
 			// add appropriate authorization header
 			if ( context.config().hasOauthClientSettings() && oauthClientManager != null ) {
-				AuthRoleInfo role = context.config().getAuthRole();
 				OAuth2AuthorizeRequest authReq = OAuth2AuthorizeRequest
-						.withClientRegistrationId(role.asIdentifier())
+						.withClientRegistrationId(ExternalSystemClientRegistrationRepository
+								.registrationId(context.config()))
 						.principal("%s %s %s".formatted(context.role(), context.config().id().ident(),
 								context.config().getName()))
 						.build();

@@ -37,7 +37,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface ExternalSystemAuthTokenDao {
 
@@ -68,4 +68,20 @@ public interface ExternalSystemAuthTokenDao {
 	 */
 	@Nullable
 	String getExternalSystemAuthToken(UserLongCompositePK configurationId);
+
+	/**
+	 * Delete the external authorization token for a given configuration ID.
+	 *
+	 * <p>
+	 * The external system must register again to give a new one.
+	 * </p>
+	 *
+	 * @param configurationId
+	 *        the ID of the external system configuration to delete the
+	 *        authorization token for
+	 * @return {@code true} if there was a token
+	 * @since 1.1
+	 */
+	boolean deleteExternalSystemAuthToken(UserLongCompositePK configurationId);
+
 }

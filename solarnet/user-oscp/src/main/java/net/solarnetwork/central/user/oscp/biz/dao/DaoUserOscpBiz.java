@@ -23,15 +23,22 @@
 package net.solarnetwork.central.user.oscp.biz.dao;
 
 import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
+import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties.OAUTH_CLIENT_ID;
+import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET;
+import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties.OAUTH_TOKEN_URL;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
-import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import static net.solarnetwork.util.StringUtils.nonEmptyString;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
+import net.solarnetwork.central.ValidationException;
 import net.solarnetwork.central.biz.SecretsBiz;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.AssetConfigurationDao;
@@ -48,7 +55,6 @@ import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupSettings;
 import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
-import net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties;
 import net.solarnetwork.central.oscp.domain.OAuthClientSettings;
 import net.solarnetwork.central.oscp.domain.OscpRole;
 import net.solarnetwork.central.oscp.domain.UserSettings;
@@ -130,7 +136,7 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 			Map<String, Object> props = entity.getServiceProps();
 
 			// remove any OAuth client secret
-			props.remove(ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET);
+			props.remove(OAUTH_CLIENT_SECRET);
 		}
 		return entity;
 	}
@@ -283,14 +289,8 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 
 		CapacityProviderConfiguration conf = input.toEntity(unassignedId);
 
-		OAuthClientSettings oauthSettings = null;
-		if ( conf.hasOauthClientSettings() ) {
-			oauthSettings = nonnull(conf.oauthClientSettings(), "OAuth Client Settings");
-			if ( oauthSettings.clientSecret() != null && secretsBiz != null ) {
-				// have to save this in SecretsBiz so clear from props
-				conf.putServiceProp(ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET, null);
-			}
-		}
+		// the secret has to be saved in SecretsBiz, so this clears it from the properties
+		final OAuthClientSettings oauthSettings = extractOauthClientSettings(conf);
 
 		// create auth token
 		String token = requireNonNullObject(flexibilityProviderDao.createAuthToken(unassignedId),
@@ -301,10 +301,9 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 		conf.setFlexibilityProviderId(authId.getEntityId());
 		UserLongCompositePK pk = capacityProviderDao.create(userId, conf);
 
-		if ( oauthSettings != null && oauthSettings.clientSecret() != null && secretsBiz != null ) {
-			AuthRoleInfo role = new AuthRoleInfo(pk, OscpRole.CapacityProvider);
-			String secretName = configSecretsNameFormatter.apply(role);
-			secretsBiz.putSecret(secretName, oauthSettings.asMap());
+		if ( oauthSettings != null && oauthSettings.clientSecret() != null ) {
+			saveOauthClientSecret(new AuthRoleInfo(pk, OscpRole.CapacityProvider),
+					oauthSettings.asMap());
 		}
 
 		CapacityProviderConfiguration result = requireNonNullObject(capacityProviderDao.get(pk), pk);
@@ -321,14 +320,8 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 
 		CapacityOptimizerConfiguration conf = input.toEntity(unassignedId);
 
-		OAuthClientSettings oauthSettings = null;
-		if ( conf.hasOauthClientSettings() ) {
-			oauthSettings = nonnull(conf.oauthClientSettings(), "OAuth Client Settings");
-			if ( oauthSettings.clientSecret() != null && secretsBiz != null ) {
-				// have to save this in SecretsBiz so clear from props
-				conf.putServiceProp(ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET, null);
-			}
-		}
+		// the secret has to be saved in SecretsBiz, so this clears it from the properties
+		final OAuthClientSettings oauthSettings = extractOauthClientSettings(conf);
 
 		// create auth token
 		String token = requireNonNullObject(flexibilityProviderDao.createAuthToken(unassignedId),
@@ -339,10 +332,9 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 		conf.setFlexibilityProviderId(authId.getEntityId());
 		UserLongCompositePK pk = capacityOptimizerDao.create(userId, conf);
 
-		if ( oauthSettings != null && oauthSettings.clientSecret() != null && secretsBiz != null ) {
-			AuthRoleInfo role = new AuthRoleInfo(pk, OscpRole.CapacityProvider);
-			String secretName = configSecretsNameFormatter.apply(role);
-			secretsBiz.putSecret(secretName, oauthSettings.asMap());
+		if ( oauthSettings != null && oauthSettings.clientSecret() != null ) {
+			saveOauthClientSecret(new AuthRoleInfo(pk, OscpRole.CapacityProvider),
+					oauthSettings.asMap());
 		}
 
 		CapacityOptimizerConfiguration result = requireNonNullObject(capacityOptimizerDao.get(pk), pk);
@@ -392,9 +384,14 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 			conf.setRegistrationStatus(existing.getRegistrationStatus());
 		}
 
-		saveOauthClientSecret(conf);
+		final Map<String, String> oauthSettings = extractOauthClientSecret(conf, existing);
 
 		UserLongCompositePK pk = requireNonNullObject(capacityProviderDao.save(conf), entityId);
+		if ( baseUrlChanged(conf, existing) ) {
+			// the system gave the token for its former URL, and can give another one with the new URL
+			capacityProviderDao.deleteExternalSystemAuthToken(pk);
+		}
+		saveOauthClientSecret(conf.getAuthRole(), oauthSettings);
 		return capacityProviderForUser(pk);
 	}
 
@@ -411,22 +408,133 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 			conf.setRegistrationStatus(existing.getRegistrationStatus());
 		}
 
-		saveOauthClientSecret(conf);
+		final Map<String, String> oauthSettings = extractOauthClientSecret(conf, existing);
 
 		UserLongCompositePK pk = requireNonNullObject(capacityOptimizerDao.save(conf), entityId);
+		if ( baseUrlChanged(conf, existing) ) {
+			// the system gave the token for its former URL, and can give another one with the new URL
+			capacityOptimizerDao.deleteExternalSystemAuthToken(pk);
+		}
+		saveOauthClientSecret(conf.getAuthRole(), oauthSettings);
 		return capacityOptimizerForUser(pk);
 	}
 
-	private void saveOauthClientSecret(BaseOscpExternalSystemConfiguration<?> conf) {
-		if ( conf.hasOauthClientSettings() ) {
-			var oauthSettings = nonnull(conf.oauthClientSettings(), "OAuth Client Settings");
-			if ( oauthSettings.clientSecret() != null && secretsBiz != null ) {
-				AuthRoleInfo role = conf.getAuthRole();
-				String secretName = configSecretsNameFormatter.apply(role);
-				secretsBiz.putSecret(secretName, oauthSettings.asMap());
-				conf.putServiceProp(ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET, null);
+	/**
+	 * Get the OAuth settings of a configuration, and remove the client secret
+	 * from its service properties.
+	 *
+	 * <p>
+	 * The secret is saved with {@link SecretsBiz}. If that is not available
+	 * then the secret stays in the service properties. An empty secret is
+	 * always removed.
+	 * </p>
+	 *
+	 * @param conf
+	 *        the configuration to save
+	 * @return the settings, including the secret if it is not empty, or
+	 *         {@code null} if there are none
+	 * @throws ValidationException
+	 *         if there is a secret without the other settings, as then it would
+	 *         not be saved as a secret
+	 */
+	private @Nullable OAuthClientSettings extractOauthClientSettings(
+			BaseOscpExternalSystemConfiguration<?> conf) {
+		final Object secret = conf.getServiceProp(OAUTH_CLIENT_SECRET);
+		if ( secret == null || secret.toString().isBlank() ) {
+			if ( conf.getServiceProps() != null
+					&& conf.getServiceProps().containsKey(OAUTH_CLIENT_SECRET) ) {
+				conf.putServiceProp(OAUTH_CLIENT_SECRET, null);
 			}
+			return conf.oauthClientSettings();
 		}
+		final OAuthClientSettings settings = conf.oauthClientSettings();
+		if ( settings == null || settings.tokenUrl().isBlank() || settings.clientId().isBlank() ) {
+			throw oauthValidationException(conf, "error.oscp.oauth.incomplete",
+					"The %s setting needs the %s and %s settings.".formatted(OAUTH_CLIENT_SECRET,
+							OAUTH_TOKEN_URL, OAUTH_CLIENT_ID),
+					OAUTH_CLIENT_SECRET, OAUTH_TOKEN_URL, OAUTH_CLIENT_ID);
+		}
+		if ( secretsBiz != null ) {
+			conf.putServiceProp(OAUTH_CLIENT_SECRET, null);
+		}
+		return settings;
+	}
+
+	private static ValidationException oauthValidationException(
+			BaseOscpExternalSystemConfiguration<?> conf, String code, String message, Object... args) {
+		final Errors errors = new BindException(conf, "configuration");
+		errors.reject(code, args, message);
+		return new ValidationException(errors);
+	}
+
+	/**
+	 * Get the OAuth settings to save in {@link SecretsBiz} for an update of a
+	 * configuration, and remove the client secret from its service properties.
+	 *
+	 * <p>
+	 * Without a secret the saved one is kept, unless a URL is changed: then the
+	 * secret, or a login made with it, would be sent to another server than it
+	 * was given for, without the actor knowing it. So then it must be given, or
+	 * as {@code null} or a blank value to remove it. This includes OAuth
+	 * settings that are added, as a secret can be left from former ones.
+	 * </p>
+	 *
+	 * @param conf
+	 *        the configuration to save
+	 * @param existing
+	 *        the existing configuration
+	 * @return the settings to save, without a secret if that is to be removed,
+	 *         or {@code null} to keep the saved ones
+	 * @throws ValidationException
+	 *         if the secret must be given and is not, or is given without the
+	 *         other OAuth settings
+	 */
+	private @Nullable Map<String, String> extractOauthClientSecret(
+			BaseOscpExternalSystemConfiguration<?> conf,
+			BaseOscpExternalSystemConfiguration<?> existing) {
+		final Map<String, Object> props = conf.getServiceProps();
+		final boolean secretGiven = (props != null && props.containsKey(OAUTH_CLIENT_SECRET));
+		final OAuthClientSettings settings = extractOauthClientSettings(conf);
+		if ( secretGiven ) {
+			return (settings != null ? settings.asMap() : Map.of());
+		}
+		if ( settings != null && serverChanged(conf, existing) ) {
+			throw oauthValidationException(conf, "error.oscp.secret.required",
+					"The %s setting must be given, because the server it is sent to is changed."
+							.formatted(OAUTH_CLIENT_SECRET),
+					OAUTH_CLIENT_SECRET);
+		}
+		return null;
+	}
+
+	/**
+	 * Save OAuth settings in {@link SecretsBiz}.
+	 *
+	 * <p>
+	 * To remove a secret the settings are saved without it. They are not
+	 * deleted, as it might not be possible to add them again for some time.
+	 * </p>
+	 *
+	 * @param role
+	 *        the role to save the settings for
+	 * @param settings
+	 *        the settings to save, or {@code null} to do nothing
+	 */
+	private void saveOauthClientSecret(AuthRoleInfo role, @Nullable Map<String, String> settings) {
+		if ( settings != null && secretsBiz != null ) {
+			secretsBiz.putSecret(configSecretsNameFormatter.apply(role), settings);
+		}
+	}
+
+	private static boolean baseUrlChanged(BaseOscpExternalSystemConfiguration<?> conf,
+			BaseOscpExternalSystemConfiguration<?> existing) {
+		return !Objects.equals(nonEmptyString(conf.getBaseUrl()), nonEmptyString(existing.getBaseUrl()));
+	}
+
+	private static boolean serverChanged(BaseOscpExternalSystemConfiguration<?> conf,
+			BaseOscpExternalSystemConfiguration<?> existing) {
+		return baseUrlChanged(conf, existing) || !Objects.equals(conf.getServiceProp(OAUTH_TOKEN_URL),
+				existing.getServiceProp(OAUTH_TOKEN_URL));
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

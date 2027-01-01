@@ -261,6 +261,9 @@ public interface UserOscpBiz {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
 	 *         {@code userId} does not exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the OAuth client secret is given without the other OAuth
+	 *         settings
 	 */
 	CapacityProviderConfiguration createCapacityProvider(Long userId,
 			CapacityProviderConfigurationInput input) throws AuthorizationException;
@@ -276,6 +279,9 @@ public interface UserOscpBiz {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
 	 *         {@code userId} does not exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the OAuth client secret is given without the other OAuth
+	 *         settings
 	 */
 	CapacityOptimizerConfiguration createCapacityOptimizer(Long userId,
 			CapacityOptimizerConfigurationInput input) throws AuthorizationException;
@@ -324,23 +330,13 @@ public interface UserOscpBiz {
 	/**
 	 * Update an existing capacity provider configuration.
 	 *
-	 * @param userId
-	 *        the user ID to update the configuration for
-	 * @param entityId
-	 *        the entity ID to update the configuration for
-	 * @param input
-	 *        the configuration input
-	 * @return the updated configuration entity
-	 * @throws AuthorizationException
-	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if an
-	 *         entity matching {@code userId} and {@code entityId} does not
-	 *         exist
-	 */
-	CapacityProviderConfiguration updateCapacityProvider(Long userId, Long entityId,
-			CapacityProviderConfigurationInput input) throws AuthorizationException;
-
-	/**
-	 * Update an existing capacity optimizer configuration.
+	 * <p>
+	 * If the base URL or OAuth token URL of a system that uses OAuth is
+	 * changed, then the OAuth client secret must be given, or as {@code null}
+	 * or a blank value to remove it. Otherwise the saved secret is kept if it
+	 * is not given. If the base URL is changed, then the token that the system
+	 * gave when it registered is deleted.
+	 * </p>
 	 *
 	 * @param userId
 	 *        the user ID to update the configuration for
@@ -353,6 +349,38 @@ public interface UserOscpBiz {
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if an
 	 *         entity matching {@code userId} and {@code entityId} does not
 	 *         exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the OAuth client secret must be given and is not, or is given
+	 *         without the other OAuth settings
+	 */
+	CapacityProviderConfiguration updateCapacityProvider(Long userId, Long entityId,
+			CapacityProviderConfigurationInput input) throws AuthorizationException;
+
+	/**
+	 * Update an existing capacity optimizer configuration.
+	 *
+	 * <p>
+	 * If the base URL or OAuth token URL of a system that uses OAuth is
+	 * changed, then the OAuth client secret must be given, or as {@code null}
+	 * or a blank value to remove it. Otherwise the saved secret is kept if it
+	 * is not given. If the base URL is changed, then the token that the system
+	 * gave when it registered is deleted.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the user ID to update the configuration for
+	 * @param entityId
+	 *        the entity ID to update the configuration for
+	 * @param input
+	 *        the configuration input
+	 * @return the updated configuration entity
+	 * @throws AuthorizationException
+	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if an
+	 *         entity matching {@code userId} and {@code entityId} does not
+	 *         exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the OAuth client secret must be given and is not, or is given
+	 *         without the other OAuth settings
 	 */
 	CapacityOptimizerConfiguration updateCapacityOptimizer(Long userId, Long entityId,
 			CapacityOptimizerConfigurationInput input) throws AuthorizationException;

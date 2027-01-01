@@ -38,6 +38,7 @@ import net.solarnetwork.central.common.dao.jdbc.ColumnCountProvider;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.BasicConfigurationFilter;
 import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.DeleteAuthToken;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertAuthToken;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertHeartbeatDate;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.PostponeCapacityGroupMeasurementDate;
@@ -205,6 +206,11 @@ public abstract class BaseJdbcExternalSystemConfigurationDao<C extends BaseOscpE
 			stmt.execute();
 			return stmt.getString(1);
 		});
+	}
+
+	@Override
+	public boolean deleteExternalSystemAuthToken(UserLongCompositePK configurationId) {
+		return jdbcOps.update(new DeleteAuthToken(role, configurationId)) > 0;
 	}
 
 	@Override

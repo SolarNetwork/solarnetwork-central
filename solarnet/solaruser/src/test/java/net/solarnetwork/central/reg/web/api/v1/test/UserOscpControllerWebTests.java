@@ -200,7 +200,9 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 	@ValueSource(strings = { "/capacity-providers/$cp", "/capacity-optimizers/$co" })
 	public void updateSystem_withoutRegistrationStatus(String path) throws Exception {
 		// WHEN
-		final JsonNode saved = performForData(HttpMethod.PUT, path, SYSTEM_JSON, 200);
+		final JsonNode saved = performForData(HttpMethod.PUT, path, """
+				{"name":"Lines Co.", "baseUrl":"https://oscp.example.com/oscp/2.0", "enabled":true}
+				""", 200);
 		final JsonNode viewed = performForData(HttpMethod.GET, path, null, 200);
 
 		// THEN
@@ -389,6 +391,100 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 				""".formatted(url))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.message", is("The 'baseUrl' value is not valid.")))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The token that a system gave when it registered is only for the server of
+	 * its base URL.
+	 */
+	@ParameterizedTest
+	@CsvSource(textBlock = """
+			/capacity-providers/$cp,  cp, https://system.example.com, 1
+			/capacity-providers/$cp,  cp, https://other.example.com,  0
+			/capacity-optimizers/$co, co, https://system.example.com, 1
+			/capacity-optimizers/$co, co, https://other.example.com,  0
+			""")
+	public void updateSystem_registrationToken(String path, String type, String baseUrl,
+			int expectedCount) throws Exception {
+		// GIVEN
+		final Long otherProviderId = insertedId("""
+				INSERT INTO solaroscp.oscp_cp_conf (user_id, enabled, fp_id, reg_status, cname, url)
+				SELECT user_id, TRUE, fp_id, ascii('r'), 'Other', 'https://x.example.com'
+				FROM solaroscp.oscp_cp_conf WHERE id = ? RETURNING id
+				""", providerId);
+		final String insertToken = "INSERT INTO solaroscp.oscp_%s_token (user_id, id, token) VALUES (?, ?, 't')";
+		jdbcTemplate.update(insertToken.formatted("cp"), userId, providerId);
+		jdbcTemplate.update(insertToken.formatted("co"), userId, optimizerId);
+		jdbcTemplate.update(insertToken.formatted("cp"), userId, otherProviderId);
+
+		// WHEN
+		performForData(HttpMethod.PUT, path, """
+				{"name":"New name", "baseUrl":"%s", "enabled":true}
+				""".formatted(baseUrl), 200);
+
+		// THEN
+		final Long id = ("cp".equals(type) ? providerId : optimizerId);
+		// @formatter:off
+		then(insertedId("SELECT count(*) FROM solaroscp.oscp_%s_token WHERE id = ?".formatted(type), id))
+			.as("Token removed only if the base URL is changed")
+			.isEqualTo(expectedCount)
+			;
+		then(insertedId("""
+				SELECT (SELECT count(*) FROM solaroscp.oscp_cp_token WHERE user_id = ?)
+					+ (SELECT count(*) FROM solaroscp.oscp_co_token WHERE user_id = ?)
+				""", userId, userId))
+			.as("Tokens of other systems kept")
+			.isEqualTo(2 + expectedCount)
+			;
+		// @formatter:on
+	}
+
+	private static Stream<Arguments> refusedOauthSettings() {
+		final String otherUrl = SYSTEM_JSON.replace("https://auth.", "https://other.");
+		final String secretAlone = """
+				{"name":"Lines Co.", "baseUrl":"https://system.example.com",
+				"serviceProps":{"oauth-client-secret":"secret"}}
+				""";
+		final String required = "The oauth-client-secret setting must be given, because the server it is sent to is changed.";
+		final String incomplete = "The oauth-client-secret setting needs the oauth-token-url and oauth-client-id settings.";
+		return Stream.of(arguments(HttpMethod.PUT, "/capacity-providers/$cp", otherUrl, required),
+				arguments(HttpMethod.PUT, "/capacity-optimizers/$co", otherUrl, required),
+				arguments(HttpMethod.POST, "/capacity-providers", secretAlone, incomplete),
+				arguments(HttpMethod.PUT, "/capacity-providers/$cp", secretAlone, incomplete),
+				arguments(HttpMethod.POST, "/capacity-optimizers", secretAlone, incomplete),
+				arguments(HttpMethod.PUT, "/capacity-optimizers/$co", secretAlone, incomplete));
+	}
+
+	@ParameterizedTest
+	@MethodSource("refusedOauthSettings")
+	public void saveSystem_refusedOauthSettings(HttpMethod method, String path, String json,
+			String message) throws Exception {
+		// GIVEN
+		for ( String type : List.of("cp", "co") ) {
+			jdbcTemplate.update("""
+					UPDATE solaroscp.oscp_%s_conf SET sprops = '{"oauth-client-id":"client-123",
+						"oauth-token-url":"https://auth.example.com/oauth2/token"}'::jsonb
+					WHERE user_id = ?
+					""".formatted(type), userId);
+		}
+		final String listPath = path.replaceAll("/\\$.*", "");
+		final JsonNode before = performForData(HttpMethod.GET, listPath, null, 200);
+
+		// WHEN
+		final ResultActions result = performRequest(userId, method, path, json);
+
+		// THEN
+		// @formatter:off
+		result
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message", is(message)))
+			;
+		then(performForData(HttpMethod.GET, listPath, null, 200))
+			.as("Nothing is changed")
+			.isNotEmpty()
+			.isEqualTo(before)
 			;
 		// @formatter:on
 	}

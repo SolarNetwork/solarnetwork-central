@@ -44,7 +44,7 @@ import net.solarnetwork.util.ObjectUtils;
  * @param <T>
  *        the identity type
  * @author matt
- * @version 2.0
+ * @version 2.1
  */
 @JsonIgnoreProperties({ "id" })
 @JsonPropertyOrder({ "userId", "configId", "created", "modified", "name", "enabled", "serviceProps" })
@@ -170,12 +170,7 @@ public abstract class BaseOscpConfigurationEntity<T extends BaseOscpConfiguratio
 	 *         non-{@code null} instance
 	 */
 	public boolean hasOauthClientSettings() {
-		final Map<String, Object> props = getServiceProps();
-		if ( props == null ) {
-			return false;
-		}
-		return props.containsKey(ExternalSystemServiceProperties.OAUTH_TOKEN_URL)
-				&& props.containsKey(ExternalSystemServiceProperties.OAUTH_CLIENT_ID);
+		return oauthClientSettings() != null;
 	}
 
 	/**

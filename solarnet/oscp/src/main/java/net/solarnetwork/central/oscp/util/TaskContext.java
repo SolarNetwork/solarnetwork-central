@@ -26,6 +26,7 @@ import static net.solarnetwork.central.oscp.domain.OscpUserEvents.eventForConfig
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.domain.LogEventInfo;
@@ -38,7 +39,7 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
  * API for system tasks.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface TaskContext<C extends BaseOscpExternalSystemConfiguration<C>> {
 
@@ -98,7 +99,8 @@ public interface TaskContext<C extends BaseOscpExternalSystemConfiguration<C>> {
 	 * Get a URI for the configuration URL.
 	 *
 	 * @param path
-	 *        the URL path, to add to the base URL
+	 *        the URL path, to add to the base URL; must not lead to another
+	 *        server
 	 * @param extraErrorTags
 	 *        error tags to include in a user event if an error occurs
 	 * @return the URI, or {@code null} if none configured
@@ -111,7 +113,15 @@ public interface TaskContext<C extends BaseOscpExternalSystemConfiguration<C>> {
 			return null;
 		}
 		try {
-			return URI.create(config().getBaseUrl() + path);
+			final URI result = URI.create(baseUrl + path);
+			final URI base = URI.create(baseUrl);
+			if ( !(Objects.equals(base.getScheme(), result.getScheme())
+					&& Objects.equals(base.getRawAuthority(), result.getRawAuthority())) ) {
+				// credentials are only for the server of the base URL
+				throw new IllegalArgumentException(
+						"The path [%s] leads to another server.".formatted(path));
+			}
+			return result;
 		} catch ( IllegalArgumentException | NullPointerException e ) {
 			var msg = "[%s] task with %s %s failed because the OSCP URL [%s] is not valid: %s".formatted(
 					name(), role(), config().id().ident(), config().getBaseUrl(), e.getMessage());
