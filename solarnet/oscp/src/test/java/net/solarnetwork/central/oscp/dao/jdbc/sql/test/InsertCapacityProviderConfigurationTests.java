@@ -58,7 +58,7 @@ import net.solarnetwork.codec.jackson.JsonUtils;
  * Test cases for the {@link InsertCapacityProviderConfiguration} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class InsertCapacityProviderConfigurationTests {
@@ -83,6 +83,7 @@ public class InsertCapacityProviderConfigurationTests {
 				UserLongCompositePK.unassignedEntityIdKey(userId), now(), randomString(), randomLong(),
 				RegistrationStatus.Registered);
 		conf.setBaseUrl("http://example.com/" + randomString());
+		conf.setOscpVersion("2.0");
 		conf.setEnabled(true);
 		conf.setServiceProps(Map.of("foo", randomString()));
 		return conf;
@@ -103,6 +104,7 @@ public class InsertCapacityProviderConfigurationTests {
 		then(result).should().setInt(++p, conf.getRegistrationStatus().getCode());
 		then(result).should().setString(++p, conf.getName());
 		then(result).should().setString(++p, conf.getBaseUrl());
+		then(result).should().setString(++p, conf.getOscpVersion());
 		if ( conf.getServiceProps() != null ) {
 			then(result).should().setString(++p, JsonUtils.getJSONString(conf.getServiceProps(), "{}"));
 		} else {

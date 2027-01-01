@@ -49,6 +49,7 @@ import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -148,6 +149,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 	private long taskStartDelay = DeferredSystemTask.DEFAULT_START_DELAY;
 	private long taskStartDelayRandomness = DeferredSystemTask.DEFAULT_START_DELAY_RANDOMNESS;
 	private long taskRetryDelay = DeferredSystemTask.DEFAULT_RETRY_DELAY;
+	private InstantSource clock = InstantSource.system();
 
 	/**
 	 * The default version URL map supported by this service.
@@ -263,6 +265,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 		if ( conf == null ) {
 			return null;
 		}
+		conf.setModified(clock.instant());
 		conf.setOscpVersion(versionUrl.getKey());
 		conf.setBaseUrl(versionUrl.getValue());
 		if ( conf.getRegistrationStatus() != RegistrationStatus.Pending ) {
@@ -532,7 +535,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 		private final Instant expires;
 		private final CapacityGroupConfiguration group;
-		private final Instant ts = Instant.now();
+		private final Instant ts = clock.instant();
 
 		private HeartbeatTask(AuthRoleInfo authInfo, Instant expiresDate,
 				ExternalSystemConfigurationDao<C> dao, CapacityGroupConfiguration group) {
@@ -830,8 +833,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 							role, configId.ident());
 				} else if ( confEx.hasConfig() ) {
 					// do not throw the exception, as that would roll back the saved status
-					confEx.config().setRegistrationStatus(RegistrationStatus.Failed);
-					dao.save((C) confEx.getConfig());
+					saveRegistrationStatus((C) confEx.config(), RegistrationStatus.Failed);
 					handleConfigurationError(confEx);
 				}
 			}
@@ -850,7 +852,12 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 			Register register = new Register(token, versions);
 			post(REGISTER_URL_PATH, register);
 
-			conf.setRegistrationStatus(RegistrationStatus.Registered);
+			saveRegistrationStatus(conf, RegistrationStatus.Registered);
+		}
+
+		private void saveRegistrationStatus(C conf, RegistrationStatus status) {
+			conf.setModified(clock.instant());
+			conf.setRegistrationStatus(status);
 			dao.save(conf);
 		}
 
@@ -870,11 +877,23 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 			final C conf = dao.getForUpdate(configId);
 			if ( conf != null && conf.getRegistrationStatus() == RegistrationStatus.Pending
 					&& externalSystemToken.equals(dao.getExternalSystemAuthToken(configId)) ) {
-				conf.setRegistrationStatus(RegistrationStatus.Failed);
-				dao.save(conf);
+				saveRegistrationStatus(conf, RegistrationStatus.Failed);
 			}
 		}
 
+	}
+
+	/**
+	 * Set the clock to use.
+	 *
+	 * @param clock
+	 *        the clock to set; defaults to {@link InstantSource#system()}
+	 * @throws IllegalArgumentException
+	 *         if the argument is {@code null}
+	 * @since 1.4
+	 */
+	public final void setClock(InstantSource clock) {
+		this.clock = requireNonNullArgument(clock, "clock");
 	}
 
 	/**

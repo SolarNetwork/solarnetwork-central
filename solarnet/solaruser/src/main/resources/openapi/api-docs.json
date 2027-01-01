@@ -84713,6 +84713,7 @@
                         "userId" : 123,
                         "configId" : 2,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Optimizer Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/co/2.0",
@@ -84984,10 +84985,12 @@
                         "userId" : 123,
                         "configId" : 2,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Optimizer Co.",
                         "token" : "EL+47CQHeIXjoNiGmUOnDa1gpEf9+WD50R9ax4hOkBbc2S2rmPNyYoSvcwWM1oAO",
                         "baseUrl" : "https://oscp.example.com/oscp/co/2.0",
+                        "oscpVersion" : "2.0",
                         "flexibilityProviderId" : 2,
                         "registrationStatus" : "Pending",
                         "settings" : { },
@@ -85228,6 +85231,7 @@
                         "userId" : 123,
                         "configId" : 2,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Optimizer Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/co/2.0",
@@ -85271,7 +85275,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Update a capacity optimizer",
-        "description" : "Replace a capacity optimizer with the complete one given.\nWithout a `registrationStatus` the status does not change.\n\nWithout an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the\n`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the\nsecret must be given in the same request, or as `null`. Otherwise the response is a `422`, and\nnothing is changed. That way a secret is not sent to another server without the client knowing\nit.\n\nIf the `baseUrl` is changed, the token that the system gave when it registered with\nSolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The\nsame URL as the saved one is not a change.\n\nA capacity optimizer that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Replace a capacity optimizer with the complete one given.\nWithout a `baseUrl`, `oscpVersion`, or `registrationStatus` the saved value is kept, as a\nsystem can set these when it registers with SolarNetwork. All other properties are replaced.\n\nWithout an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the\n`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the\nsecret must be given in the same request, or as `null`. Otherwise the response is a `422`, and\nnothing is changed. That way a secret is not sent to another server without the client knowing\nit.\n\nIf the `baseUrl` is changed, the token that the system gave when it registered with\nSolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The\nsame URL as the saved one is not a change.\n\nA capacity optimizer that does not exist, or belongs to another account, gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Capacity Optimizers update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-optimizers-update"
@@ -85500,6 +85504,7 @@
                         "userId" : 123,
                         "configId" : 2,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Optimizer Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/co/2.0",
@@ -85962,6 +85967,7 @@
                         "userId" : 123,
                         "configId" : 1,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Lines Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/cp/2.0",
@@ -86233,10 +86239,12 @@
                         "userId" : 123,
                         "configId" : 1,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Lines Co.",
                         "token" : "EL+47CQHeIXjoNiGmUOnDa1gpEf9+WD50R9ax4hOkBbc2S2rmPNyYoSvcwWM1oAO",
                         "baseUrl" : "https://oscp.example.com/oscp/cp/2.0",
+                        "oscpVersion" : "2.0",
                         "flexibilityProviderId" : 1,
                         "registrationStatus" : "Pending",
                         "settings" : { },
@@ -86477,6 +86485,7 @@
                         "userId" : 123,
                         "configId" : 1,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Lines Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/cp/2.0",
@@ -86520,7 +86529,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Update a capacity provider",
-        "description" : "Replace a capacity provider with the complete one given.\nWithout a `registrationStatus` the status does not change.\n\nWithout an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the\n`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the\nsecret must be given in the same request, or as `null`. Otherwise the response is a `422`, and\nnothing is changed. That way a secret is not sent to another server without the client knowing\nit.\n\nIf the `baseUrl` is changed, the token that the system gave when it registered with\nSolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The\nsame URL as the saved one is not a change.\n\nA capacity provider that does not exist, or belongs to another account, gets a `403`\nresponse.",
+        "description" : "Replace a capacity provider with the complete one given.\nWithout a `baseUrl`, `oscpVersion`, or `registrationStatus` the saved value is kept, as a\nsystem can set these when it registers with SolarNetwork. All other properties are replaced.\n\nWithout an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the\n`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the\nsecret must be given in the same request, or as `null`. Otherwise the response is a `422`, and\nnothing is changed. That way a secret is not sent to another server without the client knowing\nit.\n\nIf the `baseUrl` is changed, the token that the system gave when it registered with\nSolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The\nsame URL as the saved one is not a change.\n\nA capacity provider that does not exist, or belongs to another account, gets a `403`\nresponse.",
         "externalDocs" : {
           "description" : "Capacity Providers update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-providers-update"
@@ -86749,6 +86758,7 @@
                         "userId" : 123,
                         "configId" : 1,
                         "created" : "2026-12-31 02:30:00.123456Z",
+                        "modified" : "2026-12-31 02:30:00.123456Z",
                         "enabled" : true,
                         "name" : "Lines Co.",
                         "baseUrl" : "https://oscp.example.com/oscp/cp/2.0",
@@ -103099,14 +103109,14 @@
           },
           "baseUrl" : {
             "type" : "string",
-            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives.",
+            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
             "example" : "https://oscp.example.com/oscp/2.0",
             "maxLength" : 256,
             "minLength" : 0
           },
           "oscpVersion" : {
             "type" : "string",
-            "description" : "The OSCP version that the system uses. SolarNetwork supports `2.0`. It is only saved by\nan update. A system that registers with SolarNetwork sets it, too.",
+            "description" : "The OSCP version that the system uses. SolarNetwork supports `2.0`, and sends no messages\nto a system without it. A system that registers with SolarNetwork sets it, so it can be\nleft out for such a system. An update without it keeps the saved one.",
             "example" : "2.0",
             "maxLength" : 8,
             "minLength" : 0
@@ -103146,14 +103156,14 @@
           },
           "baseUrl" : {
             "type" : "string",
-            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives.",
+            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
             "example" : "https://oscp.example.com/oscp/2.0",
             "maxLength" : 256,
             "minLength" : 0
           },
           "oscpVersion" : {
             "type" : "string",
-            "description" : "The OSCP version that the system uses. SolarNetwork supports `2.0`. It is only saved by\nan update. A system that registers with SolarNetwork sets it, too.",
+            "description" : "The OSCP version that the system uses. SolarNetwork supports `2.0`, and sends no messages\nto a system without it. A system that registers with SolarNetwork sets it, so it can be\nleft out for such a system. An update without it keeps the saved one.",
             "example" : "2.0",
             "maxLength" : 8,
             "minLength" : 0
@@ -103281,6 +103291,11 @@
           "created" : {
             "type" : "string",
             "description" : "The date it was created, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
+            "example" : "2026-12-31 02:30:00.123456Z"
+          },
+          "modified" : {
+            "type" : "string",
+            "description" : "The date it was last saved, in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone.",
             "example" : "2026-12-31 02:30:00.123456Z"
           },
           "enabled" : {

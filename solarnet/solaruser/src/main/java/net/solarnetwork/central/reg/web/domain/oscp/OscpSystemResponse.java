@@ -42,7 +42,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 @Schema(name = "OscpSystem", description = """
 		A capacity provider or capacity optimizer: an external system that SolarNetwork exchanges
 		OSCP messages with.""")
-@JsonPropertyOrder({ "userId", "configId", "created", "enabled", "name", "token", "baseUrl",
+@JsonPropertyOrder({ "userId", "configId", "created", "modified", "enabled", "name", "token", "baseUrl",
 		"oscpVersion", "flexibilityProviderId", "registrationStatus", "settings", "heartbeatDate",
 		"offlineDate", "serviceProps" })
 public interface OscpSystemResponse {
@@ -71,6 +71,15 @@ public interface OscpSystemResponse {
 	@Schema(description = "The date it was created, " + UserApiDocs.TIMESTAMP_FORM + ".",
 			example = "2026-12-31 02:30:00.123456Z")
 	String getCreated();
+
+	/**
+	 * Get the modified.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "The date it was last saved, " + UserApiDocs.TIMESTAMP_FORM + ".",
+			example = "2026-12-31 02:30:00.123456Z")
+	String getModified();
 
 	/**
 	 * Get the enabled flag.

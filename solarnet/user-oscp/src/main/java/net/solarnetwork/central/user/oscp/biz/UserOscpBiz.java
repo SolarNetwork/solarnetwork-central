@@ -331,6 +331,11 @@ public interface UserOscpBiz {
 	 * Update an existing capacity provider configuration.
 	 *
 	 * <p>
+	 * The saved base URL, OSCP version, and registration status are kept if
+	 * they are not given, as the system can set them when it registers.
+	 * </p>
+	 *
+	 * <p>
 	 * If the base URL or OAuth token URL of a system that uses OAuth is
 	 * changed, then the OAuth client secret must be given, or as {@code null}
 	 * or a blank value to remove it. Otherwise the saved secret is kept if it
@@ -358,6 +363,11 @@ public interface UserOscpBiz {
 
 	/**
 	 * Update an existing capacity optimizer configuration.
+	 *
+	 * <p>
+	 * The saved base URL, OSCP version, and registration status are kept if
+	 * they are not given, as the system can set them when it registers.
+	 * </p>
 	 *
 	 * <p>
 	 * If the base URL or OAuth token URL of a system that uses OAuth is

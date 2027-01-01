@@ -70,6 +70,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collections;
@@ -155,6 +156,8 @@ import tools.jackson.databind.ObjectMapper;
 @ExtendWith(MockitoExtension.class)
 public class DaoFlexibilityProviderBizTests {
 
+	private static final Instant NOW = Instant.parse("2027-01-01T00:00:00Z");
+
 	@Mock
 	private UserEventAppenderBiz userEventAppenderBiz;
 
@@ -222,6 +225,7 @@ public class DaoFlexibilityProviderBizTests {
 				capacityGroupDao, capacitySettingsDao, nodeOwnershipDao);
 		biz.setTaskStartDelay(0);
 		biz.setTaskStartDelayRandomness(0);
+		biz.setClock(InstantSource.fixed(NOW));
 		biz.setDatumDao(datumDao);
 		biz.setFluxPublisher(fluxPublisher);
 		// no biz.setTxTemplate(tt); to use test transaction
@@ -290,6 +294,20 @@ public class DaoFlexibilityProviderBizTests {
 				is(equalTo(authInfo.id().getUserId())));
 		assertThat("CO filter included conf criteria from auth info", coFilter.getConfigurationId(),
 				is(equalTo(authInfo.id().getEntityId())));
+	}
+
+	/**
+	 * The modification date is loaded with a configuration, so it has to be
+	 * updated each time the configuration is saved again.
+	 */
+	private static void thenModifiedNow(BaseOscpExternalSystemConfiguration<?>... confs) {
+		// @formatter:off
+		and.then(confs)
+			.as("Modification date updated")
+			.extracting(BaseOscpExternalSystemConfiguration::getModified)
+			.containsOnly(NOW)
+			;
+		// @formatter:on
 	}
 
 	@Test
@@ -361,6 +379,7 @@ public class DaoFlexibilityProviderBizTests {
 
 		assertThat("Configuration status updated", cp2.getRegistrationStatus(),
 				is(equalTo(RegistrationStatus.Registered)));
+		thenModifiedNow(cp, cp2);
 
 		// post events
 		then(userEventAppenderBiz).should(times(2)).addEvent(eq(userId), logEventInfoCaptor.capture());
@@ -517,6 +536,7 @@ public class DaoFlexibilityProviderBizTests {
 
 		// THEN
 		then(capacityProviderDao).should(times(2)).save(same(cp));
+		thenModifiedNow(cp);
 		// the client adds an error event for the URL as well
 		thenRegistrationFailed(cp, 3);
 	}
@@ -541,6 +561,7 @@ public class DaoFlexibilityProviderBizTests {
 
 		// THEN
 		then(capacityOptimizerDao).should(times(2)).save(same(co));
+		thenModifiedNow(co);
 		thenRegistrationFailed(co, 2);
 	}
 
@@ -602,6 +623,9 @@ public class DaoFlexibilityProviderBizTests {
 			.isEqualTo(expectedStatus)
 			;
 		// @formatter:on
+		if ( expectedStatus != currentStatus ) {
+			thenModifiedNow(currentConf);
+		}
 	}
 
 	@Test

@@ -44,14 +44,16 @@ public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOsc
 	@Schema(description = """
 			The URL of the OSCP API of the system, which the paths of the messages are added to. It
 			must be unique among the systems of this kind in the account. A system that registers
-			with SolarNetwork replaces it with the URL that it gives.""",
+			with SolarNetwork replaces it with the URL that it gives, so it can be left out for such a
+			system. An update without it keeps the saved one.""",
 			example = "https://oscp.example.com/oscp/2.0")
 	@Size(max = 256)
 	private @Nullable String baseUrl;
 
 	@Schema(description = """
-			The OSCP version that the system uses. SolarNetwork supports `2.0`. It is only saved by
-			an update. A system that registers with SolarNetwork sets it, too.""", example = "2.0")
+			The OSCP version that the system uses. SolarNetwork supports `2.0`, and sends no messages
+			to a system without it. A system that registers with SolarNetwork sets it, so it can be
+			left out for such a system. An update without it keeps the saved one.""", example = "2.0")
 	@Size(max = 8)
 	private @Nullable String oscpVersion;
 

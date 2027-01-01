@@ -45,6 +45,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -645,6 +646,54 @@ public class DaoUserOscpBizTests {
 					from(BaseOscpExternalSystemConfiguration::getServiceProps))
 			;
 		// @formatter:on
+	}
+
+	/**
+	 * A system that registers sets its URL, version, and status, so an update
+	 * that does not have them must not remove them.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+			CapacityProvider  | -                         | -   | https://oscp.example.com/2.0 | 2.0
+			CapacityProvider  | https://other.example.com | -   | https://other.example.com    | 2.0
+			CapacityProvider  | -                         | 3.0 | https://oscp.example.com/2.0 | 3.0
+			CapacityOptimizer | -                         | -   | https://oscp.example.com/2.0 | 2.0
+			CapacityOptimizer | https://other.example.com | 3.0 | https://other.example.com    | 3.0
+			""")
+	public void updateSystem_registeredValuesKept(OscpRole role, String baseUrl, String oscpVersion,
+			String expectedBaseUrl, String expectedVersion) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+		conf.setOscpVersion("2.0");
+
+		final BaseOscpExternalSystemConfigurationInput<?> input = (role == OscpRole.CapacityProvider
+				? new CapacityProviderConfigurationInput()
+				: new CapacityOptimizerConfigurationInput());
+		input.setName("New name");
+		input.setBaseUrl(baseUrl != null ? URI.create(baseUrl) : null);
+		input.setOscpVersion(oscpVersion);
+		// a changed URL needs the secret, or null to remove it
+		input.setServiceProps(oauthProps(TOKEN_URL, "client", baseUrl != null ? null : "-"));
+
+		// WHEN
+		if ( input instanceof CapacityProviderConfigurationInput provider ) {
+			biz.updateCapacityProvider(conf.getUserId(), conf.getEntityId(), provider);
+		} else if ( input instanceof CapacityOptimizerConfigurationInput optimizer ) {
+			biz.updateCapacityOptimizer(conf.getUserId(), conf.getEntityId(), optimizer);
+		}
+
+		// THEN
+		// @formatter:off
+		and.then(savedSystem(role))
+			.as("Given values saved, and others kept")
+			.returns("New name", from(BaseOscpExternalSystemConfiguration::getName))
+			.returns(expectedBaseUrl, from(BaseOscpExternalSystemConfiguration::getBaseUrl))
+			.returns(expectedVersion, from(BaseOscpExternalSystemConfiguration::getOscpVersion))
+			.returns(RegistrationStatus.Registered, from(BaseOscpExternalSystemConfiguration::getRegistrationStatus))
+			;
+		// @formatter:on
+		then(systemDao(role)).should(baseUrl != null ? times(1) : never())
+				.deleteExternalSystemAuthToken(any());
 	}
 
 	/**

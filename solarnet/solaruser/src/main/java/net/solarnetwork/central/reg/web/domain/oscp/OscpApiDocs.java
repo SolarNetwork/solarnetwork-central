@@ -68,7 +68,8 @@ public final class OscpApiDocs {
 
 	/** A note about updating a system, in Markdown. */
 	public static final String UPDATE_SYSTEM_NOTE = """
-			Without a `registrationStatus` the status does not change.
+			Without a `baseUrl`, `oscpVersion`, or `registrationStatus` the saved value is kept, as a
+			system can set these when it registers with SolarNetwork. All other properties are replaced.
 
 			Without an `oauth-client-secret` the saved secret is kept, and `null` removes it. If the
 			`baseUrl` or `oauth-token-url` of a system that uses OAuth is changed, or OAuth is added, the

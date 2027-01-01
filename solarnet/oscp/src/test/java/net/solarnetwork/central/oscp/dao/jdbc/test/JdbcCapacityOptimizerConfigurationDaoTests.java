@@ -117,6 +117,7 @@ public class JdbcCapacityOptimizerConfigurationDaoTests extends AbstractJUnit5Jd
 		// GIVEN
 		CapacityOptimizerConfiguration conf = newCapacityOptimizerConf(userId, flexibilityProviderId,
 				MS_CLOCK.instant());
+		conf.setOscpVersion("2.0");
 
 		// WHEN
 		UserLongCompositePK result = dao.create(userId, conf);
@@ -138,6 +139,7 @@ public class JdbcCapacityOptimizerConfigurationDaoTests extends AbstractJUnit5Jd
 				hasEntry("reg_status", conf.getRegistrationStatus().getCode()));
 		assertThat("Row name matches", row, hasEntry("cname", conf.getName()));
 		assertThat("Row baseUrl matches", row, hasEntry("url", conf.getBaseUrl()));
+		assertThat("Row oscpVersion matches", row, hasEntry("oscp_ver", "2.0"));
 		assertThat("Row serviceProps matches", getStringMap(row.get("sprops").toString()),
 				is(equalTo(conf.getServiceProps())));
 		assertThat("Row matches returned primary key result", result,
@@ -219,6 +221,8 @@ public class JdbcCapacityOptimizerConfigurationDaoTests extends AbstractJUnit5Jd
 
 		// THEN
 		assertThat("Retrieved entity ID matches source", result, is(equalTo(last)));
+		assertThat("Retrieved modification date matches", result.getModified(),
+				is(equalTo(last.getModified())));
 		assertThat("Retrieved enabled matches", result.isEnabled(), is(equalTo(last.isEnabled())));
 		assertThat("Retrieved name matches", result.getName(), is(equalTo(last.getName())));
 		assertThat("Retrieved oscpVersion matches", result.getOscpVersion(),

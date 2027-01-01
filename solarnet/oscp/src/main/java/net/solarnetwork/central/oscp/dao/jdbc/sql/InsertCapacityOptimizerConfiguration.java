@@ -40,7 +40,7 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
  * Insert {@link CapacityOptimizerConfiguration} entities.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class InsertCapacityOptimizerConfiguration
 		implements PreparedStatementCreator, SqlProvider {
@@ -73,13 +73,13 @@ public final class InsertCapacityOptimizerConfiguration
 			buf.append(", id");
 		}
 		buf.append("""
-				, enabled, fp_id, reg_status, cname, url, sprops
+				, enabled, fp_id, reg_status, cname, url, oscp_ver, sprops
 				)
 				VALUES (""");
 		if ( entity.id().entityIdIsAssigned() ) {
 			buf.append("?,");
 		}
-		buf.append("?,?,?,?,?,?,?,?,?::jsonb)");
+		buf.append("?,?,?,?,?,?,?,?,?,?::jsonb)");
 		return buf.toString();
 	}
 
@@ -99,6 +99,7 @@ public final class InsertCapacityOptimizerConfiguration
 		p = prepareCodedValue(stmt, p, entity.getRegistrationStatus(), Pending, false);
 		stmt.setString(++p, entity.getName());
 		stmt.setString(++p, entity.getBaseUrl());
+		stmt.setString(++p, entity.getOscpVersion());
 
 		CommonJdbcUtils.prepareJsonString(entity.getServiceProps(), stmt, p, true);
 

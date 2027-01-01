@@ -62,6 +62,7 @@ import net.solarnetwork.central.oscp.util.AuthRoleSecretKeyFormatter;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.oscp.biz.UserOscpBiz;
 import net.solarnetwork.central.user.oscp.domain.AssetConfigurationInput;
+import net.solarnetwork.central.user.oscp.domain.BaseOscpExternalSystemConfigurationInput;
 import net.solarnetwork.central.user.oscp.domain.CapacityGroupConfigurationInput;
 import net.solarnetwork.central.user.oscp.domain.CapacityGroupSettingsInput;
 import net.solarnetwork.central.user.oscp.domain.CapacityOptimizerConfigurationInput;
@@ -380,9 +381,7 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 		final CapacityProviderConfiguration existing = requireNonNullObject(capacityProviderDao.get(id),
 				entityId);
 		final CapacityProviderConfiguration conf = input.toEntity(id);
-		if ( input.getRegistrationStatus() == null ) {
-			conf.setRegistrationStatus(existing.getRegistrationStatus());
-		}
+		keepRegisteredValues(input, conf, existing);
 
 		final Map<String, String> oauthSettings = extractOauthClientSecret(conf, existing);
 
@@ -404,9 +403,7 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 		final CapacityOptimizerConfiguration existing = requireNonNullObject(
 				capacityOptimizerDao.get(id), entityId);
 		final CapacityOptimizerConfiguration conf = input.toEntity(id);
-		if ( input.getRegistrationStatus() == null ) {
-			conf.setRegistrationStatus(existing.getRegistrationStatus());
-		}
+		keepRegisteredValues(input, conf, existing);
 
 		final Map<String, String> oauthSettings = extractOauthClientSecret(conf, existing);
 
@@ -523,6 +520,31 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	private void saveOauthClientSecret(AuthRoleInfo role, @Nullable Map<String, String> settings) {
 		if ( settings != null && secretsBiz != null ) {
 			secretsBiz.putSecret(configSecretsNameFormatter.apply(role), settings);
+		}
+	}
+
+	/**
+	 * Keep the existing values that a system can set when it registers, if they
+	 * are not given.
+	 *
+	 * @param input
+	 *        the input
+	 * @param conf
+	 *        the configuration to save, from the input
+	 * @param existing
+	 *        the existing configuration
+	 */
+	private static void keepRegisteredValues(BaseOscpExternalSystemConfigurationInput<?> input,
+			BaseOscpExternalSystemConfiguration<?> conf,
+			BaseOscpExternalSystemConfiguration<?> existing) {
+		if ( input.getBaseUrl() == null ) {
+			conf.setBaseUrl(existing.getBaseUrl());
+		}
+		if ( input.getOscpVersion() == null ) {
+			conf.setOscpVersion(existing.getOscpVersion());
+		}
+		if ( input.getRegistrationStatus() == null ) {
+			conf.setRegistrationStatus(existing.getRegistrationStatus());
 		}
 	}
 

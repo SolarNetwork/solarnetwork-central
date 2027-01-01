@@ -65,7 +65,7 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
  * @param <C>
  *        the configuration type
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public abstract class BaseExternalSystemConfigurationRowMapper<C extends BaseOscpExternalSystemConfiguration<C>>
 		implements RowMapper<C>, ColumnCountProvider {
@@ -85,6 +85,7 @@ public abstract class BaseExternalSystemConfigurationRowMapper<C extends BaseOsc
 		String name = rs.getString(8);
 
 		C conf = createConfiguration(userId, entityId, ts, mod, enabled, name, fpId, status);
+		conf.setModified(mod);
 		conf.setEnabled(enabled);
 		populateConfiguration(rs, rowNum, conf);
 		return conf;

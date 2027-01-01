@@ -192,6 +192,8 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 			.andExpect(header().string(HttpHeaders.LOCATION, startsWith(OSCP_PATH + path + "/")))
 			.andExpect(jsonPath("$.data.registrationStatus", is("Pending")))
 			.andExpect(jsonPath("$.data.token").isNotEmpty())
+			.andExpect(jsonPath("$.data.oscpVersion", is("2.0")))
+			.andExpect(jsonPath("$.data.modified").isNotEmpty())
 			;
 		// @formatter:on
 	}
@@ -211,6 +213,10 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 			.as("Saved system returned as it is viewed later")
 			.isNotEmpty()
 			.isEqualTo(viewed)
+			;
+		then(saved.path("modified").asString(""))
+			.as("Modification date is after the creation date")
+			.isGreaterThan(saved.path("created").stringValue())
 			;
 		then(saved.path("registrationStatus").stringValue())
 			.as("Status kept")
@@ -391,6 +397,36 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 				""".formatted(url))
 			.andExpect(status().isUnprocessableContent())
 			.andExpect(jsonPath("$.message", is("The 'baseUrl' value is not valid.")))
+			;
+		// @formatter:on
+	}
+
+	/** An update keeps the values that a system sets when it registers. */
+	@ParameterizedTest
+	@CsvSource({ "/capacity-providers/$cp,cp", "/capacity-optimizers/$co,co" })
+	public void updateSystem_registeredValuesKept(String path, String type) throws Exception {
+		// GIVEN
+		final Long id = ("cp".equals(type) ? providerId : optimizerId);
+		jdbcTemplate.update(
+				"UPDATE solaroscp.oscp_%s_conf SET oscp_ver = '2.0' WHERE id = ?".formatted(type), id);
+		jdbcTemplate.update("INSERT INTO solaroscp.oscp_%s_token (user_id, id, token) VALUES (?, ?, 't')"
+				.formatted(type), userId, id);
+
+		// WHEN
+		final JsonNode saved = performForData(HttpMethod.PUT, path, """
+				{"name":"New name", "enabled":true}
+				""", 200);
+
+		// THEN
+		// @formatter:off
+		then(List.of(saved.path("name").asString(""), saved.path("baseUrl").asString(""),
+				saved.path("oscpVersion").asString(""), saved.path("registrationStatus").asString("")))
+			.as("Name saved, and the other values kept")
+			.containsExactly("New name", "https://system.example.com", "2.0", "Registered")
+			;
+		then(insertedId("SELECT count(*) FROM solaroscp.oscp_%s_token WHERE id = ?".formatted(type), id))
+			.as("Token kept")
+			.isEqualTo(1L)
 			;
 		// @formatter:on
 	}
