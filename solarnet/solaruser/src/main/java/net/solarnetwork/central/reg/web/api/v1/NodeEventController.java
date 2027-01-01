@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import net.solarnetwork.central.domain.CompositeKey2;
 import net.solarnetwork.central.reg.web.domain.UserNodeEventHookConfigurationInput;
@@ -53,10 +54,15 @@ import net.solarnetwork.settings.SettingSpecifier;
 /**
  * Web service API for node event hook management.
  *
+ * <p>
+ * This API is deprecated, so it is hidden from the OpenAPI document.
+ * </p>
+ *
  * @author matt
- * @version 2.2
+ * @version 2.3
  * @since 2.3
  */
+@Hidden
 @GlobalExceptionRestController
 @RestController("v1NodeEventController")
 @RequestMapping(value = { "/u/sec/event", "/api/v1/sec/user/event" })

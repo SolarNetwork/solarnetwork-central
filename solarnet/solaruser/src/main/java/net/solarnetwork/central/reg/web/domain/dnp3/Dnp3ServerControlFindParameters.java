@@ -38,8 +38,8 @@ import net.solarnetwork.central.web.domain.PagingParameters;
  * @version 1.0
  */
 @Schema(name = "Dnp3ServerControlFindParameters", description = "DNP3 server control search criteria.")
-@JsonPropertyOrder({ "serverId", "serverIds", "index", "indexes", "nodeId", "nodeIds", "sourceId",
-		"sourceIds", "enabled", "max", "offset" })
+@JsonPropertyOrder({ "serverId", "serverIds", "index", "indexes", "nodeId", "nodeIds", "controlId",
+		"controlIds", "sourceId", "sourceIds", "enabled", "max", "offset" })
 public interface Dnp3ServerControlFindParameters extends PagingParameters {
 
 	/**

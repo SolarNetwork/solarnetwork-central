@@ -24,13 +24,12 @@ package net.solarnetwork.central.reg.config;
 
 import static java.util.Map.entry;
 import static java.util.stream.Collectors.toMap;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springdoc.core.filters.GlobalOpenApiMethodFilter;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -101,40 +100,6 @@ import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupSettings;
 import net.solarnetwork.central.oscp.domain.CapacityOptimizerConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityProviderConfiguration;
-import net.solarnetwork.central.reg.web.NewNodeController;
-import net.solarnetwork.central.reg.web.api.v1.AccountController;
-import net.solarnetwork.central.reg.web.api.v1.AccountRegistrationController;
-import net.solarnetwork.central.reg.web.api.v1.AuthenticationController;
-import net.solarnetwork.central.reg.web.api.v1.BillingController;
-import net.solarnetwork.central.reg.web.api.v1.BillingSystemController;
-import net.solarnetwork.central.reg.web.api.v1.ConfigurationController;
-import net.solarnetwork.central.reg.web.api.v1.DatumAuxiliaryController;
-import net.solarnetwork.central.reg.web.api.v1.DatumExpireController;
-import net.solarnetwork.central.reg.web.api.v1.DatumExportController;
-import net.solarnetwork.central.reg.web.api.v1.DatumImportController;
-import net.solarnetwork.central.reg.web.api.v1.DatumInsightController;
-import net.solarnetwork.central.reg.web.api.v1.DatumMaintenanceController;
-import net.solarnetwork.central.reg.web.api.v1.DatumMetadataController;
-import net.solarnetwork.central.reg.web.api.v1.DatumStreamAliasController;
-import net.solarnetwork.central.reg.web.api.v1.DatumStreamMetadataController;
-import net.solarnetwork.central.reg.web.api.v1.LocationMetadataController;
-import net.solarnetwork.central.reg.web.api.v1.NodeInstructionController;
-import net.solarnetwork.central.reg.web.api.v1.NodeMetadataController;
-import net.solarnetwork.central.reg.web.api.v1.NodesController;
-import net.solarnetwork.central.reg.web.api.v1.UserAuthTokenController;
-import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsController;
-import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsControlsController;
-import net.solarnetwork.central.reg.web.api.v1.UserCloudIntegrationsOAuthController;
-import net.solarnetwork.central.reg.web.api.v1.UserDatumInputController;
-import net.solarnetwork.central.reg.web.api.v1.UserDnp3Controller;
-import net.solarnetwork.central.reg.web.api.v1.UserEventController;
-import net.solarnetwork.central.reg.web.api.v1.UserFluxSettingsController;
-import net.solarnetwork.central.reg.web.api.v1.UserInstructionInputController;
-import net.solarnetwork.central.reg.web.api.v1.UserMetadataController;
-import net.solarnetwork.central.reg.web.api.v1.UserNodeInstructionsController;
-import net.solarnetwork.central.reg.web.api.v1.UserOcppController;
-import net.solarnetwork.central.reg.web.api.v1.UserOscpController;
-import net.solarnetwork.central.reg.web.api.v1.UserSecretsController;
 import net.solarnetwork.central.reg.web.domain.DatumExportProperties;
 import net.solarnetwork.central.reg.web.domain.DatumInsightOverallStatistics;
 import net.solarnetwork.central.reg.web.domain.GeneralMetadataResponse;
@@ -293,9 +258,10 @@ import net.solarnetwork.ocpp.domain.ChargeSession;
  * </p>
  *
  * <p>
- * The document includes only the controllers in
- * {@link #DOCUMENTED_CONTROLLERS}, so it grows a controller at a time as each
- * one's documentation is reviewed.
+ * The document includes every API method, other than those hidden with a
+ * {@code @Hidden} or {@code @Operation(hidden = true)} annotation.
+ * {@code SpringdocConfig_OperationsTests} lists the operations left out that
+ * way, and fails for any other that is missing.
  * </p>
  *
  * @author matt
@@ -326,27 +292,37 @@ public class SpringdocConfig {
 	public static final String API_BASE_PATH = "/api/v1";
 
 	/**
-	 * The controllers whose API methods are documented.
+	 * The name of the document extension that puts tags in groups.
+	 *
+	 * @since 1.1
+	 */
+	public static final String TAG_GROUPS_EXTENSION = "x-tagGroups";
+
+	/**
+	 * The groups of tags, in the order to show them in, as a mapping of group
+	 * name to the names of its tags.
 	 *
 	 * <p>
-	 * Each controller is added once its documentation has been reviewed. The
-	 * methods of other controllers are left out of the document.
+	 * API explorer sites leave out a tag that is in no group, so each tag must
+	 * be in one.
 	 * </p>
+	 *
+	 * @since 1.1
 	 */
-	public static final Set<Class<?>> DOCUMENTED_CONTROLLERS = Set.of(AccountController.class,
-			AccountRegistrationController.class, AuthenticationController.class, BillingController.class,
-			BillingSystemController.class, ConfigurationController.class, DatumAuxiliaryController.class,
-			DatumExpireController.class, DatumExportController.class, DatumImportController.class,
-			DatumInsightController.class, DatumMaintenanceController.class,
-			DatumMetadataController.class, DatumStreamAliasController.class,
-			DatumStreamMetadataController.class, LocationMetadataController.class,
-			NewNodeController.class, NodeInstructionController.class, NodeMetadataController.class,
-			NodesController.class, UserAuthTokenController.class, UserCloudIntegrationsController.class,
-			UserCloudIntegrationsControlsController.class, UserCloudIntegrationsOAuthController.class,
-			UserDatumInputController.class, UserDnp3Controller.class, UserEventController.class,
-			UserFluxSettingsController.class, UserInstructionInputController.class,
-			UserMetadataController.class, UserNodeInstructionsController.class, UserOcppController.class,
-			UserOscpController.class, UserSecretsController.class);
+	// @formatter:off
+	public static final List<Entry<String, List<String>>> TAG_GROUPS = List.of(
+			entry("Account", List.of("account", "billing", "security-token", "user-event", "user-meta",
+					"secret")),
+			entry("Nodes and data", List.of("node", "node-meta", "node-instruction", "user-instruction",
+					"datum-meta", "datum-stream-meta", "datum-stream-alias", "datum-auxiliary",
+					"datum-maintenance", "datum-insight")),
+			entry("Locations", List.of("location-meta", "location-request")),
+			entry("Data management", List.of("datum-expire", "datum-delete", "datum-export",
+					"datum-import")),
+			entry("Integrations", List.of("solarflux", "datum-input", "instruction-input",
+					"cloud-integration", "cloud-datum-stream", "cloud-control", "ocpp", "oscp", "dnp3")),
+			entry("General", List.of("config", "authentication")));
+	// @formatter:on
 
 	/**
 	 * The paths that are a second form of another path, as a mapping of alias
@@ -511,18 +487,20 @@ public class SpringdocConfig {
 	            .termsOfService("https://solarnetwork.net/legal.html"))
 	        .externalDocs(new ExternalDocumentation()
 	            .description("SolarUser API")
-	            .url(UserApiDocs.USER_API_URL));
+	            .url(UserApiDocs.USER_API_URL))
+	        .extensions(new LinkedHashMap<>(Map.of(TAG_GROUPS_EXTENSION, tagGroups())));
 	    // @formatter:on
 	}
 
-	/**
-	 * Include only the methods of the {@link #DOCUMENTED_CONTROLLERS}.
-	 *
-	 * @return the filter
-	 */
-	@Bean
-	public GlobalOpenApiMethodFilter documentedControllersMethodFilter() {
-		return (method) -> DOCUMENTED_CONTROLLERS.contains(method.getDeclaringClass());
+	private static List<Map<String, Object>> tagGroups() {
+		final List<Map<String, Object>> result = new ArrayList<>(TAG_GROUPS.size());
+		for ( Entry<String, List<String>> e : TAG_GROUPS ) {
+			final Map<String, Object> group = new LinkedHashMap<>(2);
+			group.put("name", e.getKey());
+			group.put("tags", e.getValue());
+			result.add(group);
+		}
+		return result;
 	}
 
 	/**

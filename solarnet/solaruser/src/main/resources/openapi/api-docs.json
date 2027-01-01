@@ -2,7 +2,7 @@
   "openapi" : "3.1.0",
   "info" : {
     "title" : "SolarUser Application",
-    "description" : "The SolarUser API provides methods to manage a SolarNetwork account: its nodes, security\ntokens, metadata, and integrations. All dates and times are represented in the Gregorian\ncalendar system. See the [SolarUser API](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API) wiki page for more\ninformation.\n\n## Access paths\n\nAPI methods are offered under a `/sec` path, and must be signed with a `User` security\ntoken: see [SolarNet API authentication](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2). A\n`ReadNodeData` token gets a `403` response. A few methods are also offered under a `/pub`\npath, which needs no token: each of those is listed once here, and the `access` server\nvariable chooses the path.\n\n## Request formats\n\nMethods that take a request body accept `application/x-www-form-urlencoded` content,\nunless the method says otherwise. Many accept JSON (`application/json`) instead.\n\n## Response formats\n\nThe response format is chosen with the `Accept` HTTP header: JSON (`application/json`),\nCBOR (`application/cbor`), or XML (`text/xml`). Methods whose results are a list of flat\nrecords also offer CSV (`text/csv`), and some methods offer a different set. Most\nresponses are a [general response object](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#general-response), with `success`,\n`message`, and `data` properties.\n\n## Dates\n\nDates in requests are parsed as described in [date parsing](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-parsing), and\ndates in responses are formatted as described in [date formatting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-formatting).\n\n## Rate limiting\n\nRequests are rate limited. A request over the limit gets a `429` response: see\n[API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting).",
+    "description" : "The SolarUser API provides methods to manage a SolarNetwork account: its nodes, security\ntokens, metadata, and datum, and its integrations with other systems. Use the\n[SolarQuery API](https://github.com/SolarNetwork/solarnetwork/wiki/SolarQuery-API) to query datum. All dates and times are represented\nin the Gregorian calendar system. See the [SolarUser API](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-API) wiki page for\nmore information.\n\n## Access paths\n\nAPI methods are offered under a `/sec` path, and must be signed with a security token: see\n[SolarNet API authentication](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2). A few methods are also offered under a `/pub` path,\nwhich needs no token: each of those is listed once here, and the `access` server variable\nchooses the path.\n\n## Security tokens\n\nThe `/sec` path needs a `User` token: a `ReadNodeData` token gets a `403` response. A token\ncan have a [security policy](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#security-policy) with limits, such as to some of the\nnodes, source IDs, or API paths. Some methods refuse a token with limits, as their\ndescriptions say.\n\n## Authorities\n\nSome groups of methods also need an authority of the account, such as `ROLE_EXPORT` for\ndatum exports. SolarNetwork grants most of these on request. The description of each group\nnames the authority it needs. Without it, the methods get a `403` response.\n\n## Request formats\n\nMost methods that take a request body accept JSON (`application/json`). Some accept form\ncontent (`application/x-www-form-urlencoded`) instead, and a few accept both, or another\nformat, such as `multipart/form-data` to upload a file. Each method lists what it accepts.\n\n## Response formats\n\nThe response format is chosen with the `Accept` HTTP header. Most methods offer JSON\n(`application/json`), CBOR (`application/cbor`), and XML (`text/xml`). Some do not offer\nXML, some also offer CSV (`text/csv`), and those that return a file offer the formats of\nthat file. Each method lists what it offers. Most responses are a\n[general response object](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#general-response), with `success`, `message`, and `data`\nproperties.\n\n## Errors\n\nA request that fails gets a general response object with `success` set to `false`, and\nusually a `message` that describes the problem. If values of the request are not valid,\nthen `errors` lists them, each with its `location` in the request. Viewing or updating\nsomething that the account does not have usually gets a `403` response.\n\n## Dates\n\nDates in requests are parsed as described in [date parsing](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-parsing), and\ndates in responses are formatted as described in [date formatting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#date-formatting).\n\n## Rate limiting\n\nRequests are rate limited. A request over the limit gets a `429` response: see\n[API rate limiting](https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-rate-limiting).",
     "termsOfService" : "https://solarnetwork.net/legal.html",
     "version" : "1.0.0"
   },
@@ -29,7 +29,11 @@
     }
   }, {
     "name" : "authentication",
-    "description" : "Methods to check the authentication of a request."
+    "description" : "Methods to check the authentication of a request.",
+    "externalDocs" : {
+      "description" : "SolarNet API authentication",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-authentication-scheme-V2"
+    }
   }, {
     "name" : "billing",
     "description" : "Methods to view the invoices of a billing account, to preview the invoice of a month, and to\nview the prices of SolarNetwork. Accounts can be linked, so that one of them receives a\n**consolidated** invoice in place of the invoices of each account: see the `account` methods.\n\nThe account needs the `ROLE_BILLING` authority for the `/sec` path of these methods, which it\ngets when its billing account is registered. Without it, they get a `403` response.",
@@ -70,16 +74,32 @@
     }
   }, {
     "name" : "datum-delete",
-    "description" : "Methods to delete some of the node datum of an account, once: those of a date range, with a\njob that runs in the background, or a few specific datum, right away. Use a datum expire\npolicy to delete datum continuously, as they reach an age."
+    "description" : "Methods to delete some of the node datum of an account, once: those of a date range, with a\njob that runs in the background, or a few specific datum, right away. Use a datum expire\npolicy to delete datum continuously, as they reach an age.",
+    "externalDocs" : {
+      "description" : "SolarUser Datum Expire API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API"
+    }
   }, {
     "name" : "datum-expire",
-    "description" : "Methods to manage datum expire policies, which delete the datum of an account when they reach\nan age. SolarNetwork applies the active policies about once a day, and every policy on its\nown: datum are deleted if any one of the policies matches them."
+    "description" : "Methods to manage datum expire policies, which delete the datum of an account when they reach\nan age. SolarNetwork applies the active policies about once a day, and every policy on its\nown: datum are deleted if any one of the policies matches them.",
+    "externalDocs" : {
+      "description" : "SolarUser Datum Expire API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Expire-API"
+    }
   }, {
     "name" : "datum-export",
-    "description" : "Methods to export the datum of an account to another place, such as an S3 bucket or a\nweb server. An **ad hoc** export runs once. A **scheduled** export runs each hour,\nday, week, or month, and exports the datum of the hour, day, week, or month before. It\njoins three other configurations: a **data** configuration chooses the datum, an\n**output** configuration the format, and a **destination** configuration the place.\n\nThe account needs the `ROLE_EXPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response."
+    "description" : "Methods to export the datum of an account to another place, such as an S3 bucket or a\nweb server. An **ad hoc** export runs once. A **scheduled** export runs each hour,\nday, week, or month, and exports the datum of the hour, day, week, or month before. It\njoins three other configurations: a **data** configuration chooses the datum, an\n**output** configuration the format, and a **destination** configuration the place.\n\nThe account needs the `ROLE_EXPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response.",
+    "externalDocs" : {
+      "description" : "SolarUser Datum Export API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Export-API"
+    }
   }, {
     "name" : "datum-import",
-    "description" : "Methods to import datum in bulk, from a file or from a Cloud Integrations datum stream. An\nimport is a **job**: submit it, then use the view an import job method to find out when it\nis done and what the result is. Submit a job **staged** to check it first: preview the\ndatum it would import, correct its configuration if needed, and then confirm it.\n\nThe account needs the `ROLE_IMPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response."
+    "description" : "Methods to import datum in bulk, from a file or from a Cloud Integrations datum stream. An\nimport is a **job**: submit it, then use the view an import job method to find out when it\nis done and what the result is. Submit a job **staged** to check it first: preview the\ndatum it would import, correct its configuration if needed, and then confirm it.\n\nThe account needs the `ROLE_IMPORT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response.",
+    "externalDocs" : {
+      "description" : "SolarUser Datum Import API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Datum-Import-API"
+    }
   }, {
     "name" : "datum-input",
     "description" : "Methods to manage Datum Input Endpoints (DIN): URLs that devices and other systems can post\ntheir own data to, for SolarNetwork to save as datum.\n\n- An **endpoint** has the ID to use in the URL, and the node and source ID to save datum with.\n- A **transform** converts the posted data to datum. Endpoints can share one.\n- A **credential** is a username and password to post data with.\n- An **authorization** allows a credential to post to an endpoint.\n\nIt can take up to 10 minutes before a change is used for posted data.\n\nThe account needs the `ROLE_DATUM_INPUT` authority for these methods, which SolarNetwork\ngrants on request. Without it, they get a `403` response.",
@@ -134,10 +154,18 @@
     }
   }, {
     "name" : "location-meta",
-    "description" : "Methods to query location datum metadata: metadata associated with a specific source ID\nof a specific location ID."
+    "description" : "Methods to query location datum metadata: metadata associated with a specific source ID\nof a specific location ID.",
+    "externalDocs" : {
+      "description" : "Metadata",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#metadata"
+    }
   }, {
     "name" : "location-request",
-    "description" : "Methods to request new location datum sources, used for things like weather and market\nprice datum streams, and to follow the status of those requests. SolarNetwork\nadministrators create the sources."
+    "description" : "Methods to request new location datum sources, used for things like weather and market\nprice datum streams, and to follow the status of those requests. SolarNetwork\nadministrators create the sources.",
+    "externalDocs" : {
+      "description" : "SolarUser Location Request API",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-Location-Request-API"
+    }
   }, {
     "name" : "node",
     "description" : "Methods to manage the nodes of an account: list and find them, archive them, create them\nwith a certificate, and manage their certificates. SolarNode itself joins an account by\naccepting an invitation with the associate method.",
@@ -182,7 +210,11 @@
     }
   }, {
     "name" : "security-token",
-    "description" : "Methods to manage the security tokens of the account."
+    "description" : "Methods to manage the security tokens of the account. A token can have a security policy, which\nlimits what it can be used for.",
+    "externalDocs" : {
+      "description" : "Security policy",
+      "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarNet-API-global-objects#security-policy"
+    }
   }, {
     "name" : "solarflux",
     "description" : "Methods to manage how SolarNetwork publishes aggregate datum to SolarFlux. They do not\nmanage how nodes publish to SolarFlux: that is set on each node.\n\nFor each datum stream of the account's nodes, SolarNetwork uses the matching settings with\nthe highest ID, preferring settings that list both node and source IDs to settings that\napply to all nodes or all sources. With no matching settings it uses the default settings,\nand with no default settings it does not publish.",
@@ -14091,7 +14123,8 @@
           "schema" : {
             "type" : "integer",
             "format" : "int64"
-          }
+          },
+          "example" : 1
         }, {
           "name" : "sourceId",
           "in" : "query",
@@ -14371,7 +14404,8 @@
           "schema" : {
             "type" : "integer",
             "format" : "int64"
-          }
+          },
+          "example" : 1
         }, {
           "name" : "sourceId",
           "in" : "path",
@@ -14379,7 +14413,8 @@
           "required" : true,
           "schema" : {
             "type" : "string"
-          }
+          },
+          "example" : "weather"
         }, {
           "name" : "sorts[0].sortKey",
           "in" : "query",
@@ -51858,6 +51893,25 @@
             }
           }
         }, {
+          "name" : "controlId",
+          "in" : "query",
+          "description" : "A single control ID to match.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "controlIds",
+          "in" : "query",
+          "description" : "A list of control IDs to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
           "name" : "sourceId",
           "in" : "query",
           "description" : "Another name of `controlId`.",
@@ -51900,25 +51954,6 @@
             "type" : "integer",
             "format" : "int64",
             "minimum" : 0
-          }
-        }, {
-          "name" : "controlId",
-          "in" : "query",
-          "description" : "A single control ID to match.",
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "name" : "controlIds",
-          "in" : "query",
-          "description" : "A list of control IDs to match. Give a comma-delimited list, or repeat the parameter.",
-          "style" : "form",
-          "explode" : true,
-          "schema" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
           }
         } ],
         "responses" : {
@@ -113532,5 +113567,24 @@
         "scheme" : "SNWS2"
       }
     }
-  }
+  },
+  "x-tagGroups" : [ {
+    "name" : "Account",
+    "tags" : [ "account", "billing", "security-token", "user-event", "user-meta", "secret" ]
+  }, {
+    "name" : "Nodes and data",
+    "tags" : [ "node", "node-meta", "node-instruction", "user-instruction", "datum-meta", "datum-stream-meta", "datum-stream-alias", "datum-auxiliary", "datum-maintenance", "datum-insight" ]
+  }, {
+    "name" : "Locations",
+    "tags" : [ "location-meta", "location-request" ]
+  }, {
+    "name" : "Data management",
+    "tags" : [ "datum-expire", "datum-delete", "datum-export", "datum-import" ]
+  }, {
+    "name" : "Integrations",
+    "tags" : [ "solarflux", "datum-input", "instruction-input", "cloud-integration", "cloud-datum-stream", "cloud-control", "ocpp", "oscp", "dnp3" ]
+  }, {
+    "name" : "General",
+    "tags" : [ "config", "authentication" ]
+  } ]
 }

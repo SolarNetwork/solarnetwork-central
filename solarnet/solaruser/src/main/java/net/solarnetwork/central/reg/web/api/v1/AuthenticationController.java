@@ -49,10 +49,14 @@ import net.solarnetwork.domain.Result;
  * Remote authentication for nodes.
  *
  * @author matt
- * @version 2.3
+ * @version 2.4
  */
 @Controller("v1AuthenticationController")
-@Tag(name = "authentication", description = "Methods to check the authentication of a request.")
+// @formatter:off
+@Tag(name = "authentication", description = "Methods to check the authentication of a request.",
+		externalDocs = @ExternalDocumentation(description = "SolarNet API authentication",
+				url = UserApiDocs.AUTHENTICATION_URL))
+// @formatter:on
 @GlobalExceptionRestController
 public class AuthenticationController {
 

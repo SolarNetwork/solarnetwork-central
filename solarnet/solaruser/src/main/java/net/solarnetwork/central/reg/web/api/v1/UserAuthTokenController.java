@@ -60,6 +60,7 @@ import net.solarnetwork.central.user.dao.BasicUserAuthTokenFilter;
 import net.solarnetwork.central.user.domain.GeneratedUserAuthToken;
 import net.solarnetwork.central.user.domain.UserAuthToken;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.ApiExamples;
 import net.solarnetwork.central.web.domain.ResultResponse;
 import net.solarnetwork.dao.FilterResults;
@@ -75,7 +76,13 @@ import net.solarnetwork.domain.SecurityPolicy;
 @GlobalExceptionRestController
 @RestController("v1UserAuthTokenController")
 @RequestMapping(value = "/api/v1/sec/user/auth-tokens")
-@Tag(name = "security-token", description = "Methods to manage the security tokens of the account.")
+// @formatter:off
+@Tag(name = "security-token", description = """
+		Methods to manage the security tokens of the account. A token can have a security policy, which
+		limits what it can be used for.""",
+		externalDocs = @ExternalDocumentation(description = "Security policy",
+				url = ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL + "#security-policy"))
+// @formatter:on
 public class UserAuthTokenController {
 
 	private final UserBiz userBiz;

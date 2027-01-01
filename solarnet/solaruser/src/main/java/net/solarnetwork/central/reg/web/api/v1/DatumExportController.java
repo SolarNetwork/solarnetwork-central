@@ -161,7 +161,9 @@ public class DatumExportController {
 			**output** configuration the format, and a **destination** configuration the place.
 
 			The account needs the `ROLE_EXPORT` authority for these methods, which SolarNetwork
-			grants on request. Without it, they get a `403` response.""")
+			grants on request. Without it, they get a `403` response.""",
+			externalDocs = @ExternalDocumentation(description = "SolarUser Datum Export API",
+					url = UserApiDocs.DATUM_EXPORT_API_URL))
 	@Operation(operationId = "datumExportOutputServiceList",
 			summary = "List output formats",
 			description = """

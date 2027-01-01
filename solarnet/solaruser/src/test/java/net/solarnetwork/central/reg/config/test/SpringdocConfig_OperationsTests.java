@@ -22,10 +22,15 @@
 
 package net.solarnetwork.central.reg.config.test;
 
+import static java.util.stream.Collectors.toMap;
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.assertj.core.api.BDDAssertions.thenObject;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.beans.PropertyDescriptor;
+import java.io.IOException;
+import java.lang.reflect.Method;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,7 +54,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.AnnotationMetadata;
+import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
+import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.http.MediaType;
+import org.springframework.stereotype.Controller;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.ClassUtils;
 import org.springframework.validation.BindingResult;
@@ -61,11 +73,16 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import net.solarnetwork.central.reg.config.SpringdocConfig;
+import net.solarnetwork.central.reg.config.WebSecurityConfig;
+import net.solarnetwork.central.reg.web.api.v1.NodeEventController;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.central.web.domain.ApiDocs;
 import tools.jackson.databind.DeserializationFeature;
@@ -101,6 +118,52 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	 */
 	private static final Map<String, String> NON_API_PATHS = Map.of("/associate.*",
 			"/associate.{format}");
+
+	/**
+	 * The operations that are left out of the document on purpose: all of their
+	 * handlers are hidden.
+	 */
+	// @formatter:off
+	private static final List<String> UNDOCUMENTED_OPERATIONS = List.of(
+			// for administrators only
+			"POST /location/meta/{locationId}",
+			"PUT /location/meta/{locationId}",
+			"DELETE /location/meta/{locationId}",
+			"POST /location/meta/{locationId}/{sourceId}",
+			"PUT /location/meta/{locationId}/{sourceId}",
+			"DELETE /location/meta/{locationId}/{sourceId}",
+			"GET /user/meta/{userId}",
+			"POST /user/meta/{userId}",
+			"PUT /user/meta/{userId}",
+			"DELETE /user/meta/{userId}",
+			"GET /users/meta/{userId}",
+			"POST /users/meta/{userId}",
+			"PUT /users/meta/{userId}",
+			"DELETE /users/meta/{userId}",
+			// a second form of DELETE /user/dnp3/trusted-issuer-certs
+			"DELETE /user/dnp3/trusted-issuer-certs/{identifier}",
+			// the node event hooks, which are deprecated
+			"GET /user/event/node/topics",
+			"GET /user/event/node/hook/services",
+			"GET /user/event/node/hooks",
+			"POST /user/event/node/hooks",
+			"GET /user/event/node/hooks/{id}",
+			"DELETE /user/event/node/hooks/{id}");
+	// @formatter:on
+
+	/** The authorities needed by paths, other than that of all users. */
+	// @formatter:off
+	private static final Map<String, String> PATH_AUTHORITIES = Map.of(
+			"/user/billing", WebSecurityConfig.BILLING_AUTHORITY,
+			"/user/c2c", WebSecurityConfig.CLOUD_INTEGRATIONS_AUTHORITY,
+			"/user/din", WebSecurityConfig.DATUM_INPUT_AUTHORITY,
+			"/user/dnp3", WebSecurityConfig.DNP3_AUTHORITY,
+			"/user/export", WebSecurityConfig.EXPORT_AUTHORITY,
+			"/user/import", WebSecurityConfig.IMPORT_AUTHORITY,
+			"/user/inin", WebSecurityConfig.INSTRUCTION_INPUT_AUTHORITY,
+			"/user/ocpp", WebSecurityConfig.OCPP_AUTHORITY,
+			"/user/oscp", WebSecurityConfig.OSCP_AUTHORITY);
+	// @formatter:on
 
 	private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -238,19 +301,104 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
-	public void operations_documentedControllersOnly() {
+	public void handlers_documented() {
 		// GIVEN
 		Map<String, List<HandlerMethod>> handlers = handlers();
 
+		// WHEN
+		List<String> undocumented = handlers.keySet().stream().filter(op -> !ops.containsKey(op))
+				.sorted().toList();
+
 		// THEN
 		// @formatter:off
-		then(ops)
-			.as("Only the documented controllers' operations are included")
-			.allSatisfy((op, _) -> {
-				then(handlers.getOrDefault(op, List.of()))
-					.as("%s handled by a documented controller", op)
-					.anySatisfy(h -> then(SpringdocConfig.DOCUMENTED_CONTROLLERS)
-							.contains(controllerClass(h)))
+		then(undocumented)
+			.as("Every API operation is documented, unless it is left out on purpose")
+			.containsExactlyInAnyOrderElementsOf(UNDOCUMENTED_OPERATIONS)
+			.as("An operation that is left out is hidden in the code")
+			.allSatisfy(op -> then(handlers.get(op)).allMatch(h -> isHidden(h)))
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * A controller that is not active, such as one of a profile that
+	 * {@link OpenApiDocsProfiles} does not have, would be missing from the
+	 * document without any other test failing.
+	 */
+	@Test
+	public void controllers_active() throws IOException {
+		// GIVEN
+		Set<String> active = handlerMapping.getHandlerMethods().values().stream()
+				.map(h -> controllerClass(h).getName()).collect(toSet());
+
+		// WHEN
+		List<String> controllers = new ArrayList<>();
+		MetadataReaderFactory readers = new CachingMetadataReaderFactory();
+		for ( Resource r : new PathMatchingResourcePatternResolver()
+				.getResources("classpath*:net/solarnetwork/central/reg/**/*.class") ) {
+			AnnotationMetadata meta = readers.getMetadataReader(r).getAnnotationMetadata();
+			if ( meta.isConcrete() && meta.isAnnotated(Controller.class.getName()) ) {
+				controllers.add(meta.getClassName());
+			}
+		}
+
+		// THEN
+		// @formatter:off
+		then(controllers)
+			.as("Controllers found")
+			.contains(NodeEventController.class.getName())
+			.as("Every controller is active, so its methods are checked")
+			.isSubsetOf(active)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * Get the name that a getter method's property has in the document.
+	 */
+	private static String apiPropertyName(Method getter) {
+		JsonProperty json = AnnotatedElementUtils.findMergedAnnotation(getter, JsonProperty.class);
+		if ( json != null && !json.value().isEmpty() ) {
+			return json.value();
+		}
+		Schema schema = AnnotatedElementUtils.findMergedAnnotation(getter, Schema.class);
+		if ( schema != null && !schema.name().isEmpty() ) {
+			return schema.name();
+		}
+		PropertyDescriptor prop = BeanUtils.findPropertyForMethod(getter);
+		return (prop != null ? prop.getName() : null);
+	}
+
+	/**
+	 * Java does not return the methods of an interface in a fixed order, so the
+	 * query parameters of a type that does not list all of its properties can
+	 * change places in the document.
+	 */
+	@Test
+	public void queryParameterTypes_ordered() throws Exception {
+		// GIVEN
+		List<Class<?>> types = new ArrayList<>();
+		for ( Resource r : new PathMatchingResourcePatternResolver().getResources(
+				"classpath*:net/solarnetwork/central/**/web/domain/**/*Parameters.class") ) {
+			Class<?> type = ClassUtils.forName(new CachingMetadataReaderFactory().getMetadataReader(r)
+					.getClassMetadata().getClassName(), getClass().getClassLoader());
+			if ( type.isAnnotationPresent(JsonPropertyOrder.class) ) {
+				types.add(type);
+			}
+		}
+
+		// THEN
+		// @formatter:off
+		then(types)
+			.as("Types of query parameters found")
+			.isNotEmpty()
+			.allSatisfy(type -> {
+				then(type.getAnnotation(JsonPropertyOrder.class).value())
+					.as("%s has the order of all its properties", type.getSimpleName())
+					.contains(Stream.of(type.getMethods())
+							.map(m -> apiPropertyName(m))
+							.filter(Objects::nonNull)
+							.toArray(String[]::new))
 					;
 			})
 			;
@@ -258,25 +406,55 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 	}
 
 	@Test
-	public void documentedControllers_allOperationsIncluded() {
+	public void tags_grouped() {
 		// GIVEN
-		Map<String, List<HandlerMethod>> handlers = handlers();
+		List<String> tags = root.path("tags").valueStream().map(t -> t.path("name").asString()).toList();
+
+		// WHEN
+		List<JsonNode> groups = root.path("x-tagGroups").valueStream().toList();
 
 		// THEN
-		for ( Entry<String, List<HandlerMethod>> e : handlers.entrySet() ) {
-			for ( HandlerMethod h : e.getValue() ) {
-				if ( !SpringdocConfig.DOCUMENTED_CONTROLLERS.contains(controllerClass(h))
-						|| isHidden(h) ) {
-					continue;
-				}
-				// @formatter:off
-				then(ops)
-					.as("Documented controller method %s included as %s", h.getShortLogMessage(),
-							e.getKey())
-					.containsKey(e.getKey())
-					;
-				// @formatter:on
-			}
+		// @formatter:off
+		then(groups)
+			.as("Tags are in groups, which have a name")
+			.isNotEmpty()
+			.allSatisfy(g -> then(isBlank(g.path("name"))).isFalse())
+			;
+		then(groups.stream().flatMap(g -> g.path("tags").valueStream()).map(JsonNode::asString).toList())
+			.as("Every tag is in one group, as tools do not show a tag without one")
+			.containsExactlyInAnyOrderElementsOf(tags)
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * The authority that the operations of a path need, as
+	 * {@code WebSecurityConfig} requires it, is in the description of their
+	 * tag.
+	 */
+	@Test
+	public void tags_authorities() {
+		// GIVEN
+		Map<String, String> tags = root.path("tags").valueStream()
+				.collect(toMap(t -> t.path("name").asString(), t -> t.path("description").asString()));
+
+		// THEN
+		for ( Entry<String, String> e : PATH_AUTHORITIES.entrySet() ) {
+			// @formatter:off
+			then(ops.entrySet().stream()
+					.filter(op -> op.getKey().contains(" " + e.getKey() + "/"))
+					.map(op -> op.getValue().path("tags").path(0).asString())
+					.collect(toSet()))
+				.as("Operations of %s documented", e.getKey())
+				.isNotEmpty()
+				.allSatisfy(tag -> {
+					then(tags.get(tag))
+						.as("Tag %s says that authority %s is needed", tag, e.getValue())
+						.contains('`' + e.getValue() + '`')
+						;
+				})
+				;
+			// @formatter:on
 		}
 	}
 
@@ -326,6 +504,32 @@ public class SpringdocConfig_OperationsTests extends AbstractJUnit5CentralTransa
 					.as("Tag %s has a description", tag.path("name").asString())
 					.isFalse()
 					;
+			})
+			;
+		// @formatter:on
+	}
+
+	/**
+	 * An API explorer site fills in the required parameters from their
+	 * examples, and cannot send a request without them.
+	 */
+	@Test
+	public void operations_requiredParameterExamples() {
+		// THEN
+		// @formatter:off
+		then(ops)
+			.as("Operations documented")
+			.isNotEmpty()
+			.allSatisfy((op, node) -> {
+				for ( JsonNode p : node.path("parameters") ) {
+					if ( p.path("required").asBoolean(false) ) {
+						then(p.has("example") || p.path("schema").has("example")
+								|| p.path("schema").has("enum") || p.path("schema").has("default"))
+							.as("%s required parameter %s has an example", op, p.path("name").asString())
+							.isTrue()
+							;
+					}
+				}
 			})
 			;
 		// @formatter:on

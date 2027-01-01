@@ -67,6 +67,7 @@ import net.solarnetwork.central.reg.web.domain.UserApiDocs;
 import net.solarnetwork.central.reg.web.domain.location.LocationRequestApiExamples;
 import net.solarnetwork.central.reg.web.domain.location.LocationRequestFindParameters;
 import net.solarnetwork.central.web.GlobalExceptionRestController;
+import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.ApiExamples;
 import net.solarnetwork.central.web.domain.LocationMetadataSearchParameters;
 import net.solarnetwork.central.web.domain.LocationMetadataSortParameters;
@@ -151,7 +152,9 @@ public class LocationMetadataController {
 	// @formatter:off
 	@Tag(name = META_TAG, description = """
 			Methods to query location datum metadata: metadata associated with a specific source ID
-			of a specific location ID.""")
+			of a specific location ID.""",
+			externalDocs = @ExternalDocumentation(description = "Metadata",
+					url = ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL + "#metadata"))
 	@Operation(operationId = "locationDatumMetadataList",
 			summary = "Find location datum metadata",
 			description = """
@@ -229,7 +232,7 @@ public class LocationMetadataController {
 					url = UserApiDocs.QUERY_API_URL + "#list-location-datum-metadata"),
 			parameters = {
 					@Parameter(name = "locationId", in = ParameterIn.PATH,
-							description = "The location ID to get metadata for."),
+							description = "The location ID to get metadata for.", example = "1"),
 					@Parameter(name = "sourceId", in = ParameterIn.QUERY, required = false,
 							description = "An optional source ID to get the metadata for.",
 							example = "/weather/1"),
@@ -281,9 +284,9 @@ public class LocationMetadataController {
 					url = UserApiDocs.QUERY_API_URL + "#get-location-datum-metadata"),
 			parameters = {
 					@Parameter(name = "locationId", in = ParameterIn.PATH,
-							description = "The location ID to get metadata for."),
+							description = "The location ID to get metadata for.", example = "1"),
 					@Parameter(name = "sourceId", in = ParameterIn.PATH,
-							description = "The source ID to get metadata for."),
+							description = "The source ID to get metadata for.", example = "weather"),
 					@Parameter(name = "criteria", description = "The sort criteria.",
 							schema = @Schema(implementation = LocationMetadataSortParameters.class),
 							style = ParameterStyle.FORM, explode = Explode.TRUE) })
@@ -411,7 +414,9 @@ public class LocationMetadataController {
 	@Tag(name = REQUEST_TAG, description = """
 			Methods to request new location datum sources, used for things like weather and market
 			price datum streams, and to follow the status of those requests. SolarNetwork
-			administrators create the sources.""")
+			administrators create the sources.""",
+			externalDocs = @ExternalDocumentation(description = "SolarUser Location Request API",
+					url = UserApiDocs.LOCATION_REQUEST_API_URL))
 	@Operation(operationId = "locationRequestList",
 			summary = "List location requests",
 			description = """

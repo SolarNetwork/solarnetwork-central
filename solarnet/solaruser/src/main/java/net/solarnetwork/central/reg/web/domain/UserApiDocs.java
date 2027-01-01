@@ -219,6 +219,14 @@ public final class UserApiDocs {
 	 */
 	public static final String DNP3_GUIDE_URL = ApiDocs.WIKI_URL + "DNP3";
 
+	/**
+	 * The SolarNet API authentication wiki page URL.
+	 *
+	 * @since 1.1
+	 */
+	public static final String AUTHENTICATION_URL = ApiDocs.WIKI_URL
+			+ "SolarNet-API-authentication-scheme-V2";
+
 	/** The form of a timestamp in a response, in Markdown, to follow "date". */
 	public static final String TIMESTAMP_FORM = "in `yyyy-MM-dd HH:mm:ss.SSSSSS'Z'` form in the UTC time zone";
 
@@ -260,30 +268,52 @@ public final class UserApiDocs {
 	 */
 	public static final String API_DESCRIPTION = """
 			The SolarUser API provides methods to manage a SolarNetwork account: its nodes, security
-			tokens, metadata, and integrations. All dates and times are represented in the Gregorian
-			calendar system. See the [SolarUser API](%1$sSolarUser-API) wiki page for more
-			information.
+			tokens, metadata, and datum, and its integrations with other systems. Use the
+			[SolarQuery API](%1$sSolarQuery-API) to query datum. All dates and times are represented
+			in the Gregorian calendar system. See the [SolarUser API](%1$sSolarUser-API) wiki page for
+			more information.
 
 			## Access paths
 
-			API methods are offered under a `/sec` path, and must be signed with a `User` security
-			token: see [SolarNet API authentication](%1$sSolarNet-API-authentication-scheme-V2). A
-			`ReadNodeData` token gets a `403` response. A few methods are also offered under a `/pub`
-			path, which needs no token: each of those is listed once here, and the `access` server
-			variable chooses the path.
+			API methods are offered under a `/sec` path, and must be signed with a security token: see
+			[SolarNet API authentication](%3$s). A few methods are also offered under a `/pub` path,
+			which needs no token: each of those is listed once here, and the `access` server variable
+			chooses the path.
+
+			## Security tokens
+
+			The `/sec` path needs a `User` token: a `ReadNodeData` token gets a `403` response. A token
+			can have a [security policy](%2$s#security-policy) with limits, such as to some of the
+			nodes, source IDs, or API paths. Some methods refuse a token with limits, as their
+			descriptions say.
+
+			## Authorities
+
+			Some groups of methods also need an authority of the account, such as `ROLE_EXPORT` for
+			datum exports. SolarNetwork grants most of these on request. The description of each group
+			names the authority it needs. Without it, the methods get a `403` response.
 
 			## Request formats
 
-			Methods that take a request body accept `application/x-www-form-urlencoded` content,
-			unless the method says otherwise. Many accept JSON (`application/json`) instead.
+			Most methods that take a request body accept JSON (`application/json`). Some accept form
+			content (`application/x-www-form-urlencoded`) instead, and a few accept both, or another
+			format, such as `multipart/form-data` to upload a file. Each method lists what it accepts.
 
 			## Response formats
 
-			The response format is chosen with the `Accept` HTTP header: JSON (`application/json`),
-			CBOR (`application/cbor`), or XML (`text/xml`). Methods whose results are a list of flat
-			records also offer CSV (`text/csv`), and some methods offer a different set. Most
-			responses are a [general response object](%2$s#general-response), with `success`,
-			`message`, and `data` properties.
+			The response format is chosen with the `Accept` HTTP header. Most methods offer JSON
+			(`application/json`), CBOR (`application/cbor`), and XML (`text/xml`). Some do not offer
+			XML, some also offer CSV (`text/csv`), and those that return a file offer the formats of
+			that file. Each method lists what it offers. Most responses are a
+			[general response object](%2$s#general-response), with `success`, `message`, and `data`
+			properties.
+
+			## Errors
+
+			A request that fails gets a general response object with `success` set to `false`, and
+			usually a `message` that describes the problem. If values of the request are not valid,
+			then `errors` lists them, each with its `location` in the request. Viewing or updating
+			something that the account does not have usually gets a `403` response.
 
 			## Dates
 
@@ -294,6 +324,6 @@ public final class UserApiDocs {
 
 			Requests are rate limited. A request over the limit gets a `429` response: see
 			[API rate limiting](%1$sSolarNet-API-rate-limiting).""".formatted(ApiDocs.WIKI_URL,
-			ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL);
+			ApiDocs.SOLARNET_GLOBAL_OBJECTS_URL, AUTHENTICATION_URL);
 
 }

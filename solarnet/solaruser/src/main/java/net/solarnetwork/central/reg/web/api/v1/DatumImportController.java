@@ -197,7 +197,9 @@ public class DatumImportController {
 			datum it would import, correct its configuration if needed, and then confirm it.
 
 			The account needs the `ROLE_IMPORT` authority for these methods, which SolarNetwork
-			grants on request. Without it, they get a `403` response.""")
+			grants on request. Without it, they get a `403` response.""",
+			externalDocs = @ExternalDocumentation(description = "SolarUser Datum Import API",
+					url = UserApiDocs.DATUM_IMPORT_API_URL))
 	@Operation(operationId = "datumImportInputServiceList",
 			summary = "List input formats",
 			description = """

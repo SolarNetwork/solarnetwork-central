@@ -127,7 +127,9 @@ public class DatumExpireController {
 	@Tag(name = EXPIRE_TAG, description = """
 			Methods to manage datum expire policies, which delete the datum of an account when they reach
 			an age. SolarNetwork applies the active policies about once a day, and every policy on its
-			own: datum are deleted if any one of the policies matches them.""")
+			own: datum are deleted if any one of the policies matches them.""",
+			externalDocs = @ExternalDocumentation(description = "SolarUser Datum Expire API",
+					url = UserApiDocs.DATUM_EXPIRE_API_URL))
 	@Operation(operationId = "datumExpireAggregationList",
 			extensions = @Extension(properties = @ExtensionProperty(
 					name = RESPONSE_MEDIA_TYPES_EXTENSION, value = TEXT_CSV_MEDIA_TYPE_VALUE)),
@@ -297,7 +299,9 @@ public class DatumExpireController {
 	@Tag(name = DELETE_TAG, description = """
 			Methods to delete some of the node datum of an account, once: those of a date range, with a
 			job that runs in the background, or a few specific datum, right away. Use a datum expire
-			policy to delete datum continuously, as they reach an age.""")
+			policy to delete datum continuously, as they reach an age.""",
+			externalDocs = @ExternalDocumentation(description = "SolarUser Datum Expire API",
+					url = UserApiDocs.DATUM_EXPIRE_API_URL))
 	@Operation(operationId = "datumDeletePreview",
 			summary = "Preview a datum delete",
 			description = """
