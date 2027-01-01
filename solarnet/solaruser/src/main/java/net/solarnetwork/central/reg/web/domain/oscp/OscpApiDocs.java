@@ -83,7 +83,6 @@ public final class OscpApiDocs {
 
 	/** A note about the node of an asset or settings, in Markdown. */
 	public static final String NODE_NOTE = """
-			The account must own the node, and the security policy of the token must allow it: otherwise
-			the response is a `403`.""";
+			The account must own the node: otherwise the response is a `403`.""";
 
 }

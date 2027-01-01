@@ -156,15 +156,35 @@ public class UserOscpSecurityAspect extends AuthorizationSupport {
 	public void deleteUserRelatedEntity(Long userId) {
 	}
 
+	/**
+	 * Require read access to the user, and an unrestricted security policy.
+	 *
+	 * <p>
+	 * Most OSCP entities have no node or source that a security policy could be
+	 * applied to, so an unrestricted policy is required.
+	 * </p>
+	 *
+	 * @param userId
+	 *        the user ID
+	 */
 	@Before(value = "readForUser(userId)", argNames = "userId")
 	public void userReadAccessCheck(Long userId) {
 		requireUserReadAccess(userId);
+		requireUnrestrictedSecurityPolicy();
 	}
 
+	/**
+	 * Require write access to the user, and an unrestricted security policy.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @see #userReadAccessCheck(Long)
+	 */
 	@Before(value = "createUserRelatedEntity(userId) || updateUserRelatedEntity(userId) || deleteUserRelatedEntity(userId)",
 			argNames = "userId")
 	public void userWriteAccessCheck(Long userId) {
 		requireUserWriteAccess(userId);
+		requireUnrestrictedSecurityPolicy();
 	}
 
 	/**

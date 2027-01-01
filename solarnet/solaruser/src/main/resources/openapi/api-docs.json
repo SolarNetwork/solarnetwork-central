@@ -161,7 +161,7 @@
     }
   }, {
     "name" : "oscp",
-    "description" : "Methods to manage the systems that SolarNetwork works with through the Open Smart Charging Protocol\n(OSCP) 2.0, to balance the load of an electricity grid. SolarNetwork is the flexibility provider.\n\n- A **capacity provider** sends forecasts of the capacity that can be used.\n- A **capacity optimizer** gets these forecasts, and decides what to do with them.\n- A **capacity group** joins one of each, and says how often they get measurements.\n- An **asset** of a group is a datum stream to get measurements from, of a charger for example.\n- The **settings** are how forecasts and heartbeats are saved as datum, for the account and for\n  single groups.\n\nTo send OSCP messages to a capacity provider, queue an instruction with the `OSCP_v20` topic: see\n[OSCP instructions](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API-instructions).\n\nThe enumerated values are explained in [OSCP enumerated types](https://github.com/SolarNetwork/solarnetwork/wiki/OSCP-enumerated-types).\n\nThe account needs the `ROLE_OSCP` authority for these methods, which SolarNetwork grants on\nrequest. Without it, they get a `403` response.",
+    "description" : "Methods to manage the systems that SolarNetwork works with through the Open Smart Charging Protocol\n(OSCP) 2.0, to balance the load of an electricity grid. SolarNetwork is the flexibility provider.\n\n- A **capacity provider** sends forecasts of the capacity that can be used.\n- A **capacity optimizer** gets these forecasts, and decides what to do with them.\n- A **capacity group** joins one of each, and says how often they get measurements.\n- An **asset** of a group is a datum stream to get measurements from, of a charger for example.\n- The **settings** are how forecasts and heartbeats are saved as datum, for the account and for\n  single groups.\n\nTo send OSCP messages to a capacity provider, queue an instruction with the `OSCP_v20` topic: see\n[OSCP instructions](https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API-instructions).\n\nThe enumerated values are explained in [OSCP enumerated types](https://github.com/SolarNetwork/solarnetwork/wiki/OSCP-enumerated-types).\n\nThe account needs the `ROLE_OSCP` authority for these methods, which SolarNetwork grants on\nrequest. Without it, they get a `403` response.\n\nA token whose security policy has more than `notAfter` and `refreshAllowed` gets a `403`\nresponse.",
     "externalDocs" : {
       "description" : "OSCP guide",
       "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/OSCP"
@@ -81028,7 +81028,7 @@
       "post" : {
         "tags" : [ "oscp" ],
         "summary" : "Create an asset",
-        "description" : "Create an asset in a capacity group, to send measurements of a datum stream to the capacity\nprovider or the capacity optimizer. An `identifier` that the group already has gets a `422`\nresponse, with the code `DAO.00101`, and a group that does not exist one with the code\n`DAO.00105`.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.",
+        "description" : "Create an asset in a capacity group, to send measurements of a datum stream to the capacity\nprovider or the capacity optimizer. An `identifier` that the group already has gets a `422`\nresponse, with the code `DAO.00101`, and a group that does not exist one with the code\n`DAO.00105`.\nThe account must own the node: otherwise the response is a `403`.",
         "externalDocs" : {
           "description" : "Assets create",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#assets-create"
@@ -81574,7 +81574,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Update an asset",
-        "description" : "Replace an asset with the complete one given.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.\n\nAn asset that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Replace an asset with the complete one given.\nThe account must own the node: otherwise the response is a `403`.\n\nAn asset that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Assets update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#assets-update"
@@ -84036,7 +84036,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Save capacity group settings",
-        "description" : "Save the settings of a capacity group, which replace all of those it has. The group uses\nthem in place of the settings of the account.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.\n\nA capacity group that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Save the settings of a capacity group, which replace all of those it has. The group uses\nthem in place of the settings of the account.\nThe account must own the node: otherwise the response is a `403`.\n\nA capacity group that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Capacity Groups Settings update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-groups-settings-update"
@@ -87254,7 +87254,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Save account settings",
-        "description" : "Save the OSCP settings of the account, which replace all of those it has. Capacity groups\nwithout settings of their own use them.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.",
+        "description" : "Save the OSCP settings of the account, which replace all of those it has. Capacity groups\nwithout settings of their own use them.\nThe account must own the node: otherwise the response is a `403`.",
         "externalDocs" : {
           "description" : "User Settings update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#user-settings-update"

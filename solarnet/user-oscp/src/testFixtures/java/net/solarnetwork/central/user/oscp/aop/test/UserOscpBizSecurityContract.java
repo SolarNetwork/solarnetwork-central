@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.oscp.aop.test;
 
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import net.solarnetwork.central.test.aop.SecurityContract;
+import net.solarnetwork.central.test.tenant.TestActor;
 import net.solarnetwork.central.test.tenant.TestTenant;
 import net.solarnetwork.central.test.tenant.TestTenants;
 import net.solarnetwork.central.user.oscp.biz.UserOscpBiz;
@@ -38,14 +39,14 @@ import net.solarnetwork.central.user.oscp.domain.UserSettingsInput;
  * Security contract for {@link UserOscpBiz}.
  *
  * <p>
- * The contract is enforced by {@code UserOscpSecurityAspect}. Saving an asset
- * also requires read access to its node. The node IDs of the user and capacity
- * group settings are not checked, because OSCP only publishes datum to nodes
- * owned by the settings' user.
+ * The contract is enforced by {@code UserOscpSecurityAspect}. A token must have
+ * an unrestricted security policy for all methods, because most of them have no
+ * node or source to apply a policy to. Saving an asset or settings also
+ * requires write access to their node.
  * </p>
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class UserOscpBizSecurityContract {
 
@@ -66,73 +67,70 @@ public final class UserOscpBizSecurityContract {
 		final Long userId = a.userId();
 		final Long id = randomLong();
 
+		// a token with a restricted policy is not allowed
+		final TestActor[] readers = { a.userActor(), a.tokenActor(), a.nodeActor() };
+		final TestActor[] writers = { a.userActor(), a.tokenActor() };
+
 		// @formatter:off
 		return SecurityContract.forApi(UserOscpBiz.class, tenants)
-				.userRead(biz -> biz.settingsForUser(userId))
-				.userRead(biz -> biz.capacityProviderForUser(userId, id))
-				.userRead(biz -> biz.capacityOptimizerForUser(userId, id))
-				.userRead(biz -> biz.capacityGroupForUser(userId, id))
-				.userRead(biz -> biz.capacityGroupSettingsForUser(userId, id))
-				.userRead(biz -> biz.assetForUser(userId, id))
-				.userWrite(biz -> biz.deleteUserSettings(userId))
-				.userWrite(biz -> biz.deleteCapacityProvider(userId, id))
-				.userWrite(biz -> biz.deleteCapacityOptimizer(userId, id))
-				.userWrite(biz -> biz.deleteCapacityGroup(userId, id))
-				.userWrite(biz -> biz.deleteCapacityGroupSettings(userId, id))
-				.userWrite(biz -> biz.deleteAsset(userId, id))
-				.userRead(biz -> biz.capacityProvidersForUser(userId))
-				.userRead(biz -> biz.capacityOptimizersForUser(userId))
-				.userRead(biz -> biz.capacityGroupsForUser(userId))
-				.userRead(biz -> biz.capacityGroupSettingsForUser(userId))
-				.userRead(biz -> biz.assetsForUser(userId))
-				.userRead(biz -> biz.assetsForUserCapacityGroup(userId, id))
-				.userWrite(biz -> biz.createCapacityProvider(userId,
-						new CapacityProviderConfigurationInput()))
-				.userWrite(biz -> biz.createCapacityOptimizer(userId,
-						new CapacityOptimizerConfigurationInput()))
-				.userWrite(biz -> biz.createCapacityGroup(userId, new CapacityGroupConfigurationInput()))
-				.allowing(biz -> biz.createAsset(userId, asset(a.privateNodeId())),
-						a.userActor(), a.tokenActor())
-				.allowing(biz -> biz.createAsset(userId, asset(a.otherPrivateNodeId())),
-						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+				.allowing(biz -> biz.settingsForUser(userId), readers)
+				.allowing(biz -> biz.capacityProviderForUser(userId, id), readers)
+				.allowing(biz -> biz.capacityOptimizerForUser(userId, id), readers)
+				.allowing(biz -> biz.capacityGroupForUser(userId, id), readers)
+				.allowing(biz -> biz.capacityGroupSettingsForUser(userId, id), readers)
+				.allowing(biz -> biz.assetForUser(userId, id), readers)
+				.allowing(biz -> biz.deleteUserSettings(userId), writers)
+				.allowing(biz -> biz.deleteCapacityProvider(userId, id), writers)
+				.allowing(biz -> biz.deleteCapacityOptimizer(userId, id), writers)
+				.allowing(biz -> biz.deleteCapacityGroup(userId, id), writers)
+				.allowing(biz -> biz.deleteCapacityGroupSettings(userId, id), writers)
+				.allowing(biz -> biz.deleteAsset(userId, id), writers)
+				.allowing(biz -> biz.capacityProvidersForUser(userId), readers)
+				.allowing(biz -> biz.capacityOptimizersForUser(userId), readers)
+				.allowing(biz -> biz.capacityGroupsForUser(userId), readers)
+				.allowing(biz -> biz.capacityGroupSettingsForUser(userId), readers)
+				.allowing(biz -> biz.assetsForUser(userId), readers)
+				.allowing(biz -> biz.assetsForUserCapacityGroup(userId, id), readers)
+				.allowing(biz -> biz.createCapacityProvider(userId,
+						new CapacityProviderConfigurationInput()), writers)
+				.allowing(biz -> biz.createCapacityOptimizer(userId,
+						new CapacityOptimizerConfigurationInput()), writers)
+				.allowing(biz -> biz.createCapacityGroup(userId, new CapacityGroupConfigurationInput()), writers)
+				.allowing(biz -> biz.createAsset(userId, asset(a.privateNodeId())), writers)
+				.allowing(biz -> biz.createAsset(userId, asset(a.otherPrivateNodeId())), writers)
 					.as("policy node")
 				.allowing(biz -> biz.createAsset(userId, asset(b.privateNodeId())))
 					.as("other user node")
 				.allowing(biz -> biz.createAsset(userId, asset(b.publicNodeId())))
 					.as("other user public node")
-				.userWrite(biz -> biz.createAsset(userId, new AssetConfigurationInput()))
+				.allowing(biz -> biz.createAsset(userId, new AssetConfigurationInput()), writers)
 					.as("no node")
-				.allowing(biz -> biz.updateUserSettings(userId, settings(a.privateNodeId())),
-						a.userActor(), a.tokenActor())
-				.allowing(biz -> biz.updateUserSettings(userId, settings(a.otherPrivateNodeId())),
-						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+				.allowing(biz -> biz.updateUserSettings(userId, settings(a.privateNodeId())), writers)
+				.allowing(biz -> biz.updateUserSettings(userId, settings(a.otherPrivateNodeId())), writers)
 					.as("policy node")
 				.allowing(biz -> biz.updateUserSettings(userId, settings(b.privateNodeId())))
 					.as("other user node")
 				.allowing(biz -> biz.updateUserSettings(userId, settings(b.publicNodeId())))
 					.as("other user public node")
-				.userWrite(biz -> biz.updateUserSettings(userId, new UserSettingsInput()))
+				.allowing(biz -> biz.updateUserSettings(userId, new UserSettingsInput()), writers)
 					.as("no node")
-				.userWrite(biz -> biz.updateCapacityProvider(userId, id,
-						new CapacityProviderConfigurationInput()))
-				.userWrite(biz -> biz.updateCapacityOptimizer(userId, id,
-						new CapacityOptimizerConfigurationInput()))
-				.userWrite(biz -> biz.updateCapacityGroup(userId, id,
-						new CapacityGroupConfigurationInput()))
-				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.privateNodeId())),
-						a.userActor(), a.tokenActor())
-				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.otherPrivateNodeId())),
-						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+				.allowing(biz -> biz.updateCapacityProvider(userId, id,
+						new CapacityProviderConfigurationInput()), writers)
+				.allowing(biz -> biz.updateCapacityOptimizer(userId, id,
+						new CapacityOptimizerConfigurationInput()), writers)
+				.allowing(biz -> biz.updateCapacityGroup(userId, id,
+						new CapacityGroupConfigurationInput()), writers)
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.privateNodeId())), writers)
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.otherPrivateNodeId())), writers)
 					.as("policy node")
 				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(b.privateNodeId())))
 					.as("other user node")
 				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(b.publicNodeId())))
 					.as("other user public node")
-				.userWrite(biz -> biz.updateCapacityGroupSettings(userId, id,
-						new CapacityGroupSettingsInput()))
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id,
+						new CapacityGroupSettingsInput()), writers)
 					.as("no node")
-				.allowing(biz -> biz.updateAsset(userId, id, asset(a.privateNodeId())),
-						a.userActor(), a.tokenActor())
+				.allowing(biz -> biz.updateAsset(userId, id, asset(a.privateNodeId())), writers)
 				.allowing(biz -> biz.updateAsset(userId, id, asset(b.privateNodeId())))
 					.as("other user node")
 				.allowing(biz -> biz.updateAsset(userId, id, asset(b.publicNodeId())))

@@ -429,6 +429,10 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 		// the message does not have the group, and forecasts are not saved, so the provider is only
 		// known if all groups have the same one
+		//
+		// NOTE: to support an optimizer whose groups have different providers, the identifiers of the
+		// forecasts forwarded in updateGroupCapacityForecast() would have to be saved along with their
+		// group, and the group looked up here by forecastIdentifier
 		final List<Long> providerIds = capacityGroupDao
 				.findAllForCapacityOptimizer(authInfo.userId(), authInfo.entityId()).stream()
 				.filter(CapacityGroupConfiguration::isEnabled)

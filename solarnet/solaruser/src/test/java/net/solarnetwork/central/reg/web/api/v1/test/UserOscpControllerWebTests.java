@@ -24,6 +24,7 @@ package net.solarnetwork.central.reg.web.api.v1.test;
 
 import static net.solarnetwork.central.reg.config.WebSecurityConfig.OSCP_AUTHORITY;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
+import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
@@ -36,7 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import java.net.URI;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,9 +66,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import net.solarnetwork.central.oscp.config.SolarNetOscpConfiguration;
 import net.solarnetwork.central.reg.web.api.v1.UserOscpController;
+import net.solarnetwork.central.security.AuthenticatedToken;
 import net.solarnetwork.central.security.AuthenticatedUser;
+import net.solarnetwork.central.security.SecurityTokenType;
 import net.solarnetwork.central.test.AbstractJUnit5CentralTransactionalTest;
 import net.solarnetwork.codec.jackson.JsonUtils;
+import net.solarnetwork.domain.BasicSecurityPolicy;
+import net.solarnetwork.domain.SecurityPolicy;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -155,6 +163,14 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 				principal.getAuthorities());
 	}
 
+	/** Get an authentication for a token of the test user. */
+	private Authentication oscpToken(SecurityPolicy policy) {
+		final var authorities = AuthorityUtils.createAuthorityList("ROLE_USER", OSCP_AUTHORITY);
+		final var principal = new AuthenticatedToken(new User(randomString(20), "", authorities),
+				SecurityTokenType.User, userId, policy);
+		return new UsernamePasswordAuthenticationToken(principal, "", authorities);
+	}
+
 	/** Replace the variables of paths and JSON with the IDs of this test. */
 	private String resolve(String text) {
 		return text.replace("$node", nodeId.toString()).replace("$cp", providerId.toString())
@@ -163,8 +179,13 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 
 	private ResultActions performRequest(Long actorId, HttpMethod method, String path,
 			@Nullable String json) throws Exception {
+		return performRequest(oscpUser(actorId), method, path, json);
+	}
+
+	private ResultActions performRequest(Authentication actor, HttpMethod method, String path,
+			@Nullable String json) throws Exception {
 		final MockHttpServletRequestBuilder req = request(method, URI.create(OSCP_PATH + resolve(path)))
-				.accept(MediaType.APPLICATION_JSON).with(csrf()).with(authentication(oscpUser(actorId)));
+				.accept(MediaType.APPLICATION_JSON).with(csrf()).with(authentication(actor));
 		if ( json != null ) {
 			req.contentType(MediaType.APPLICATION_JSON).content(resolve(json));
 		}
@@ -176,6 +197,46 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 		final String result = performRequest(userId, method, path, json).andExpect(status().is(status))
 				.andReturn().getResponse().getContentAsString();
 		return JsonUtils.JSON_OBJECT_MAPPER.readTree(result).path("data");
+	}
+
+	/** A token whose policy allows the node and source is denied, too. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			GET    | /capacity-providers            |
+			GET    | /capacity-providers/$cp        |
+			GET    | /capacity-groups/$group/assets |
+			POST   | /assets                        | ASSET
+			PUT    | /settings                      | SETTINGS
+			DELETE | /capacity-groups/$group        |
+			""")
+	public void limitedToken_denied(String method, String path, @Nullable String body) throws Exception {
+		// GIVEN
+		final Authentication token = oscpToken(BasicSecurityPolicy.builder().withNodeIds(Set.of(nodeId))
+				.withSourceIds(Set.of("charger/**")).build());
+		final String json = (body == null ? null : "ASSET".equals(body) ? ASSET_JSON : SETTINGS_JSON);
+
+		// WHEN
+		final ResultActions result = performRequest(token, HttpMethod.valueOf(method), path, json);
+
+		// THEN
+		result.andExpect(status().isForbidden());
+	}
+
+	/** An expiry date is not a limit to what a token can access. */
+	@Test
+	public void expiringToken_allowed() throws Exception {
+		// GIVEN
+		final Authentication token = oscpToken(BasicSecurityPolicy.builder()
+				.withNotAfter(Instant.now().plus(1, ChronoUnit.DAYS)).withRefreshAllowed(true).build());
+
+		// WHEN
+		final ResultActions viewed = performRequest(token, HttpMethod.GET, "/capacity-providers/$cp",
+				null);
+		final ResultActions saved = performRequest(token, HttpMethod.POST, "/assets", ASSET_JSON);
+
+		// THEN
+		viewed.andExpect(status().isOk());
+		saved.andExpect(status().isCreated());
 	}
 
 	/** The example of the wiki, which has no registration status, works. */
