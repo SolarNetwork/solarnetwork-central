@@ -28,7 +28,7 @@ import net.solarnetwork.domain.CodedValue;
  * A DNP3 measurement type.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public enum MeasurementType implements CodedValue {
 
@@ -42,9 +42,7 @@ public enum MeasurementType implements CodedValue {
 
 	Counter('c', "Counter"),
 
-	DoubleBitBinaryInput('d', "Double bit binary input"),
-
-	FrozenCounter('f', "Frozen counter");
+	DoubleBitBinaryInput('d', "Double bit binary input");
 
 	private final char code;
 	private final String title;

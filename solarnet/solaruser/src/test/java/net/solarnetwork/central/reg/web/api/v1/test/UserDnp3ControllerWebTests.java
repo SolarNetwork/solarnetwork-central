@@ -510,6 +510,18 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 						"The Server Control control ID must be no more than 64 characters long.")));
 	}
 
+	/** The DNP3 library cannot set the value of a frozen counter. */
+	@Test
+	public void saveMeasurement_frozenCounter() throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.PUT, "/servers/$server/measurements/0",
+				MEASUREMENT_JSON.replace("AnalogInput", "FrozenCounter"));
+
+		// THEN
+		result.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.message", is("The 'type' value is not valid.")));
+	}
+
 	/** The source ID is another name of the control ID. */
 	@Test
 	public void saveControl_sourceId() throws Exception {

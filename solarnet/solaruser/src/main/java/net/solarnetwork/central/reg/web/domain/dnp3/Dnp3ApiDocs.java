@@ -77,6 +77,14 @@ public final class Dnp3ApiDocs {
 			those that are enabled, and have a node that the account owns, are counted. So the `index` can
 			be another number than in DNP3.""";
 
+	/** A note about frozen counters, in Markdown. */
+	public static final String FROZEN_COUNTERS_NOTE = """
+			Each measurement with the type `Counter` also has a frozen counter in DNP3, with the same
+			number. That has the value the counter had when the client last sent a freeze request, or `0`
+			with the flag `RESTART` before the first one. Frozen counters are lost when the client
+			disconnects. A request that also clears the counters sets them to `0` only until the next
+			datum.""";
+
 	/** A note about the numbers of controls in DNP3, in Markdown. */
 	public static final String CONTROL_NUMBERS_NOTE = """
 			The value of a control is a data point of the type binary output status, or analog output

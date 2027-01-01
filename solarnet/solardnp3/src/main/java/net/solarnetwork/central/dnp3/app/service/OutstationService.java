@@ -77,7 +77,6 @@ import com.automatak.dnp3.enums.CommandStatus;
 import com.automatak.dnp3.enums.CounterQuality;
 import com.automatak.dnp3.enums.DoubleBit;
 import com.automatak.dnp3.enums.DoubleBitBinaryQuality;
-import com.automatak.dnp3.enums.FrozenCounterQuality;
 import com.automatak.dnp3.enums.OperateType;
 import com.automatak.dnp3.enums.ServerAcceptMode;
 import net.solarnetwork.central.biz.UserEventAppenderBiz;
@@ -469,9 +468,8 @@ public class OutstationService
 			if ( instr.getParameters() != null && !instr.getParameters().isEmpty() ) {
 				eventData.put(VALUE_DATA_KEY, instr.getParameters().getFirst().getValue());
 			}
-			userEventAppenderBiz.addEvent(auth.getUserId(),
-					Dnp3UserEvents.eventWithEntity(config, INSTRUCTION_TAGS,
-							opDescription + " control operation queued.", eventData, ERROR_TAG));
+			userEventAppenderBiz.addEvent(auth.getUserId(), Dnp3UserEvents.eventWithEntity(config,
+					INSTRUCTION_TAGS, opDescription + " control operation queued.", eventData));
 		}
 		return result;
 	}
@@ -589,15 +587,6 @@ public class OutstationService
 						booleanPropertyValue(propVal) ? DoubleBit.DETERMINED_ON
 								: DoubleBit.DETERMINED_OFF,
 						new Flags((byte) DoubleBitBinaryQuality.ONLINE.toType()), ts), idx);
-
-				case FrozenCounter -> {
-					if ( propVal instanceof Number propNum ) {
-						changes.update(
-								new Counter(propNum.longValue(),
-										new Flags((byte) FrozenCounterQuality.ONLINE.toType()), ts),
-								idx);
-					}
-				}
 			}
 		}
 
@@ -930,7 +919,6 @@ public class OutstationService
 		int boStatusCount = 0;
 		int counterCount = 0;
 		int doubleBinaryCount = 0;
-		int frozenCounterCount = 0;
 		StringBuilder infoBuf = new StringBuilder();
 		if ( configs != null ) {
 			for ( Map.Entry<MeasurementType, List<ServerMeasurementConfiguration>> me : configs
@@ -962,15 +950,12 @@ public class OutstationService
 					case Counter:
 						counterCount = list.size();
 						appendMeasurementInfos(infoBuf, type, list);
+						infoBuf.append("Frozen counter (").append(counterCount)
+								.append("), one for each counter\n");
 						break;
 
 					case DoubleBitBinaryInput:
 						doubleBinaryCount = list.size();
-						appendMeasurementInfos(infoBuf, type, list);
-						break;
-
-					case FrozenCounter:
-						frozenCounterCount = list.size();
 						appendMeasurementInfos(infoBuf, type, list);
 						break;
 				}
@@ -1000,6 +985,10 @@ public class OutstationService
 		}
 		log.info("User {} DNP3 outstation {} [{}] database configured with following registers:\n{}",
 				auth.getUserId(), auth.getServerId(), getUid(), infoBuf);
+
+		// each counter has a frozen counter with the same index, that the DNP3 library copies the
+		// value of the counter to when a client sends a freeze request
+		final int frozenCounterCount = counterCount;
 		return new DatabaseConfig(binaryCount, doubleBinaryCount, analogCount, counterCount,
 				frozenCounterCount, boStatusCount, aoStatusCount);
 	}
@@ -1037,14 +1026,14 @@ public class OutstationService
 
 					case Counter:
 						config.maxCounterEvents = size;
+						if ( size > 0 ) {
+							// a client can freeze all counters at once, so allow for an event of each
+							config.maxFrozenCounterEvents = Math.max(size, list.size());
+						}
 						break;
 
 					case DoubleBitBinaryInput:
 						config.maxDoubleBinaryEvents = size;
-						break;
-
-					case FrozenCounter:
-						config.maxFrozenCounterEvents = size;
 						break;
 				}
 			}

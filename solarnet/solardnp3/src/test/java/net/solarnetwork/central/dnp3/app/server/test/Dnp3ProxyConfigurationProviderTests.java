@@ -29,7 +29,9 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.then;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -59,11 +61,13 @@ import net.solarnetwork.central.dnp3.dao.ServerControlConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.ServerMeasurementConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.TrustedIssuerCertificateDao;
 import net.solarnetwork.central.dnp3.domain.ControlType;
+import net.solarnetwork.central.dnp3.domain.Dnp3UserEvents;
 import net.solarnetwork.central.dnp3.domain.MeasurementType;
 import net.solarnetwork.central.dnp3.domain.ServerAuthConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerControlConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerMeasurementConfiguration;
 import net.solarnetwork.central.dnp3.domain.TrustedIssuerCertificate;
+import net.solarnetwork.central.domain.LogEventInfo;
 import net.solarnetwork.central.instructor.biz.InstructorBiz;
 import net.solarnetwork.central.net.proxy.domain.ProxyConnectionSettings;
 import net.solarnetwork.central.net.proxy.domain.SimpleProxyConnectionRequest;
@@ -77,7 +81,7 @@ import net.solarnetwork.service.ServiceLifecycleObserver;
  * Test cases for the {@link Dnp3ProxyConfigurationProvider} class.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @ExtendWith(MockitoExtension.class)
 public class Dnp3ProxyConfigurationProviderTests {
@@ -123,6 +127,9 @@ public class Dnp3ProxyConfigurationProviderTests {
 
 	@Captor
 	private ArgumentCaptor<IPEndpoint> ipEndpointCaptor;
+
+	@Captor
+	private ArgumentCaptor<LogEventInfo> eventCaptor;
 
 	private static final String TEST_CA_DN = "CN=Test CA, O=Solar Test CA";
 	private static final String TEST_DN = "CN=Test Client, O=Test Org";
@@ -236,6 +243,14 @@ public class Dnp3ProxyConfigurationProviderTests {
 		then(ipEndpointCaptor.getValue()).as("Listen on specified port").returns(port, o -> o.port);
 
 		verify(outstation).enable();
+
+		verify(userEventAppenderBiz, atLeastOnce()).addEvent(eq(userId), eventCaptor.capture());
+		then(eventCaptor.getAllValues())
+			.as("User event about the start has the number of data points")
+			.filteredOn(e -> List.of(e.getTags()).contains(Dnp3UserEvents.START_TAG))
+			.extracting(LogEventInfo::getMessage)
+			.containsExactly("Server starting with 1 measurement and 1 control configurations.")
+			;
 		// @formatter:on
 	}
 

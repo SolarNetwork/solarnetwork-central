@@ -25,12 +25,14 @@ package net.solarnetwork.central.dnp3.app.service.test;
 import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
+import static org.assertj.core.api.BDDAssertions.from;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -65,6 +68,7 @@ import com.automatak.dnp3.DNP3Exception;
 import com.automatak.dnp3.DNP3Manager;
 import com.automatak.dnp3.Database;
 import com.automatak.dnp3.Outstation;
+import com.automatak.dnp3.OutstationStackConfig;
 import com.automatak.dnp3.enums.CommandStatus;
 import com.automatak.dnp3.enums.OperateType;
 import com.automatak.dnp3.enums.OperationType;
@@ -124,6 +128,9 @@ public class OutstationServiceTests {
 	private ArgumentCaptor<CommandHandler> commandHandlerCaptor;
 
 	@Captor
+	private ArgumentCaptor<OutstationStackConfig> stackConfigCaptor;
+
+	@Captor
 	private ArgumentCaptor<Instruction> instructionCaptor;
 
 	@Captor
@@ -153,8 +160,8 @@ public class OutstationServiceTests {
 	@BeforeEach
 	public void setup() throws DNP3Exception {
 		given(manager.addTCPServer(any(), anyInt(), any(), any(), any())).willReturn(channel);
-		given(channel.addOutstation(any(), commandHandlerCaptor.capture(), any(), any()))
-				.willReturn(outstation);
+		given(channel.addOutstation(any(), commandHandlerCaptor.capture(), any(),
+				stackConfigCaptor.capture())).willReturn(outstation);
 	}
 
 	private OutstationService startService() {
@@ -249,6 +256,84 @@ public class OutstationServiceTests {
 		// @formatter:on
 	}
 
+	/**
+	 * A client can freeze counters: the DNP3 library copies the value of a
+	 * counter to the frozen counter with the same number.
+	 */
+	@Test
+	public void frozenCounters() {
+		// GIVEN
+		givenMeasurement(MeasurementType.Counter);
+		givenMeasurement(MeasurementType.AnalogInput);
+		givenMeasurement(MeasurementType.Counter);
+
+		// WHEN
+		startService();
+
+		// THEN
+		final OutstationStackConfig config = stackConfigCaptor.getValue();
+		// @formatter:off
+		and.then(config.databaseConfig.counter)
+			.as("Counter for each counter measurement")
+			.containsOnlyKeys(0, 1)
+			;
+		and.then(config.databaseConfig.frozenCounter)
+			.as("Frozen counter for each counter")
+			.containsOnlyKeys(0, 1)
+			;
+		and.then(config.eventBufferConfig)
+			.as("Events of frozen counters are kept like those of counters")
+			.returns(30, from(c -> c.maxCounterEvents))
+			.returns(30, from(c -> c.maxFrozenCounterEvents))
+			;
+		// @formatter:on
+	}
+
+	/** All counters are frozen at once, and each can make an event. */
+	@Test
+	public void frozenCounters_moreThanEventBuffer() {
+		// GIVEN
+		for ( int i = 0; i < 31; i++ ) {
+			givenMeasurement(MeasurementType.Counter);
+		}
+
+		// WHEN
+		startService();
+
+		// THEN
+		final OutstationStackConfig config = stackConfigCaptor.getValue();
+		// @formatter:off
+		and.then(config.eventBufferConfig)
+			.as("Event buffer has room for an event of every frozen counter")
+			.returns(31, from(c -> c.maxFrozenCounterEvents))
+			.as("Event buffer of counters is not changed")
+			.returns(30, from(c -> c.maxCounterEvents))
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void frozenCounters_noCounters() {
+		// GIVEN
+		givenMeasurement(MeasurementType.AnalogInput);
+
+		// WHEN
+		startService();
+
+		// THEN
+		final OutstationStackConfig config = stackConfigCaptor.getValue();
+		// @formatter:off
+		and.then(config.databaseConfig.frozenCounter)
+			.as("No frozen counters without counters")
+			.isEmpty()
+			;
+		and.then(config.eventBufferConfig)
+			.as("No buffer for events of frozen counters")
+			.returns(0, from(c -> c.maxFrozenCounterEvents))
+			;
+		// @formatter:on
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "Binary,0,switch/1,true", "Binary,1,switch/2,true", "Analog,0,setpoint/1,42",
 			"Analog,1,setpoint/2,42" })
@@ -264,6 +349,33 @@ public class OutstationServiceTests {
 		// THEN
 		and.then(result).as("Operation accepted").isEqualTo(CommandStatus.SUCCESS);
 		thenControlOperated(controlId, value);
+	}
+
+	/** An operation that is queued is not an error. */
+	@ParameterizedTest
+	@EnumSource(ControlType.class)
+	public void operate_queued_events(ControlType type) {
+		// GIVEN
+		givenMixedControls();
+		givenInstructionsQueued();
+		startService();
+
+		// WHEN
+		operate(type, 0);
+
+		// THEN
+		then(userEventAppenderBiz).should(times(2)).addEvent(any(), eventCaptor.capture());
+		// @formatter:off
+		and.then(eventCaptor.getAllValues())
+			.as("No event is an error")
+			.allSatisfy(event -> and.then(event.getTags())
+					.containsExactlyElementsOf(Dnp3UserEvents.INSTRUCTION_TAGS))
+			;
+		and.then(eventCaptor.getValue().getMessage())
+			.as("Last event tells that the operation is queued")
+			.endsWith("control operation queued.")
+			;
+		// @formatter:on
 	}
 
 	/** Controls are numbered after the output status measurements. */

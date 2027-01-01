@@ -505,6 +505,20 @@ public class ServerConfigurationsCsvParserTests {
 		// @formatter:on
 	}
 
+	/** The DNP3 library cannot set the value of a frozen counter. */
+	@ParameterizedTest
+	@ValueSource(strings = { "FrozenCounter", "f" })
+	public void frozenCounter(String type) {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Type is not supported")
+			.isThrownBy(() -> parse(HEADER + "2001,/meter/1,wattHours," + type + ",TRUE\n"))
+			.withMessageContaining("[" + type + "]")
+			;
+		// @formatter:on
+	}
+
 	@Test
 	public void headerOnly() throws IOException {
 		// WHEN

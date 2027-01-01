@@ -59,7 +59,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +77,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -106,6 +110,7 @@ import net.solarnetwork.central.user.dnp3.domain.ServerConfigurations;
 import net.solarnetwork.central.user.dnp3.domain.ServerControlConfigurationInput;
 import net.solarnetwork.central.user.dnp3.domain.ServerMeasurementConfigurationInput;
 import net.solarnetwork.central.user.dnp3.support.test.ServerConfigurationsCsvParserTests;
+import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.Entity;
 import net.solarnetwork.pki.bc.BCCertificateService;
@@ -390,7 +395,7 @@ public class DaoUserDnp3BizTests {
 		givenServer(userId, serverId);
 
 		final ServerMeasurementConfiguration m = new ServerMeasurementConfiguration(userId, serverId, 0,
-				Instant.now(), 123L, "foo", MeasurementType.FrozenCounter, "bar");
+				Instant.now(), 123L, "foo", MeasurementType.Counter, "bar");
 		m.setEnabled(true);
 		m.setMultiplier(new BigDecimal("1.2"));
 		m.setOffset(new BigDecimal("2.1"));
@@ -414,7 +419,7 @@ public class DaoUserDnp3BizTests {
 		final String csv = new String(byos.toByteArray(), StandardCharsets.UTF_8);
 		then(csv).as("CSV generated").isEqualTo("""
 				Node ID,Source ID,Property,DNP3 Type,Enabled,Multiplier,Offset,Decimal Scale\r
-				123,foo,bar,FrozenCounter,true,1.2,2.1,3\r
+				123,foo,bar,Counter,true,1.2,2.1,3\r
 				234,bim,,ControlBinary,false,,,\r
 				""");
 
@@ -603,6 +608,63 @@ public class DaoUserDnp3BizTests {
 			;
 		// @formatter:on
 		verifyNoInteractions(serverMeasurementDao, serverControlDao);
+	}
+
+	private DaoUserDnp3Biz serviceWithResources() {
+		return new DaoUserDnp3Biz(InstantSource.system(), trustedCertDao, serverDao, serverAuthDao,
+				serverMeasurementDao, serverControlDao, new DefaultResourceLoader());
+	}
+
+	/** The example that users can download must be one that they can import. */
+	@Test
+	public void csvExample_import() throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		givenServer(userId, serverId);
+		given(serverMeasurementDao.save(any())).willAnswer(i -> ((Entity<?>) i.getArgument(0)).getId());
+		given(serverControlDao.save(any())).willAnswer(i -> ((Entity<?>) i.getArgument(0)).getId());
+		final DaoUserDnp3Biz biz = serviceWithResources();
+
+		// WHEN
+		biz.importServerConfigurationsCsv(userId, serverId,
+				biz.serverConfigurationCsvExample(WebUtils.TEXT_CSV_MEDIA_TYPE), Locale.ENGLISH);
+
+		// THEN
+		verify(serverMeasurementDao, times(2)).save(any());
+		verify(serverControlDao, times(2)).save(any());
+	}
+
+	/** The spreadsheet has a list of all types to choose from. */
+	@Test
+	public void xlsxExample_types() throws IOException {
+		// WHEN
+		final Map<String, String> parts = new HashMap<>();
+		try (ZipInputStream in = new ZipInputStream(serviceWithResources()
+				.serverConfigurationCsvExample(WebUtils.XLSX_MEDIA_TYPE).getInputStream())) {
+			for ( ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry() ) {
+				parts.put(e.getName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
+			}
+		}
+
+		// THEN
+		final List<String> strings = Pattern.compile("<t(?: [^>]*)?>([^<]*)</t>")
+				.matcher(parts.get("xl/sharedStrings.xml")).results().map(m -> m.group(1)).toList();
+		final List<String> types = Pattern.compile("<c r=\"A\\d+\"[^>]* t=\"s\"><v>(\\d+)</v>")
+				.matcher(parts.get("xl/worksheets/sheet2.xml")).results()
+				.map(m -> strings.get(Integer.parseInt(m.group(1)))).skip(1).toList();
+		// @formatter:off
+		then(types)
+			.as("Types to choose from are those that can be imported")
+			.containsExactlyInAnyOrderElementsOf(Stream.concat(
+					Arrays.stream(MeasurementType.values()).map(Enum::name),
+					Arrays.stream(ControlType.values()).map(t -> "Control" + t.name())).toList())
+			;
+		then(parts.get("xl/worksheets/sheet1.xml"))
+			.as("List to choose from has all types, and no empty cell")
+			.contains("Lookup!$A$2:$A$%d<".formatted(types.size() + 1))
+			;
+		// @formatter:on
 	}
 
 	/** A quote in a comment must not make the rows after it a part of it. */

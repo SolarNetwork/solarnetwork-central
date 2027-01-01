@@ -56407,7 +56407,7 @@
       "put" : {
         "tags" : [ "dnp3" ],
         "summary" : "Save a server measurement",
-        "description" : "Create a measurement of a server, or replace the one with the same index.\n\nIn DNP3 the data points of each type are numbered from `0`, in the order of their `index`. Only\nthose that are enabled, and have a node that the account owns, are counted. So the `index` can\nbe another number than in DNP3.\n\nA server that does not exist, or belongs to another account, gets a `403` response.\n\nA client that is connected already is not affected until it connects again.",
+        "description" : "Create a measurement of a server, or replace the one with the same index.\n\nIn DNP3 the data points of each type are numbered from `0`, in the order of their `index`. Only\nthose that are enabled, and have a node that the account owns, are counted. So the `index` can\nbe another number than in DNP3.\n\nEach measurement with the type `Counter` also has a frozen counter in DNP3, with the same\nnumber. That has the value the counter had when the client last sent a freeze request, or `0`\nwith the flag `RESTART` before the first one. Frozen counters are lost when the client\ndisconnects. A request that also clears the counters sets them to `0` only until the next\ndatum.\n\nA server that does not exist, or belongs to another account, gets a `403` response.\n\nA client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server Measurement Save",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-measurement-save"
@@ -105300,7 +105300,7 @@
           "type" : {
             "type" : "string",
             "description" : "The DNP3 type of the data point.",
-            "enum" : [ "AnalogInput", "AnalogOutputStatus", "BinaryInput", "BinaryOutputStatus", "Counter", "DoubleBitBinaryInput", "FrozenCounter" ],
+            "enum" : [ "AnalogInput", "AnalogOutputStatus", "BinaryInput", "BinaryOutputStatus", "Counter", "DoubleBitBinaryInput" ],
             "example" : "AnalogInput"
           },
           "multiplier" : {
@@ -105414,7 +105414,7 @@
           "type" : {
             "type" : "string",
             "description" : "The DNP3 type of the data point.",
-            "enum" : [ "AnalogInput", "AnalogOutputStatus", "BinaryInput", "BinaryOutputStatus", "Counter", "DoubleBitBinaryInput", "FrozenCounter" ]
+            "enum" : [ "AnalogInput", "AnalogOutputStatus", "BinaryInput", "BinaryOutputStatus", "Counter", "DoubleBitBinaryInput" ]
           },
           "multiplier" : {
             "type" : "number",

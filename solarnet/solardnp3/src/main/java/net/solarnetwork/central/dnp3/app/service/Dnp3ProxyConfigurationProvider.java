@@ -79,7 +79,7 @@ import net.solarnetwork.service.ServiceLifecycleObserver;
  * DNP3 proxy configuration provider.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class Dnp3ProxyConfigurationProvider implements ProxyConfigurationProvider, Dnp3UserEvents {
 
@@ -306,8 +306,11 @@ public class Dnp3ProxyConfigurationProvider implements ProxyConfigurationProvide
 					User {} DNP3 server {} starting with {} measurement and {} control configurations: \
 					authorized connection for [{}] on port {}.""", auth.getUserId(), auth.getServerId(),
 					mConfigs.size(), cConfigs.size(), auth.getIdentifier(), newPort);
-			userEventAppenderBiz.addEvent(auth.getUserId(), Dnp3UserEvents.eventWithEntity(auth,
-					SESSION_TAGS, "Server starting with %d and %d control configurations.", START_TAG));
+			userEventAppenderBiz.addEvent(auth.getUserId(),
+					Dnp3UserEvents.eventWithEntity(auth, SESSION_TAGS,
+							"Server starting with %d measurement and %d control configurations."
+									.formatted(mConfigs.size(), cConfigs.size()),
+							START_TAG));
 
 			var server = new OutstationService(manager, userEventAppenderBiz, instructorBiz, auth,
 					destinationHost(), newPort, mConfigs, cConfigs);
