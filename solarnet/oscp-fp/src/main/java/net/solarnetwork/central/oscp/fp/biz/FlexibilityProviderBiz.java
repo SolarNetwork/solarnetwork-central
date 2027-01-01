@@ -25,6 +25,7 @@ package net.solarnetwork.central.oscp.fp.biz;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Future;
+import org.jspecify.annotations.Nullable;
 import net.solarnetwork.central.oscp.domain.AuthRoleInfo;
 import net.solarnetwork.central.oscp.domain.CapacityForecast;
 import net.solarnetwork.central.oscp.domain.OscpUserEvents;
@@ -207,7 +208,7 @@ public interface FlexibilityProviderBiz extends OscpUserEvents {
 	 *        the OSCP group identifier
 	 * @param forecastIdentifier
 	 *        the identifier for the forecast, must be provided for
-	 *        {@link #groupCapacityComplianceError(AuthRoleInfo, String, String, String, List)}
+	 *        {@link #groupCapacityComplianceError(AuthRoleInfo, String, String, List)}
 	 *        to work properly
 	 * @param forecast
 	 *        the forecast
@@ -245,23 +246,31 @@ public interface FlexibilityProviderBiz extends OscpUserEvents {
 	 * Process a group capacity compliance error from a Capacity Optimizer, by
 	 * forwarding the message to the associated Capacity Provider.
 	 *
+	 * <p>
+	 * The OSCP message does not have a group. So it can only be forwarded if
+	 * all enabled groups of the Capacity Optimizer have the same Capacity
+	 * Provider.
+	 * </p>
+	 *
 	 * @param authInfo
 	 *        the authorization info of the external system
-	 * @param groupIdentifier
-	 *        the OSCP group identifier
 	 * @param forecastIdentifier
 	 *        the identifier of the forecast the compliance error refers to
 	 * @param message
 	 *        the compliance message that describes the issue
 	 * @param blocks
-	 *        the forecast blocks that are non-compliant
+	 *        the forecast blocks that are non-compliant, or {@code null} if not
+	 *        known
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
 	 *         system configuration associated with {@code authInfo} does not
 	 *         exist, or {@link AuthorizationException.Reason#ACCESS_DENIED} if
-	 *         the group does not exist or is not enabled
+	 *         the Capacity Optimizer has no enabled group
+	 * @throws IllegalArgumentException
+	 *         if the enabled groups of the Capacity Optimizer have different
+	 *         Capacity Providers
 	 */
-	void groupCapacityComplianceError(AuthRoleInfo authInfo, String groupIdentifier,
-			String forecastIdentifier, String message, List<TimeBlockAmount> blocks);
+	void groupCapacityComplianceError(AuthRoleInfo authInfo, String forecastIdentifier, String message,
+			@Nullable List<TimeBlockAmount> blocks);
 
 }

@@ -46,6 +46,7 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import net.solarnetwork.central.oscp.dao.AuthTokenAuthorizationDao;
 import net.solarnetwork.central.oscp.fp.v20.web.AdjustGroupCapacityForecastController;
+import net.solarnetwork.central.oscp.fp.v20.web.GroupCapacityComplianceErrorController;
 import net.solarnetwork.central.oscp.fp.v20.web.UpdateGroupCapacityForecastController;
 import net.solarnetwork.central.oscp.security.ExternalSystemJwtAuthenticationConverter;
 import net.solarnetwork.central.oscp.security.OscpTokenAuthenticationProvider;
@@ -59,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * Web security configuration.
  *
  * @author matt
- * @version 2.1
+ * @version 2.2
  */
 @Configuration
 @EnableWebSecurity
@@ -212,6 +213,7 @@ public class WebSecurityConfig {
 					.authorizeHttpRequests((matchers) -> matchers
 							.requestMatchers(UpdateGroupCapacityForecastController.URL_PATH).hasAuthority(Role.ROLE_CAPACITYPROVIDER.toString())
 							.requestMatchers(AdjustGroupCapacityForecastController.URL_PATH).hasAuthority(Role.ROLE_CAPACITYOPTIMIZER.toString())
+							.requestMatchers(GroupCapacityComplianceErrorController.URL_PATH).hasAuthority(Role.ROLE_CAPACITYOPTIMIZER.toString())
 							.requestMatchers("/oscp/fp/**").hasAnyAuthority(
 									Role.ROLE_CAPACITYOPTIMIZER.toString(),
 									Role.ROLE_CAPACITYPROVIDER.toString())

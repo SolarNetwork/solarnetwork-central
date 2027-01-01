@@ -36,6 +36,7 @@ import static net.solarnetwork.central.oscp.domain.OscpUserEvents.UPDATE_GROUP_C
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.CORRELATION_ID_HEADER;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.REGISTER_URL_PATH;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.REQUEST_ID_HEADER;
+import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.GROUP_CAPACITY_COMPLIANCE_ERROR_URL_PATH;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.tokenAuthorizationHeader;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.ADJUST_GROUP_CAPACITY_FORECAST_URL_PATH;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.HANDSHAKE_ACK_URL_PATH;
@@ -45,6 +46,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
 import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
+import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
 import static org.assertj.core.api.InstanceOfAssertFactories.array;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -143,6 +145,7 @@ import net.solarnetwork.domain.KeyValuePair;
 import net.solarnetwork.test.CallingThreadExecutorService;
 import net.solarnetwork.web.jakarta.support.LoggingHttpRequestInterceptor;
 import oscp.v20.AdjustGroupCapacityForecast;
+import oscp.v20.GroupCapacityComplianceError;
 import oscp.v20.HandshakeAcknowledge;
 import oscp.v20.Register;
 import oscp.v20.UpdateGroupCapacityForecast;
@@ -1129,7 +1132,6 @@ public class DaoFlexibilityProviderBizTests {
 	private enum GroupMessage {
 		UpdateForecast,
 		AdjustForecast,
-		ComplianceError,
 	}
 
 	/** A group that is not enabled is the same as one that does not exist. */
@@ -1166,8 +1168,6 @@ public class DaoFlexibilityProviderBizTests {
 							group.getIdentifier(), randomString(), forecast);
 					case AdjustForecast -> biz.adjustGroupCapacityForecast(authInfo,
 							group.getIdentifier(), randomString(), forecast);
-					case ComplianceError -> biz.groupCapacityComplianceError(authInfo,
-							group.getIdentifier(), randomString(), randomString(), List.of());
 				}
 			})
 			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
@@ -1177,6 +1177,94 @@ public class DaoFlexibilityProviderBizTests {
 		then(capacityOptimizerDao).shouldHaveNoInteractions();
 		then(datumDao).shouldHaveNoInteractions();
 		then(fluxPublisher).shouldHaveNoInteractions();
+	}
+
+	private static CapacityGroupConfiguration group(AuthRoleInfo optimizer, Long providerId,
+			boolean enabled) {
+		final var result = new CapacityGroupConfiguration(optimizer.userId(), randomLong(), now(),
+				randomString(), randomString(), providerId, optimizer.entityId(), FifteenMinute,
+				FifteenMinute);
+		result.setEnabled(enabled);
+		return result;
+	}
+
+	/**
+	 * The message does not have the group, so it is forwarded to the provider
+	 * of all enabled groups of the optimizer.
+	 */
+	@Test
+	public void groupCapacityComplianceError() throws Exception {
+		// GIVEN
+		final AuthRoleInfo authInfo = new AuthRoleInfo(
+				new UserLongCompositePK(randomLong(), randomLong()), OscpRole.CapacityOptimizer);
+		final var conf = new CapacityProviderConfiguration(authInfo.userId(), randomLong(), now(),
+				randomString(), randomLong(), RegistrationStatus.Registered);
+		conf.setOscpVersion("2.0");
+		conf.setBaseUrl("http://localhost/" + randomString());
+		given(capacityGroupDao.findAllForCapacityOptimizer(authInfo.userId(), authInfo.entityId()))
+				.willReturn(List.of(group(authInfo, conf.getEntityId(), true),
+						group(authInfo, conf.getEntityId(), true),
+						group(authInfo, randomLong(), false)));
+		given(capacityProviderDao.get(conf.getId())).willReturn(conf);
+		final String sysToken = randomString();
+		given(capacityProviderDao.getExternalSystemAuthToken(conf.getId())).willReturn(sysToken);
+
+		final var block = new TimeBlockAmount(NOW, NOW.plusSeconds(3600), Phase.All, BigDecimal.ONE,
+				MeasurementUnit.kW);
+		final var expectedPost = new GroupCapacityComplianceError("Whoops!");
+		expectedPost.setForecastedBlocks(List.of(block.toOscp20ForecastValue()));
+		final String forecastId = randomString();
+		mockExternalSystem
+				.expect(once(), requestTo(conf.getBaseUrl() + GROUP_CAPACITY_COMPLIANCE_ERROR_URL_PATH))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(header(AUTHORIZATION, tokenAuthorizationHeader(sysToken)))
+				.andExpect(header(CORRELATION_ID_HEADER, forecastId))
+				.andExpect(content().json(objectMapper.writeValueAsString(expectedPost)))
+				.andRespond(withNoContent());
+
+		// WHEN
+		biz.groupCapacityComplianceError(authInfo, forecastId, "Whoops!", List.of(block));
+
+		// THEN
+		// the request is verified after the test
+	}
+
+	@Test
+	public void groupCapacityComplianceError_severalProviders() {
+		// GIVEN
+		final AuthRoleInfo authInfo = new AuthRoleInfo(
+				new UserLongCompositePK(randomLong(), randomLong()), OscpRole.CapacityOptimizer);
+		given(capacityGroupDao.findAllForCapacityOptimizer(authInfo.userId(), authInfo.entityId()))
+				.willReturn(List.of(group(authInfo, randomLong(), true),
+						group(authInfo, randomLong(), true)));
+
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Not sent to a provider that the message might not be for")
+			.isThrownBy(() -> biz.groupCapacityComplianceError(authInfo, randomString(), "Whoops!", null))
+			;
+		// @formatter:on
+		then(capacityProviderDao).shouldHaveNoInteractions();
+	}
+
+	@Test
+	public void groupCapacityComplianceError_noGroup() {
+		// GIVEN
+		final AuthRoleInfo authInfo = new AuthRoleInfo(
+				new UserLongCompositePK(randomLong(), randomLong()), OscpRole.CapacityOptimizer);
+		given(capacityGroupDao.findAllForCapacityOptimizer(authInfo.userId(), authInfo.entityId()))
+				.willReturn(List.of(group(authInfo, randomLong(), false)));
+
+		// THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Refused without any enabled group")
+			.isThrownBy(() -> biz.groupCapacityComplianceError(authInfo, randomString(), "Whoops!", null))
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+		then(capacityProviderDao).shouldHaveNoInteractions();
 	}
 
 }

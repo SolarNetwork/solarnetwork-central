@@ -417,28 +417,32 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
-	public void groupCapacityComplianceError(AuthRoleInfo authInfo, String groupIdentifier,
-			String forecastIdentifier, String message, List<TimeBlockAmount> blocks) {
+	public void groupCapacityComplianceError(AuthRoleInfo authInfo, String forecastIdentifier,
+			String message, @Nullable List<TimeBlockAmount> blocks) {
 		OscpRole systemRole = verifyRole(authInfo, EnumSet.of(CapacityOptimizer));
-		requireNonNullArgument(groupIdentifier, "groupIdentifier");
+		requireNonNullArgument(forecastIdentifier, "forecastIdentifier");
+		requireNonNullArgument(message, "message");
 
 		log.info(
-				"Group Capacity Compliance Error from {} {} to group [{}] with message [{}] and blocks: {}",
-				systemRole, authInfo.id().ident(), groupIdentifier, message, blocks);
+				"Group Capacity Compliance Error from {} {} for forecast [{}] with message [{}] and blocks: {}",
+				systemRole, authInfo.id().ident(), forecastIdentifier, message, blocks);
 
-		CapacityGroupConfiguration group = capacityGroupDao.findForCapacityOptimizer(authInfo.userId(),
-				authInfo.entityId(), groupIdentifier);
-		if ( group == null || !group.isEnabled() ) {
+		// the message does not have the group, and forecasts are not saved, so the provider is only
+		// known if all groups have the same one
+		final List<Long> providerIds = capacityGroupDao
+				.findAllForCapacityOptimizer(authInfo.userId(), authInfo.entityId()).stream()
+				.filter(CapacityGroupConfiguration::isEnabled)
+				.map(CapacityGroupConfiguration::getCapacityProviderId).distinct().toList();
+		if ( providerIds.isEmpty() ) {
 			throw new AuthorizationException(Reason.ACCESS_DENIED, authInfo);
-		}
-
-		if ( group.getCapacityProviderId() == null ) {
-			return;
+		} else if ( providerIds.size() > 1 ) {
+			throw new IllegalArgumentException(
+					"The capacity provider to forward the message to is not known, because the groups of the capacity optimizer have different ones.");
 		}
 
 		var task = new GroupCapacityComplianceErrorTask(CompletableFuture.completedFuture(null),
-				systemRole, new UserLongCompositePK(group.getUserId(), group.getCapacityProviderId()),
-				group.getIdentifier(), message, blocks);
+				systemRole, new UserLongCompositePK(authInfo.userId(), providerIds.getFirst()),
+				forecastIdentifier, message, blocks);
 		executor.execute(task);
 	}
 
