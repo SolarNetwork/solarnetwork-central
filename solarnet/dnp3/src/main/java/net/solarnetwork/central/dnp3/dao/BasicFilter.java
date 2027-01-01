@@ -34,7 +34,7 @@ import net.solarnetwork.dao.PaginationCriteria;
  * Basic implementation of DNP3 query filter.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class BasicFilter extends BasicCoreCriteria
 		implements CertificateFilter, ServerFilter, ServerDataPointFilter {
@@ -236,6 +236,64 @@ public class BasicFilter extends BasicCoreCriteria
 	 */
 	public final void setServerIds(Long @Nullable [] serverIds) {
 		this.serverIds = serverIds;
+	}
+
+	/**
+	 * Get the control ID.
+	 *
+	 * <p>
+	 * This is an alias for {@link #getSourceId()}.
+	 * </p>
+	 *
+	 * @return the control ID
+	 * @since 1.2
+	 */
+	public final @Nullable String getControlId() {
+		return getSourceId();
+	}
+
+	/**
+	 * Set the control ID.
+	 *
+	 * <p>
+	 * This is an alias for {@link #setSourceId(String)}.
+	 * </p>
+	 *
+	 * @param controlId
+	 *        the control ID to set
+	 * @since 1.2
+	 */
+	public final void setControlId(@Nullable String controlId) {
+		setSourceId(controlId);
+	}
+
+	/**
+	 * Get the control IDs.
+	 *
+	 * <p>
+	 * This is an alias for {@link #getSourceIds()}.
+	 * </p>
+	 *
+	 * @return the control IDs
+	 * @since 1.2
+	 */
+	public final String @Nullable [] getControlIds() {
+		return getSourceIds();
+	}
+
+	/**
+	 * Set the control IDs.
+	 *
+	 * <p>
+	 * This is an alias for {@link #setSourceIds(String[])}.
+	 * </p>
+	 *
+	 * @param controlIds
+	 *        the control IDs to set
+	 * @since 1.2
+	 */
+	public final void setControlIds(String @Nullable [] controlIds) {
+		setSourceIds(controlIds);
 	}
 
 }

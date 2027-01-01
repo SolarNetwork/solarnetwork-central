@@ -51543,7 +51543,7 @@
       "post" : {
         "tags" : [ "dnp3" ],
         "summary" : "Enable or disable server authorizations",
-        "description" : "Enable or disable the server authorizations that match search criteria.\nThe request body has the search criteria. **Without a body, or with one that has none of the\ncriteria, all of them in the account are updated.** A property that is not one of the criteria\nis ignored, so check the names.\n\nA client that is connected already is not affected until it connects again.",
+        "description" : "Enable or disable the server authorizations that match search criteria.\nThe request body has the search criteria. **Without a body, or with an empty object, all of\nthem in the account are updated.** A property that is not one of the criteria, a `null`, or an\nempty list gets a `422` response, and nothing is updated.\n\nA client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server Authorization update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-authorization-update-enabled"
@@ -51860,7 +51860,7 @@
         }, {
           "name" : "sourceId",
           "in" : "query",
-          "description" : "A single source ID to match, or control ID of controls.",
+          "description" : "Another name of `controlId`.",
           "schema" : {
             "type" : "string"
           }
@@ -51879,7 +51879,7 @@
         }, {
           "name" : "enabled",
           "in" : "query",
-          "description" : "`true` to match only enabled data points, or `false` for only disabled ones.",
+          "description" : "`true` to match only enabled controls, or `false` for only disabled ones.",
           "schema" : {
             "type" : "boolean"
           }
@@ -51900,6 +51900,25 @@
             "type" : "integer",
             "format" : "int64",
             "minimum" : 0
+          }
+        }, {
+          "name" : "controlId",
+          "in" : "query",
+          "description" : "A single control ID to match.",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "controlIds",
+          "in" : "query",
+          "description" : "A list of control IDs to match. Give a comma-delimited list, or repeat the parameter.",
+          "style" : "form",
+          "explode" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         } ],
         "responses" : {
@@ -52129,7 +52148,7 @@
       "post" : {
         "tags" : [ "dnp3" ],
         "summary" : "Enable or disable server controls",
-        "description" : "Enable or disable the server controls that match search criteria.\nThe request body has the search criteria. **Without a body, or with one that has none of the\ncriteria, all of them in the account are updated.** A property that is not one of the criteria\nis ignored, so check the names.\n\nData points after those that are disabled get another number in DNP3, as that has no gaps. A client that is connected already is not affected until it connects again.",
+        "description" : "Enable or disable the server controls that match search criteria.\nThe request body has the search criteria. **Without a body, or with an empty object, all of\nthem in the account are updated.** A property that is not one of the criteria, a `null`, or an\nempty list gets a `422` response, and nothing is updated.\n\nData points after those that are disabled get another number in DNP3, as that has no gaps. A client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server Control update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-control-update-enabled"
@@ -52149,7 +52168,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/Dnp3ServerDataPointFilterInput"
+                "$ref" : "#/components/schemas/Dnp3ServerControlFilterInput"
               },
               "examples" : {
                 "filter" : {
@@ -52157,7 +52176,7 @@
                   "description" : "filter",
                   "value" : {
                     "serverId" : 1,
-                    "sourceId" : "switch/1"
+                    "controlId" : "switch/1"
                   }
                 }
               }
@@ -52597,7 +52616,7 @@
       "post" : {
         "tags" : [ "dnp3" ],
         "summary" : "Enable or disable servers",
-        "description" : "Enable or disable the servers that match search criteria.\nThe request body has the search criteria. **Without a body, or with one that has none of the\ncriteria, all of them in the account are updated.** A property that is not one of the criteria\nis ignored, so check the names.\n\nA client that is connected already is not affected until it connects again.",
+        "description" : "Enable or disable the servers that match search criteria.\nThe request body has the search criteria. **Without a body, or with an empty object, all of\nthem in the account are updated.** A property that is not one of the criteria, a `null`, or an\nempty list gets a `422` response, and nothing is updated.\n\nA client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-update-enabled"
@@ -52914,14 +52933,14 @@
         }, {
           "name" : "sourceId",
           "in" : "query",
-          "description" : "A single source ID to match, or control ID of controls.",
+          "description" : "A single source ID to match.",
           "schema" : {
             "type" : "string"
           }
         }, {
           "name" : "sourceIds",
           "in" : "query",
-          "description" : "A list of source IDs to match, or control IDs of controls. Give a comma-delimited list, or repeat the parameter.",
+          "description" : "A list of source IDs to match. Give a comma-delimited list, or repeat the parameter.",
           "style" : "form",
           "explode" : true,
           "schema" : {
@@ -52933,7 +52952,7 @@
         }, {
           "name" : "enabled",
           "in" : "query",
-          "description" : "`true` to match only enabled data points, or `false` for only disabled ones.",
+          "description" : "`true` to match only enabled measurements, or `false` for only disabled ones.",
           "schema" : {
             "type" : "boolean"
           }
@@ -53186,7 +53205,7 @@
       "post" : {
         "tags" : [ "dnp3" ],
         "summary" : "Enable or disable server measurements",
-        "description" : "Enable or disable the server measurements that match search criteria.\nThe request body has the search criteria. **Without a body, or with one that has none of the\ncriteria, all of them in the account are updated.** A property that is not one of the criteria\nis ignored, so check the names.\n\nData points after those that are disabled get another number in DNP3, as that has no gaps. A client that is connected already is not affected until it connects again.",
+        "description" : "Enable or disable the server measurements that match search criteria.\nThe request body has the search criteria. **Without a body, or with an empty object, all of\nthem in the account are updated.** A property that is not one of the criteria, a `null`, or an\nempty list gets a `422` response, and nothing is updated.\n\nData points after those that are disabled get another number in DNP3, as that has no gaps. A client that is connected already is not affected until it connects again.",
         "externalDocs" : {
           "description" : "Server Measurement update enabled",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#server-measurement-update-enabled"
@@ -53206,7 +53225,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/Dnp3ServerDataPointFilterInput"
+                "$ref" : "#/components/schemas/Dnp3ServerMeasurementFilterInput"
               },
               "examples" : {
                 "filter" : {
@@ -57687,7 +57706,7 @@
       "post" : {
         "tags" : [ "dnp3" ],
         "summary" : "Enable or disable trusted issuer certificates",
-        "description" : "Enable or disable the trusted issuer certificates that match search criteria.\nThe request body has the search criteria. **Without a body, or with one that has none of the\ncriteria, all of them in the account are updated.** A property that is not one of the criteria\nis ignored, so check the names.\n\nA client that is connected already is not affected until it connects again. New connections use the change within some minutes.",
+        "description" : "Enable or disable the trusted issuer certificates that match search criteria.\nThe request body has the search criteria. **Without a body, or with an empty object, all of\nthem in the account are updated.** A property that is not one of the criteria, a `null`, or an\nempty list gets a `422` response, and nothing is updated.\n\nA client that is connected already is not affected until it connects again. New connections use the change within some minutes.",
         "externalDocs" : {
           "description" : "Trusted Issuer Certificate update enabled multi",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-DNP3-API#trusted-issuer-certificate-update-enabled-multi"
@@ -104719,7 +104738,8 @@
       },
       "Dnp3ServerAuthorizationFilterInput" : {
         "type" : "object",
-        "description" : "The search criteria of what to update. All that are given must match, and without any\neverything of the account does.",
+        "additionalProperties" : false,
+        "description" : "The search criteria of the server authorizations to update. All that are given must\nmatch, and without any, everything does. A single value and a list of the same kind are\ncombined. A property that is not one of these, a `null`, and an\nempty list get a `422` response.",
         "properties" : {
           "serverId" : {
             "type" : "integer",
@@ -104747,7 +104767,7 @@
           },
           "enabled" : {
             "type" : "boolean",
-            "description" : "`true` to match only enabled authorizations, or `false` for only disabled ones."
+            "description" : "`true` to match only what is enabled, or `false` for only what is disabled."
           }
         }
       },
@@ -104928,6 +104948,78 @@
           }
         }
       },
+      "Dnp3ServerControlFilterInput" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "description" : "The search criteria of the server controls to update. All that are given must\nmatch, and without any, everything does. A single value and a list of the same kind are\ncombined. A property that is not one of these, a `null`, and an\nempty list get a `422` response.",
+        "properties" : {
+          "serverId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A single server ID to match."
+          },
+          "serverIds" : {
+            "type" : "array",
+            "description" : "A list of server IDs to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "index" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "A single index to match."
+          },
+          "indexes" : {
+            "type" : "array",
+            "description" : "A list of indexes to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A single node ID to match."
+          },
+          "nodeIds" : {
+            "type" : "array",
+            "description" : "A list of node IDs to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "controlId" : {
+            "type" : "string",
+            "description" : "A single control ID to match."
+          },
+          "controlIds" : {
+            "type" : "array",
+            "description" : "A list of control IDs to match.",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "Another name of `controlId`."
+          },
+          "sourceIds" : {
+            "type" : "array",
+            "description" : "Another name of `controlIds`.",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "`true` to match only what is enabled, or `false` for only what is disabled."
+          }
+        }
+      },
       "Dnp3ServerControlInput" : {
         "type" : "object",
         "description" : "A server control to save: a DNP3 data point that clients can read, and operate.",
@@ -105056,66 +105148,6 @@
         },
         "required" : [ "success" ]
       },
-      "Dnp3ServerDataPointFilterInput" : {
-        "type" : "object",
-        "description" : "The search criteria of what to update. All that are given must match, and without any\neverything of the account does.",
-        "properties" : {
-          "serverId" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "A single server ID to match."
-          },
-          "serverIds" : {
-            "type" : "array",
-            "description" : "A list of server IDs to match.",
-            "items" : {
-              "type" : "integer",
-              "format" : "int64"
-            }
-          },
-          "index" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "A single index to match."
-          },
-          "indexes" : {
-            "type" : "array",
-            "description" : "A list of indexes to match.",
-            "items" : {
-              "type" : "integer",
-              "format" : "int32"
-            }
-          },
-          "nodeId" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "A single node ID to match."
-          },
-          "nodeIds" : {
-            "type" : "array",
-            "description" : "A list of node IDs to match.",
-            "items" : {
-              "type" : "integer",
-              "format" : "int64"
-            }
-          },
-          "sourceId" : {
-            "type" : "string",
-            "description" : "A single source ID to match, or control ID of controls."
-          },
-          "sourceIds" : {
-            "type" : "array",
-            "description" : "A list of source IDs to match, or control IDs of controls.",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "enabled" : {
-            "type" : "boolean",
-            "description" : "`true` to match only enabled data points, or `false` for only disabled ones."
-          }
-        }
-      },
       "Dnp3ServerDataPoints" : {
         "type" : "object",
         "description" : "All measurements and controls of a server.",
@@ -105172,7 +105204,8 @@
       },
       "Dnp3ServerFilterInput" : {
         "type" : "object",
-        "description" : "The search criteria of what to update. All that are given must match, and without any\neverything of the account does.",
+        "additionalProperties" : false,
+        "description" : "The search criteria of the servers to update. All that are given must\nmatch, and without any, everything does. A single value and a list of the same kind are\ncombined. A property that is not one of these, a `null`, and an\nempty list get a `422` response.",
         "properties" : {
           "serverId" : {
             "type" : "integer",
@@ -105189,7 +105222,7 @@
           },
           "enabled" : {
             "type" : "boolean",
-            "description" : "`true` to match only enabled servers, or `false` for only disabled ones."
+            "description" : "`true` to match only what is enabled, or `false` for only what is disabled."
           }
         }
       },
@@ -105285,6 +105318,67 @@
             "format" : "int32",
             "description" : "The most decimal places that a numeric value is rounded to, after the `multiplier` and\n`offset`, for DNP3. Without one, or with a negative one, the value is not rounded.",
             "example" : 3
+          }
+        }
+      },
+      "Dnp3ServerMeasurementFilterInput" : {
+        "type" : "object",
+        "additionalProperties" : false,
+        "description" : "The search criteria of the server measurements to update. All that are given must\nmatch, and without any, everything does. A single value and a list of the same kind are\ncombined. A property that is not one of these, a `null`, and an\nempty list get a `422` response.",
+        "properties" : {
+          "serverId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A single server ID to match."
+          },
+          "serverIds" : {
+            "type" : "array",
+            "description" : "A list of server IDs to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "index" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "A single index to match."
+          },
+          "indexes" : {
+            "type" : "array",
+            "description" : "A list of indexes to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "nodeId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "A single node ID to match."
+          },
+          "nodeIds" : {
+            "type" : "array",
+            "description" : "A list of node IDs to match.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "sourceId" : {
+            "type" : "string",
+            "description" : "A single source ID to match."
+          },
+          "sourceIds" : {
+            "type" : "array",
+            "description" : "A list of source IDs to match.",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "`true` to match only what is enabled, or `false` for only what is disabled."
           }
         }
       },
@@ -105529,7 +105623,8 @@
       },
       "Dnp3TrustedIssuerCertificateFilterInput" : {
         "type" : "object",
-        "description" : "The search criteria of what to update. All that are given must match, and without any\neverything of the account does.",
+        "additionalProperties" : false,
+        "description" : "The search criteria of the trusted issuer certificates to update. All that are given must\nmatch, and without any, everything does. A single value and a list of the same kind are\ncombined. A property that is not one of these, a `null`, and an\nempty list get a `422` response.",
         "properties" : {
           "subjectDn" : {
             "type" : "string",
@@ -105544,7 +105639,7 @@
           },
           "enabled" : {
             "type" : "boolean",
-            "description" : "`true` to match only enabled certificates, or `false` for only disabled ones."
+            "description" : "`true` to match only what is enabled, or `false` for only what is disabled."
           }
         }
       },

@@ -348,7 +348,7 @@ public final class Dnp3ApiExamples {
 	public static final String CONTROL_FILTER = """
 			{
 			  "serverId": 1,
-			  "sourceId": "switch/1"
+			  "controlId": "switch/1"
 			}""";
 
 	/** An example of the part of a request that imports data points. */

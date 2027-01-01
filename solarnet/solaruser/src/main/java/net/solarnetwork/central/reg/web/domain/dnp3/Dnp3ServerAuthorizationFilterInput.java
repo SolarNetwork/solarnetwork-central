@@ -22,63 +22,79 @@
 
 package net.solarnetwork.central.reg.web.domain.dnp3;
 
+import java.util.List;
+import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.dnp3.dao.BasicFilter;
 
 /**
- * DNP3 server authorization search criteria, for an update.
- *
- * <p>
- * This is an API documentation type only: nothing implements it.
- * </p>
+ * Search criteria of the DNP3 server authorizations to update.
  *
  * @author matt
  * @version 1.0
  */
 @Schema(name = "Dnp3ServerAuthorizationFilterInput", description = """
-		The search criteria of what to update. All that are given must match, and without any
-		everything of the account does.""")
+		The search criteria of the server authorizations to update. All that are given must
+		match, and without any, everything does. A single value and a list of the same kind are
+		combined. A property that is not one of these, a `null`, and an
+		empty list get a `422` response.""",
+		additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 @JsonPropertyOrder({ "serverId", "serverIds", "identifier", "identifiers", "enabled" })
-public interface Dnp3ServerAuthorizationFilterInput {
+public class Dnp3ServerAuthorizationFilterInput extends Dnp3ServerFilterInput {
 
-	/**
-	 * Get the server ID.
-	 *
-	 * @return the value
-	 */
-	@Schema(description = "A single server ID to match.")
-	Long getServerId();
+	@Schema(description = "A single identifier to match.")
+	@JsonSetter(nulls = Nulls.FAIL)
+	private @Nullable String identifier;
 
-	/**
-	 * Get the server IDs.
-	 *
-	 * @return the value
-	 */
-	@Schema(description = "A list of server IDs to match.")
-	Long[] getServerIds();
+	@Schema(description = "A list of identifiers to match.")
+	@JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
+	private @Nullable List<String> identifiers;
+
+	@Override
+	protected void populateFilter(BasicFilter filter) {
+		super.populateFilter(filter);
+		filter.setIdentifiers(values("identifiers", identifier, identifiers).toArray(String[]::new));
+	}
 
 	/**
 	 * Get the identifier.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A single identifier to match.")
-	String getIdentifier();
+	public final @Nullable String getIdentifier() {
+		return identifier;
+	}
+
+	/**
+	 * Set the identifier.
+	 *
+	 * @param identifier
+	 *        the value to match
+	 */
+	public final void setIdentifier(@Nullable String identifier) {
+		this.identifier = identifier;
+	}
 
 	/**
 	 * Get the identifiers.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A list of identifiers to match.")
-	String[] getIdentifiers();
+	public final @Nullable List<String> getIdentifiers() {
+		return identifiers;
+	}
 
 	/**
-	 * Get the enabled flag.
+	 * Set the identifiers.
 	 *
-	 * @return the value
+	 * @param identifiers
+	 *        the value to match
 	 */
-	@Schema(description = "`true` to match only enabled authorizations, or `false` for only disabled ones.")
-	Boolean getEnabled();
+	public final void setIdentifiers(@Nullable List<String> identifiers) {
+		this.identifiers = identifiers;
+	}
 
 }

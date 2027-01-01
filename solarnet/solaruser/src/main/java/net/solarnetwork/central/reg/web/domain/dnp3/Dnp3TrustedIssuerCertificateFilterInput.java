@@ -22,47 +22,79 @@
 
 package net.solarnetwork.central.reg.web.domain.dnp3;
 
+import java.util.List;
+import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.dnp3.dao.BasicFilter;
 
 /**
- * DNP3 trusted issuer certificate search criteria, for an update.
- *
- * <p>
- * This is an API documentation type only: nothing implements it.
- * </p>
+ * Search criteria of the DNP3 trusted issuer certificates to update.
  *
  * @author matt
  * @version 1.0
  */
 @Schema(name = "Dnp3TrustedIssuerCertificateFilterInput", description = """
-		The search criteria of what to update. All that are given must match, and without any
-		everything of the account does.""")
+		The search criteria of the trusted issuer certificates to update. All that are given must
+		match, and without any, everything does. A single value and a list of the same kind are
+		combined. A property that is not one of these, a `null`, and an
+		empty list get a `422` response.""",
+		additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 @JsonPropertyOrder({ "subjectDn", "subjectDns", "enabled" })
-public interface Dnp3TrustedIssuerCertificateFilterInput {
+public class Dnp3TrustedIssuerCertificateFilterInput extends BaseDnp3FilterInput {
+
+	@Schema(description = "A single subject distinguished name to match.")
+	@JsonSetter(nulls = Nulls.FAIL)
+	private @Nullable String subjectDn;
+
+	@Schema(description = "A list of subject distinguished names to match.")
+	@JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
+	private @Nullable List<String> subjectDns;
+
+	@Override
+	protected void populateFilter(BasicFilter filter) {
+		super.populateFilter(filter);
+		filter.setSubjectDns(values("subjectDns", subjectDn, subjectDns).toArray(String[]::new));
+	}
 
 	/**
 	 * Get the subject DN.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A single subject distinguished name to match.")
-	String getSubjectDn();
+	public final @Nullable String getSubjectDn() {
+		return subjectDn;
+	}
+
+	/**
+	 * Set the subject DN.
+	 *
+	 * @param subjectDn
+	 *        the value to match
+	 */
+	public final void setSubjectDn(@Nullable String subjectDn) {
+		this.subjectDn = subjectDn;
+	}
 
 	/**
 	 * Get the subject DNs.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A list of subject distinguished names to match.")
-	String[] getSubjectDns();
+	public final @Nullable List<String> getSubjectDns() {
+		return subjectDns;
+	}
 
 	/**
-	 * Get the enabled flag.
+	 * Set the subject DNs.
 	 *
-	 * @return the value
+	 * @param subjectDns
+	 *        the value to match
 	 */
-	@Schema(description = "`true` to match only enabled certificates, or `false` for only disabled ones.")
-	Boolean getEnabled();
+	public final void setSubjectDns(@Nullable List<String> subjectDns) {
+		this.subjectDns = subjectDns;
+	}
 
 }

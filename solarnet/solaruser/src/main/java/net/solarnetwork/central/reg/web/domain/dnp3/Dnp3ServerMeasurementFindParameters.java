@@ -1,5 +1,5 @@
 /* ==================================================================
- * Dnp3ServerDataPointFindParameters.java - 1/01/2027 5:30:00 pm
+ * Dnp3ServerMeasurementFindParameters.java - 1/01/2027 5:30:00 pm
  *
  * Copyright 2027 SolarNetwork.net Dev Team
  *
@@ -28,7 +28,7 @@ import net.solarnetwork.central.web.domain.ApiDocs;
 import net.solarnetwork.central.web.domain.PagingParameters;
 
 /**
- * DNP3 server measurement and control search criteria.
+ * DNP3 server measurement search criteria.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -37,11 +37,11 @@ import net.solarnetwork.central.web.domain.PagingParameters;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "Dnp3ServerDataPointFindParameters",
-		description = "DNP3 server measurement and control search criteria.")
+@Schema(name = "Dnp3ServerMeasurementFindParameters",
+		description = "DNP3 server measurement search criteria.")
 @JsonPropertyOrder({ "serverId", "serverIds", "index", "indexes", "nodeId", "nodeIds", "sourceId",
 		"sourceIds", "enabled", "max", "offset" })
-public interface Dnp3ServerDataPointFindParameters extends PagingParameters {
+public interface Dnp3ServerMeasurementFindParameters extends PagingParameters {
 
 	/**
 	 * Get the server ID.
@@ -96,7 +96,7 @@ public interface Dnp3ServerDataPointFindParameters extends PagingParameters {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A single source ID to match, or control ID of controls.")
+	@Schema(description = "A single source ID to match.")
 	String getSourceId();
 
 	/**
@@ -104,8 +104,7 @@ public interface Dnp3ServerDataPointFindParameters extends PagingParameters {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of source IDs to match, or control IDs of controls. "
-			+ ApiDocs.LIST_FORMS)
+	@Schema(description = "A list of source IDs to match. " + ApiDocs.LIST_FORMS)
 	String[] getSourceIds();
 
 	/**
@@ -113,7 +112,7 @@ public interface Dnp3ServerDataPointFindParameters extends PagingParameters {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "`true` to match only enabled data points, or `false` for only disabled ones.")
+	@Schema(description = "`true` to match only enabled measurements, or `false` for only disabled ones.")
 	Boolean getEnabled();
 
 }

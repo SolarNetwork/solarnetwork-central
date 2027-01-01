@@ -1,5 +1,5 @@
 /* ==================================================================
- * Dnp3ServerDataPointFilterInput.java - 1/01/2027 5:30:00 pm
+ * Dnp3ServerControlFindParameters.java - 1/01/2027 5:30:00 pm
  *
  * Copyright 2027 SolarNetwork.net Dev Team
  *
@@ -24,9 +24,11 @@ package net.solarnetwork.central.reg.web.domain.dnp3;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.web.domain.ApiDocs;
+import net.solarnetwork.central.web.domain.PagingParameters;
 
 /**
- * DNP3 server measurement and control search criteria, for an update.
+ * DNP3 server control search criteria.
  *
  * <p>
  * This is an API documentation type only: nothing implements it.
@@ -35,12 +37,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @author matt
  * @version 1.0
  */
-@Schema(name = "Dnp3ServerDataPointFilterInput", description = """
-		The search criteria of what to update. All that are given must match, and without any
-		everything of the account does.""")
+@Schema(name = "Dnp3ServerControlFindParameters", description = "DNP3 server control search criteria.")
 @JsonPropertyOrder({ "serverId", "serverIds", "index", "indexes", "nodeId", "nodeIds", "sourceId",
-		"sourceIds", "enabled" })
-public interface Dnp3ServerDataPointFilterInput {
+		"sourceIds", "enabled", "max", "offset" })
+public interface Dnp3ServerControlFindParameters extends PagingParameters {
 
 	/**
 	 * Get the server ID.
@@ -55,7 +55,7 @@ public interface Dnp3ServerDataPointFilterInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of server IDs to match.")
+	@Schema(description = "A list of server IDs to match. " + ApiDocs.LIST_FORMS)
 	Long[] getServerIds();
 
 	/**
@@ -71,7 +71,7 @@ public interface Dnp3ServerDataPointFilterInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of indexes to match.")
+	@Schema(description = "A list of indexes to match. " + ApiDocs.LIST_FORMS)
 	Integer[] getIndexes();
 
 	/**
@@ -87,15 +87,31 @@ public interface Dnp3ServerDataPointFilterInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of node IDs to match.")
+	@Schema(description = "A list of node IDs to match. " + ApiDocs.LIST_FORMS)
 	Long[] getNodeIds();
+
+	/**
+	 * Get the control ID.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A single control ID to match.")
+	String getControlId();
+
+	/**
+	 * Get the control IDs.
+	 *
+	 * @return the value
+	 */
+	@Schema(description = "A list of control IDs to match. " + ApiDocs.LIST_FORMS)
+	String[] getControlIds();
 
 	/**
 	 * Get the source ID.
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A single source ID to match, or control ID of controls.")
+	@Schema(description = "Another name of `controlId`.")
 	String getSourceId();
 
 	/**
@@ -103,7 +119,8 @@ public interface Dnp3ServerDataPointFilterInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "A list of source IDs to match, or control IDs of controls.")
+	@Schema(description = "A list of source IDs to match, or control IDs of controls. "
+			+ ApiDocs.LIST_FORMS)
 	String[] getSourceIds();
 
 	/**
@@ -111,7 +128,7 @@ public interface Dnp3ServerDataPointFilterInput {
 	 *
 	 * @return the value
 	 */
-	@Schema(description = "`true` to match only enabled data points, or `false` for only disabled ones.")
+	@Schema(description = "`true` to match only enabled controls, or `false` for only disabled ones.")
 	Boolean getEnabled();
 
 }

@@ -22,47 +22,79 @@
 
 package net.solarnetwork.central.reg.web.domain.dnp3;
 
+import java.util.List;
+import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import io.swagger.v3.oas.annotations.media.Schema;
+import net.solarnetwork.central.dnp3.dao.BasicFilter;
 
 /**
- * DNP3 server search criteria, for an update.
- *
- * <p>
- * This is an API documentation type only: nothing implements it.
- * </p>
+ * Search criteria of the DNP3 servers to update.
  *
  * @author matt
  * @version 1.0
  */
 @Schema(name = "Dnp3ServerFilterInput", description = """
-		The search criteria of what to update. All that are given must match, and without any
-		everything of the account does.""")
+		The search criteria of the servers to update. All that are given must
+		match, and without any, everything does. A single value and a list of the same kind are
+		combined. A property that is not one of these, a `null`, and an
+		empty list get a `422` response.""",
+		additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 @JsonPropertyOrder({ "serverId", "serverIds", "enabled" })
-public interface Dnp3ServerFilterInput {
+public class Dnp3ServerFilterInput extends BaseDnp3FilterInput {
+
+	@Schema(description = "A single server ID to match.")
+	@JsonSetter(nulls = Nulls.FAIL)
+	private @Nullable Long serverId;
+
+	@Schema(description = "A list of server IDs to match.")
+	@JsonSetter(nulls = Nulls.FAIL, contentNulls = Nulls.FAIL)
+	private @Nullable List<Long> serverIds;
+
+	@Override
+	protected void populateFilter(BasicFilter filter) {
+		super.populateFilter(filter);
+		filter.setServerIds(values("serverIds", serverId, serverIds).toArray(Long[]::new));
+	}
 
 	/**
 	 * Get the server ID.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A single server ID to match.")
-	Long getServerId();
+	public final @Nullable Long getServerId() {
+		return serverId;
+	}
+
+	/**
+	 * Set the server ID.
+	 *
+	 * @param serverId
+	 *        the value to match
+	 */
+	public final void setServerId(@Nullable Long serverId) {
+		this.serverId = serverId;
+	}
 
 	/**
 	 * Get the server IDs.
 	 *
-	 * @return the value
+	 * @return the value to match
 	 */
-	@Schema(description = "A list of server IDs to match.")
-	Long[] getServerIds();
+	public final @Nullable List<Long> getServerIds() {
+		return serverIds;
+	}
 
 	/**
-	 * Get the enabled flag.
+	 * Set the server IDs.
 	 *
-	 * @return the value
+	 * @param serverIds
+	 *        the value to match
 	 */
-	@Schema(description = "`true` to match only enabled servers, or `false` for only disabled ones.")
-	Boolean getEnabled();
+	public final void setServerIds(@Nullable List<Long> serverIds) {
+		this.serverIds = serverIds;
+	}
 
 }

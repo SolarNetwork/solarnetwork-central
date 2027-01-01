@@ -207,10 +207,12 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			sourceId=switch/2           | switch/2
-			sourceIds=switch/1,switch/3 | switch/1,switch/3
+			sourceId=switch/2            | switch/2
+			sourceIds=switch/1,switch/3  | switch/1,switch/3
+			controlId=switch/2           | switch/2
+			controlIds=switch/1,switch/3 | switch/1,switch/3
 			""")
-	public void listControls_sourceIds(String query, String expected) throws Exception {
+	public void listControls_controlIds(String query, String expected) throws Exception {
 		// GIVEN
 		for ( int i = 1; i <= 3; i++ ) {
 			performRequest(HttpMethod.PUT, "/servers/$server/controls/" + i,
@@ -225,22 +227,114 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 				jsonPath("$.data.results[*].controlId", contains((Object[]) expected.split(","))));
 	}
 
-	@Test
-	public void updateControlsEnabled_sourceIds() throws Exception {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			{"sourceId":"switch/2"}                                 | switch/2
+			{"sourceIds":["switch/1","switch/3"]}                   | switch/1,switch/3
+			{"controlId":"switch/2"}                                | switch/2
+			{"controlIds":["switch/1","switch/3"]}                  | switch/1,switch/3
+			{"controlId":"switch/1","controlIds":["switch/3"]}      | switch/1,switch/3
+			{"controlId":"switch/1","index":1,"enabled":true}       | switch/1
+			{"indexes":[1,2],"nodeId":123,"serverId":$server}       | switch/1,switch/2
+			{}                                                      | switch/1,switch/2,switch/3
+			""")
+	public void updateControlsEnabled(String json, String expected) throws Exception {
 		// GIVEN
+		insertControls();
+
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.POST, "/servers/controls/enabled/false",
+				json.replace("$server", serverId.toString()));
+
+		// THEN
+		result.andExpect(status().isOk());
+		performRequest(HttpMethod.GET, "/servers/controls?enabled=false", null).andExpect(
+				jsonPath("$.data.results[*].controlId", contains((Object[]) expected.split(","))));
+	}
+
+	/** Without a request body everything is updated. */
+	@Test
+	public void updateControlsEnabled_noBody() throws Exception {
+		// GIVEN
+		insertControls();
+
+		// WHEN
+		final ResultActions result = mvc
+				.perform(request(HttpMethod.POST, uri("/servers/controls/enabled/false"))
+						.contentType(MediaType.APPLICATION_JSON).with(csrf())
+						.with(authentication(dnp3User(userId))));
+
+		// THEN
+		result.andExpect(status().isOk());
+		then(disabledCount()).as("All controls disabled").isEqualTo(3);
+	}
+
+	/** Insert three controls, which are enabled like the server of the test. */
+	private void insertControls() throws Exception {
 		for ( int i = 1; i <= 3; i++ ) {
 			performRequest(HttpMethod.PUT, "/servers/$server/controls/" + i,
 					CONTROL_JSON.formatted("switch/" + i)).andExpect(status().isOk());
 		}
+	}
+
+	/** Count everything of the test user that is disabled. */
+	private long disabledCount() {
+		return jdbcTemplate.queryForObject("""
+				SELECT (SELECT COUNT(*) FROM solardnp3.dnp3_ca_cert WHERE user_id = ? AND NOT enabled)
+					+ (SELECT COUNT(*) FROM solardnp3.dnp3_server WHERE user_id = ? AND NOT enabled)
+					+ (SELECT COUNT(*) FROM solardnp3.dnp3_server_auth WHERE user_id = ? AND NOT enabled)
+					+ (SELECT COUNT(*) FROM solardnp3.dnp3_server_meas WHERE user_id = ? AND NOT enabled)
+					+ (SELECT COUNT(*) FROM solardnp3.dnp3_server_ctrl WHERE user_id = ? AND NOT enabled)
+				""", Long.class, userId, userId, userId, userId, userId);
+	}
+
+	/** A wrong criterion must not enable or disable everything. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			/trusted-issuer-certs | {"subjectDN":"CN=Test"}                 | subjectDN
+			/trusted-issuer-certs | {"serverId":1}                          | serverId
+			/trusted-issuer-certs | {"subjectDns":[]}                       | subjectDns
+			/trusted-issuer-certs | {"subjectDn":null}                      | subjectDn
+			/servers              | {"serverID":1}                          | serverID
+			/servers              | {"index":1}                             | index
+			/servers              | {"identifier":"CN=Test"}                | identifier
+			/servers              | {"serverId":1,"foo":null}               | foo
+			/servers              | {"serverIds":[]}                        | serverIds
+			/servers              | {"serverId":null}                       | serverId
+			/servers              | {"enabled":null}                        | enabled
+			/servers              | {"serverIds":[null]}                    | serverIds
+			/servers              | {"serverIds":[1,null]}                  | serverIds
+			/servers/auths        | {"index":1}                             | index
+			/servers/auths        | {"name":"Test"}                         | name
+			/servers/auths        | {"identifiers":[]}                      | identifiers
+			/servers/auths        | {"serverIds":null}                      | serverIds
+			/servers/measurements | {"controlId":"switch/1"}                | controlId
+			/servers/measurements | {"identifier":"CN=Test"}                | identifier
+			/servers/measurements | {"nodeIds":[]}                          | nodeIds
+			/servers/measurements | {"sourceIds":[],"serverId":1}           | sourceIds
+			/servers/controls     | {"controlID":"switch/1"}                | controlID
+			/servers/controls     | {"identifier":"CN=Test"}                | identifier
+			/servers/controls     | {"controlIds":[]}                       | controlIds
+			/servers/controls     | {"indexes":[]}                          | indexes
+			/servers/controls     | {"controlId":null}                      | controlId
+			""")
+	public void updateEnabled_wrongCriterion(String path, String json, String expected)
+			throws Exception {
+		// GIVEN
+		performUpload(CERTS_PATH, pemCertificate("CN=Test CA, O=Test Org")).andExpect(status().isOk());
+		performRequest(HttpMethod.POST, "/servers/$server/auths", AUTH_JSON.formatted("aaa", "Test"))
+				.andExpect(status().isOk());
+		performRequest(HttpMethod.PUT, "/servers/$server/measurements/0", MEASUREMENT_JSON)
+				.andExpect(status().isOk());
+		insertControls();
 
 		// WHEN
-		final ResultActions result = performRequest(HttpMethod.POST, "/servers/controls/enabled/false",
-				"{\"sourceIds\":[\"switch/1\",\"switch/3\"]}");
+		final ResultActions result = performRequest(HttpMethod.POST, path + "/enabled/false", json);
 
 		// THEN
-		result.andExpect(status().isOk());
-		performRequest(HttpMethod.GET, "/servers/controls?enabled=false", null)
-				.andExpect(jsonPath("$.data.results[*].controlId", contains("switch/1", "switch/3")));
+		result.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.message", containsString(expected)));
+		then(disabledCount()).as("Nothing disabled").isZero();
 	}
 
 	@ParameterizedTest

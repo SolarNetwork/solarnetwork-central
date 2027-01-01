@@ -89,16 +89,19 @@ import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.domain.UserStringCompositePK;
 import net.solarnetwork.central.reg.web.domain.UserApiDocs;
+import net.solarnetwork.central.reg.web.domain.dnp3.BaseDnp3FilterInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ApiDocs;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ApiExamples;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3CertificatesImportInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerAuthorizationFilterInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerAuthorizationFindParameters;
-import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerDataPointFilterInput;
-import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerDataPointFindParameters;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerControlFilterInput;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerControlFindParameters;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerDataPointsImportInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerFilterInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerFindParameters;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerMeasurementFilterInput;
+import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3ServerMeasurementFindParameters;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3TrustedIssuerCertificateFilterInput;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3TrustedIssuerCertificateFindParameters;
 import net.solarnetwork.central.reg.web.domain.dnp3.Dnp3TrustedIssuerCertificateSaveResultResponse;
@@ -176,6 +179,17 @@ public class UserDnp3Controller {
 			throw new UnsupportedOperationException("DNP3 service not available.");
 		}
 		return userDnp3Biz;
+	}
+
+	/**
+	 * Get a filter for optional search criteria.
+	 *
+	 * @param criteria
+	 *        the criteria
+	 * @return the filter, or {@code null} without criteria
+	 */
+	private static @Nullable BasicFilter filter(@Nullable BaseDnp3FilterInput criteria) {
+		return (criteria != null ? criteria.toFilter() : null);
 	}
 
 	/**
@@ -375,9 +389,10 @@ public class UserDnp3Controller {
 	public Result<Void> updateTrustedIssuerCertificateEnabledStatus(
 			@Parameter(description = "`true` to enable, or `false` to disable.",
 					example = "false") @PathVariable boolean enabled,
-			@RequestBody(required = false) final BasicFilter criteria) {
+			@RequestBody(
+					required = false) final @Nullable Dnp3TrustedIssuerCertificateFilterInput criteria) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
-		userDnp3Biz().updateTrustedIssuerCertificateEnabledStatus(userId, criteria, enabled);
+		userDnp3Biz().updateTrustedIssuerCertificateEnabledStatus(userId, filter(criteria), enabled);
 		return success();
 	}
 
@@ -479,9 +494,9 @@ public class UserDnp3Controller {
 	public Result<Void> updateServerEnabledStatus(
 			@Parameter(description = "`true` to enable, or `false` to disable.",
 					example = "false") @PathVariable boolean enabled,
-			@RequestBody(required = false) final BasicFilter criteria) {
+			@RequestBody(required = false) final @Nullable Dnp3ServerFilterInput criteria) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
-		userDnp3Biz().updateServerEnabledStatus(userId, criteria, enabled);
+		userDnp3Biz().updateServerEnabledStatus(userId, filter(criteria), enabled);
 		return success();
 	}
 
@@ -754,9 +769,9 @@ public class UserDnp3Controller {
 	public Result<Void> updateServerAuthEnabledStatus(
 			@Parameter(description = "`true` to enable, or `false` to disable.",
 					example = "false") @PathVariable boolean enabled,
-			@RequestBody(required = false) final BasicFilter criteria) {
+			@RequestBody(required = false) final @Nullable Dnp3ServerAuthorizationFilterInput criteria) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
-		userDnp3Biz().updateServerAuthEnabledStatus(userId, criteria, enabled);
+		userDnp3Biz().updateServerAuthEnabledStatus(userId, filter(criteria), enabled);
 		return success();
 	}
 
@@ -777,7 +792,7 @@ public class UserDnp3Controller {
 			externalDocs = @ExternalDocumentation(description = "Server Measurement list",
 					url = UserApiDocs.DNP3_API_URL + "#server-measurement-list"),
 			parameters = @Parameter(name = "criteria", description = "The search criteria.",
-					schema = @Schema(implementation = Dnp3ServerDataPointFindParameters.class),
+					schema = @Schema(implementation = Dnp3ServerMeasurementFindParameters.class),
 					style = ParameterStyle.FORM, explode = Explode.TRUE))
 	@ApiResponse(responseCode = "200", description = "The matching measurements.", useReturnTypeSchema = true,
 			content = @Content(examples = @ExampleObject(name = "list", summary = "One measurement",
@@ -924,7 +939,7 @@ public class UserDnp3Controller {
 					url = UserApiDocs.DNP3_API_URL + "#server-measurement-update-enabled"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = Dnp3ServerDataPointFilterInput.class),
+					schema = @Schema(implementation = Dnp3ServerMeasurementFilterInput.class),
 					examples = @ExampleObject(name = "filter", summary = "Some of the server measurements",
 							value = Dnp3ApiExamples.MEASUREMENT_FILTER)))
 	@ApiResponse(responseCode = "200", description = "The server measurements were updated.",
@@ -937,9 +952,9 @@ public class UserDnp3Controller {
 	public Result<Void> updateServerMeasurementEnabledStatus(
 			@Parameter(description = "`true` to enable, or `false` to disable.",
 					example = "false") @PathVariable boolean enabled,
-			@RequestBody(required = false) final BasicFilter criteria) {
+			@RequestBody(required = false) final @Nullable Dnp3ServerMeasurementFilterInput criteria) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
-		userDnp3Biz().updateServerMeasurementEnabledStatus(userId, criteria, enabled);
+		userDnp3Biz().updateServerMeasurementEnabledStatus(userId, filter(criteria), enabled);
 		return success();
 	}
 
@@ -960,7 +975,7 @@ public class UserDnp3Controller {
 			externalDocs = @ExternalDocumentation(description = "Server Control list",
 					url = UserApiDocs.DNP3_API_URL + "#server-control-list"),
 			parameters = @Parameter(name = "criteria", description = "The search criteria.",
-					schema = @Schema(implementation = Dnp3ServerDataPointFindParameters.class),
+					schema = @Schema(implementation = Dnp3ServerControlFindParameters.class),
 					style = ParameterStyle.FORM, explode = Explode.TRUE))
 	@ApiResponse(responseCode = "200", description = "The matching controls.", useReturnTypeSchema = true,
 			content = @Content(examples = @ExampleObject(name = "list", summary = "One control",
@@ -1108,7 +1123,7 @@ public class UserDnp3Controller {
 					url = UserApiDocs.DNP3_API_URL + "#server-control-update-enabled"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = Dnp3ServerDataPointFilterInput.class),
+					schema = @Schema(implementation = Dnp3ServerControlFilterInput.class),
 					examples = @ExampleObject(name = "filter", summary = "Some of the server controls",
 							value = Dnp3ApiExamples.CONTROL_FILTER)))
 	@ApiResponse(responseCode = "200", description = "The server controls were updated.",
@@ -1121,9 +1136,9 @@ public class UserDnp3Controller {
 	public Result<Void> updateServerControlEnabledStatus(
 			@Parameter(description = "`true` to enable, or `false` to disable.",
 					example = "false") @PathVariable boolean enabled,
-			@RequestBody(required = false) final BasicFilter criteria) {
+			@RequestBody(required = false) final @Nullable Dnp3ServerControlFilterInput criteria) {
 		final Long userId = SecurityUtils.getCurrentActorUserId();
-		userDnp3Biz().updateServerControlEnabledStatus(userId, criteria, enabled);
+		userDnp3Biz().updateServerControlEnabledStatus(userId, filter(criteria), enabled);
 		return success();
 	}
 

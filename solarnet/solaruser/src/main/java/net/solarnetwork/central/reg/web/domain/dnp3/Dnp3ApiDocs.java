@@ -67,9 +67,9 @@ public final class Dnp3ApiDocs {
 
 	/** A note about the search criteria of an update, in Markdown. */
 	public static final String ENABLE_FILTER_NOTE = """
-			The request body has the search criteria. **Without a body, or with one that has none of the
-			criteria, all of them in the account are updated.** A property that is not one of the criteria
-			is ignored, so check the names.""";
+			The request body has the search criteria. **Without a body, or with an empty object, all of
+			them in the account are updated.** A property that is not one of the criteria, a `null`, or an
+			empty list gets a `422` response, and nothing is updated.""";
 
 	/** A note about the numbers of data points in DNP3, in Markdown. */
 	public static final String DATA_POINT_NUMBERS_NOTE = """
