@@ -333,7 +333,7 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 		UserLongCompositePK pk = capacityOptimizerDao.create(userId, conf);
 
 		if ( oauthSettings != null && oauthSettings.clientSecret() != null ) {
-			saveOauthClientSecret(new AuthRoleInfo(pk, OscpRole.CapacityProvider),
+			saveOauthClientSecret(new AuthRoleInfo(pk, OscpRole.CapacityOptimizer),
 					oauthSettings.asMap());
 		}
 

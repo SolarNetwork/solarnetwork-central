@@ -805,6 +805,39 @@ public class DaoUserOscpBizTests {
 		}
 	}
 
+	/**
+	 * The secret must be saved with the name that the system is looked up by,
+	 * because a provider and an optimizer can have the same ID.
+	 */
+	@ParameterizedTest
+	@EnumSource(value = OscpRole.class, names = { "CapacityProvider", "CapacityOptimizer" })
+	public void createSystem_secretSaved(OscpRole role) {
+		// GIVEN
+		final Long userId = randomLong();
+		givenNewToken(userId);
+		final BaseOscpExternalSystemConfiguration<?> conf;
+		if ( role == OscpRole.CapacityProvider ) {
+			final var provider = newProvider(userId, RegistrationStatus.Pending);
+			given(capacityProviderDao.create(eq(userId), any())).willReturn(provider.getId());
+			given(capacityProviderDao.get(provider.getId())).willReturn(provider);
+			conf = provider;
+		} else {
+			final var optimizer = newOptimizer(userId, RegistrationStatus.Pending);
+			given(capacityOptimizerDao.create(eq(userId), any())).willReturn(optimizer.getId());
+			given(capacityOptimizerDao.get(optimizer.getId())).willReturn(optimizer);
+			conf = optimizer;
+		}
+		final Map<String, Object> props = oauthProps(TOKEN_URL, "client", "secret");
+
+		// WHEN
+		createSystem(role, userId, new HashMap<>(props));
+
+		// THEN
+		then(secretBiz).should().putSecret(AuthRoleSecretKeyFormatter.INSTANCE.apply(conf.getAuthRole()),
+				props);
+		then(secretBiz).shouldHaveNoMoreInteractions();
+	}
+
 	/** An empty secret, or empty settings, are the same as none. */
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', nullValues = "null", textBlock = """
