@@ -24,6 +24,7 @@ package net.solarnetwork.central.user.dnp3.biz.dao;
 
 import static net.solarnetwork.central.domain.UserLongCompositePK.unassignedEntityIdKey;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
+import static net.solarnetwork.central.security.CertificateUtils.canonicalSubjectDn;
 import static net.solarnetwork.util.ObjectUtils.requireNonEmptyArgument;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import java.io.IOException;
@@ -32,6 +33,7 @@ import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -72,6 +74,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
 import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.domain.UserStringCompositePK;
+import net.solarnetwork.central.security.CertificateUtils;
 import net.solarnetwork.central.user.dnp3.biz.UserDnp3Biz;
 import net.solarnetwork.central.user.dnp3.domain.ServerAuthConfigurationInput;
 import net.solarnetwork.central.user.dnp3.domain.ServerConfigurationInput;
@@ -83,6 +86,7 @@ import net.solarnetwork.central.user.dnp3.support.ServerConfigurationsCsvParser;
 import net.solarnetwork.central.user.dnp3.support.ServerConfigurationsCsvWriter;
 import net.solarnetwork.central.web.WebUtils;
 import net.solarnetwork.dao.FilterResults;
+import net.solarnetwork.dao.PaginationCriteria;
 
 /**
  * DAO-based implementation of {@link UserDnp3Biz}.
@@ -163,6 +167,29 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 		requireNonNullObject(serverDao.get(new UserLongCompositePK(userId, serverId)), serverId);
 	}
 
+	/**
+	 * Get a copy of a filter, with its distinguished names in the form of a
+	 * certificate, which they are saved in.
+	 *
+	 * @param filter
+	 *        the filter
+	 * @return the copy
+	 * @throws IllegalArgumentException
+	 *         if any name is not valid
+	 */
+	private static BasicFilter canonicalNames(PaginationCriteria filter) {
+		final var result = new BasicFilter(filter);
+		result.setSubjectDns(canonicalNames(result.getSubjectDns()));
+		result.setIdentifiers(canonicalNames(result.getIdentifiers()));
+		return result;
+	}
+
+	private static String @Nullable [] canonicalNames(String @Nullable [] names) {
+		return (names != null
+				? Arrays.stream(names).map(CertificateUtils::canonicalSubjectDn).toArray(String[]::new)
+				: null);
+	}
+
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public Collection<TrustedIssuerCertificate> saveTrustedIssuerCertificates(Long userId,
@@ -183,14 +210,15 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public void deleteTrustedIssuerCertificate(Long userId, String subjectDn) {
-		trustedCertDao.delete(new TrustedIssuerCertificate(userId, subjectDn, Instant.EPOCH));
+		trustedCertDao.delete(
+				new TrustedIssuerCertificate(userId, canonicalSubjectDn(subjectDn), Instant.EPOCH));
 	}
 
 	@Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
 	@Override
 	public FilterResults<TrustedIssuerCertificate, UserStringCompositePK> trustedIssuerCertificatesForUser(
 			Long userId, @Nullable CertificateFilter filter) {
-		var userFilter = new BasicFilter(requireNonNullArgument(filter, "filter"));
+		var userFilter = canonicalNames(requireNonNullArgument(filter, "filter"));
 		userFilter.setUserId(requireNonNullArgument(userId, "userId"));
 		return trustedCertDao.findFiltered(userFilter);
 	}
@@ -235,9 +263,10 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public ServerAuthConfiguration saveServerAuth(Long userId, Long serverId, String identity,
 			ServerAuthConfigurationInput input) {
+		final String canonicalIdentity = canonicalSubjectDn(identity);
 		requireServer(userId, serverId);
-		ServerAuthConfiguration conf = requireNonNullArgument(input, "input")
-				.toEntity(new UserLongStringCompositePK(userId, serverId, identity), clock.instant());
+		ServerAuthConfiguration conf = requireNonNullArgument(input, "input").toEntity(
+				new UserLongStringCompositePK(userId, serverId, canonicalIdentity), clock.instant());
 
 		UserLongStringCompositePK pk = requireNonNullObject(serverAuthDao.save(conf), serverId);
 		return requireNonNullObject(serverAuthDao.get(pk), pk);
@@ -246,7 +275,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Transactional(propagation = Propagation.REQUIRED)
 	@Override
 	public void deleteServerAuth(Long userId, Long serverId, String identifier) {
-		var key = serverAuthDao.entityKey(new UserLongStringCompositePK(userId, serverId, identifier));
+		var key = serverAuthDao.entityKey(
+				new UserLongStringCompositePK(userId, serverId, canonicalSubjectDn(identifier)));
 		serverAuthDao.delete(key);
 	}
 
@@ -254,7 +284,7 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public FilterResults<ServerAuthConfiguration, UserLongStringCompositePK> serverAuthsForUser(
 			Long userId, @Nullable ServerFilter filter) {
-		var userFilter = new BasicFilter(requireNonNullArgument(filter, "filter"));
+		var userFilter = canonicalNames(requireNonNullArgument(filter, "filter"));
 		userFilter.setUserId(requireNonNullArgument(userId, "userId"));
 		return serverAuthDao.findFiltered(userFilter);
 	}
@@ -320,7 +350,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public void updateTrustedIssuerCertificateEnabledStatus(Long userId,
 			@Nullable CertificateFilter filter, boolean enabled) {
-		trustedCertDao.updateEnabledStatus(userId, filter, enabled);
+		trustedCertDao.updateEnabledStatus(userId, filter != null ? canonicalNames(filter) : null,
+				enabled);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)
@@ -333,7 +364,8 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 	@Override
 	public void updateServerAuthEnabledStatus(Long userId, @Nullable ServerFilter filter,
 			boolean enabled) {
-		serverAuthDao.updateEnabledStatus(userId, filter, enabled);
+		serverAuthDao.updateEnabledStatus(userId, filter != null ? canonicalNames(filter) : null,
+				enabled);
 	}
 
 	@Transactional(propagation = Propagation.REQUIRED)

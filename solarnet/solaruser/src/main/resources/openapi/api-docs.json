@@ -104782,7 +104782,7 @@
           },
           "identifier" : {
             "type" : "string",
-            "description" : "The subject distinguished name of the client certificate that can connect, in RFC 2253 form,\nwithout spaces after the commas. `openssl x509 -noout -subject -nameopt RFC2253,-esc_msb`\nshows that of a certificate, after `subject=`. Any other form is saved, but does not match\nthe certificate.",
+            "description" : "The subject distinguished name of the client certificate that can connect. It is saved in\nRFC 2253 form, without spaces after the commas. The parts must be in the order of that form,\nas `openssl x509 -noout -subject -nameopt RFC2253` shows them after `subject=`. The letter\ncase of the values must be that of the certificate, too. Text that is not a distinguished name\ngets a `422` response.",
             "example" : "CN=example.com,C=NZ",
             "maxLength" : 512,
             "minLength" : 0
@@ -105654,7 +105654,7 @@
           },
           "subjectDn" : {
             "type" : "string",
-            "description" : "The subject distinguished name of the certificate, exactly as in the list of certificates.",
+            "description" : "The subject distinguished name of the certificate, as in the list of certificates.",
             "example" : "CN=Example Root CA,OU=Example Certification Authority,O=Example Dot Com",
             "maxLength" : 512,
             "minLength" : 0

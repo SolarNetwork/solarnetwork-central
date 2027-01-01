@@ -44,7 +44,7 @@ public class TrustedIssuerCertificateInput
 		extends BaseDnp3ConfigurationInput<TrustedIssuerCertificate, UserStringCompositePK> {
 
 	@Schema(description = """
-			The subject distinguished name of the certificate, exactly as in the list of certificates.""",
+			The subject distinguished name of the certificate, as in the list of certificates.""",
 			example = "CN=Example Root CA,OU=Example Certification Authority,O=Example Dot Com")
 	@NotNull
 	@NotBlank

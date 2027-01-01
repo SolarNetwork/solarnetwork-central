@@ -56,6 +56,14 @@ import net.solarnetwork.dao.FilterResults;
 /**
  * Service API for SolarUser DNP3 support.
  *
+ * <p>
+ * The subject DN of a certificate, which is also the identifier of a server
+ * auth, can be given in any form that
+ * {@link net.solarnetwork.central.security.CertificateUtils#canonicalSubjectDn(String)}
+ * supports. That is how it is saved and returned. Any method throws an
+ * {@link IllegalArgumentException} for one that is not valid.
+ * </p>
+ *
  * @author matt
  * @version 1.1
  */

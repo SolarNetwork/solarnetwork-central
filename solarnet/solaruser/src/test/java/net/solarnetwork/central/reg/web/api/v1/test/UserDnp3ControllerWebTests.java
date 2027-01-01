@@ -191,6 +191,79 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 				.andExpect(jsonPath("$.data.name", is("Second")));
 	}
 
+	/**
+	 * Requests can have a name in any form, and responses have that of a
+	 * certificate.
+	 */
+	@Test
+	public void auth_identifierForm() throws Exception {
+		// GIVEN
+		final String other = "cn=aaa%2C%20C%3DNZ";
+		final String otherJson = "cn=aaa, C=NZ";
+
+		// WHEN
+		final ResultActions save = performRequest(HttpMethod.POST, "/servers/$server/auths",
+				"{\"identifier\":\"%s\", \"name\":\"Test\", \"enabled\":true}".formatted(otherJson));
+		final ResultActions view = performRequest(HttpMethod.GET,
+				"/servers/$server/auths?identifier=" + other, null);
+		final ResultActions enable = performRequest(HttpMethod.POST, "/servers/auths/enabled/false",
+				"{\"identifiers\":[\"%s\"]}".formatted(otherJson));
+		final long disabled = disabledCount();
+		final ResultActions delete = performRequest(HttpMethod.DELETE,
+				"/servers/$server/auths?identifier=" + other, null);
+
+		// THEN
+		save.andExpect(status().isOk()).andExpect(jsonPath("$.data.identifier", is("CN=aaa,C=NZ")));
+		view.andExpect(status().isOk()).andExpect(jsonPath("$.data.identifier", is("CN=aaa,C=NZ")));
+		enable.andExpect(status().isOk());
+		then(disabled).as("Authorization disabled").isOne();
+		delete.andExpect(status().isOk());
+		performRequest(HttpMethod.GET, "/servers/auths", null)
+				.andExpect(jsonPath("$.data.totalResults", is(0)));
+	}
+
+	@Test
+	public void certificate_subjectDnForm() throws Exception {
+		// GIVEN
+		performUpload(CERTS_PATH, pemCertificate("CN=Test CA, O=Test Org")).andExpect(status().isOk());
+
+		// WHEN
+		final ResultActions update = performRequest(HttpMethod.POST, CERTS_PATH,
+				"{\"subjectDn\":\"cn=Test CA, o=Test Org\",\"enabled\":false}");
+		final ResultActions list = performRequest(HttpMethod.GET,
+				CERTS_PATH + "?subjectDn=CN=Test%20CA%2C%20O%3DTest%20Org", null);
+
+		// THEN
+		update.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.subjectDn", is("CN=Test CA,O=Test Org")))
+				.andExpect(jsonPath("$.data.enabled", is(false)));
+		list.andExpect(status().isOk()).andExpect(jsonPath("$.data.totalResults", is(1)));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|',
+			textBlock = """
+					POST   | /servers/$server/auths                       | {"identifier":"example.com","name":"Test"}
+					GET    | /servers/$server/auths?identifier=example.com |
+					DELETE | /servers/$server/auths?identifier=example.com |
+					GET    | /servers/auths?identifier=example.com         |
+					POST   | /servers/auths/enabled/false                  | {"identifier":"example.com"}
+					POST   | /trusted-issuer-certs                         | {"subjectDn":"example.com","enabled":true}
+					GET    | /trusted-issuer-certs?subjectDn=example.com   |
+					DELETE | /trusted-issuer-certs?subjectDn=example.com   |
+					POST   | /trusted-issuer-certs/enabled/false           | {"subjectDns":["example.com"]}
+					""")
+	public void notDistinguishedName(String method, String path, @Nullable String json)
+			throws Exception {
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.valueOf(method), path, json);
+
+		// THEN
+		result.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.message", containsString("distinguished name")))
+				.andExpect(jsonPath("$.message", containsString("example.com")));
+	}
+
 	@Test
 	public void saveAuth_changeName() throws Exception {
 		// GIVEN

@@ -33,6 +33,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -77,20 +78,24 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.dao.DataAccessResourceFailureException;
 import net.solarnetwork.central.dnp3.dao.BasicFilter;
+import net.solarnetwork.central.dnp3.dao.CertificateFilter;
 import net.solarnetwork.central.dnp3.dao.ServerAuthConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.ServerConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.ServerControlConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.ServerDataPointFilter;
+import net.solarnetwork.central.dnp3.dao.ServerFilter;
 import net.solarnetwork.central.dnp3.dao.ServerMeasurementConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.TrustedIssuerCertificateDao;
 import net.solarnetwork.central.dnp3.domain.ControlType;
 import net.solarnetwork.central.dnp3.domain.MeasurementType;
+import net.solarnetwork.central.dnp3.domain.ServerAuthConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerControlConfiguration;
 import net.solarnetwork.central.dnp3.domain.ServerMeasurementConfiguration;
 import net.solarnetwork.central.dnp3.domain.TrustedIssuerCertificate;
 import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.domain.UserLongIntegerCompositePK;
+import net.solarnetwork.central.domain.UserLongStringCompositePK;
 import net.solarnetwork.central.domain.UserStringCompositePK;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.security.AuthorizationException.Reason;
@@ -424,6 +429,156 @@ public class DaoUserDnp3BizTests {
 			.allMatch(e -> serverId.equals(e.getServerId()))
 			;
 		// @formatter:on
+	}
+
+	private static final String NAME = "CN=Example\\, Inc.,C=NZ";
+
+	/**
+	 * The form of a name in a certificate, which has no spaces after commas.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { NAME, "CN=Example\\, Inc., C=NZ", " cn = \"Example, Inc.\" ; c=NZ " })
+	public void saveServerAuth_identifierForm(String identifier) {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final var pk = new UserLongStringCompositePK(userId, serverId, NAME);
+		final var saved = new ServerAuthConfiguration(pk, Instant.now(), "Test");
+		final var input = new ServerAuthConfigurationInput();
+		input.setIdentifier(identifier);
+		input.setName("Test");
+
+		givenServer(userId, serverId);
+		given(serverAuthDao.save(any()))
+				.will(i -> i.getArgument(0, ServerAuthConfiguration.class).getId());
+		given(serverAuthDao.get(pk)).willReturn(saved);
+
+		// WHEN
+		final ServerAuthConfiguration result = service.saveServerAuth(userId, serverId, identifier,
+				input);
+
+		// THEN
+		then(result).as("Entity with the name as in a certificate saved").isSameAs(saved);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "CN=Example\\, Inc., C=NZ", "cn=Example\\, Inc.,c=NZ" })
+	public void namesOfCriteria(String name) {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final BasicFilter filter = new BasicFilter();
+		filter.setIdentifiers(new String[] { name, "CN=b" });
+		filter.setSubjectDns(new String[] { name, "CN=b" });
+		filter.setServerId(serverId);
+		filter.setEnabled(true);
+
+		// WHEN
+		service.trustedIssuerCertificatesForUser(userId, filter);
+		service.updateTrustedIssuerCertificateEnabledStatus(userId, filter, false);
+		service.serverAuthsForUser(userId, filter);
+		service.updateServerAuthEnabledStatus(userId, filter, false);
+
+		// THEN
+		final ArgumentCaptor<CertificateFilter> certCaptor = ArgumentCaptor.captor();
+		verify(trustedCertDao).findFiltered(certCaptor.capture());
+		verify(trustedCertDao).updateEnabledStatus(eq(userId), certCaptor.capture(), eq(false));
+		// @formatter:off
+		then(certCaptor.getAllValues())
+			.as("Names of certificates converted, and other criteria kept")
+			.allSatisfy(f -> {
+				then(f.getSubjectDns()).containsExactly(NAME, "CN=b");
+				then(f.getEnabled()).isTrue();
+			})
+			;
+		// @formatter:on
+
+		final ArgumentCaptor<ServerFilter> authCaptor = ArgumentCaptor.captor();
+		verify(serverAuthDao).findFiltered(authCaptor.capture());
+		verify(serverAuthDao).updateEnabledStatus(eq(userId), authCaptor.capture(), eq(false));
+		// @formatter:off
+		then(authCaptor.getAllValues())
+			.as("Identifiers converted, and other criteria kept")
+			.allSatisfy(f -> {
+				then(f.getIdentifiers()).containsExactly(NAME, "CN=b");
+				then(f.getServerIds()).containsExactly(serverId);
+				then(f.getEnabled()).isTrue();
+			})
+			;
+		then(filter.getIdentifiers())
+			.as("Given filter not changed")
+			.containsExactly(name, "CN=b")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void delete_nameForm() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final var pk = new UserLongStringCompositePK(userId, serverId, NAME);
+		final var auth = new ServerAuthConfiguration(pk, Instant.now(), "Test");
+		given(serverAuthDao.entityKey(pk)).willReturn(auth);
+
+		// WHEN
+		service.deleteServerAuth(userId, serverId, "CN=Example\\, Inc., C=NZ");
+		service.deleteTrustedIssuerCertificate(userId, "CN=Example\\, Inc., C=NZ");
+
+		// THEN
+		verify(serverAuthDao).delete(auth);
+		verify(trustedCertDao).delete(trustedCertCaptor.capture());
+		then(trustedCertCaptor.getValue().getSubjectDn()).as("Name as in a certificate").isEqualTo(NAME);
+	}
+
+	private static Stream<Arguments> nameOperations() {
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final String name = "not a name";
+		final var auth = new ServerAuthConfigurationInput();
+		auth.setIdentifier(name);
+		auth.setName(randomString());
+		final var filter = new BasicFilter();
+		filter.setIdentifier(name);
+		filter.setSubjectDn(name);
+		final ThrowingConsumer<DaoUserDnp3Biz> saveAuth = biz -> biz.saveServerAuth(userId, serverId,
+				name, auth);
+		final ThrowingConsumer<DaoUserDnp3Biz> deleteAuth = biz -> biz.deleteServerAuth(userId, serverId,
+				name);
+		final ThrowingConsumer<DaoUserDnp3Biz> findAuth = biz -> biz.serverAuthsForUser(userId, filter);
+		final ThrowingConsumer<DaoUserDnp3Biz> enableAuth = biz -> biz
+				.updateServerAuthEnabledStatus(userId, filter, true);
+		final ThrowingConsumer<DaoUserDnp3Biz> deleteCert = biz -> biz
+				.deleteTrustedIssuerCertificate(userId, name);
+		final ThrowingConsumer<DaoUserDnp3Biz> findCert = biz -> biz
+				.trustedIssuerCertificatesForUser(userId, filter);
+		final ThrowingConsumer<DaoUserDnp3Biz> enableCert = biz -> biz
+				.updateTrustedIssuerCertificateEnabledStatus(userId, filter, true);
+		// @formatter:off
+		return Stream.of(
+				arguments(named("save auth", saveAuth)),
+				arguments(named("delete auth", deleteAuth)),
+				arguments(named("find auths", findAuth)),
+				arguments(named("enable auths", enableAuth)),
+				arguments(named("delete certificate", deleteCert)),
+				arguments(named("find certificates", findCert)),
+				arguments(named("enable certificates", enableCert))
+				);
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@MethodSource("nameOperations")
+	public void notName_refused(ThrowingConsumer<DaoUserDnp3Biz> operation) {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Text that is not a distinguished name is refused")
+			.isThrownBy(() -> operation.accept(service))
+			.withMessageContaining("not a name")
+			;
+		// @formatter:on
+		verifyNoInteractions(serverAuthDao, trustedCertDao);
 	}
 
 	/** A file that cannot be read must not delete the data points. */

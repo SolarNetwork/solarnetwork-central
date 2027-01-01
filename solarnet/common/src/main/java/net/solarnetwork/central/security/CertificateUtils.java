@@ -48,6 +48,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.security.auth.x500.X500Principal;
 import org.bouncycastle.util.io.pem.PemObject;
 import org.bouncycastle.util.io.pem.PemReader;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +60,7 @@ import net.solarnetwork.service.CertificateException;
  * Certificate utilities.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public final class CertificateUtils {
 
@@ -75,6 +78,25 @@ public final class CertificateUtils {
 	static {
 		CANONICAL_DN_MAPPING = Map.of("1.2.840.113549.1.9.1", "emailAddress");
 	}
+
+	/*
+	 * X500Principal stores the value of an emailAddress and DC as ASCII, and
+	 * replaces all other characters with a question mark. So these are parsed
+	 * with other OIDs, which are only used for that, and written with their
+	 * names again.
+	 */
+	private static final String PARSED_EMAIL_ADDRESS_OID = "2.25.68699847876428922531222922350257790591";
+	private static final String PARSED_DC_OID = "2.25.30216630459389489030881454736135384936";
+	private static final Map<String, String> PARSED_DN_KEYWORDS = Map.of("EMAILADDRESS",
+			PARSED_EMAIL_ADDRESS_OID, "EMAIL", PARSED_EMAIL_ADDRESS_OID, "E", PARSED_EMAIL_ADDRESS_OID,
+			"DC", PARSED_DC_OID);
+	private static final Map<String, String> PARSED_DN_MAPPING = Map.of(EMAIL_ADDRESS_OID,
+			"emailAddress", PARSED_EMAIL_ADDRESS_OID, "emailAddress", PARSED_DC_OID, "DC");
+
+	/**
+	 * An escaped character of a distinguished name, with the spaces before it.
+	 */
+	private static final Pattern ESCAPED_DN_CHARACTER = Pattern.compile("( *)\\\\(.)", Pattern.DOTALL);
 
 	/**
 	 * The X.509 certificate factory.
@@ -131,6 +153,41 @@ public final class CertificateUtils {
 	public static String canonicalSubjectDn(X509Certificate cert) {
 		return requireNonNullArgument(cert, "cert").getSubjectX500Principal().getName(RFC2253,
 				CANONICAL_DN_MAPPING);
+	}
+
+	/**
+	 * Get the canonical form of a subject DN.
+	 *
+	 * <p>
+	 * This is the form that {@link #canonicalSubjectDn(X509Certificate)}
+	 * returns, so the two can be compared. Spaces around the parts are removed,
+	 * attribute names are written the same way, and quoted values are escaped.
+	 * A DN that is in the canonical form is not changed. The order of the parts
+	 * is kept: it must be that of RFC 2253, starting with the most specific
+	 * part.
+	 * </p>
+	 *
+	 * @param subjectDn
+	 *        the subject DN, in RFC 2253 or RFC 1779 form
+	 * @return the canonical subject DN
+	 * @throws IllegalArgumentException
+	 *         if {@code subjectDn} is {@code null} or not a valid DN
+	 * @since 1.2
+	 */
+	public static String canonicalSubjectDn(String subjectDn) {
+		// use the hex value of an escaped backslash, as X500Principal misreads one at the end of a value
+		final String dn = ESCAPED_DN_CHARACTER.matcher(requireNonNullArgument(subjectDn, "subjectDn"))
+				.replaceAll(
+						m -> "\\".equals(m.group(2)) ? "\\\\20".repeat(m.group(1).length()) + "\\\\5C"
+								: Matcher.quoteReplacement(m.group()));
+		try {
+			return new X500Principal(dn, PARSED_DN_KEYWORDS).getName(RFC2253, PARSED_DN_MAPPING);
+		} catch ( IllegalArgumentException e ) {
+			final Throwable reason = (e.getCause() != null ? e.getCause() : e);
+			throw new IllegalArgumentException(
+					"Not a valid distinguished name [%s]: %s".formatted(subjectDn, reason.getMessage()),
+					e);
+		}
 	}
 
 	/**

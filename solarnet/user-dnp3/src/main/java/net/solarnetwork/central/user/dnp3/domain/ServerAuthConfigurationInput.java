@@ -44,10 +44,12 @@ public class ServerAuthConfigurationInput
 		extends BaseDnp3ConfigurationInput<ServerAuthConfiguration, UserLongStringCompositePK> {
 
 	@Schema(description = """
-			The subject distinguished name of the client certificate that can connect, in RFC 2253 form,
-			without spaces after the commas. `openssl x509 -noout -subject -nameopt RFC2253,-esc_msb`
-			shows that of a certificate, after `subject=`. Any other form is saved, but does not match
-			the certificate.""", example = "CN=example.com,C=NZ")
+			The subject distinguished name of the client certificate that can connect. It is saved in
+			RFC 2253 form, without spaces after the commas. The parts must be in the order of that form,
+			as `openssl x509 -noout -subject -nameopt RFC2253` shows them after `subject=`. The letter
+			case of the values must be that of the certificate, too. Text that is not a distinguished name
+			gets a `422` response.""",
+			example = "CN=example.com,C=NZ")
 	@NotNull
 	@NotBlank
 	@Size(max = 512)
