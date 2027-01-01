@@ -105,7 +105,7 @@ import net.solarnetwork.util.StringUtils;
  * DNP3 Outstation service.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public class OutstationService
 		implements ServiceLifecycleObserver, ChannelListener, Dnp3UserEvents, Consumer<ObjectDatum> {
@@ -365,18 +365,30 @@ public class OutstationService
 		}
 	}
 
+	/**
+	 * Get the control for a DNP3 output index.
+	 *
+	 * <p>
+	 * DNP3 numbers the data points of each type on its own, so only the
+	 * controls of the given type count. They come after the output status
+	 * measurements of that type, as in {@link #createDatabaseConfig(Map, Map)}.
+	 * </p>
+	 *
+	 * @param controlType
+	 *        the type of control
+	 * @param index
+	 *        the DNP3 index
+	 * @return the control, or {@code null} if {@code index} is not that of a
+	 *         control
+	 */
 	private @Nullable ServerControlConfiguration controlConfigForIndex(ControlType controlType,
 			int index) {
-		MeasurementType measType = (controlType == ControlType.Analog
+		final MeasurementType measType = (controlType == ControlType.Analog
 				? MeasurementType.AnalogOutputStatus
 				: MeasurementType.BinaryOutputStatus);
-		int binaryStatusOffset = typeConfigCount(measType, measurementTypes);
-		int controlConfigIndex = index - binaryStatusOffset;
-		List<ServerControlConfiguration> configs = getControlConfigs();
-		if ( configs != null && controlConfigIndex < configs.size() ) {
-			return configs.get(controlConfigIndex);
-		}
-		return null;
+		final int controlIndex = index - typeConfigCount(measType, measurementTypes);
+		final List<ServerControlConfiguration> configs = nonNullList(controlTypes.get(controlType));
+		return (controlIndex >= 0 && controlIndex < configs.size() ? configs.get(controlIndex) : null);
 	}
 
 	private static final String INSTRUCTION_TOPIC_SET_CONTROL_PARAMETER = "SetControlParameter";
