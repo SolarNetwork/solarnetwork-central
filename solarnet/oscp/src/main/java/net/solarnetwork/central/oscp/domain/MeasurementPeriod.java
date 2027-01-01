@@ -31,13 +31,15 @@ import net.solarnetwork.domain.CodedValue;
 /**
  * An enumeration of possible measurement periods.
  *
+ * <p>
+ * Datum must support each period as an aggregation, as that is how the
+ * instantaneous measurements are calculated.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public enum MeasurementPeriod implements CodedValue {
-
-	/** Every minute. */
-	Minute(60),
 
 	/** Every 5 minutes. */
 	FiveMinute(300),
@@ -48,10 +50,7 @@ public enum MeasurementPeriod implements CodedValue {
 	/** Every 15 minutes. */
 	FifteenMinute(900),
 
-	/** Every 20 minutes. */
-	TwentyMinute(1200),
-
-	/** Every 10 minutes. */
+	/** Every 30 minutes. */
 	ThirtyMinute(1800),
 
 	/** Every hour. */

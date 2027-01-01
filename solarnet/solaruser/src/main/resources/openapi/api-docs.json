@@ -102827,7 +102827,7 @@
           "capacityOptimizerMeasurementPeriod" : {
             "type" : "string",
             "description" : "How often measurements are sent to the capacity optimizer.",
-            "enum" : [ "Minute", "FiveMinute", "TenMinute", "FifteenMinute", "TwentyMinute", "ThirtyMinute", "Hour" ],
+            "enum" : [ "FiveMinute", "TenMinute", "FifteenMinute", "ThirtyMinute", "Hour" ],
             "example" : "FiveMinute"
           },
           "capacityProviderId" : {
@@ -102844,7 +102844,7 @@
           "capacityProviderMeasurementPeriod" : {
             "type" : "string",
             "description" : "How often measurements are sent to the capacity provider.",
-            "enum" : [ "Minute", "FiveMinute", "TenMinute", "FifteenMinute", "TwentyMinute", "ThirtyMinute", "Hour" ],
+            "enum" : [ "FiveMinute", "TenMinute", "FifteenMinute", "ThirtyMinute", "Hour" ],
             "example" : "FifteenMinute"
           },
           "identifier" : {
@@ -102888,13 +102888,13 @@
           "capacityProviderMeasurementPeriod" : {
             "type" : "string",
             "description" : "How often to send measurements to the capacity provider.",
-            "enum" : [ "Minute", "FiveMinute", "TenMinute", "FifteenMinute", "TwentyMinute", "ThirtyMinute", "Hour" ],
+            "enum" : [ "FiveMinute", "TenMinute", "FifteenMinute", "ThirtyMinute", "Hour" ],
             "example" : "FifteenMinute"
           },
           "capacityOptimizerMeasurementPeriod" : {
             "type" : "string",
             "description" : "How often to send measurements to the capacity optimizer.",
-            "enum" : [ "Minute", "FiveMinute", "TenMinute", "FifteenMinute", "TwentyMinute", "ThirtyMinute", "Hour" ],
+            "enum" : [ "FiveMinute", "TenMinute", "FifteenMinute", "ThirtyMinute", "Hour" ],
             "example" : "FiveMinute"
           },
           "capacityProviderId" : {

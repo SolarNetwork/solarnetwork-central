@@ -106,7 +106,7 @@ public class JdbcCapacityGroupConfigurationDaoTests extends AbstractJUnit5JdbcDa
 		CapacityGroupConfiguration conf = new CapacityGroupConfiguration(
 				UserLongCompositePK.unassignedEntityIdKey(userId), MS_CLOCK.instant(), randomString(),
 				randomString(), lastProvider.getConfigId(), lastOptimzer.getConfigId(),
-				MeasurementPeriod.TwentyMinute, MeasurementPeriod.FiveMinute);
+				MeasurementPeriod.TenMinute, MeasurementPeriod.FiveMinute);
 		conf.setEnabled(true);
 		conf.setServiceProps(Map.of("foo", randomUUID().toString()));
 
@@ -191,7 +191,7 @@ public class JdbcCapacityGroupConfigurationDaoTests extends AbstractJUnit5JdbcDa
 		conf.setName(randomUUID().toString());
 		conf.setIdentifier(randomUUID().toString());
 		conf.setCapacityProviderMeasurementPeriod(MeasurementPeriod.ThirtyMinute);
-		conf.setCapacityOptimizerMeasurementPeriod(MeasurementPeriod.TwentyMinute);
+		conf.setCapacityOptimizerMeasurementPeriod(MeasurementPeriod.FifteenMinute);
 		conf.setCapacityProviderId(lastProvider.getEntityId());
 		conf.setCapacityOptimizerId(lastOptimzer.getEntityId());
 		conf.setServiceProps(Map.of("bim", "bam"));

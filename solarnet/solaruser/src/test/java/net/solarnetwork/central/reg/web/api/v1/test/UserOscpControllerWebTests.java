@@ -493,6 +493,20 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 		// @formatter:on
 	}
 
+	/** Datum can not be aggregated into these periods. */
+	@ParameterizedTest
+	@ValueSource(strings = { "Minute", "TwentyMinute" })
+	public void saveGroup_unsupportedPeriod(String period) throws Exception {
+		// @formatter:off
+		performRequest(userId, HttpMethod.POST, "/capacity-groups",
+					GROUP_JSON.replace("FifteenMinute", period))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message",
+					is("The 'capacityProviderMeasurementPeriod' value is not valid.")))
+			;
+		// @formatter:on
+	}
+
 	/** OSCP does not support other units for energy. */
 	@ParameterizedTest
 	@ValueSource(strings = { "A", "W", "kW" })

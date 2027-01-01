@@ -26,6 +26,7 @@ import static java.util.Arrays.asList;
 import static java.util.Collections.singletonMap;
 import static java.util.UUID.randomUUID;
 import static net.solarnetwork.central.oscp.domain.Measurement.instantaneousMeasurement;
+import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.dao.StreamDatumFilteredResultsProcessor.METADATA_PROVIDER_ATTR;
 import static net.solarnetwork.domain.datum.BasicObjectDatumStreamDataSet.dataSet;
 import static net.solarnetwork.domain.datum.DatumProperties.propertiesOf;
@@ -55,6 +56,8 @@ import org.apache.commons.lang3.mutable.MutableInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -69,6 +72,7 @@ import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.jdbc.DefaultMeasurementDao;
 import net.solarnetwork.central.oscp.domain.AssetConfiguration;
 import net.solarnetwork.central.oscp.domain.Measurement;
+import net.solarnetwork.central.oscp.domain.MeasurementPeriod;
 import net.solarnetwork.dao.StreamDatumFilteredResultsProcessor;
 import net.solarnetwork.domain.datum.Aggregation;
 import net.solarnetwork.domain.datum.BasicObjectDatumStreamMetadata;
@@ -107,6 +111,35 @@ public class DefaultMeasurementDaoTests {
 			String[] s) {
 		return new BasicObjectDatumStreamMetadata(UUID.randomUUID(), "Pacific/Auckland",
 				ObjectDatumKind.Node, nodeId, sourceId, i, a, s);
+	}
+
+	/**
+	 * Every period that a capacity group can have must work, because otherwise
+	 * all measurements of the group fail.
+	 */
+	@ParameterizedTest
+	@EnumSource(MeasurementPeriod.class)
+	public void getMeasurements_allPeriods(MeasurementPeriod period) throws IOException {
+		// GIVEN
+		final AssetConfiguration asset = OscpJdbcTestUtils
+				.newAssetConfiguration(randomLong(), Instant.now(), randomLong())
+				.copyWithId(new UserLongCompositePK(randomLong(), randomLong()));
+		final BasicDatumCriteria criteria = new BasicDatumCriteria();
+		criteria.setStartDate(period.previousPeriodStart(Instant.now()));
+		criteria.setEndDate(period.nextPeriodStart(criteria.getStartDate()));
+
+		// WHEN
+		dao.getMeasurements(asset, criteria);
+
+		// THEN
+		then(readingDatumDao).should().findFilteredStream(criteriaCaptor.capture(), any(), isNull(),
+				isNull(), isNull());
+		// @formatter:off
+		and.then(criteriaCaptor.getValue().getAggregation())
+			.as("Instantaneous values queried with an aggregation")
+			.isNotNull()
+			;
+		// @formatter:on
 	}
 
 	@Test
