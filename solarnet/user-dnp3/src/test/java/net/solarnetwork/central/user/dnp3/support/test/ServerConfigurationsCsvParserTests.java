@@ -23,6 +23,7 @@
 package net.solarnetwork.central.user.dnp3.support.test;
 
 import static org.assertj.core.api.BDDAssertions.then;
+import static org.assertj.core.api.BDDAssertions.thenIllegalArgumentException;
 import static org.assertj.core.api.BDDAssertions.thenThrownBy;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -32,6 +33,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import de.siegmar.fastcsv.reader.CsvReader;
@@ -47,7 +50,7 @@ import net.solarnetwork.central.user.dnp3.support.ServerConfigurationsCsvParser;
  * Test cases for the {@link ServerConfigurationsCsvParser} class.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class ServerConfigurationsCsvParserTests {
 
@@ -156,7 +159,8 @@ public class ServerConfigurationsCsvParserTests {
 	}
 
 	private CsvReader<CsvRecord> csvData(String data) {
-		return CsvReader.builder().ofCsvRecord(csv(data));
+		return CsvReader.builder().allowExtraFields(true).allowMissingFields(true)
+				.ofCsvRecord(csv(data));
 	}
 
 	private final Pattern ROW_COL_REGEX = Pattern.compile("row (\\d+) column (\\d+)");
@@ -459,6 +463,100 @@ public class ServerConfigurationsCsvParserTests {
 				.isInstanceOf(IllegalArgumentException.class)
 				.as("Exception message referes to row/column")
 				.matches(rowColumnMessage(2, 8));
+		// @formatter:on
+	}
+
+	private static final String HEADER = "Node ID,Source ID,Property,DNP3 Type,Enabled,Multiplier,Offset,Decimal Scale\n";
+
+	private ServerConfigurationsInput parse(String csv) throws IOException {
+		try (CsvReader<CsvRecord> in = CsvReader.builder().allowExtraFields(true)
+				.allowMissingFields(true).skipEmptyLines(false).ofCsvRecord(csv)) {
+			return new ServerConfigurationsCsvParser(messageSource, locale).parse(in);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "2001,/power/1,watts", "2001", "2001;/power/1;watts;AnalogInput;TRUE",
+			"2001\t/power/1\twatts\tAnalogInput\tTRUE", "2001,\"/power/1,watts,AnalogInput,TRUE" })
+	public void tooFewColumns(String row) {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Row that is not complete is refused, not ignored")
+			.isThrownBy(() -> parse(HEADER + "2001,/power/1,watts,AnalogInput\n" + row + "\n"))
+			.withMessageContaining("Row 3 ")
+			.withMessageContaining("at least 4")
+			;
+		// @formatter:on
+	}
+
+	@ParameterizedTest
+	@ValueSource(
+			strings = { "Node ID;Source ID;Property;DNP3 Type", "Node ID", "{\"foo\":\"bar\"}", " " })
+	public void tooFewColumns_header(String header) {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("File whose header row is not complete is refused")
+			.isThrownBy(() -> parse(header + "\n"))
+			.withMessageContaining("Row 1 ")
+			.withMessageContaining("at least 4")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void headerOnly() throws IOException {
+		// WHEN
+		final ServerConfigurationsInput result = parse(HEADER);
+
+		// THEN
+		then(result.isEmpty()).as("No data points").isTrue();
+	}
+
+	@Test
+	public void emptyAndCommentRowsIgnored() throws IOException {
+		// WHEN
+		final ServerConfigurationsInput result = parse(HEADER + """
+				# a comment
+
+				,,,,,,,
+				  , ,\s
+				"# a comment, with a comma",,,,,,,
+				2001,/power/1,watts,AnalogInput
+				\s\s
+				2001,switch/1,,ControlBinary
+
+				""");
+
+		// THEN
+		then(result.getMeasurementConfigs()).as("Measurement parsed").hasSize(1);
+		then(result.getControlConfigs()).as("Control parsed").hasSize(1);
+	}
+
+	@Test
+	public void rowNumberCountsEmptyRows() {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Row number is that of the file")
+			.isThrownBy(() -> parse(HEADER + "\n# comment\n\nx,/power/1,watts,AnalogInput\n"))
+			.withMessageContaining("on row 5 ")
+			;
+		// @formatter:on
+	}
+
+	@Test
+	public void notValidCsv() {
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("CSV that cannot be parsed is refused")
+			.isThrownBy(() -> parse(HEADER + "2001,\"/power/1\"x,watts,AnalogInput\n"))
+			.withMessageContaining("not valid")
+			.withMessageContaining("line 2")
+			.withMessageContaining("quote")
+			;
 		// @formatter:on
 	}
 

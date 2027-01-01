@@ -73,10 +73,18 @@ import net.solarnetwork.domain.CodedValue;
  * decimals to; empty or -1 for no rounding</li>
  * </ol>
  *
+ * <p>
+ * The first row is a header. Empty rows, and rows that start with {@code #},
+ * are ignored. All other rows must have at least the first four columns.
+ * </p>
+ *
  * @author matt
  * @version 2.1
  */
 public class ServerConfigurationsCsvParser {
+
+	/** The number of columns up to the last one that is not optional. */
+	private static final int MIN_COLUMN_COUNT = TYPE.getCode() + 1;
 
 	private final MessageSource messageSource;
 	private final Locale locale;
@@ -114,57 +122,105 @@ public class ServerConfigurationsCsvParser {
 		if ( csv == null ) {
 			return null;
 		}
+		int rowNum = 0;
 		try {
-			csv.skipLines(1); // skip header
+			for ( CsvRecord row : csv ) {
+				rowNum++;
+				if ( rowNum > 1 && isIgnored(row) ) {
+					continue;
+				}
+				requireColumns(row, rowNum);
+				if ( rowNum > 1 ) {
+					// not the header
+					parseRow(row, rowNum);
+				}
+			}
 		} catch ( CsvParseException e ) {
+			// the exception has the line number, and its cause the reason
+			final Throwable cause = e.getCause();
+			final String reason = (cause != null ? e.getMessage() + ": " + cause.getMessage()
+					: e.getMessage());
 			throw new IllegalArgumentException(
-					messageSource.getMessage("dnp3.config.import.csv.error.empty", null,
-							"The CSV is empty: it must have a header row.", locale),
+					messageSource.getMessage("dnp3.config.import.csv.error.invalidCsv",
+							new Object[] { reason }, "The CSV is not valid: {0}", locale),
 					e);
 		}
-		int rowNum = 1;
-		for ( CsvRecord row : csv ) {
-			rowNum++;
-			if ( row.getFieldCount() < 4 || (row.getFieldCount() > 0 && row.getField(0) != null
-					&& row.getField(0).startsWith("#")) ) {
-				continue;
-			}
-			final int rowLen = row.getFieldCount();
-
-			final Long nodeId = parseLongValue(row, rowLen, rowNum, NODE_ID, true);
-			final String sourceId = parseStringValue(row, rowLen, rowNum, SOURCE_ID, true);
-			final CodedValue type = parseTypeValue(row, rowLen, rowNum);
-			final String property = parseStringValue(row, rowLen, rowNum, PROPERTY,
-					type instanceof MeasurementType);
-			final boolean enabled = parseBoolean(parseStringValue(row, rowLen, rowNum, ENABLED, false));
-			final BigDecimal mult = parseBigDecimalValue(row, rowLen, rowNum, MULTIPLIER, false);
-			final BigDecimal offset = parseBigDecimalValue(row, rowLen, rowNum, OFFSET, false);
-			final Integer scale = parseIntegerValue(row, rowLen, rowNum, DECIMAL_SCALE, false);
-
-			BaseServerDatumStreamConfigurationInput<?, ?> config;
-			if ( type instanceof MeasurementType t ) {
-				ServerMeasurementConfigurationInput c = new ServerMeasurementConfigurationInput();
-				c.setType(t);
-				config = c;
-				measurements.add(c);
-			} else if ( type instanceof ControlType t ) {
-				ServerControlConfigurationInput c = new ServerControlConfigurationInput();
-				c.setType(t);
-				config = c;
-				controls.add(c);
-			} else {
-				// shouldn't be here
-				throw new IllegalArgumentException("Unsupported type [" + type + "]");
-			}
-			config.setEnabled(enabled);
-			config.setNodeId(nodeId);
-			config.setSourceId(sourceId);
-			config.setProperty(property);
-			config.setMultiplier(mult);
-			config.setOffset(offset);
-			config.setScale(scale);
+		if ( rowNum < 1 ) {
+			throw new IllegalArgumentException(
+					messageSource.getMessage("dnp3.config.import.csv.error.empty", null,
+							"The CSV is empty: it must have a header row.", locale));
 		}
 		return new ServerConfigurationsInput(measurements, controls);
+	}
+
+	/**
+	 * Test if a row has no data point: a comment, or a row without any values.
+	 *
+	 * <p>
+	 * The CSV reader finds only comments whose line starts with {@code #}.
+	 * Spreadsheets quote a cell that has a comma or a quote, so the first cell
+	 * must be checked as well.
+	 * </p>
+	 */
+	private static boolean isIgnored(CsvRecord row) {
+		return row.isComment() || row.getField(0).startsWith("#")
+				|| row.getFields().stream().allMatch(String::isBlank);
+	}
+
+	/**
+	 * Require a row to have all columns that are not optional.
+	 *
+	 * <p>
+	 * An import replaces all data points of a server, so a row that cannot be
+	 * read must not be ignored: otherwise a file that uses another separator
+	 * would delete them all.
+	 * </p>
+	 */
+	private void requireColumns(CsvRecord row, int rowNum) {
+		if ( row.getFieldCount() < MIN_COLUMN_COUNT ) {
+			throw new IllegalArgumentException(messageSource.getMessage(
+					"dnp3.config.import.csv.error.missingColumns",
+					new Object[] { rowNum, row.getFieldCount(), MIN_COLUMN_COUNT },
+					"Row {0} has too few columns: {1}, but at least {2} are needed. Separate the columns with commas.",
+					locale));
+		}
+	}
+
+	private void parseRow(CsvRecord row, int rowNum) {
+		final int rowLen = row.getFieldCount();
+
+		final Long nodeId = parseLongValue(row, rowLen, rowNum, NODE_ID, true);
+		final String sourceId = parseStringValue(row, rowLen, rowNum, SOURCE_ID, true);
+		final CodedValue type = parseTypeValue(row, rowLen, rowNum);
+		final String property = parseStringValue(row, rowLen, rowNum, PROPERTY,
+				type instanceof MeasurementType);
+		final boolean enabled = parseBoolean(parseStringValue(row, rowLen, rowNum, ENABLED, false));
+		final BigDecimal mult = parseBigDecimalValue(row, rowLen, rowNum, MULTIPLIER, false);
+		final BigDecimal offset = parseBigDecimalValue(row, rowLen, rowNum, OFFSET, false);
+		final Integer scale = parseIntegerValue(row, rowLen, rowNum, DECIMAL_SCALE, false);
+
+		BaseServerDatumStreamConfigurationInput<?, ?> config;
+		if ( type instanceof MeasurementType t ) {
+			ServerMeasurementConfigurationInput c = new ServerMeasurementConfigurationInput();
+			c.setType(t);
+			config = c;
+			measurements.add(c);
+		} else if ( type instanceof ControlType t ) {
+			ServerControlConfigurationInput c = new ServerControlConfigurationInput();
+			c.setType(t);
+			config = c;
+			controls.add(c);
+		} else {
+			// shouldn't be here
+			throw new IllegalArgumentException("Unsupported type [" + type + "]");
+		}
+		config.setEnabled(enabled);
+		config.setNodeId(nodeId);
+		config.setSourceId(sourceId);
+		config.setProperty(property);
+		config.setMultiplier(mult);
+		config.setOffset(offset);
+		config.setScale(scale);
 	}
 
 	private String colName(ServerConfigurationsCsvColumn col) {

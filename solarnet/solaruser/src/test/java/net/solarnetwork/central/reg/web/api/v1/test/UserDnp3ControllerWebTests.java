@@ -402,6 +402,23 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 				.andExpect(jsonPath("$.data.controlConfigs[*].controlId", contains("switch/1")));
 	}
 
+	/** Excel saves CSV files with semicolons in many countries. */
+	@Test
+	public void csvImport_semicolons() throws Exception {
+		// GIVEN
+		performRequest(HttpMethod.PUT, "/servers/$server/controls/0", CONTROL_JSON.formatted("switch/1"))
+				.andExpect(status().isOk());
+
+		// WHEN
+		final ResultActions result = performUpload("/servers/$server/csv",
+				(CSV_HEADER + "123,/power/1,watts,AnalogInput,TRUE,0.001,,3\n").replace(',', ';'));
+
+		// THEN
+		result.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.message", containsString("commas")));
+		performRequest(HttpMethod.GET, "/servers/$server/controls/0", null).andExpect(status().isOk());
+	}
+
 	@Test
 	public void csvImport_emptyFile() throws Exception {
 		// GIVEN

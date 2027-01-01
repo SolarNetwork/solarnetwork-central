@@ -46,6 +46,7 @@ import org.springframework.core.io.ResourceLoader;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.MimeType;
+import de.siegmar.fastcsv.reader.CommentStrategy;
 import de.siegmar.fastcsv.reader.CsvReader;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import de.siegmar.fastcsv.reader.CsvRecordHandler;
@@ -372,8 +373,9 @@ public class DaoUserDnp3Biz implements UserDnp3Biz {
 		requireServer(userId, serverId);
 		final Instant date = clock.instant();
 		ServerConfigurationsInput result;
+		// do not skip comments or empty lines, so the row numbers of errors are those of the file
 		try (CsvReader<CsvRecord> in = CsvReader.builder().allowExtraFields(true)
-				.allowMissingFields(true)
+				.allowMissingFields(true).skipEmptyLines(false).commentStrategy(CommentStrategy.READ)
 				.build(CsvRecordHandler.builder().fieldModifier(FieldModifiers.TRIM).build(),
 						csv.getInputStream())) {
 			result = new ServerConfigurationsCsvParser(csvImportMessageSource,

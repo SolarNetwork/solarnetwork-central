@@ -66,6 +66,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -421,6 +422,76 @@ public class DaoUserDnp3BizTests {
 			.as("User ID provided in DAO filter")
 			.allMatch(e -> userId.equals(e.getUserId()))
 			.allMatch(e -> serverId.equals(e.getServerId()))
+			;
+		// @formatter:on
+	}
+
+	/** A file that cannot be read must not delete the data points. */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"Node ID;Source ID;Property;DNP3 Type;Enabled\n2001;/power/1;watts;AnalogInput;TRUE\n",
+			"Node ID,Source ID,Property,DNP3 Type,Enabled\n2001;/power/1;watts;AnalogInput;TRUE\n",
+			"Node ID,Source ID,Property,DNP3 Type,Enabled\n2001,\"/a\"b,watts,AnalogInput\n" })
+	public void importCsv_notReadable(String csv) {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+
+		givenServer(userId, serverId);
+
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("File is refused")
+			.isThrownBy(() -> service.importServerConfigurationsCsv(userId, serverId,
+					new ByteArrayResource(csv.getBytes(StandardCharsets.UTF_8)), Locale.ENGLISH))
+			;
+		// @formatter:on
+		verifyNoInteractions(serverMeasurementDao, serverControlDao);
+	}
+
+	/** A quote in a comment must not make the rows after it a part of it. */
+	@ParameterizedTest
+	@ValueSource(strings = { "# plain", "# see,\"this", "#\"", "#,,,,,,,", "  # indented",
+			"\"# quoted, like \"\"this\"\" one\",,,,,,,", "\" # quoted and indented\"" })
+	public void importCsv_comment(String comment) throws IOException {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final String csv = "Node ID,Source ID,Property,DNP3 Type\n" + comment
+				+ "\n2001,/power/1,watts,AnalogInput\n2001,/power/2,watts,AnalogInput\n";
+
+		givenServer(userId, serverId);
+		given(serverMeasurementDao.save(any())).willAnswer(i -> ((Entity<?>) i.getArgument(0)).getId());
+
+		// WHEN
+		service.importServerConfigurationsCsv(userId, serverId,
+				new ByteArrayResource(csv.getBytes(StandardCharsets.UTF_8)), Locale.ENGLISH);
+
+		// THEN
+		verify(serverMeasurementDao, times(2)).save(measurementConfigurationsCaptor.capture());
+		then(measurementConfigurationsCaptor.getAllValues()).as("Rows after the comment imported")
+				.extracting(ServerMeasurementConfiguration::getSourceId)
+				.containsExactly("/power/1", "/power/2");
+	}
+
+	/** Spreadsheets count empty rows and comments, too. */
+	@Test
+	public void importCsv_rowNumber() {
+		// GIVEN
+		final Long userId = randomLong();
+		final Long serverId = randomLong();
+		final String csv = "Node ID,Source ID,Property,DNP3 Type\n\n# comment\n2001,/power/1,watts,Foo\n";
+
+		givenServer(userId, serverId);
+
+		// THEN
+		// @formatter:off
+		thenIllegalArgumentException()
+			.as("Error has the row number of the file")
+			.isThrownBy(() -> service.importServerConfigurationsCsv(userId, serverId,
+					new ByteArrayResource(csv.getBytes(StandardCharsets.UTF_8)), Locale.ENGLISH))
+			.withMessageContaining("row 4 ")
 			;
 		// @formatter:on
 	}

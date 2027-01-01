@@ -1215,8 +1215,8 @@ public class UserDnp3Controller {
 					not have is deleted, so a file with only a header row deletes them all.
 
 					A value that is not valid gets a `422` response that says where it is, and nothing is changed.
-					Rows with less than four columns, and those that start with `#`, are ignored. So check
-					that the response has all data points: a file that uses `;` instead of commas has none.
+					So does a row with less than four columns, such as those of a file that uses `;` instead
+					of commas. Empty rows, and those that start with `#`, are ignored.
 
 					""" + Dnp3ApiDocs.CSV_COLUMNS_NOTE + "\n\n"
 					+ Dnp3ApiDocs.UNKNOWN_SERVER_NOTE + "\n\n"
