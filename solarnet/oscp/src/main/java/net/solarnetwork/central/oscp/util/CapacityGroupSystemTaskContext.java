@@ -25,6 +25,7 @@ package net.solarnetwork.central.oscp.util;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
 import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.CapacityGroupConfiguration;
@@ -37,13 +38,18 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
  * @param <C>
  *        the configuration type
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public record CapacityGroupSystemTaskContext<C extends BaseOscpExternalSystemConfiguration<C>>(
 		String name, OscpRole role, C config, CapacityGroupConfiguration group, Instant taskDate,
 		List<String> errorEventTags, List<String> successEventTags,
 		ExternalSystemConfigurationDao<C> dao, Map<String, ?> parameters)
 		implements CapacityGroupTaskContext<C> {
+
+	@Override
+	public UserLongCompositePK groupId() {
+		return group.id();
+	}
 
 	@Override
 	public String groupIdentifier() {

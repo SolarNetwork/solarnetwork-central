@@ -23,16 +23,25 @@
 package net.solarnetwork.central.oscp.util;
 
 import java.time.Instant;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 
 /**
  * Extension of {@link TaskContext} to add capacity group related information.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface CapacityGroupTaskContext<C extends BaseOscpExternalSystemConfiguration<C>>
 		extends TaskContext<C> {
+
+	/**
+	 * Get the capacity group ID.
+	 *
+	 * @return the ID of the group
+	 * @since 1.1
+	 */
+	UserLongCompositePK groupId();
 
 	/**
 	 * Get the capacity group identifier.

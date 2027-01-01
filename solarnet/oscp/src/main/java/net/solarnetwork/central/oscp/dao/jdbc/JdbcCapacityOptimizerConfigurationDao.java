@@ -48,7 +48,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link JdbcCapacityOptimizerConfigurationDao}.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
 public class JdbcCapacityOptimizerConfigurationDao
 		extends BaseJdbcExternalSystemConfigurationDao<CapacityOptimizerConfiguration>
@@ -105,6 +105,7 @@ public class JdbcCapacityOptimizerConfigurationDao
 		}
 		final var sql = new UpdateCapacityOptimizerConfiguration(id, entity);
 		jdbcOps.update(sql);
+		resetNextDates(id);
 		return id;
 	}
 

@@ -35,10 +35,22 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
 import net.solarnetwork.dao.jdbc.CommonSqlUtils;
 
 /**
- * Select for expired system heartbeat rows.
+ * Select for expired system heartbeat rows, oldest {@code next_at} first.
+ *
+ * <p>
+ * The {@code next_at} column is indexed, and a claim should only read the first
+ * row of the index. The details are looked up with a {@code LATERAL} query with
+ * a limit, because the planner might read and sort all rows if it was free to
+ * choose the order of the joins.
+ * </p>
+ *
+ * <p>
+ * The {@code next_at} date is the earliest one to try, so the query also
+ * verifies that a heartbeat is due.
+ * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectExternalSystemForHeartbeat implements PreparedStatementCreator, SqlProvider {
 
@@ -65,22 +77,25 @@ public final class SelectExternalSystemForHeartbeat implements PreparedStatement
 
 	@Override
 	public String getSql() {
-		StringBuilder buf = new StringBuilder("""
-				SELECT c.id, c.created, c.modified, c.user_id, c.enabled
-					, c.fp_id, c.reg_status, c.cname, c.url, c.oscp_ver
-					, c.heartbeat_secs, c.meas_styles, h.heartbeat_at, c.offline_at
-					, c.sprops
-				""");
-		buf.append("FROM solaroscp.oscp_");
-		buf.append(type.getAlias()).append("_conf c\n");
-		buf.append("INNER JOIN solaroscp.oscp_").append(type.getAlias()).append("_heartbeat h\n");
-		buf.append("\tON c.user_id = h.user_id AND c.id = h.id\n");
-		buf.append("""
-				WHERE c.reg_status = ascii('r')
-					AND c.heartbeat_secs > 0
-					AND (h.heartbeat_at IS NULL OR heartbeat_at
-						+ (c.heartbeat_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)
-					AND c.enabled = TRUE""");
+		final StringBuilder buf = new StringBuilder("""
+				SELECT s.*
+				FROM solaroscp.oscp_%1$s_heartbeat h
+				INNER JOIN LATERAL (
+					SELECT c.id, c.created, c.modified, c.user_id, c.enabled
+						, c.fp_id, c.reg_status, c.cname, c.url, c.oscp_ver
+						, c.heartbeat_secs, c.meas_styles, h.heartbeat_at, c.offline_at
+						, c.sprops
+					FROM solaroscp.oscp_%1$s_conf c
+					WHERE c.user_id = h.user_id AND c.id = h.id
+						AND c.reg_status = ascii('r')
+						AND c.enabled = TRUE
+						AND c.heartbeat_secs > 0
+						AND (h.heartbeat_at IS NULL OR h.heartbeat_at
+							+ (c.heartbeat_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)
+					LIMIT 1
+				) s ON TRUE
+				WHERE h.next_at <= CURRENT_TIMESTAMP
+				ORDER BY h.next_at""".formatted(type.getAlias()));
 		CommonSqlUtils.limitOffset(filter, buf);
 		if ( filter.isLockResults() ) {
 			CommonSqlUtils.forUpdate(filter.isSkipLockedResults(), LOCK_TABLE_NAMES, buf);

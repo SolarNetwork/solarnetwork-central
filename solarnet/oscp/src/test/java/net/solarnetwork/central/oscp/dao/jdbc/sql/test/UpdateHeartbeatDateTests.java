@@ -51,7 +51,7 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
  * Test cases for the {@link UpdateHeartbeatDate} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class UpdateHeartbeatDateTests {
@@ -72,10 +72,11 @@ public class UpdateHeartbeatDateTests {
 	private void thenPrepStatement(PreparedStatement stmt, UserLongCompositePK id, Instant expected,
 			Instant ts) throws SQLException {
 		then(stmt).should().setTimestamp(1, Timestamp.from(ts));
-		then(stmt).should().setObject(2, id.getUserId(), Types.BIGINT);
-		then(stmt).should().setObject(3, id.getEntityId(), Types.BIGINT);
+		then(stmt).should().setTimestamp(2, Timestamp.from(ts));
+		then(stmt).should().setObject(3, id.getUserId(), Types.BIGINT);
+		then(stmt).should().setObject(4, id.getEntityId(), Types.BIGINT);
 		if ( expected != null ) {
-			then(stmt).should().setTimestamp(4, Timestamp.from(expected));
+			then(stmt).should().setTimestamp(5, Timestamp.from(expected));
 		}
 	}
 
@@ -106,9 +107,13 @@ public class UpdateHeartbeatDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_cp_heartbeat
+				UPDATE solaroscp.oscp_cp_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at = ?
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_cp_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at = ?
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 	}
 
@@ -125,9 +130,13 @@ public class UpdateHeartbeatDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_cp_heartbeat
+				UPDATE solaroscp.oscp_cp_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at IS NULL
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_cp_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at IS NULL
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 	}
 
@@ -148,9 +157,13 @@ public class UpdateHeartbeatDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cp_heartbeat
+				UPDATE solaroscp.oscp_cp_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at IS NULL
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_cp_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at IS NULL
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -173,9 +186,13 @@ public class UpdateHeartbeatDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cp_heartbeat
+				UPDATE solaroscp.oscp_cp_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at = ?
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_cp_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at = ?
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -194,9 +211,13 @@ public class UpdateHeartbeatDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_co_heartbeat
+				UPDATE solaroscp.oscp_co_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at = ?
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_co_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at = ?
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 	}
 
@@ -217,9 +238,13 @@ public class UpdateHeartbeatDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_co_heartbeat
+				UPDATE solaroscp.oscp_co_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at IS NULL
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_co_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at IS NULL
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -242,9 +267,13 @@ public class UpdateHeartbeatDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_co_heartbeat
+				UPDATE solaroscp.oscp_co_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at IS NULL
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_co_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at IS NULL
+					AND c.user_id = h.user_id AND c.id = h.id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);

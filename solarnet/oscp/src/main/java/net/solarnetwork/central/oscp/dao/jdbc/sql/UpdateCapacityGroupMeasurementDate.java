@@ -38,8 +38,14 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
 /**
  * Update the measurement date of a capacity group configuration.
  *
+ * <p>
+ * The {@code next_at} date is set to the end of the next period. If that is in
+ * the past then the current date is used, so that a group that has to catch up
+ * takes turns with others.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpdateCapacityGroupMeasurementDate implements PreparedStatementCreator, SqlProvider {
 
@@ -78,9 +84,13 @@ public final class UpdateCapacityGroupMeasurementDate implements PreparedStateme
 	@Override
 	public String getSql() {
 		return """
-				UPDATE solaroscp.oscp_cg_%s_meas
+				UPDATE solaroscp.oscp_cg_%1$s_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at %s
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.%1$s_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at %2$s
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""".formatted(type.getAlias(), expected != null ? "= ?" : "IS NULL");
 	}
 
@@ -88,10 +98,11 @@ public final class UpdateCapacityGroupMeasurementDate implements PreparedStateme
 	public PreparedStatement createPreparedStatement(Connection con) throws SQLException {
 		PreparedStatement stmt = con.prepareStatement(getSql());
 		stmt.setTimestamp(1, Timestamp.from(ts));
-		stmt.setObject(2, id.getUserId(), Types.BIGINT);
-		stmt.setObject(3, id.getEntityId(), Types.BIGINT);
+		stmt.setTimestamp(2, Timestamp.from(ts));
+		stmt.setObject(3, id.getUserId(), Types.BIGINT);
+		stmt.setObject(4, id.getEntityId(), Types.BIGINT);
 		if ( expected != null ) {
-			stmt.setTimestamp(4, Timestamp.from(expected));
+			stmt.setTimestamp(5, Timestamp.from(expected));
 		}
 		return stmt;
 	}

@@ -36,6 +36,7 @@ import net.solarnetwork.central.oscp.dao.CapacityGroupConfigurationDao;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.DeleteCapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertCapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertCapacityGroupMeasurementDate;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.ResetNextCapacityGroupMeasurementDate;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectCapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.UpdateCapacityGroupConfiguration;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.UpdateCapacityGroupMeasurementDate;
@@ -48,7 +49,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * JDBC implementation of {@link JdbcCapacityGroupConfigurationDao}.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public class JdbcCapacityGroupConfigurationDao implements CapacityGroupConfigurationDao {
 
@@ -95,6 +96,11 @@ public class JdbcCapacityGroupConfigurationDao implements CapacityGroupConfigura
 		}
 		final var sql = new UpdateCapacityGroupConfiguration(id, entity);
 		jdbcOps.update(sql);
+
+		// the measurement periods can be shorter now
+		jdbcOps.update(ResetNextCapacityGroupMeasurementDate.forGroup(OscpRole.CapacityProvider, id));
+		jdbcOps.update(ResetNextCapacityGroupMeasurementDate.forGroup(OscpRole.CapacityOptimizer, id));
+
 		return id;
 	}
 

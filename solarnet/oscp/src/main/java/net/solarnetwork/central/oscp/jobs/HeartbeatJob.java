@@ -26,16 +26,15 @@ import static java.util.Collections.singleton;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.HEARTBEAT_URL_PATH;
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.V20;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.jspecify.annotations.Nullable;
+import java.util.function.Consumer;
 import org.springframework.http.HttpMethod;
 import org.springframework.transaction.support.TransactionTemplate;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
 import net.solarnetwork.central.oscp.domain.OscpRole;
 import net.solarnetwork.central.oscp.http.ExternalSystemClient;
-import net.solarnetwork.central.scheduler.JobSupport;
 import oscp.v20.Heartbeat;
 
 /**
@@ -54,13 +53,9 @@ import oscp.v20.Heartbeat;
  * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
-public class HeartbeatJob extends JobSupport {
-
-	private final ExternalSystemConfigurationDao<?> dao;
-	private final ExternalSystemClient client;
-	private @Nullable TransactionTemplate txTemplate;
+public class HeartbeatJob extends BaseExternalSystemJob {
 
 	/**
 	 * Construct with properties.
@@ -76,10 +71,7 @@ public class HeartbeatJob extends JobSupport {
 	 */
 	public HeartbeatJob(OscpRole role, ExternalSystemConfigurationDao<?> dao,
 			ExternalSystemClient client) {
-		super("OSCP", "Heartbeat-" + requireNonNullArgument(role, "role"));
-		this.dao = requireNonNullArgument(dao, "dao");
-		this.client = requireNonNullArgument(client, "client");
-		setMaximumWaitMs(1800000L);
+		super("Heartbeat-" + requireNonNullArgument(role, "role"), dao, client);
 	}
 
 	/**
@@ -92,38 +84,14 @@ public class HeartbeatJob extends JobSupport {
 	 *         if any argument is {@code null}
 	 */
 	public HeartbeatJob withTxTemplate(TransactionTemplate txTemplate) {
-		this.txTemplate = requireNonNullArgument(txTemplate, "txTemplate");
+		setTxTemplate(txTemplate);
 		return this;
 	}
 
 	@Override
-	public void run() {
-		executeParallelJob(getId());
-	}
-
-	@Override
-	protected int executeJobTask(AtomicInteger remainingIterations) throws Exception {
-		int totalProcessedCount = 0;
-		Set<String> supportedOscpVersions = singleton(V20);
-		final TransactionTemplate txTemplate = this.txTemplate;
-		boolean processed;
-		do {
-			if ( txTemplate != null ) {
-				processed = txTemplate
-						.execute(_ -> exchange(supportedOscpVersions, remainingIterations));
-			} else {
-				processed = exchange(supportedOscpVersions, remainingIterations);
-			}
-			if ( processed ) {
-				totalProcessedCount += 1;
-			}
-		} while ( processed && remainingIterations.get() > 0 );
-		return totalProcessedCount;
-	}
-
-	private boolean exchange(Set<String> supportedOscpVersions, AtomicInteger remainingIterations) {
+	protected boolean processTask(Consumer<UserLongCompositePK> claimed) {
 		return dao.processExternalSystemWithExpiredHeartbeat((ctx) -> {
-			remainingIterations.decrementAndGet();
+			claimed.accept(ctx.config().id());
 			Integer secs = (ctx.config().getSettings() != null
 					? ctx.config().getSettings().heartbeatSeconds()
 					: null);
@@ -133,7 +101,7 @@ public class HeartbeatJob extends JobSupport {
 			Instant expires = Instant.now().plusSeconds(secs.longValue() * 2L);
 			try {
 				client.systemExchange(ctx, HttpMethod.POST, () -> {
-					ctx.verifySystemOscpVersion(supportedOscpVersions);
+					ctx.verifySystemOscpVersion(singleton(V20));
 					return ctx.config().customUrlPath("Heartbeat", HEARTBEAT_URL_PATH);
 				}, new Heartbeat(expires));
 				return Instant.now();
@@ -142,6 +110,11 @@ public class HeartbeatJob extends JobSupport {
 				return null;
 			}
 		});
+	}
+
+	@Override
+	protected void postponeTask(UserLongCompositePK id, Duration minimumDelay, Duration maximumDelay) {
+		dao.postponeHeartbeat(id, minimumDelay, maximumDelay);
 	}
 
 }

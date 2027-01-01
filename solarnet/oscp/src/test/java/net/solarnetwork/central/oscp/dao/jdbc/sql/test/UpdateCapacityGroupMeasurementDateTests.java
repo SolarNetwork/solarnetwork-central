@@ -51,7 +51,7 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
  * Test cases for the {@link UpdateCapacityGroupMeasurementDate} class.
  * 
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @ExtendWith(MockitoExtension.class)
 public class UpdateCapacityGroupMeasurementDateTests {
@@ -72,10 +72,11 @@ public class UpdateCapacityGroupMeasurementDateTests {
 	private void thenPrepStatement(PreparedStatement stmt, UserLongCompositePK id, Instant expected,
 			Instant ts) throws SQLException {
 		then(stmt).should().setTimestamp(1, Timestamp.from(ts));
-		then(stmt).should().setObject(2, id.getUserId(), Types.BIGINT);
-		then(stmt).should().setObject(3, id.getEntityId(), Types.BIGINT);
+		then(stmt).should().setTimestamp(2, Timestamp.from(ts));
+		then(stmt).should().setObject(3, id.getUserId(), Types.BIGINT);
+		then(stmt).should().setObject(4, id.getEntityId(), Types.BIGINT);
 		if ( expected != null ) {
-			then(stmt).should().setTimestamp(4, Timestamp.from(expected));
+			then(stmt).should().setTimestamp(5, Timestamp.from(expected));
 		}
 	}
 
@@ -107,9 +108,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_cg_cp_meas
+				UPDATE solaroscp.oscp_cg_cp_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at = ?
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.cp_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at = ?
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 	}
 
@@ -127,9 +132,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_cg_cp_meas
+				UPDATE solaroscp.oscp_cg_cp_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at IS NULL
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.cp_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at IS NULL
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 	}
 
@@ -150,9 +159,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cg_cp_meas
+				UPDATE solaroscp.oscp_cg_cp_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at IS NULL
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.cp_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at IS NULL
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -175,9 +188,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cg_cp_meas
+				UPDATE solaroscp.oscp_cg_cp_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at = ?
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.cp_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at = ?
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -197,9 +214,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 
 		// THEN
 		assertThat("SQL generated", sql, is(equalTo("""
-				UPDATE solaroscp.oscp_cg_co_meas
+				UPDATE solaroscp.oscp_cg_co_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at = ?
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.co_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at = ?
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 	}
 
@@ -220,9 +241,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cg_co_meas
+				UPDATE solaroscp.oscp_cg_co_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at IS NULL
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.co_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at IS NULL
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);
@@ -245,9 +270,13 @@ public class UpdateCapacityGroupMeasurementDateTests {
 		// THEN
 		then(con).should().prepareStatement(sqlCaptor.capture());
 		assertThat("Generated SQL", sqlCaptor.getValue(), is(equalTo("""
-				UPDATE solaroscp.oscp_cg_co_meas
+				UPDATE solaroscp.oscp_cg_co_meas m
 				SET meas_at = ?
-				WHERE user_id = ? AND cg_id = ? AND meas_at IS NULL
+					, next_at = GREATEST(CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ g.co_meas_secs * INTERVAL '1 second', CURRENT_TIMESTAMP)
+				FROM solaroscp.oscp_cg_conf g
+				WHERE m.user_id = ? AND m.cg_id = ? AND m.meas_at IS NULL
+					AND g.user_id = m.user_id AND g.id = m.cg_id
 				""")));
 		assertThat("Connection statement returned", result, sameInstance(stmt));
 		thenPrepStatement(result, id, expected, ts);

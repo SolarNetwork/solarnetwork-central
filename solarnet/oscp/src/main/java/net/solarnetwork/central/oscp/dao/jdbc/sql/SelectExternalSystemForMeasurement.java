@@ -35,10 +35,23 @@ import net.solarnetwork.dao.jdbc.CommonJdbcUtils;
 import net.solarnetwork.dao.jdbc.CommonSqlUtils;
 
 /**
- * Select for expired system measurement rows.
+ * Select for expired system measurement rows, oldest {@code next_at} first.
+ *
+ * <p>
+ * The {@code next_at} column is indexed, and a claim should only read the first
+ * row of the index. The details are looked up with a {@code LATERAL} query with
+ * a limit, because the planner might read and sort all rows if it was free to
+ * choose the order of the joins.
+ * </p>
+ *
+ * <p>
+ * The {@code next_at} date is the earliest one to try, so the query also
+ * verifies that a measurement is due. Groups without any asset for the type of
+ * system are left out.
+ * </p>
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectExternalSystemForMeasurement implements PreparedStatementCreator, SqlProvider {
 
@@ -65,35 +78,37 @@ public final class SelectExternalSystemForMeasurement implements PreparedStateme
 
 	@Override
 	public String getSql() {
-		StringBuilder buf = new StringBuilder("""
-				SELECT c.id, c.created, c.modified, c.user_id, c.enabled
-					, c.fp_id, c.reg_status, c.cname, c.url, c.oscp_ver
-					, c.heartbeat_secs, c.meas_styles, NULL::timestamptz AS heartbeat_at, c.offline_at
-					, c.sprops
-					, g.id, g.created, g.modified, g.user_id, g.enabled, g.cname
-					, g.ident, g.cp_meas_secs, g.co_meas_secs, g.cp_id, g.co_id, g.sprops
-				""");
-		if ( type == OscpRole.CapacityProvider ) {
-			buf.append("\t, m.meas_at AS cp_meas_at, NULL::timestamptz AS co_meas_at\n");
-		} else {
-			buf.append("\t, NULL::timestamptz AS cp_meas_at, m.meas_at AS co_meas_at\n");
-		}
-		buf.append("FROM solaroscp.oscp_cg_conf g\n");
-		buf.append("INNER JOIN solaroscp.oscp_").append(type.getAlias()).append("_conf c\n");
-		buf.append("\tON c.user_id = g.user_id AND c.id = g.").append(type.getAlias()).append("_id\n");
-
-		// also INNER JOIN to assets to weed out configurations that don't have any assets
-		buf.append("INNER JOIN solaroscp.oscp_asset_conf a\n");
-		buf.append("\tON a.user_id = g.user_id AND a.cg_id = g.id AND a.audience = ")
-				.append(type.getCode()).append("\n");
-
-		buf.append("INNER JOIN solaroscp.oscp_cg_").append(type.getAlias()).append("_meas m\n");
-		buf.append("\tON m.user_id = g.user_id AND m.cg_id = g.id\n");
-		buf.append("""
-				WHERE c.reg_status = ascii('r')
-					AND c.enabled = TRUE
-					AND (m.meas_at IS NULL OR m.meas_at + (g.""");
-		buf.append(type.getAlias()).append("_meas_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)");
+		final boolean cp = (type == OscpRole.CapacityProvider);
+		final StringBuilder buf = new StringBuilder(
+				"""
+						SELECT s.*
+							, %3$s AS cp_meas_at, %4$s AS co_meas_at
+						FROM solaroscp.oscp_cg_%1$s_meas m
+						INNER JOIN LATERAL (
+							SELECT c.id, c.created, c.modified, c.user_id, c.enabled
+								, c.fp_id, c.reg_status, c.cname, c.url, c.oscp_ver
+								, c.heartbeat_secs, c.meas_styles, NULL::timestamptz AS heartbeat_at, c.offline_at
+								, c.sprops
+								, g.id, g.created, g.modified, g.user_id, g.enabled, g.cname
+								, g.ident, g.cp_meas_secs, g.co_meas_secs, g.cp_id, g.co_id, g.sprops
+							FROM solaroscp.oscp_cg_conf g
+							INNER JOIN solaroscp.oscp_%1$s_conf c ON c.user_id = g.user_id AND c.id = g.%1$s_id
+							WHERE g.user_id = m.user_id AND g.id = m.cg_id
+								AND c.reg_status = ascii('r')
+								AND c.enabled = TRUE
+								AND (m.meas_at IS NULL OR m.meas_at + (g.%1$s_meas_secs * INTERVAL '1 second') < CURRENT_TIMESTAMP)
+								AND EXISTS (
+									SELECT 1
+									FROM solaroscp.oscp_asset_conf a
+									WHERE a.user_id = g.user_id AND a.cg_id = g.id AND a.audience = %2$d
+								)
+							LIMIT 1
+						) s ON TRUE
+						WHERE m.next_at <= CURRENT_TIMESTAMP
+						ORDER BY m.next_at"""
+						.formatted(type.getAlias(), type.getCode(),
+								cp ? "m.meas_at" : "NULL::timestamptz",
+								cp ? "NULL::timestamptz" : "m.meas_at"));
 		CommonSqlUtils.limitOffset(filter, buf);
 		if ( filter.isLockResults() ) {
 			CommonSqlUtils.forUpdate(filter.isSkipLockedResults(), LOCK_TABLE_NAMES, buf);

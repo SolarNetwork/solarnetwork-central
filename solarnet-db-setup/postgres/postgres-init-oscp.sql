@@ -71,14 +71,15 @@ CREATE TABLE solaroscp.oscp_cp_heartbeat (
 	id				BIGINT NOT NULL,
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	heartbeat_at	TIMESTAMP WITH TIME ZONE, -- last sent
+	next_at			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, -- earliest next try
 	CONSTRAINT oscp_cp_heartbeat_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT oscp_cp_heartbeat_conf_fk FOREIGN KEY (user_id, id)
 		REFERENCES solaroscp.oscp_cp_conf (user_id, id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE CASCADE
 );
 
--- Add index on heartbeat_at to support efficient heartbeat job execution
-CREATE INDEX oscp_cp_heartbeat_idx ON solaroscp.oscp_cp_heartbeat (heartbeat_at);
+-- Add index on next_at to support efficient heartbeat job execution
+CREATE INDEX oscp_cp_heartbeat_next_idx ON solaroscp.oscp_cp_heartbeat (next_at);
 
 /**
  * OSCP Capacity Provider tokens.
@@ -133,14 +134,15 @@ CREATE TABLE solaroscp.oscp_co_heartbeat (
 	id				BIGINT NOT NULL,
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	heartbeat_at	TIMESTAMP WITH TIME ZONE, -- last sent
+	next_at			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, -- earliest next try
 	CONSTRAINT oscp_co_heartbeat_pk PRIMARY KEY (user_id, id),
 	CONSTRAINT oscp_co_heartbeat_conf_fk FOREIGN KEY (user_id, id)
 		REFERENCES solaroscp.oscp_co_conf (user_id, id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE CASCADE
 );
 
--- Add index on heartbeat_at to support efficient heartbeat job execution
-CREATE INDEX oscp_co_heartbeat_idx ON solaroscp.oscp_co_heartbeat (heartbeat_at);
+-- Add index on next_at to support efficient heartbeat job execution
+CREATE INDEX oscp_co_heartbeat_next_idx ON solaroscp.oscp_co_heartbeat (next_at);
 
 /**
  * OSCP Capacity Optimizer settings.
@@ -224,14 +226,15 @@ CREATE TABLE solaroscp.oscp_cg_cp_meas (
 	cg_id			BIGINT NOT NULL,
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	meas_at			TIMESTAMP WITH TIME ZONE,
+	next_at			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, -- earliest next try
 	CONSTRAINT oscp_cg_cp_meas_pk PRIMARY KEY (user_id, cg_id),
 	CONSTRAINT oscp_cg_cp_meas_cg_fk FOREIGN KEY (user_id, cg_id)
 		REFERENCES solaroscp.oscp_cg_conf (user_id, id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE CASCADE
 );
 
--- Add index on meas_at to support efficient measurement job execution
-CREATE INDEX oscp_cg_cp_meas_meas_idx ON solaroscp.oscp_cg_cp_meas (meas_at);
+-- Add index on next_at to support efficient measurement job execution
+CREATE INDEX oscp_cg_cp_meas_next_idx ON solaroscp.oscp_cg_cp_meas (next_at);
 
 /**
  * OSCP Capacity Group Capacity Optimizer measurement job status.
@@ -241,14 +244,15 @@ CREATE TABLE solaroscp.oscp_cg_co_meas (
 	cg_id			BIGINT NOT NULL,
 	created			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	meas_at			TIMESTAMP WITH TIME ZONE,
+	next_at			TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, -- earliest next try
 	CONSTRAINT oscp_cg_co_meas_pk PRIMARY KEY (user_id, cg_id),
 	CONSTRAINT oscp_cg_co_meas_cg_fk FOREIGN KEY (user_id, cg_id)
 		REFERENCES solaroscp.oscp_cg_conf (user_id, id) MATCH SIMPLE
 		ON UPDATE NO ACTION ON DELETE CASCADE
 );
 
--- Add index on meas_at to support efficient measurement job execution
-CREATE INDEX oscp_cg_co_meas_meas_idx ON solaroscp.oscp_cg_co_meas (meas_at);
+-- Add index on next_at to support efficient measurement job execution
+CREATE INDEX oscp_cg_co_meas_next_idx ON solaroscp.oscp_cg_co_meas (next_at);
 
 /**
  * OSCP Asset configuration.

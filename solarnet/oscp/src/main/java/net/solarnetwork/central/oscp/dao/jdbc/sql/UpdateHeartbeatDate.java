@@ -38,8 +38,12 @@ import net.solarnetwork.central.oscp.domain.OscpRole;
 /**
  * Update the heartbeat date of an external system configuration.
  *
+ * <p>
+ * The {@code next_at} date is set to the date the next heartbeat is due.
+ * </p>
+ *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class UpdateHeartbeatDate implements PreparedStatementCreator, SqlProvider {
 
@@ -78,9 +82,13 @@ public final class UpdateHeartbeatDate implements PreparedStatementCreator, SqlP
 	@Override
 	public String getSql() {
 		return """
-				UPDATE solaroscp.oscp_%s_heartbeat
+				UPDATE solaroscp.oscp_%1$s_heartbeat h
 				SET heartbeat_at = ?
-				WHERE user_id = ? AND id = ? AND heartbeat_at %s
+					, next_at = CAST(? AS TIMESTAMP WITH TIME ZONE)
+						+ COALESCE(c.heartbeat_secs, 0) * INTERVAL '1 second'
+				FROM solaroscp.oscp_%1$s_conf c
+				WHERE h.user_id = ? AND h.id = ? AND h.heartbeat_at %2$s
+					AND c.user_id = h.user_id AND c.id = h.id
 				""".formatted(type.getAlias(), expected != null ? "= ?" : "IS NULL");
 	}
 
@@ -88,10 +96,11 @@ public final class UpdateHeartbeatDate implements PreparedStatementCreator, SqlP
 	public PreparedStatement createPreparedStatement(Connection con) throws SQLException {
 		PreparedStatement stmt = con.prepareStatement(getSql());
 		stmt.setTimestamp(1, Timestamp.from(ts));
-		stmt.setObject(2, id.getUserId(), Types.BIGINT);
-		stmt.setObject(3, id.getEntityId(), Types.BIGINT);
+		stmt.setTimestamp(2, Timestamp.from(ts));
+		stmt.setObject(3, id.getUserId(), Types.BIGINT);
+		stmt.setObject(4, id.getEntityId(), Types.BIGINT);
 		if ( expected != null ) {
-			stmt.setTimestamp(4, Timestamp.from(expected));
+			stmt.setTimestamp(5, Timestamp.from(expected));
 		}
 		return stmt;
 	}

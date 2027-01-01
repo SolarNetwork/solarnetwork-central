@@ -24,6 +24,7 @@ package net.solarnetwork.central.oscp.dao.jdbc;
 
 import static net.solarnetwork.central.oscp.dao.BasicLockingFilter.ONE_FOR_UPDATE_SKIP;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -39,6 +40,10 @@ import net.solarnetwork.central.oscp.dao.BasicConfigurationFilter;
 import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertAuthToken;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.InsertHeartbeatDate;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.PostponeCapacityGroupMeasurementDate;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.PostponeHeartbeatDate;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.ResetNextCapacityGroupMeasurementDate;
+import net.solarnetwork.central.oscp.dao.jdbc.sql.ResetNextHeartbeatDate;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectAuthToken;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectExternalSystemForHeartbeat;
 import net.solarnetwork.central.oscp.dao.jdbc.sql.SelectExternalSystemForMeasurement;
@@ -64,7 +69,7 @@ import net.solarnetwork.domain.SortDescriptor;
  * @param <C>
  *        the configuration type
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public abstract class BaseJdbcExternalSystemConfigurationDao<C extends BaseOscpExternalSystemConfiguration<C>>
 		implements ExternalSystemConfigurationDao<C> {
@@ -149,6 +154,39 @@ public abstract class BaseJdbcExternalSystemConfigurationDao<C extends BaseOscpE
 	public void saveSettings(UserLongCompositePK id, SystemSettings settings) {
 		final var sql = new UpdateSystemSettings(role, id, settings);
 		jdbcOps.update(sql);
+		// the settings have the heartbeat frequency
+		jdbcOps.update(new ResetNextHeartbeatDate(role, id));
+	}
+
+	/**
+	 * Allow a heartbeat and the measurements of a system to be tried now, if
+	 * they are due.
+	 *
+	 * <p>
+	 * This is for changes of a system, as they can fix the reason that
+	 * something failed.
+	 * </p>
+	 *
+	 * @param id
+	 *        the ID of the system
+	 * @since 1.2
+	 */
+	protected final void resetNextDates(UserLongCompositePK id) {
+		jdbcOps.update(new ResetNextHeartbeatDate(role, id));
+		jdbcOps.update(ResetNextCapacityGroupMeasurementDate.forSystem(role, id));
+	}
+
+	@Override
+	public boolean postponeHeartbeat(UserLongCompositePK id, Duration minimumDelay,
+			Duration maximumDelay) {
+		return jdbcOps.update(new PostponeHeartbeatDate(role, id, minimumDelay, maximumDelay)) > 0;
+	}
+
+	@Override
+	public boolean postponeMeasurement(UserLongCompositePK groupId, Duration minimumDelay,
+			Duration maximumDelay) {
+		return jdbcOps.update(
+				new PostponeCapacityGroupMeasurementDate(role, groupId, minimumDelay, maximumDelay)) > 0;
 	}
 
 	@Override

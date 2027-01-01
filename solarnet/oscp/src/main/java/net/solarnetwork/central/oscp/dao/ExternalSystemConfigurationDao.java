@@ -22,6 +22,7 @@
 
 package net.solarnetwork.central.oscp.dao;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Function;
@@ -40,7 +41,7 @@ import net.solarnetwork.dao.FilterableDao;
  * DAO API for external system configuration DAOs.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface ExternalSystemConfigurationDao<C extends BaseOscpExternalSystemConfiguration<C>>
 		extends GenericCompositeKey2Dao<C, UserLongCompositePK, Long, Long>,
@@ -172,5 +173,44 @@ public interface ExternalSystemConfigurationDao<C extends BaseOscpExternalSystem
 	 */
 	boolean processExternalSystemWithExpiredMeasurement(
 			Function<CapacityGroupTaskContext<C>, @Nullable Instant> handler);
+
+	/**
+	 * Postpone the next heartbeat of a system, after it failed.
+	 *
+	 * <p>
+	 * The longer the heartbeat is overdue, the longer it is postponed, within
+	 * the given limits. Nothing is changed if it is not due any more.
+	 * </p>
+	 *
+	 * @param id
+	 *        the ID of the system
+	 * @param minimumDelay
+	 *        the minimum time to postpone it
+	 * @param maximumDelay
+	 *        the maximum time to postpone it
+	 * @return {@code true} if it was postponed
+	 * @since 1.2
+	 */
+	boolean postponeHeartbeat(UserLongCompositePK id, Duration minimumDelay, Duration maximumDelay);
+
+	/**
+	 * Postpone the next measurement of a capacity group, after it failed.
+	 *
+	 * <p>
+	 * The longer the measurement is overdue, the longer it is postponed, within
+	 * the given limits. Nothing is changed if it is not due any more.
+	 * </p>
+	 *
+	 * @param groupId
+	 *        the ID of the capacity group
+	 * @param minimumDelay
+	 *        the minimum time to postpone it
+	 * @param maximumDelay
+	 *        the maximum time to postpone it
+	 * @return {@code true} if it was postponed
+	 * @since 1.2
+	 */
+	boolean postponeMeasurement(UserLongCompositePK groupId, Duration minimumDelay,
+			Duration maximumDelay);
 
 }

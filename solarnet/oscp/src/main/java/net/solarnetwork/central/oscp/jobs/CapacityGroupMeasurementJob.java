@@ -28,16 +28,17 @@ import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.UPDATE_
 import static net.solarnetwork.central.oscp.web.OscpWebUtils.UrlPaths_20.V20;
 import static net.solarnetwork.util.ObjectUtils.nonnull;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
 import org.springframework.transaction.support.TransactionTemplate;
 import net.solarnetwork.central.datum.v2.dao.BasicDatumCriteria;
+import net.solarnetwork.central.domain.UserLongCompositePK;
 import net.solarnetwork.central.oscp.dao.AssetConfigurationDao;
 import net.solarnetwork.central.oscp.dao.CapacityGroupConfigurationDao;
 import net.solarnetwork.central.oscp.dao.ExternalSystemConfigurationDao;
@@ -48,7 +49,6 @@ import net.solarnetwork.central.oscp.domain.Measurement;
 import net.solarnetwork.central.oscp.domain.MeasurementPeriod;
 import net.solarnetwork.central.oscp.domain.OscpRole;
 import net.solarnetwork.central.oscp.http.ExternalSystemClient;
-import net.solarnetwork.central.scheduler.JobSupport;
 import net.solarnetwork.dao.DateRangeCriteria;
 import oscp.v20.AssetMeasurement;
 import oscp.v20.EnergyMeasurement;
@@ -60,17 +60,14 @@ import oscp.v20.UpdateGroupMeasurements;
  * Job to post OSCP measurement messages to external systems.
  *
  * @author matt
- * @version 1.2
+ * @version 1.3
  */
-public class CapacityGroupMeasurementJob extends JobSupport {
+public class CapacityGroupMeasurementJob extends BaseExternalSystemJob {
 
 	private final OscpRole role;
-	private final ExternalSystemConfigurationDao<?> dao;
 	private final CapacityGroupConfigurationDao capacityGroupDao;
 	private final AssetConfigurationDao assetDao;
 	private final MeasurementDao measurementDao;
-	private final ExternalSystemClient client;
-	private @Nullable TransactionTemplate txTemplate;
 
 	/**
 	 * Construct with properties.
@@ -93,14 +90,11 @@ public class CapacityGroupMeasurementJob extends JobSupport {
 	public CapacityGroupMeasurementJob(OscpRole role, ExternalSystemConfigurationDao<?> dao,
 			CapacityGroupConfigurationDao capacityGroupDao, AssetConfigurationDao assetDao,
 			MeasurementDao measurementDao, ExternalSystemClient client) {
-		super("OSCP", requireNonNullArgument(role, "role") + "-CapacityGroupMeasurement");
+		super(requireNonNullArgument(role, "role") + "-CapacityGroupMeasurement", dao, client);
 		this.role = requireNonNullArgument(role, "role");
-		this.dao = requireNonNullArgument(dao, "dao");
 		this.capacityGroupDao = requireNonNullArgument(capacityGroupDao, "capacityGroupDao");
 		this.assetDao = requireNonNullArgument(assetDao, "assetDao");
 		this.measurementDao = requireNonNullArgument(measurementDao, "measurementDao");
-		this.client = requireNonNullArgument(client, "client");
-		setMaximumWaitMs(1800000L);
 	}
 
 	/**
@@ -113,40 +107,14 @@ public class CapacityGroupMeasurementJob extends JobSupport {
 	 *         if any argument is {@code null}
 	 */
 	public CapacityGroupMeasurementJob withTxTemplate(TransactionTemplate txTemplate) {
-		this.txTemplate = requireNonNullArgument(txTemplate, "txTemplate");
+		setTxTemplate(txTemplate);
 		return this;
 	}
 
 	@Override
-	public void run() {
-		executeParallelJob(getId());
-	}
-
-	@Override
-	protected int executeJobTask(AtomicInteger remainingIterations) throws Exception {
-		int totalProcessedCount = 0;
-		Set<String> supportedOscpVersions = singleton(V20);
-		final TransactionTemplate txTemplate = this.txTemplate;
-		boolean processed = false;
-		do {
-			processed = false;
-			if ( txTemplate != null ) {
-				processed = txTemplate.execute(_ -> {
-					return exchange(supportedOscpVersions, remainingIterations);
-				});
-			} else {
-				processed = exchange(supportedOscpVersions, remainingIterations);
-			}
-			if ( processed ) {
-				totalProcessedCount += 1;
-			}
-		} while ( processed && remainingIterations.get() > 0 );
-		return totalProcessedCount;
-	}
-
-	private boolean exchange(Set<String> supportedOscpVersions, AtomicInteger remainingIterataions) {
+	protected boolean processTask(Consumer<UserLongCompositePK> claimed) {
 		return dao.processExternalSystemWithExpiredMeasurement((ctx) -> {
-			remainingIterataions.decrementAndGet();
+			claimed.accept(ctx.groupId());
 
 			final CapacityGroupConfiguration group = nonnull(switch (role) {
 				case CapacityProvider -> capacityGroupDao.findForCapacityProvider(
@@ -198,7 +166,7 @@ public class CapacityGroupMeasurementJob extends JobSupport {
 				}
 				try {
 					client.systemExchange(ctx, HttpMethod.POST, () -> {
-						ctx.verifySystemOscpVersion(supportedOscpVersions);
+						ctx.verifySystemOscpVersion(singleton(V20));
 						return ctx.config().customUrlPath(
 								useAssetMeasurement ? "UpdateAssetMeasurements"
 										: "UpdateGroupMeasurements",
@@ -213,6 +181,11 @@ public class CapacityGroupMeasurementJob extends JobSupport {
 
 			return endDate;
 		});
+	}
+
+	@Override
+	protected void postponeTask(UserLongCompositePK id, Duration minimumDelay, Duration maximumDelay) {
+		dao.postponeMeasurement(id, minimumDelay, maximumDelay);
 	}
 
 	private @Nullable EnergyMeasurement combineEnergyMeasurements(
