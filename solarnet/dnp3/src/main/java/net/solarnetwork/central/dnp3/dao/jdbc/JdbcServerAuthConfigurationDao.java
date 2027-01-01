@@ -145,7 +145,8 @@ public class JdbcServerAuthConfigurationDao implements ServerAuthConfigurationDa
 		var filter = new BasicFilter();
 		filter.setIdentifier(subjectDn);
 		filter.setEnabled(true);
-		var sql = new SelectServerAuthConfiguration(filter);
+		var sql = new SelectServerAuthConfiguration(filter, true,
+				SelectServerAuthConfiguration.DEFAULT_FETCH_SIZE);
 		var results = executeFilterQuery(jdbcOps, filter, sql,
 				ServerAuthConfigurationRowMapper.INSTANCE);
 		return StreamSupport.stream(results.spliterator(), false).findFirst().orElse(null);

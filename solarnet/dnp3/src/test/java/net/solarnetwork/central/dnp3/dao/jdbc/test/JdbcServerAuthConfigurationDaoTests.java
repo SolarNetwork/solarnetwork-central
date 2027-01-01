@@ -38,6 +38,9 @@ import java.util.Map;
 import java.util.Map.Entry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import net.solarnetwork.central.dnp3.dao.BasicFilter;
 import net.solarnetwork.central.dnp3.dao.jdbc.JdbcServerAuthConfigurationDao;
 import net.solarnetwork.central.dnp3.dao.jdbc.JdbcServerConfigurationDao;
 import net.solarnetwork.central.dnp3.domain.ServerAuthConfiguration;
@@ -280,6 +283,50 @@ public class JdbcServerAuthConfigurationDaoTests extends AbstractJUnit5JdbcDaoTe
 				.filter(e -> groups.getKey().equals(e.getUserId()) && groupId.equals(e.getServerId()))
 				.toArray(ServerAuthConfiguration[]::new);
 		then(results).as("Results for single group returned").contains(expected);
+	}
+
+	/** The status of the server does not matter for the list. */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	public void findFiltered_enabled(boolean enabled) {
+		// GIVEN
+		final List<ServerAuthConfiguration> confs = new ArrayList<>(4);
+		for ( boolean serverEnabled : new boolean[] { true, false } ) {
+			final ServerConfiguration server = Dnp3JdbcTestUtils.newServerConfiguration(userId,
+					randomString());
+			server.setEnabled(serverEnabled);
+			final Long serverId = serverDao.create(userId, server).getEntityId();
+			for ( boolean authEnabled : new boolean[] { true, false } ) {
+				final var conf = new ServerAuthConfiguration(userId, serverId, randomString(),
+						MS_CLOCK.instant(), randomString());
+				conf.setModified(conf.getCreated());
+				conf.setEnabled(authEnabled);
+				dao.save(conf);
+				confs.add(conf);
+			}
+		}
+
+		// WHEN
+		final BasicFilter filter = new BasicFilter();
+		filter.setUserId(userId);
+		filter.setEnabled(enabled);
+		final var result = dao.findFiltered(filter);
+
+		filter.setMax(1);
+		final var page = dao.findFiltered(filter);
+
+		// THEN
+		// @formatter:off
+		then(result)
+			.as("Auths with the status returned, of both servers")
+			.containsExactlyInAnyOrderElementsOf(
+					confs.stream().filter(c -> c.isEnabled() == enabled).toList())
+			;
+		then(page.getTotalResults())
+			.as("Auths of both servers counted")
+			.isEqualTo(2L)
+			;
+		// @formatter:on
 	}
 
 	@Test

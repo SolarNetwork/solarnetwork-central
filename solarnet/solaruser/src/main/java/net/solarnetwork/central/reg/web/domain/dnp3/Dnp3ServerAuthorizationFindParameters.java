@@ -82,8 +82,8 @@ public interface Dnp3ServerAuthorizationFindParameters extends PagingParameters 
 	 * @return the value
 	 */
 	@Schema(description = """
-			`true` to match enabled authorizations of enabled servers, or `false` for disabled ones of
-			disabled servers.""")
+			`true` to match only enabled authorizations, or `false` for only disabled ones. The status of
+			the server does not matter.""")
 	Boolean getEnabled();
 
 }

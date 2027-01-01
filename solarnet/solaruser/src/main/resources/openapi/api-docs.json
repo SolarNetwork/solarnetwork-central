@@ -51295,7 +51295,7 @@
         }, {
           "name" : "enabled",
           "in" : "query",
-          "description" : "`true` to match enabled authorizations of enabled servers, or `false` for disabled ones of\ndisabled servers.",
+          "description" : "`true` to match only enabled authorizations, or `false` for only disabled ones. The status of\nthe server does not matter.",
           "schema" : {
             "type" : "boolean"
           }

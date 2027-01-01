@@ -222,6 +222,25 @@ public class UserDnp3ControllerWebTests extends AbstractJUnit5CentralTransaction
 				.andExpect(jsonPath("$.data.totalResults", is(0)));
 	}
 
+	/**
+	 * The server of the test is enabled, which does not matter for the list.
+	 */
+	@Test
+	public void listAuths_disabled() throws Exception {
+		// GIVEN
+		performRequest(HttpMethod.POST, "/servers/$server/auths", AUTH_JSON.formatted("aaa", "On"))
+				.andExpect(status().isOk());
+		performRequest(HttpMethod.POST, "/servers/$server/auths",
+				AUTH_JSON.formatted("bbb", "Off").replace("true", "false")).andExpect(status().isOk());
+
+		// WHEN
+		final ResultActions result = performRequest(HttpMethod.GET, "/servers/auths?enabled=false",
+				null);
+
+		// THEN
+		result.andExpect(status().isOk()).andExpect(jsonPath("$.data.results[*].name", contains("Off")));
+	}
+
 	@Test
 	public void certificate_subjectDnForm() throws Exception {
 		// GIVEN

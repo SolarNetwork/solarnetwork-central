@@ -41,7 +41,7 @@ import net.solarnetwork.dao.jdbc.CountPreparedStatementCreatorProvider;
  * Select {@link ServerAuthConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public final class SelectServerAuthConfiguration
 		implements PreparedStatementCreator, SqlProvider, CountPreparedStatementCreatorProvider {
@@ -50,6 +50,7 @@ public final class SelectServerAuthConfiguration
 	public static final int DEFAULT_FETCH_SIZE = 1000;
 
 	private final ServerFilter filter;
+	private final boolean serverEnabled;
 	private final int fetchSize;
 
 	/**
@@ -59,7 +60,7 @@ public final class SelectServerAuthConfiguration
 	 *        the filter
 	 */
 	public SelectServerAuthConfiguration(ServerFilter filter) {
-		this(filter, DEFAULT_FETCH_SIZE);
+		this(filter, false, DEFAULT_FETCH_SIZE);
 	}
 
 	/**
@@ -67,10 +68,17 @@ public final class SelectServerAuthConfiguration
 	 *
 	 * @param filter
 	 *        the filter
+	 * @param serverEnabled
+	 *        {@code true} to select only auths whose server is enabled,
+	 *        regardless of the enabled status of the auth itself
+	 * @param fetchSize
+	 *        the JDBC fetch size, or {@code 0} for the driver default
+	 * @since 1.1
 	 */
-	public SelectServerAuthConfiguration(ServerFilter filter, int fetchSize) {
+	public SelectServerAuthConfiguration(ServerFilter filter, boolean serverEnabled, int fetchSize) {
 		super();
 		this.filter = requireNonNullArgument(filter, "filter");
+		this.serverEnabled = serverEnabled;
 		this.fetchSize = fetchSize;
 	}
 
@@ -90,9 +98,11 @@ public final class SelectServerAuthConfiguration
 					, dsa.cname
 				FROM solardnp3.dnp3_server_auth dsa
 				""");
-		if ( filter.hasEnabledCriteria() ) {
-			buf.append(
-					"INNER JOIN solardnp3.dnp3_server ds ON ds.id = dsa.server_id AND ds.enabled = dsa.enabled\n");
+		if ( serverEnabled ) {
+			buf.append("""
+					INNER JOIN solardnp3.dnp3_server ds ON ds.user_id = dsa.user_id
+						AND ds.id = dsa.server_id AND ds.enabled
+					""");
 		}
 	}
 

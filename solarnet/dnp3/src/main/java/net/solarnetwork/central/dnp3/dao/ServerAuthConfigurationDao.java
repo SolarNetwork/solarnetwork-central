@@ -34,7 +34,7 @@ import net.solarnetwork.dao.FilterableDao;
  * DAO API for {@link ServerAuthConfiguration} entities.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public interface ServerAuthConfigurationDao extends
 		GenericCompositeKey3Dao<ServerAuthConfiguration, UserLongStringCompositePK, Long, Long, String>,
@@ -47,15 +47,17 @@ public interface ServerAuthConfigurationDao extends
 	}
 
 	/**
-	 * Get the server auth associated with an identifier.
+	 * Get the server auth that lets a client with an identifier connect.
 	 *
 	 * <p>
-	 * Identifier values are assumed to be globally unique.
+	 * Both the auth and its server must be enabled. Identifier values are
+	 * assumed to be globally unique.
 	 * </p>
 	 *
 	 * @param identifier
 	 *        the identifier to search for
-	 * @return the entity, or {@code null} if not found
+	 * @return the entity, or {@code null} if not found, or if it or its server
+	 *         is not enabled
 	 */
 	@Nullable
 	ServerAuthConfiguration findForIdentifier(String identifier);
