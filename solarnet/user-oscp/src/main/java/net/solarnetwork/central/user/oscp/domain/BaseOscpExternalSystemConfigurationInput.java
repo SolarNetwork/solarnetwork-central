@@ -25,6 +25,7 @@ package net.solarnetwork.central.user.oscp.domain;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import net.solarnetwork.central.oscp.domain.BaseOscpExternalSystemConfiguration;
 import net.solarnetwork.central.oscp.domain.RegistrationStatus;
@@ -41,13 +42,22 @@ import net.solarnetwork.central.oscp.domain.RegistrationStatus;
 public abstract class BaseOscpExternalSystemConfigurationInput<T extends BaseOscpExternalSystemConfiguration<T>>
 		extends BaseOscpConfigurationInput<T> {
 
+	/**
+	 * A regular expression for an {@code http} or {@code https} URL with a
+	 * host.
+	 *
+	 * @since 1.1
+	 */
+	public static final String HTTP_URL_REGEX = "[Hh][Tt][Tt][Pp][Ss]?://[^/?#]+.*";
+
 	@Schema(description = """
-			The URL of the OSCP API of the system, which the paths of the messages are added to. It
-			must be unique among the systems of this kind in the account. A system that registers
+			The `http` or `https` URL of the OSCP API of the system, which the paths of the messages
+			are added to. It must be unique among the systems of this kind in the account. A system that registers
 			with SolarNetwork replaces it with the URL that it gives, so it can be left out for such a
 			system. An update without it keeps the saved one.""",
 			example = "https://oscp.example.com/oscp/2.0")
 	@Size(max = 256)
+	@Pattern(regexp = HTTP_URL_REGEX)
 	private @Nullable String baseUrl;
 
 	@Schema(description = """

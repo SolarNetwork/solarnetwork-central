@@ -27,8 +27,11 @@ import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperti
 import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties.OAUTH_CLIENT_SECRET;
 import static net.solarnetwork.central.oscp.domain.ExternalSystemServiceProperties.OAUTH_TOKEN_URL;
 import static net.solarnetwork.central.security.AuthorizationException.requireNonNullObject;
+import static net.solarnetwork.central.user.oscp.domain.BaseOscpExternalSystemConfigurationInput.HTTP_URL_REGEX;
 import static net.solarnetwork.util.ObjectUtils.requireNonNullArgument;
 import static net.solarnetwork.util.StringUtils.nonEmptyString;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
@@ -62,6 +65,7 @@ import net.solarnetwork.central.oscp.util.AuthRoleSecretKeyFormatter;
 import net.solarnetwork.central.security.AuthorizationException;
 import net.solarnetwork.central.user.oscp.biz.UserOscpBiz;
 import net.solarnetwork.central.user.oscp.domain.AssetConfigurationInput;
+import net.solarnetwork.central.user.oscp.domain.AssetEnergyDatumConfigurationInput;
 import net.solarnetwork.central.user.oscp.domain.BaseOscpExternalSystemConfigurationInput;
 import net.solarnetwork.central.user.oscp.domain.CapacityGroupConfigurationInput;
 import net.solarnetwork.central.user.oscp.domain.CapacityGroupSettingsInput;
@@ -357,6 +361,7 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Override
 	public AssetConfiguration createAsset(Long userId, AssetConfigurationInput input)
 			throws AuthorizationException {
+		requireEnergyUnit(input);
 		AssetConfiguration conf = input
 				.toEntity(unassignedEntityIdKey(requireNonNullArgument(userId, "userId")));
 		UserLongCompositePK pk = assetDao.create(userId, conf);
@@ -431,11 +436,17 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	 * @return the settings, including the secret if it is not empty, or
 	 *         {@code null} if there are none
 	 * @throws ValidationException
-	 *         if there is a secret without the other settings, as then it would
-	 *         not be saved as a secret
+	 *         if the token URL is not valid, or there is a secret without the
+	 *         other settings, as then it would not be saved as a secret
 	 */
 	private @Nullable OAuthClientSettings extractOauthClientSettings(
 			BaseOscpExternalSystemConfiguration<?> conf) {
+		final Object tokenUrl = conf.getServiceProp(OAUTH_TOKEN_URL);
+		if ( tokenUrl != null && !isHttpUrl(tokenUrl.toString()) ) {
+			throw oauthValidationException(conf, "error.oscp.oauth.url",
+					"The %s setting must be an http or https URL.".formatted(OAUTH_TOKEN_URL),
+					OAUTH_TOKEN_URL);
+		}
 		final Object secret = conf.getServiceProp(OAUTH_CLIENT_SECRET);
 		if ( secret == null || secret.toString().isBlank() ) {
 			if ( conf.getServiceProps() != null
@@ -455,6 +466,14 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 			conf.putServiceProp(OAUTH_CLIENT_SECRET, null);
 		}
 		return settings;
+	}
+
+	private static boolean isHttpUrl(String url) {
+		try {
+			return new URI(url).toString().matches(HTTP_URL_REGEX);
+		} catch ( URISyntaxException e ) {
+			return false;
+		}
 	}
 
 	private static ValidationException oauthValidationException(
@@ -585,10 +604,29 @@ public class DaoUserOscpBiz implements UserOscpBiz {
 	@Override
 	public AssetConfiguration updateAsset(Long userId, Long entityId, AssetConfigurationInput input)
 			throws AuthorizationException {
+		requireEnergyUnit(input);
 		AssetConfiguration conf = input.toEntity(new UserLongCompositePK(
 				requireNonNullArgument(userId, "userId"), requireNonNullArgument(entityId, "entityId")));
 		UserLongCompositePK pk = requireNonNullObject(assetDao.save(conf), entityId);
 		return requireNonNullObject(assetDao.get(pk), pk);
+	}
+
+	/**
+	 * Verify that the energy measurements of an asset have a unit of energy.
+	 *
+	 * @param input
+	 *        the input
+	 * @throws ValidationException
+	 *         if the unit is not one of energy, as OSCP does not support that
+	 */
+	private static void requireEnergyUnit(AssetConfigurationInput input) {
+		final AssetEnergyDatumConfigurationInput energy = input.getEnergy();
+		if ( energy != null && energy.getUnit() != null && !energy.getUnit().isEnergyUnit() ) {
+			final Errors errors = new BindException(input, "assetConfigurationInput");
+			errors.rejectValue("energy.unit", "error.oscp.energy.unit",
+					"The Asset energy unit must be Wh or kWh.");
+			throw new ValidationException(errors);
+		}
 	}
 
 	/**

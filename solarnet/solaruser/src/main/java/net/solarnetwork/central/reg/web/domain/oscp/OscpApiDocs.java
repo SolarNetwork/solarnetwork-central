@@ -81,8 +81,8 @@ public final class OscpApiDocs {
 			SolarNetwork is removed, too. So unless it uses OAuth, the system must register again. The
 			same URL as the saved one is not a change.""";
 
-	/** A note about the node of an asset, in Markdown. */
-	public static final String ASSET_NODE_NOTE = """
+	/** A note about the node of an asset or settings, in Markdown. */
+	public static final String NODE_NOTE = """
 			The account must own the node, and the security policy of the token must allow it: otherwise
 			the response is a `403`.""";
 

@@ -84036,7 +84036,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Save capacity group settings",
-        "description" : "Save the settings of a capacity group, which replace all of those it has. The group uses\nthem in place of the settings of the account.\nA capacity group that does not exist, or belongs to another account, gets a `403` response.",
+        "description" : "Save the settings of a capacity group, which replace all of those it has. The group uses\nthem in place of the settings of the account.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.\n\nA capacity group that does not exist, or belongs to another account, gets a `403` response.",
         "externalDocs" : {
           "description" : "Capacity Groups Settings update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#capacity-groups-settings-update"
@@ -87254,7 +87254,7 @@
       "put" : {
         "tags" : [ "oscp" ],
         "summary" : "Save account settings",
-        "description" : "Save the OSCP settings of the account, which replace all of those it has. Capacity groups\nwithout settings of their own use them.",
+        "description" : "Save the OSCP settings of the account, which replace all of those it has. Capacity groups\nwithout settings of their own use them.\nThe account must own the node, and the security policy of the token must allow it: otherwise\nthe response is a `403`.",
         "externalDocs" : {
           "description" : "User Settings update",
           "url" : "https://github.com/SolarNetwork/solarnetwork/wiki/SolarUser-OSCP-API#user-settings-update"
@@ -102541,13 +102541,14 @@
             "description" : "The names of the datum properties to measure. Instantaneous measurements use\ninstantaneous properties, and energy ones accumulating properties.",
             "example" : [ "wattHours" ],
             "items" : {
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             },
             "minItems" : 1
           },
           "unit" : {
             "type" : "string",
-            "description" : "The unit of the measurements. For energy only `Wh` and `kWh` work.",
+            "description" : "The unit of the measurements. For energy it must be `Wh` or `kWh`.",
             "enum" : [ "A", "W", "kW", "Wh", "kWh" ],
             "example" : "Wh"
           },
@@ -102696,13 +102697,14 @@
             "description" : "The names of the datum properties to measure. Instantaneous measurements use\ninstantaneous properties, and energy ones accumulating properties.",
             "example" : [ "wattHours" ],
             "items" : {
-              "type" : "string"
+              "type" : "string",
+              "minLength" : 1
             },
             "minItems" : 1
           },
           "unit" : {
             "type" : "string",
-            "description" : "The unit of the measurements. For energy only `Wh` and `kWh` work.",
+            "description" : "The unit of the measurements. For energy it must be `Wh` or `kWh`.",
             "enum" : [ "A", "W", "kW", "Wh", "kWh" ],
             "example" : "Wh"
           },
@@ -103022,7 +103024,7 @@
           },
           "sourceIdTemplate" : {
             "type" : "string",
-            "description" : "The source ID to save OSCP datum with. It can have parameters such as `{role}`,\n`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out,\nthat of the account is used.",
+            "description" : "The source ID to save OSCP datum with. It can have parameters such as `{role}`,\n`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out, or empty,\nthat of the account is used.",
             "example" : "/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}",
             "maxLength" : 255,
             "minLength" : 0
@@ -103030,7 +103032,7 @@
           "nodeId" : {
             "type" : "integer",
             "format" : "int64",
-            "description" : "The ID of the node to save OSCP datum for. Nothing is saved or published for a node that\nthe account does not own.",
+            "description" : "The ID of the node to save OSCP datum for. The account must own the node.",
             "example" : 101
           }
         },
@@ -103085,7 +103087,7 @@
       },
       "OscpCapacityOptimizerInput" : {
         "type" : "object",
-        "description" : "A capacity optimizer to save. The `serviceProps` can have:\n\n- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth\n  client credentials. The secret needs the other two, and is never given back. An update\n  without it keeps the saved one, as long as the `baseUrl` and `oauth-token-url` are not\n  changed.\n- `http-headers`: an object of extra HTTP headers to send to the system.\n- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.\n  They are added to the `baseUrl`, and must not lead to another server.\n- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of\n  the group as a whole.\n- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a\n  group combined as those of one asset.",
+        "description" : "A capacity optimizer to save. The `serviceProps` can have:\n\n- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth\n  client credentials. The token URL must be an `http` or `https` URL. The secret needs the other\n  two, and is never given back. An update without it keeps the saved one, as long as the\n  `baseUrl` and `oauth-token-url` are not changed.\n- `http-headers`: an object of extra HTTP headers to send to the system.\n- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.\n  They are added to the `baseUrl`, and must not lead to another server.\n- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of\n  the group as a whole.\n- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a\n  group combined as those of one asset.",
         "properties" : {
           "name" : {
             "type" : "string",
@@ -103109,10 +103111,11 @@
           },
           "baseUrl" : {
             "type" : "string",
-            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
+            "description" : "The `http` or `https` URL of the OSCP API of the system, which the paths of the messages\nare added to. It must be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
             "example" : "https://oscp.example.com/oscp/2.0",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^/?#]+.*"
           },
           "oscpVersion" : {
             "type" : "string",
@@ -103132,7 +103135,7 @@
       },
       "OscpCapacityProviderInput" : {
         "type" : "object",
-        "description" : "A capacity provider to save. The `serviceProps` can have:\n\n- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth\n  client credentials. The secret needs the other two, and is never given back. An update\n  without it keeps the saved one, as long as the `baseUrl` and `oauth-token-url` are not\n  changed.\n- `http-headers`: an object of extra HTTP headers to send to the system.\n- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.\n  They are added to the `baseUrl`, and must not lead to another server.\n- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of\n  the group as a whole.\n- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a\n  group combined as those of one asset.",
+        "description" : "A capacity provider to save. The `serviceProps` can have:\n\n- `oauth-token-url`, `oauth-client-id`, and `oauth-client-secret`, to authenticate with OAuth\n  client credentials. The token URL must be an `http` or `https` URL. The secret needs the other\n  two, and is never given back. An update without it keeps the saved one, as long as the\n  `baseUrl` and `oauth-token-url` are not changed.\n- `http-headers`: an object of extra HTTP headers to send to the system.\n- `url-paths`: an object of paths to use in place of those of OSCP, by the name of the message.\n  They are added to the `baseUrl`, and must not lead to another server.\n- `group-asset-measurement`: `true` to send the measurements of each asset, in place of those of\n  the group as a whole.\n- `group-combined-asset-id`: an asset identifier, to send the measurements of all assets of a\n  group combined as those of one asset.",
         "properties" : {
           "name" : {
             "type" : "string",
@@ -103156,10 +103159,11 @@
           },
           "baseUrl" : {
             "type" : "string",
-            "description" : "The URL of the OSCP API of the system, which the paths of the messages are added to. It\nmust be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
+            "description" : "The `http` or `https` URL of the OSCP API of the system, which the paths of the messages\nare added to. It must be unique among the systems of this kind in the account. A system that registers\nwith SolarNetwork replaces it with the URL that it gives, so it can be left out for such a\nsystem. An update without it keeps the saved one.",
             "example" : "https://oscp.example.com/oscp/2.0",
             "maxLength" : 256,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^/?#]+.*"
           },
           "oscpVersion" : {
             "type" : "string",
@@ -103236,7 +103240,7 @@
           },
           "sourceIdTemplate" : {
             "type" : "string",
-            "description" : "The source ID to save OSCP datum with. It can have parameters such as `{role}`,\n`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out,\n`/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}` is used.",
+            "description" : "The source ID to save OSCP datum with. It can have parameters such as `{role}`,\n`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out, or empty,\n`/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}` is used.",
             "example" : "/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}",
             "maxLength" : 255,
             "minLength" : 0
@@ -103244,7 +103248,7 @@
           "nodeId" : {
             "type" : "integer",
             "format" : "int64",
-            "description" : "The ID of the node to save OSCP datum for. Nothing is saved or published for a node that\nthe account does not own.",
+            "description" : "The ID of the node to save OSCP datum for. The account must own the node.",
             "example" : 101
           }
         },

@@ -262,8 +262,8 @@ public interface UserOscpBiz {
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
 	 *         {@code userId} does not exist
 	 * @throws net.solarnetwork.central.ValidationException
-	 *         if the OAuth client secret is given without the other OAuth
-	 *         settings
+	 *         if the OAuth token URL is not valid, or the OAuth client secret
+	 *         is given without the other OAuth settings
 	 */
 	CapacityProviderConfiguration createCapacityProvider(Long userId,
 			CapacityProviderConfigurationInput input) throws AuthorizationException;
@@ -280,8 +280,8 @@ public interface UserOscpBiz {
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
 	 *         {@code userId} does not exist
 	 * @throws net.solarnetwork.central.ValidationException
-	 *         if the OAuth client secret is given without the other OAuth
-	 *         settings
+	 *         if the OAuth token URL is not valid, or the OAuth client secret
+	 *         is given without the other OAuth settings
 	 */
 	CapacityOptimizerConfiguration createCapacityOptimizer(Long userId,
 			CapacityOptimizerConfigurationInput input) throws AuthorizationException;
@@ -312,6 +312,8 @@ public interface UserOscpBiz {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if
 	 *         {@code userId} does not exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the unit of the energy measurements is not one of energy
 	 */
 	AssetConfiguration createAsset(Long userId, AssetConfigurationInput input)
 			throws AuthorizationException;
@@ -355,8 +357,9 @@ public interface UserOscpBiz {
 	 *         entity matching {@code userId} and {@code entityId} does not
 	 *         exist
 	 * @throws net.solarnetwork.central.ValidationException
-	 *         if the OAuth client secret must be given and is not, or is given
-	 *         without the other OAuth settings
+	 *         if the OAuth token URL is not valid, or the OAuth client secret
+	 *         must be given and is not, or is given without the other OAuth
+	 *         settings
 	 */
 	CapacityProviderConfiguration updateCapacityProvider(Long userId, Long entityId,
 			CapacityProviderConfigurationInput input) throws AuthorizationException;
@@ -389,8 +392,9 @@ public interface UserOscpBiz {
 	 *         entity matching {@code userId} and {@code entityId} does not
 	 *         exist
 	 * @throws net.solarnetwork.central.ValidationException
-	 *         if the OAuth client secret must be given and is not, or is given
-	 *         without the other OAuth settings
+	 *         if the OAuth token URL is not valid, or the OAuth client secret
+	 *         must be given and is not, or is given without the other OAuth
+	 *         settings
 	 */
 	CapacityOptimizerConfiguration updateCapacityOptimizer(Long userId, Long entityId,
 			CapacityOptimizerConfigurationInput input) throws AuthorizationException;
@@ -445,6 +449,8 @@ public interface UserOscpBiz {
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if an
 	 *         entity matching {@code userId} and {@code entityId} does not
 	 *         exist
+	 * @throws net.solarnetwork.central.ValidationException
+	 *         if the unit of the energy measurements is not one of energy
 	 */
 	AssetConfiguration updateAsset(Long userId, Long entityId, AssetConfigurationInput input)
 			throws AuthorizationException;

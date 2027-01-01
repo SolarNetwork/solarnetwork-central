@@ -47,15 +47,15 @@ public class UserSettingsInput implements OscpConfigurationInput<UserSettings, L
 	private boolean publishToSolarFlux = true;
 	@Schema(description = """
 			The source ID to save OSCP datum with. It can have parameters such as `{role}`,
-			`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out,
+			`{action}`, `{cp}`, `{co}`, and `{cgIdentifier}`. If left out, or empty,
 			`/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}` is used.""",
 			example = "/oscp/{role}/{action}/{cp}/{co}/{cgIdentifier}")
 	@Size(max = 255)
 	private @Nullable String sourceIdTemplate;
 
 	@Schema(description = """
-			The ID of the node to save OSCP datum for. Nothing is saved or published for a node that
-			the account does not own.""", example = "101")
+			The ID of the node to save OSCP datum for. The account must own the node.""",
+			example = "101")
 	@NotNull
 	private @Nullable Long nodeId;
 
@@ -71,7 +71,9 @@ public class UserSettingsInput implements OscpConfigurationInput<UserSettings, L
 	private void populateConfiguration(UserSettings conf) {
 		conf.setPublishToSolarIn(publishToSolarIn);
 		conf.setPublishToSolarFlux(publishToSolarFlux);
-		conf.setSourceIdTemplate(sourceIdTemplate);
+		// an empty template is the same as none
+		conf.setSourceIdTemplate(
+				sourceIdTemplate != null && !sourceIdTemplate.isBlank() ? sourceIdTemplate : null);
 		conf.setNodeId(nodeId);
 	}
 

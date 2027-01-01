@@ -43,7 +43,7 @@ public final class AssetInstantaneousDatumConfigurationInput extends BaseAssetDa
 	@SuppressWarnings("NullAway")
 	public AssetInstantaneousDatumConfiguration toEntity() {
 		AssetInstantaneousDatumConfiguration conf = new AssetInstantaneousDatumConfiguration(
-				getPropertyNames(), getUnit(), getStatisticType());
+				propertyNamesArray(), getUnit(), getStatisticType());
 		populateConfiguration(conf);
 		return conf;
 	}

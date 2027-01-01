@@ -56,7 +56,7 @@ public final class AssetEnergyDatumConfigurationInput extends BaseAssetDatumConf
 	 */
 	@SuppressWarnings("NullAway")
 	public AssetEnergyDatumConfiguration toEntity() {
-		AssetEnergyDatumConfiguration conf = new AssetEnergyDatumConfiguration(getPropertyNames(),
+		AssetEnergyDatumConfiguration conf = new AssetEnergyDatumConfiguration(propertyNamesArray(),
 				getUnit(), getStatisticType(), getType(), getDirection());
 		populateConfiguration(conf);
 		return conf;

@@ -150,7 +150,8 @@ public class UserOscpController {
 			summary = "Save account settings",
 			description = """
 					Save the OSCP settings of the account, which replace all of those it has. Capacity groups
-					without settings of their own use them.""",
+					without settings of their own use them.
+					""" + OscpApiDocs.NODE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "User Settings update",
 					url = UserApiDocs.OSCP_API_URL + "#user-settings-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -689,7 +690,8 @@ public class UserOscpController {
 			description = """
 					Save the settings of a capacity group, which replace all of those it has. The group uses
 					them in place of the settings of the account.
-					""" + OscpApiDocs.UNKNOWN_GROUP_NOTE,
+					""" + OscpApiDocs.NODE_NOTE + "\n\n"
+					+ OscpApiDocs.UNKNOWN_GROUP_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Capacity Groups Settings update",
 					url = UserApiDocs.OSCP_API_URL + "#capacity-groups-settings-update"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -807,7 +809,7 @@ public class UserOscpController {
 					provider or the capacity optimizer. An `identifier` that the group already has gets a `422`
 					response, with the code `DAO.00101`, and a group that does not exist one with the code
 					`DAO.00105`.
-					""" + OscpApiDocs.ASSET_NODE_NOTE,
+					""" + OscpApiDocs.NODE_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Assets create",
 					url = UserApiDocs.OSCP_API_URL + "#assets-create"))
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -866,7 +868,7 @@ public class UserOscpController {
 			summary = "Update an asset",
 			description = """
 					Replace an asset with the complete one given.
-					""" + OscpApiDocs.ASSET_NODE_NOTE + "\n\n"
+					""" + OscpApiDocs.NODE_NOTE + "\n\n"
 					+ OscpApiDocs.UNKNOWN_ASSET_NOTE,
 			externalDocs = @ExternalDocumentation(description = "Assets update",
 					url = UserApiDocs.OSCP_API_URL + "#assets-update"))

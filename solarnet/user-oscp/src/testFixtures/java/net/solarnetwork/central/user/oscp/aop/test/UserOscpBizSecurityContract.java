@@ -102,15 +102,35 @@ public final class UserOscpBizSecurityContract {
 					.as("other user public node")
 				.userWrite(biz -> biz.createAsset(userId, new AssetConfigurationInput()))
 					.as("no node")
+				.allowing(biz -> biz.updateUserSettings(userId, settings(a.privateNodeId())),
+						a.userActor(), a.tokenActor())
+				.allowing(biz -> biz.updateUserSettings(userId, settings(a.otherPrivateNodeId())),
+						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+					.as("policy node")
+				.allowing(biz -> biz.updateUserSettings(userId, settings(b.privateNodeId())))
+					.as("other user node")
+				.allowing(biz -> biz.updateUserSettings(userId, settings(b.publicNodeId())))
+					.as("other user public node")
 				.userWrite(biz -> biz.updateUserSettings(userId, new UserSettingsInput()))
+					.as("no node")
 				.userWrite(biz -> biz.updateCapacityProvider(userId, id,
 						new CapacityProviderConfigurationInput()))
 				.userWrite(biz -> biz.updateCapacityOptimizer(userId, id,
 						new CapacityOptimizerConfigurationInput()))
 				.userWrite(biz -> biz.updateCapacityGroup(userId, id,
 						new CapacityGroupConfigurationInput()))
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.privateNodeId())),
+						a.userActor(), a.tokenActor())
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(a.otherPrivateNodeId())),
+						a.userActor(), a.tokenActor(), a.restrictedTokenActor())
+					.as("policy node")
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(b.privateNodeId())))
+					.as("other user node")
+				.allowing(biz -> biz.updateCapacityGroupSettings(userId, id, groupSettings(b.publicNodeId())))
+					.as("other user public node")
 				.userWrite(biz -> biz.updateCapacityGroupSettings(userId, id,
 						new CapacityGroupSettingsInput()))
+					.as("no node")
 				.allowing(biz -> biz.updateAsset(userId, id, asset(a.privateNodeId())),
 						a.userActor(), a.tokenActor())
 				.allowing(biz -> biz.updateAsset(userId, id, asset(b.privateNodeId())))
@@ -123,6 +143,18 @@ public final class UserOscpBizSecurityContract {
 
 	private static AssetConfigurationInput asset(Long nodeId) {
 		final AssetConfigurationInput input = new AssetConfigurationInput();
+		input.setNodeId(nodeId);
+		return input;
+	}
+
+	private static UserSettingsInput settings(Long nodeId) {
+		final UserSettingsInput input = new UserSettingsInput();
+		input.setNodeId(nodeId);
+		return input;
+	}
+
+	private static CapacityGroupSettingsInput groupSettings(Long nodeId) {
+		final CapacityGroupSettingsInput input = new CapacityGroupSettingsInput();
 		input.setNodeId(nodeId);
 		return input;
 	}

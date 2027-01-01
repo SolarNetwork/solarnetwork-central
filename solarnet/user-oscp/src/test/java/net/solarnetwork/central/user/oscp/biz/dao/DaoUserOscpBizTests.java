@@ -844,6 +844,39 @@ public class DaoUserOscpBizTests {
 		thenNothingSaved();
 	}
 
+	/** OAuth can only work with a token URL that requests can be sent to. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			CapacityProvider  | foo                      | client
+			CapacityProvider  | ''                       | client
+			CapacityProvider  | https:///token           | client
+			CapacityProvider  | https://a b/token        | client
+			CapacityProvider  | ftp://auth.example.com   | client
+			CapacityProvider  | foo                      | -
+			CapacityOptimizer | foo                      | client
+			""")
+	public void saveSystem_invalidTokenUrl(OscpRole role, String tokenUrl, String clientId) {
+		// GIVEN
+		final var conf = givenSystem(role, randomLong(), oauthProps(TOKEN_URL, "client", "-"));
+		final Map<String, Object> props = oauthProps(tokenUrl, clientId, "-");
+
+		// WHEN, THEN
+		for ( ThrowingCallable save : List.<ThrowingCallable> of(
+				() -> updateSystem(conf, BASE_URL, new HashMap<>(props)),
+				() -> createSystem(role, conf.getUserId(), new HashMap<>(props))) ) {
+			// @formatter:off
+			thenExceptionOfType(ValidationException.class)
+				.as("Token URL must be an http or https URL")
+				.isThrownBy(save)
+				.extracting(e -> e.getErrors().getAllErrors(), list(ObjectError.class))
+				.singleElement()
+				.returns("error.oscp.oauth.url", from(ObjectError::getCode))
+				;
+			// @formatter:on
+		}
+		thenNothingSaved();
+	}
+
 	private void createSystem(OscpRole role, Long userId, Map<String, Object> serviceProps) {
 		if ( role == OscpRole.CapacityProvider ) {
 			biz.createCapacityProvider(userId,

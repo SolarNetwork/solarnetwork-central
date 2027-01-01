@@ -30,12 +30,14 @@ import net.solarnetwork.central.dao.SolarNodeOwnershipDao;
 import net.solarnetwork.central.security.AuthorizationSupport;
 import net.solarnetwork.central.user.oscp.biz.UserOscpBiz;
 import net.solarnetwork.central.user.oscp.domain.AssetConfigurationInput;
+import net.solarnetwork.central.user.oscp.domain.CapacityGroupSettingsInput;
+import net.solarnetwork.central.user.oscp.domain.UserSettingsInput;
 
 /**
  * Security enforcing AOP aspect for {@link UserOscpBiz}.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 @Aspect
 @Component
@@ -112,6 +114,39 @@ public class UserOscpSecurityAspect extends AuthorizationSupport {
 	}
 
 	/**
+	 * Match the method that updates the settings of an account.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param input
+	 *        the input
+	 * @since 1.2
+	 */
+	@Pointcut(
+			value = "execution(* net.solarnetwork.central.user.oscp.biz.UserOscpBiz.updateUserSettings(..)) && args(userId,input)",
+			argNames = "userId,input")
+	public void updateUserSettings(Long userId, UserSettingsInput input) {
+	}
+
+	/**
+	 * Match the method that updates the settings of a capacity group.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param groupId
+	 *        the group ID
+	 * @param input
+	 *        the input
+	 * @since 1.2
+	 */
+	@Pointcut(
+			value = "execution(* net.solarnetwork.central.user.oscp.biz.UserOscpBiz.updateCapacityGroupSettings(..)) && args(userId,groupId,input)",
+			argNames = "userId,groupId,input")
+	public void updateCapacityGroupSettings(Long userId, Long groupId,
+			CapacityGroupSettingsInput input) {
+	}
+
+	/**
 	 * Match methods like {@code delete*(userId, ...)}.
 	 *
 	 * @param userId
@@ -165,6 +200,44 @@ public class UserOscpSecurityAspect extends AuthorizationSupport {
 	 */
 	@Before(value = "updateAssetConfiguration(userId,assetId,input)", argNames = "userId,assetId,input")
 	public void updateAssetNodeIdCheck(Long userId, Long assetId, AssetConfigurationInput input) {
+		if ( input != null && input.getNodeId() != null ) {
+			requireNodeWriteAccess(input.getNodeId());
+		}
+	}
+
+	/**
+	 * Check access to the node that datum are saved for, with the settings of
+	 * an account.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param input
+	 *        the input
+	 * @since 1.2
+	 */
+	@Before(value = "updateUserSettings(userId,input)", argNames = "userId,input")
+	public void updateUserSettingsNodeIdCheck(Long userId, UserSettingsInput input) {
+		if ( input != null && input.getNodeId() != null ) {
+			requireNodeWriteAccess(input.getNodeId());
+		}
+	}
+
+	/**
+	 * Check access to the node that datum are saved for, with the settings of a
+	 * capacity group.
+	 *
+	 * @param userId
+	 *        the user ID
+	 * @param groupId
+	 *        the group ID
+	 * @param input
+	 *        the input
+	 * @since 1.2
+	 */
+	@Before(value = "updateCapacityGroupSettings(userId,groupId,input)",
+			argNames = "userId,groupId,input")
+	public void updateCapacityGroupSettingsNodeIdCheck(Long userId, Long groupId,
+			CapacityGroupSettingsInput input) {
 		if ( input != null && input.getNodeId() != null ) {
 			requireNodeWriteAccess(input.getNodeId());
 		}

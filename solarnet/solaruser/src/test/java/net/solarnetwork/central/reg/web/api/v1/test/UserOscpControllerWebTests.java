@@ -341,6 +341,10 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 		return "x".repeat(count);
 	}
 
+	private static String urlJson(String baseUrl) {
+		return "{\"name\":\"a\", \"baseUrl\":\"" + baseUrl + "\"}";
+	}
+
 	private static Stream<Arguments> invalidInputs() {
 		final String longSystem = """
 				{"name":"%s", "baseUrl":"https://example.com/%s", "oscpVersion":"%s"}
@@ -366,7 +370,19 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 						"The Capacity Group Settings node ID is required.",
 						"The Capacity Group Settings source ID template must be no more than 255 characters long.")),
 				arguments(HttpMethod.POST, "/assets", ASSET_JSON.replace("XYZ", chars(65)), List.of(
-						"The Asset identifier must be no more than 64 characters long."))
+						"The Asset identifier must be no more than 64 characters long.")),
+				arguments(HttpMethod.POST, "/assets",
+						ASSET_JSON.replace("\"watts\"", "\"watts\", \"\"").replace("\"wattHours\"", "null"),
+						List.of("The Asset instantaneous property names must not have an empty name.",
+								"The Asset energy property names must not have an empty name.")),
+				arguments(HttpMethod.POST, "/capacity-providers", urlJson("foo"), List.of(
+						"The Capacity Provider base URL must be an http or https URL.")),
+				arguments(HttpMethod.POST, "/capacity-providers", urlJson(""), List.of(
+						"The Capacity Provider base URL must be an http or https URL.")),
+				arguments(HttpMethod.PUT, "/capacity-providers/$cp", urlJson("http:///oscp"), List.of(
+						"The Capacity Provider base URL must be an http or https URL.")),
+				arguments(HttpMethod.PUT, "/capacity-optimizers/$co", urlJson("ftp://example.com"), List.of(
+						"The Capacity Optimizer base URL must be an http or https URL."))
 				);
 		// @formatter:on
 	}
@@ -477,6 +493,53 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 		// @formatter:on
 	}
 
+	/** OSCP does not support other units for energy. */
+	@ParameterizedTest
+	@ValueSource(strings = { "A", "W", "kW" })
+	public void saveAsset_energyUnit(String unit) throws Exception {
+		// @formatter:off
+		performRequest(userId, HttpMethod.POST, "/assets",
+					ASSET_JSON.replace("\"Wh\"", "\"" + unit + "\""))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message", is("The Asset energy unit must be Wh or kWh.")))
+			;
+		// @formatter:on
+	}
+
+	/** Datum can only be saved for a node of the account. */
+	@ParameterizedTest
+	@ValueSource(strings = { "/settings", "/capacity-groups/$group/settings" })
+	public void saveSettings_otherNode(String path) throws Exception {
+		// GIVEN
+		final Long otherUserId = randomLong();
+		setupTestUser(otherUserId);
+		final Long otherNodeId = randomLong();
+		setupTestNode(otherNodeId);
+		setupTestUserNode(otherUserId, otherNodeId);
+
+		// WHEN, THEN
+		for ( Long id : List.of(otherNodeId, randomLong()) ) {
+			performRequest(userId, HttpMethod.PUT, path, "{\"nodeId\":" + id + "}")
+					.andExpect(status().isForbidden());
+		}
+		then(insertedId("""
+				SELECT (SELECT count(*) FROM solaroscp.oscp_user_settings WHERE user_id = ?)
+					+ (SELECT count(*) FROM solaroscp.oscp_cg_settings WHERE user_id = ?)
+				""", userId, userId)).as("Nothing saved").isZero();
+	}
+
+	/** An empty template is the same as none. */
+	@ParameterizedTest
+	@CsvSource({ "/settings,''", "/settings,' '", "/capacity-groups/$group/settings,''" })
+	public void saveSettings_emptyTemplate(String path, String template) throws Exception {
+		// WHEN
+		final JsonNode saved = performForData(HttpMethod.PUT, path,
+				"{\"nodeId\":$node, \"sourceIdTemplate\":\"" + template + "\"}", 200);
+
+		// THEN
+		then(saved.has("sourceIdTemplate")).as("No template saved, so the default is used").isFalse();
+	}
+
 	private static Stream<Arguments> refusedOauthSettings() {
 		final String otherUrl = SYSTEM_JSON.replace("https://auth.", "https://other.");
 		final String secretAlone = """
@@ -485,7 +548,11 @@ public class UserOscpControllerWebTests extends AbstractJUnit5CentralTransaction
 				""";
 		final String required = "The oauth-client-secret setting must be given, because the server it is sent to is changed.";
 		final String incomplete = "The oauth-client-secret setting needs the oauth-token-url and oauth-client-id settings.";
-		return Stream.of(arguments(HttpMethod.PUT, "/capacity-providers/$cp", otherUrl, required),
+		final String invalidUrl = SYSTEM_JSON.replace("https://auth.example.com/", "foo/");
+		final String notUrl = "The oauth-token-url setting must be an http or https URL.";
+		return Stream.of(arguments(HttpMethod.POST, "/capacity-providers", invalidUrl, notUrl),
+				arguments(HttpMethod.PUT, "/capacity-optimizers/$co", invalidUrl, notUrl),
+				arguments(HttpMethod.PUT, "/capacity-providers/$cp", otherUrl, required),
 				arguments(HttpMethod.PUT, "/capacity-optimizers/$co", otherUrl, required),
 				arguments(HttpMethod.POST, "/capacity-providers", secretAlone, incomplete),
 				arguments(HttpMethod.PUT, "/capacity-providers/$cp", secretAlone, incomplete),

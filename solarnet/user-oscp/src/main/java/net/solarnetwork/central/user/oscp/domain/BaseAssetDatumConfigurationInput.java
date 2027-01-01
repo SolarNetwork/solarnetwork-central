@@ -23,8 +23,10 @@
 package net.solarnetwork.central.user.oscp.domain;
 
 import java.math.BigDecimal;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import net.solarnetwork.central.oscp.domain.BaseAssetDatumConfiguration;
@@ -47,10 +49,10 @@ public abstract sealed class BaseAssetDatumConfigurationInput
 			example = "[\"wattHours\"]")
 	@NotNull
 	@NotEmpty
-	private String @Nullable [] propertyNames;
+	private @Nullable List<@NotBlank String> propertyNames;
 
 	@Schema(description = """
-			The unit of the measurements. For energy only `Wh` and `kWh` work.""", example = "Wh")
+			The unit of the measurements. For energy it must be `Wh` or `kWh`.""", example = "Wh")
 	@NotNull
 	private @Nullable MeasurementUnit unit;
 
@@ -75,10 +77,20 @@ public abstract sealed class BaseAssetDatumConfigurationInput
 	 */
 	@SuppressWarnings("NullAway")
 	public void populateConfiguration(BaseAssetDatumConfiguration conf) {
-		conf.setPropertyNames(propertyNames);
+		conf.setPropertyNames(propertyNamesArray());
 		conf.setUnit(unit);
 		conf.setMultiplier(multiplier);
 		conf.setStatisticType(statisticType);
+	}
+
+	/**
+	 * Get the property names as an array.
+	 *
+	 * @return the property names, or {@code null} if there are none
+	 * @since 1.1
+	 */
+	protected final String @Nullable [] propertyNamesArray() {
+		return (propertyNames != null ? propertyNames.toArray(String[]::new) : null);
 	}
 
 	/**
@@ -86,7 +98,7 @@ public abstract sealed class BaseAssetDatumConfigurationInput
 	 *
 	 * @return the property names.
 	 */
-	public final String @Nullable [] getPropertyNames() {
+	public final @Nullable List<String> getPropertyNames() {
 		return propertyNames;
 	}
 
@@ -96,7 +108,7 @@ public abstract sealed class BaseAssetDatumConfigurationInput
 	 * @param propertyNames
 	 *        the property names to set
 	 */
-	public final void setPropertyNames(String @Nullable [] propertyNames) {
+	public final void setPropertyNames(@Nullable List<String> propertyNames) {
 		this.propertyNames = propertyNames;
 	}
 

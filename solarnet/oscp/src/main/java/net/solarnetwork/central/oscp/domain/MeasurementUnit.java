@@ -34,7 +34,7 @@ import oscp.v20.InstantaneousMeasurement.InstantaneousMeasurementUnit;
  * Enumeration of registration status values.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 public enum MeasurementUnit implements CodedValue {
 
@@ -73,6 +73,16 @@ public enum MeasurementUnit implements CodedValue {
 	@Override
 	public int getCode() {
 		return code;
+	}
+
+	/**
+	 * Test if this is a unit of energy.
+	 *
+	 * @return {@code true} if {@link #toOscp20EnergyValue()} supports this unit
+	 * @since 1.1
+	 */
+	public boolean isEnergyUnit() {
+		return (this == Wh || this == kWh);
 	}
 
 	/**
