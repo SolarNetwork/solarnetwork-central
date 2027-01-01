@@ -372,7 +372,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 		CapacityGroupConfiguration group = capacityGroupDao.findForCapacityProvider(authInfo.userId(),
 				authInfo.entityId(), groupIdentifier);
-		if ( group == null ) {
+		if ( group == null || !group.isEnabled() ) {
 			throw new AuthorizationException(Reason.ACCESS_DENIED, authInfo);
 		}
 
@@ -399,7 +399,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 		CapacityGroupConfiguration group = capacityGroupDao.findForCapacityOptimizer(authInfo.userId(),
 				authInfo.entityId(), groupIdentifier);
-		if ( group == null ) {
+		if ( group == null || !group.isEnabled() ) {
 			throw new AuthorizationException(Reason.ACCESS_DENIED,
 					Map.of("auth", authInfo.asIdentifier(), "group", groupIdentifier));
 		}
@@ -428,7 +428,7 @@ public class DaoFlexibilityProviderBiz implements FlexibilityProviderBiz {
 
 		CapacityGroupConfiguration group = capacityGroupDao.findForCapacityOptimizer(authInfo.userId(),
 				authInfo.entityId(), groupIdentifier);
-		if ( group == null ) {
+		if ( group == null || !group.isEnabled() ) {
 			throw new AuthorizationException(Reason.ACCESS_DENIED, authInfo);
 		}
 

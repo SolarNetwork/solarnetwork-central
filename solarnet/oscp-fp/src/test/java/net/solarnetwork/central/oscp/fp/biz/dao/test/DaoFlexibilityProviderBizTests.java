@@ -44,6 +44,7 @@ import static net.solarnetwork.central.test.CommonTestUtils.randomLong;
 import static net.solarnetwork.central.test.CommonTestUtils.randomString;
 import static org.assertj.core.api.BDDAssertions.and;
 import static org.assertj.core.api.BDDAssertions.from;
+import static org.assertj.core.api.BDDAssertions.thenExceptionOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.array;
 import static org.assertj.core.api.InstanceOfAssertFactories.map;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -87,6 +88,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -133,6 +135,7 @@ import net.solarnetwork.central.oscp.domain.UserSettings;
 import net.solarnetwork.central.oscp.fp.biz.dao.DaoFlexibilityProviderBiz;
 import net.solarnetwork.central.oscp.http.RestClientExternalSystemClient;
 import net.solarnetwork.central.security.AuthorizationException;
+import net.solarnetwork.central.security.AuthorizationException.Reason;
 import net.solarnetwork.codec.jackson.JsonUtils;
 import net.solarnetwork.dao.BasicFilterResults;
 import net.solarnetwork.dao.FilterResults;
@@ -781,6 +784,7 @@ public class DaoFlexibilityProviderBizTests {
 		CapacityGroupConfiguration group = new CapacityGroupConfiguration(authInfo.userId(),
 				randomLong(), now(), randomString(), groupIdentifier, randomLong(), randomLong(),
 				FifteenMinute, FifteenMinute);
+		group.setEnabled(true);
 		given(capacityGroupDao.findForCapacityProvider(authInfo.userId(), authInfo.entityId(),
 				groupIdentifier)).willReturn(group);
 
@@ -864,6 +868,7 @@ public class DaoFlexibilityProviderBizTests {
 		CapacityGroupConfiguration group = new CapacityGroupConfiguration(authInfo.userId(),
 				randomLong(), now(), randomString(), groupIdentifier, randomLong(), randomLong(),
 				FifteenMinute, FifteenMinute);
+		group.setEnabled(true);
 		given(capacityGroupDao.findForCapacityProvider(authInfo.userId(), authInfo.entityId(),
 				groupIdentifier)).willReturn(group);
 
@@ -914,6 +919,7 @@ public class DaoFlexibilityProviderBizTests {
 		CapacityGroupConfiguration group = new CapacityGroupConfiguration(authInfo.userId(),
 				randomLong(), now(), randomString(), groupIdentifier, randomLong(), randomLong(),
 				FifteenMinute, FifteenMinute);
+		group.setEnabled(true);
 		given(capacityGroupDao.findForCapacityProvider(authInfo.userId(), authInfo.entityId(),
 				groupIdentifier)).willReturn(group);
 
@@ -990,6 +996,7 @@ public class DaoFlexibilityProviderBizTests {
 		var group = new CapacityGroupConfiguration(authInfo.userId(), randomLong(), now(),
 				randomString(), groupIdentifier, randomLong(), randomLong(), FifteenMinute,
 				FifteenMinute);
+		group.setEnabled(true);
 		given(capacityGroupDao.findForCapacityProvider(authInfo.userId(), authInfo.entityId(),
 				groupIdentifier)).willReturn(group);
 
@@ -1084,6 +1091,7 @@ public class DaoFlexibilityProviderBizTests {
 		CapacityGroupConfiguration group = new CapacityGroupConfiguration(authInfo.userId(),
 				randomLong(), now(), randomString(), groupIdentifier, randomLong(), randomLong(),
 				FifteenMinute, FifteenMinute);
+		group.setEnabled(true);
 		given(capacityGroupDao.findForCapacityOptimizer(authInfo.userId(), authInfo.entityId(),
 				groupIdentifier)).willReturn(group);
 
@@ -1115,6 +1123,60 @@ public class DaoFlexibilityProviderBizTests {
 
 		// WHEN
 		biz.adjustGroupCapacityForecast(authInfo, groupIdentifier, requestId, forecast);
+	}
+
+	/** The messages for a group that other systems can send. */
+	private enum GroupMessage {
+		UpdateForecast,
+		AdjustForecast,
+		ComplianceError,
+	}
+
+	/** A group that is not enabled is the same as one that does not exist. */
+	@ParameterizedTest
+	@EnumSource(GroupMessage.class)
+	public void groupNotEnabled(GroupMessage message) {
+		// GIVEN
+		final OscpRole role = (message == GroupMessage.UpdateForecast ? OscpRole.CapacityProvider
+				: OscpRole.CapacityOptimizer);
+		final AuthRoleInfo authInfo = new AuthRoleInfo(
+				new UserLongCompositePK(randomLong(), randomLong()), role);
+		final var group = new CapacityGroupConfiguration(authInfo.userId(), randomLong(), now(),
+				randomString(), randomString(), randomLong(), randomLong(), FifteenMinute,
+				FifteenMinute);
+		group.setEnabled(false);
+		if ( role == OscpRole.CapacityProvider ) {
+			given(capacityGroupDao.findForCapacityProvider(authInfo.userId(), authInfo.entityId(),
+					group.getIdentifier())).willReturn(group);
+		} else {
+			given(capacityGroupDao.findForCapacityOptimizer(authInfo.userId(), authInfo.entityId(),
+					group.getIdentifier())).willReturn(group);
+		}
+		final CapacityForecast forecast = new CapacityForecast(ForecastType.Consumption,
+				List.of(new TimeBlockAmount(NOW, NOW.plusSeconds(3600), Phase.All, BigDecimal.ONE,
+						MeasurementUnit.kW)));
+
+		// WHEN, THEN
+		// @formatter:off
+		thenExceptionOfType(AuthorizationException.class)
+			.as("Message for a group that is not enabled refused")
+			.isThrownBy(() -> {
+				switch (message) {
+					case UpdateForecast -> biz.updateGroupCapacityForecast(authInfo,
+							group.getIdentifier(), randomString(), forecast);
+					case AdjustForecast -> biz.adjustGroupCapacityForecast(authInfo,
+							group.getIdentifier(), randomString(), forecast);
+					case ComplianceError -> biz.groupCapacityComplianceError(authInfo,
+							group.getIdentifier(), randomString(), randomString(), List.of());
+				}
+			})
+			.returns(Reason.ACCESS_DENIED, from(AuthorizationException::getReason))
+			;
+		// @formatter:on
+		then(capacityProviderDao).shouldHaveNoInteractions();
+		then(capacityOptimizerDao).shouldHaveNoInteractions();
+		then(datumDao).shouldHaveNoInteractions();
+		then(fluxPublisher).shouldHaveNoInteractions();
 	}
 
 }

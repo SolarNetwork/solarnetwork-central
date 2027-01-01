@@ -102854,7 +102854,7 @@
       },
       "OscpCapacityGroupInput" : {
         "type" : "object",
-        "description" : "A capacity group to save. Without `enabled` no measurements are sent for it, and no OSCP\ninstructions are accepted, but capacity forecasts are still passed on. A group that is enabled\nagain catches up on the measurements that it missed.\n\nThe `serviceProps` can have `group-combined-asset-id`: an asset identifier, to send the\nmeasurements of all assets of the group combined as those of one asset.",
+        "description" : "A capacity group to save. Without `enabled` no measurements are sent for it, and capacity\nforecasts and OSCP instructions for it are refused. A group that is enabled again catches up on\nthe measurements that it missed.\n\nThe `serviceProps` can have `group-combined-asset-id`: an asset identifier, to send the\nmeasurements of all assets of the group combined as those of one asset.",
         "properties" : {
           "name" : {
             "type" : "string",

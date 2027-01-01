@@ -42,9 +42,9 @@ import net.solarnetwork.central.oscp.domain.MeasurementPeriod;
  */
 @SuppressWarnings("MultipleNullnessAnnotations")
 @Schema(name = "OscpCapacityGroupInput", description = """
-		A capacity group to save. Without `enabled` no measurements are sent for it, and no OSCP
-		instructions are accepted, but capacity forecasts are still passed on. A group that is enabled
-		again catches up on the measurements that it missed.
+		A capacity group to save. Without `enabled` no measurements are sent for it, and capacity
+		forecasts and OSCP instructions for it are refused. A group that is enabled again catches up on
+		the measurements that it missed.
 
 		The `serviceProps` can have `group-combined-asset-id`: an asset identifier, to send the
 		measurements of all assets of the group combined as those of one asset.""")

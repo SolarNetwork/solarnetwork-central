@@ -37,7 +37,7 @@ import net.solarnetwork.domain.KeyValuePair;
  * Business service API for Flexibility Provider.
  *
  * @author matt
- * @version 1.1
+ * @version 1.2
  */
 public interface FlexibilityProviderBiz extends OscpUserEvents {
 
@@ -214,7 +214,8 @@ public interface FlexibilityProviderBiz extends OscpUserEvents {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
 	 *         system configuration associated with {@code authInfo} does not
-	 *         exist
+	 *         exist, or {@link AuthorizationException.Reason#ACCESS_DENIED} if
+	 *         the group does not exist or is not enabled
 	 */
 	void updateGroupCapacityForecast(AuthRoleInfo authInfo, String groupIdentifier,
 			String forecastIdentifier, CapacityForecast forecast);
@@ -234,7 +235,8 @@ public interface FlexibilityProviderBiz extends OscpUserEvents {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
 	 *         system configuration associated with {@code authInfo} does not
-	 *         exist
+	 *         exist, or {@link AuthorizationException.Reason#ACCESS_DENIED} if
+	 *         the group does not exist or is not enabled
 	 */
 	void adjustGroupCapacityForecast(AuthRoleInfo authInfo, String groupIdentifier,
 			String requestIdentifier, CapacityForecast forecast);
@@ -256,7 +258,8 @@ public interface FlexibilityProviderBiz extends OscpUserEvents {
 	 * @throws AuthorizationException
 	 *         with {@link AuthorizationException.Reason#UNKNOWN_OBJECT} if the
 	 *         system configuration associated with {@code authInfo} does not
-	 *         exist
+	 *         exist, or {@link AuthorizationException.Reason#ACCESS_DENIED} if
+	 *         the group does not exist or is not enabled
 	 */
 	void groupCapacityComplianceError(AuthRoleInfo authInfo, String groupIdentifier,
 			String forecastIdentifier, String message, List<TimeBlockAmount> blocks);
