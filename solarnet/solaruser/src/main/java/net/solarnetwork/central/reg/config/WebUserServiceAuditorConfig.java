@@ -36,7 +36,7 @@ import net.solarnetwork.central.web.support.ResponseLengthUserServiceFilter;
  * Web API audit configuration.
  *
  * @author matt
- * @version 1.0
+ * @version 1.1
  */
 @Profile(USER_SERVICE_AUDITOR + " & " + AUDIT_API)
 @Configuration(proxyBeanMethods = false)
@@ -66,7 +66,7 @@ public class WebUserServiceAuditorConfig {
 		reg.setFilter(filter);
 		// @formatter:off
 		reg.addUrlPatterns(
-				"/api/v1/sec/expire/*"
+				"/api/v1/sec/user/expire/*"
 				);
 		// @formatter:on
 		return reg;
@@ -81,7 +81,7 @@ public class WebUserServiceAuditorConfig {
 		reg.setFilter(filter);
 		// @formatter:off
 		reg.addUrlPatterns(
-				"/api/v1/sec/export/*"
+				"/api/v1/sec/user/export/*"
 				);
 		// @formatter:on
 		return reg;
@@ -96,7 +96,7 @@ public class WebUserServiceAuditorConfig {
 		reg.setFilter(filter);
 		// @formatter:off
 		reg.addUrlPatterns(
-				"/api/v1/sec/import/*"
+				"/api/v1/sec/user/import/*"
 				);
 		// @formatter:on
 		return reg;
